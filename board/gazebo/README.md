@@ -17,9 +17,12 @@ athrill3 process (one thread)
 ```
 
 Status (2026-11-29): flown on macOS arm64 (Apple M2 Pro): take-off to 2.5 m and a 40 s hover, the last 10 s at
-2.47-2.51 m, about 1.7 to 2.2 times real time; as a Hakoniwa asset in the Business Pack Recipe, flown from
-QGroundControl and seen in the browser at about 0.8 times real time. Not yet checked: Linux, run-to-run repeatability, Gazebo's own sensor
-noise models (see Limits).
+2.47-2.51 m, about 1.7 to 2.2 times real time. As a Hakoniwa asset in the Business Pack Recipe it is flown from
+QGroundControl and seen in the browser at real time (the Recipe's pacer holds it there; without the pacer it runs
+1.7 to 1.8 times real time, so Hakoniwa costs about a tenth). The procedure with QGroundControl and the browser, and
+the speed measurements, are in athrill-target-stm32's
+[docs/gazebo.md](https://github.com/hakoniwalab/athrill-target-stm32/blob/main/docs/gazebo.md). Not yet checked:
+Linux, run-to-run repeatability, Gazebo's own sensor noise models (see Limits).
 
 ## How it works
 
@@ -127,9 +130,11 @@ cd "$HOME/athrill-gazebo/athrill-device/board/gazebo"
 pixi run python3 "$HOME/athrill-gazebo/athrill-target-stm32/examples/px4-hakoniwa/fly.py"
 ```
 
-It ends with `PASS` when the vehicle holds 2.5 m (±0.3 m) over the last 10 s of a 40 s hover. To fly from
-QGroundControl instead, skip `fly.py` and add a TCP link to `127.0.0.1:5760` (one client at a time); this headless run
-goes about twice real time. Stop the first
+It ends with `PASS` when the vehicle holds 2.5 m (±0.3 m) over the last 10 s of a 40 s hover. Before that it prints
+the speed of the run, `RTF <x> over the hold`: the simulation time over the wall time of the hover (1.7 to
+2.2 on an Apple M2 Pro). To fly from QGroundControl instead, skip `fly.py` and add a TCP link to `127.0.0.1:5760`
+(one client at a time); nothing holds this headless run to real time, so it flies about twice as fast as the wall
+clock. Stop the first
 terminal with Ctrl+C. PX4's log of the flight, without mounting the SD card image:
 
 ```bash
