@@ -25,6 +25,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <csignal>
 #include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
@@ -285,7 +286,12 @@ bool stepOnce(GzLink& state)
 {
 	state.bridge->setSpeeds(state.speeds);
 	if (!state.server->RunOnce(false)) {
-		std::cerr << "ERROR: hako_sensor_device_gz: RunOnce failed" << std::endl;
+		/* reported once: the caller asks again at every sample */
+		static bool reported = false;
+		if (!reported) {
+			std::cerr << "ERROR: hako_sensor_device_gz: RunOnce failed" << std::endl;
+			reported = true;
+		}
 		return false;
 	}
 	if (!state.bridge->error().empty()) {
@@ -388,6 +394,12 @@ extern "C" bool hako_sensor_link_initialize(const HakoSensorLinkConfig *config)
 				std::chrono::duration<double>(state->config.log_record_period_s)));
 		}
 		state->server = std::make_unique<gz::sim::Server>(server_config);
+		/* gz-sim's Server catches SIGINT and SIGTERM to stop itself, so Ctrl+C and a terminate request no
+		 * longer ended the Athrill process: Athrill kept stepping a stopped server. Athrill has no handler
+		 * of its own, so give both signals back their default action and let them end the process as with
+		 * every other board. */
+		std::signal(SIGINT, SIG_DFL);
+		std::signal(SIGTERM, SIG_DFL);
 		state->bridge = std::make_shared<BridgeSystem>(state->config);
 		const auto added = state->server->AddSystem(state->bridge);
 		if (!added || !*added) {
