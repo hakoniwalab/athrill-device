@@ -41,7 +41,7 @@ noise models (see Limits).
 
 ## Run it (macOS arm64)
 
-Needed: Xcode command line tools, CMake 3.22 or later, git, Python 3 with `pymavlink`, [pixi](https://pixi.sh), and
+Needed: Xcode command line tools, CMake 3.22 or later, git, Python 3, [pixi](https://pixi.sh), and
 the Hakoniwa core installed at `/usr/local/hakoniwa` (the sensor device's CMake project needs it for its default
 library; see the repository README, "Build the device").
 
@@ -66,7 +66,8 @@ the x500 model (the commit PX4 v1.17.0 uses for `Tools/simulation/gz`).
 
 ### 2. Gazebo libraries
 
-gz-sim 10.5.0 and gz-sensors 10.2.0 from conda-forge, with `dtc`, into `athrill-device/board/gazebo/.pixi`:
+gz-sim 10.5.0 and gz-sensors 10.2.0 from conda-forge, with `dtc` and `pymavlink`, into
+`athrill-device/board/gazebo/.pixi`:
 
 ```bash
 cd "$HOME/athrill-gazebo/athrill-device/board/gazebo"
@@ -117,11 +118,12 @@ The first run makes the emulated SD card with the parameters and boots PX4 once 
 (a minute or two), then starts the flight run. Wait for `PX4 on Athrill with Gazebo in process`. To start again
 from scratch, delete `fram.bin` and `sd.img` in `examples/px4-x500`.
 
-In the second, arm, take off to 2.5 m and check the hover (athrill-target-stm32's `fly.py`):
+In the second, arm, take off to 2.5 m and check the hover (athrill-target-stm32's `fly.py`, with the pixi
+environment's Python, which has `pymavlink`):
 
 ```bash
-cd "$HOME/athrill-gazebo"
-python3 athrill-target-stm32/examples/px4-hakoniwa/fly.py
+cd "$HOME/athrill-gazebo/athrill-device/board/gazebo"
+pixi run python3 "$HOME/athrill-gazebo/athrill-target-stm32/examples/px4-hakoniwa/fly.py"
 ```
 
 It ends with `PASS` when the vehicle holds 2.5 m (±0.3 m) over the last 10 s of a 40 s hover. Stop the first
