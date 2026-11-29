@@ -1,0 +1,11 @@
+{
+  "resourcePath": "@PX4_GZ_MODELS@",
+  "modelUri": "model://x500",
+  "modelName": "x500",
+  "linkName": "base_link",
+  "spawnZ": 0.0,
+  "seed": 1,
+  "motor": {"count": 4, "minRadPerSec": 150.0, "maxRadPerSec": 1000.0},
+  "origin": {"latitudeDeg": 47.641468, "longitudeDeg": -122.140165, "altitudeM": 121.321},
+  "geomagneticField": {"intensityNanoTesla": 53045.1, "declinationDeg": 15.011, "inclinationDeg": 68.984}
+}

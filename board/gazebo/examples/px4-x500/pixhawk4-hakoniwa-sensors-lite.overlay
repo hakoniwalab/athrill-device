@@ -1,0 +1,17 @@
+/*
+ * The light Pixhawk 4 (boards/pixhawk4/pixhawk4-hakoniwa-sensors-lite.dts) as an overlay on the committed
+ * boards/pixhawk4/pixhawk4-hakoniwa.dtb, by node path, so run.sh can make its DTB with dtc alone (no Zephyr tree).
+ * SPDX-License-Identifier: MIT
+ */
+&{/sensor-device} {
+	sensor_bmi055: bmi055 { compatible = "hakoniwa,sensor-instance"; };
+	sensor_barometer: barometer { compatible = "hakoniwa,sensor-instance"; };
+	sensor_magnetometer: magnetometer { compatible = "hakoniwa,sensor-instance"; };
+	sensor_gps1: gps1 { compatible = "hakoniwa,sensor-instance"; };
+};
+&{/soc/spi@40013000/imu@0} { status = "disabled"; };
+&{/soc/spi@40013000/gyroscope@1} { value-source = <&sensor_bmi055>; /delete-property/ athrill,tick-before-value-source; };
+&{/soc/spi@40013000/accelerometer@2} { value-source = <&sensor_bmi055>; /delete-property/ athrill,tick-before-value-source; };
+&{/soc/spi@40013400/pressure@0} { value-source = <&sensor_barometer>; /delete-property/ athrill,tick-before-value-source; };
+&{/soc/i2c@40005c00/magnetometer@e} { value-source = <&sensor_magnetometer>; /delete-property/ athrill,tick-before-value-source; };
+&{/soc/serial@40011000/gnss} { value-source = <&sensor_gps1>; /delete-property/ athrill,tick-before-value-source; };

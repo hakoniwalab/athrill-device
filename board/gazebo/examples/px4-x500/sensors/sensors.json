@@ -1,0 +1,8 @@
+{
+ "sensors": [
+  {"name": "bmi055", "type": "imu", "implementation": "airsim", "config": "imu-bmi055.json"},
+  {"name": "barometer", "type": "baro", "implementation": "airsim", "config": "baro.json"},
+  {"name": "magnetometer", "type": "mag", "implementation": "airsim", "config": "mag.json"},
+  {"name": "gps1", "type": "gps", "implementation": "airsim", "config": "gps.json"}
+ ]
+}

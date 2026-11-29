@@ -1,0 +1,13 @@
+# Gazebo libraries for the Gazebo link (board/gazebo/README.md): gz-sim 10 (Jetty) and gz-sensors 10 from
+# conda-forge, dtc for the light board, and the header-only Boost and nlohmann/json the sensor host builds with.
+[workspace]
+name = "athrill-device-gazebo"
+channels = ["conda-forge"]
+platforms = ["osx-arm64", "linux-64"]
+
+[dependencies]
+gz-sim = "==10.5.0"
+gz-sensors = "==10.2.0"
+dtc = ">=1.7.2,<2"
+libboost-headers = ">=1.92.0,<2"
+nlohmann_json = ">=3.12.0,<4"

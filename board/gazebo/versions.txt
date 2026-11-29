@@ -1,0 +1,12 @@
+# The one place for the versions board/gazebo/README.md uses; the procedure reads them with awk.
+#   athrill-target-stm32   the release whose athrill3 and stock PX4 px4_fmu-v5 ELF are used
+#   px4-fmu-v5-elf-sha256  that ELF (PX4 v1.17.0, built by PX4's own procedure)
+#   PX4-gazebo-models      the commit PX4 v1.17.0 pins as Tools/simulation/gz (the x500 model)
+#   athrill ...            the source trees the Gazebo link is built against
+athrill-target-stm32 v0.5.0
+px4-fmu-v5-elf-sha256 f8a78a13f3a545305cce45eeef677e4d436325ee6a6065b1753c387283f3d05e
+PX4-gazebo-models b6127f4ec20de867e215fb5f78ae88b80f371909
+athrill c78bab17e9515df93c1f75f5e3ba4769f658f1dd
+hakoniwa-pdu-registry 428115be5f88d216885d689d086926e7fbe1ec96
+hakoniwa-sensor-adapter adbbf8154e055df1daf90f1472ab23c3d8531009
+hakoniwa-sensor-adapter-airsim b6c86c1053a8a3a2f44c849e25ab67ddef538315
