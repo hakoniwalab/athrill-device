@@ -71,6 +71,7 @@ same flight and no second process: see the design, [docs/in-process-aircraft.md]
 | `board/common/` | The `hakoniwa,sensor-device` model plugin, common to all boards, with shared-memory and in-process link backends |
 | `board/stm32f7xx/` | [Pixhawk 4 (STM32F765)](board/stm32f7xx/README.md) on Athrill STM32. The firmware reads the emulated chips with its own drivers, so **PX4 and ArduPilot** both work unchanged |
 | `board/stm32h7xx/` | [Pixhawk 6C (STM32H743)](board/stm32h7xx/README.md) on Athrill STM32, using the same common device through the v6C sensor, GPS and FMU-output wiring |
+| `board/gazebo/` | [Gazebo link](board/gazebo/README.md): gz-sim 10 in the Athrill process as the vehicle's physics (PX4's Gazebo x500), with the same common device and sensor host; stock PX4 on the light Pixhawk 4 flies it |
 | `board/erbium/` | [AIFoundry Erbium (RISC-V)](board/erbium/README.md) on Athrill RISC-V. No chips: a PX4 driver reads the registers (**PX4 only**) |
 
 ## Build the device
