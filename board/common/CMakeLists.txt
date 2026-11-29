@@ -170,7 +170,8 @@ if(HAKO_SENSOR_DEVICE_BUILD_INPROC)
     target_compile_features(${target} PRIVATE cxx_std_17)
     target_compile_definitions(${target} PRIVATE HAKO_ENABLE_SENSOR_MODEL_V2)
     if(HAKO_SENSOR_DEVICE_SENSOR_HOST)
-      target_sources(${target} PRIVATE "${HAKONIWA_SENSOR_ADAPTER_DIR}/src/host/sensor_host.cpp"
+      target_sources(${target} PRIVATE src/hako_sensor_host_runtime.cpp
+        "${HAKONIWA_SENSOR_ADAPTER_DIR}/src/host/sensor_host.cpp"
         "${HAKONIWA_SENSOR_ADAPTER_DIR}/src/host/sensor_log.cpp")
       target_include_directories(${target} PRIVATE "${HAKONIWA_SENSOR_ADAPTER_DIR}/include")
       target_compile_definitions(${target} PRIVATE HAKO_SENSOR_DEVICE_SENSOR_HOST)
