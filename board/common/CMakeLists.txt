@@ -296,16 +296,23 @@ if(HAKO_SENSOR_DEVICE_BUILD_GAZEBO)
     src/hako_sensor_host_runtime.cpp
     ../gazebo/src/hako_sensor_device_link_gz.cpp
     "${HAKONIWA_SENSOR_ADAPTER_DIR}/src/host/sensor_host.cpp"
-    "${HAKONIWA_SENSOR_ADAPTER_DIR}/src/host/sensor_log.cpp")
+    "${HAKONIWA_SENSOR_ADAPTER_DIR}/src/host/sensor_log.cpp"
+    # the vehicle's pose for Hakoniwa viewers when athrill3 runs as a Hakoniwa asset
+    # (HAKO_SENSOR_DEVICE_PUBLISH_ASSET), as the in-process motor-status build does
+    src/hako_sensor_device_publish.cpp
+    src/hako_sensor_rotor_fault.c)
   target_include_directories(hako_sensor_device_gz PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/../../include"
     "${CMAKE_CURRENT_LIST_DIR}/include"
     src
     "${HAKO_NLOHMANN_JSON_INCLUDE_DIR}"
-    "${HAKONIWA_SENSOR_ADAPTER_DIR}/include")
+    "${HAKONIWA_SENSOR_ADAPTER_DIR}/include"
+    "${HAKO_PDU_REGISTRY_DIR}/pdu/types")
   target_compile_features(hako_sensor_device_gz PRIVATE cxx_std_17)
   target_compile_definitions(hako_sensor_device_gz PRIVATE
-    HAKO_SENSOR_DEVICE_INPROC HAKO_SENSOR_DEVICE_SENSOR_HOST ATHRILL_DEVICE_STANDALONE_TYPES)
+    HAKO_SENSOR_DEVICE_INPROC HAKO_SENSOR_DEVICE_SENSOR_HOST HAKO_SENSOR_DEVICE_MOTOR_STATUS
+    ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_link_libraries(hako_sensor_device_gz PRIVATE hakoniwa-core::shakoc)
   if(HAKONIWA_SENSOR_ADAPTER_AIRSIM_DIR)
     target_sources(hako_sensor_device_gz PRIVATE
       "${HAKONIWA_SENSOR_ADAPTER_AIRSIM_DIR}/src/projectairsim_imu_adapter.cpp"

@@ -134,6 +134,25 @@ cd "$HOME/athrill-gazebo/athrill-device/board/gazebo/examples/px4-x500"
 python3 "$HOME/athrill-gazebo/athrill-target-stm32/examples/px4-hakoniwa/get-sd-file.py" sd.img --newest '*.ulg' flight.ulg
 ```
 
+## Settings of run.sh
+
+| Environment | Meaning |
+| --- | --- |
+| `MAVLINK_TCP_PORT` | PX4's TELEM1 MAVLink on this TCP port (default 5760), for QGroundControl or `fly.py` (one client at a time) |
+| `MAVLINK_TCP_PORT2` | also TELEM2 (normal MAVLink, 57600) on this TCP port. Not yet working: a client gets PX4's heartbeat but no home position |
+| `HAKO_GZ_STATE_LOG` | a text line of the x500's state every 0.1 s of simulation time (time, position, velocity, attitude, rotor speeds), to this file or `-` for standard output; each line starts with `GZ`, so `tail -f` follows the flight |
+| `HAKO_GZ_LOG_RECORD_PATH` | Gazebo's own log of the world (gz-sim LogRecord, `state.tlog` and the model files) in this directory, for playback in Gazebo |
+| `ATHRILL_WORK_DIR` | where `fram.bin`, `sd.img` and the run's files are kept (default: `examples/px4-x500`) |
+| `ATHRILL_PREPARE_ONLY` | `1`: make `sd.img` and `fram.bin`, then stop |
+| `ATHRILL_OPTIONS` | options for `athrill3` before the ELF, e.g. `--hakoniwa athrill --pdudef ...` with an `athrill3` built with Hakoniwa |
+| `ATHRILL_TARGET_ROOT` | athrill-target-stm32, for its SD-card scripts (default: next to athrill-device) |
+| `PX4_GZ_MODELS` | PX4's Gazebo models (default: `PX4-gazebo-models/models` next to athrill-device) |
+
+A fourth argument of `run.sh` is a file of lines added to the flight's device configuration, e.g.
+`HAKO_SENSOR_DEVICE_PUBLISH_ASSET athrill`: with an `athrill3` that is the Hakoniwa asset `athrill`, the sensor device
+then writes the x500's pose to Hakoniwa's visual-state PDU for a Hakoniwa viewer (the Hakoniwa Business Pack Recipe
+`athrill-pixhawk-px4-gazebo-x500-viewer` does this with QGroundControl and a browser).
+
 ## Files
 
 | File | What it is |
@@ -151,5 +170,6 @@ python3 "$HOME/athrill-gazebo/athrill-target-stm32/examples/px4-hakoniwa/get-sd-
 - **Sensor noise.** The chips' noise comes from the sensor host's `airsim` adapters with data-sheet values, not
   yet from Gazebo's own noise models (`gz-sensors`, hakoniwa-sensor-adapter-gazebo).
 - **Rotor vibration.** Gazebo has no rotor vibration model, so the IMU sees none.
-- **Viewer.** None yet; the flight runs headless.
+- **Viewer.** Headless here; the Hakoniwa viewer needs an `athrill3` built with Hakoniwa (the release one has no
+  Hakoniwa link) and the Business Pack Recipe.
 - **Platforms.** Flown on macOS arm64 only.

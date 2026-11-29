@@ -23,7 +23,9 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
 #include <fstream>
@@ -47,6 +49,10 @@ struct GzLinkConfig {
 	double spawn_z{0.0};
 	double gravity{9.80665};		/* the sensor host's g0, so a vehicle at rest reads 1 g */
 	unsigned int seed{1U};
+	std::string log_record_path;		/* non-empty: gz-sim records the world state there (LogRecord) */
+	double log_record_period_s{0.02};	/* the state at most this often [s] of simulation time */
+	std::string state_log_path;		/* non-empty: a text line of the vehicle's state, for tail -f ("-": stdout) */
+	double state_log_period_s{0.1};		/* every this much simulation time [s] */
 	uint32_t motor_count{4U};
 	double motor_min_rad_s{150.0};		/* PX4 gz_x500: SIM_GZ_EC_MIN */
 	double motor_max_rad_s{1000.0};		/* PX4 gz_x500: SIM_GZ_EC_MAX */
@@ -158,6 +164,8 @@ struct GzLink {
 	SensorHostRuntime sensor_host;
 	std::vector<double> speeds;
 	uint64_t gps_time_usec{0};
+	FILE *state_log{nullptr};
+	uint64_t state_log_next_usec{0};
 	HakoVehiclePoseSample read_pose{};
 	bool has_pose{false};
 };
@@ -178,6 +186,22 @@ bool loadConfig(const std::string& path, GzLinkConfig& config)
 	config.link_name = j.value("linkName", config.link_name);
 	config.spawn_z = j.value("spawnZ", config.spawn_z);
 	config.seed = j.value("seed", config.seed);
+	if (j.contains("logRecord")) {
+		const auto& r = j["logRecord"];
+		config.log_record_path = r.value("path", config.log_record_path);
+		config.log_record_period_s = r.value("periodSec", config.log_record_period_s);
+	}
+	if (const char *path = getenv("HAKO_GZ_LOG_RECORD_PATH")) {	/* the run's own place, over the file's */
+		config.log_record_path = path;
+	}
+	if (j.contains("stateLog")) {
+		const auto& l = j["stateLog"];
+		config.state_log_path = l.value("path", config.state_log_path);
+		config.state_log_period_s = l.value("periodSec", config.state_log_period_s);
+	}
+	if (const char *path = getenv("HAKO_GZ_STATE_LOG")) {
+		config.state_log_path = path;
+	}
 	if (j.contains("motor")) {
 		const auto& m = j["motor"];
 		config.motor_count = m.value("count", config.motor_count);
@@ -207,9 +231,11 @@ std::string makeWorld(const GzLinkConfig& config, uint64_t step_usec)
 		<< "<gravity>0 0 " << -config.gravity << "</gravity>"
 		<< "<physics name='step' type='ignored'><max_step_size>" << (static_cast<double>(step_usec) * 1e-6)
 		<< "</max_step_size><real_time_factor>0</real_time_factor></physics>"
-		<< "<plugin filename='gz-sim-physics-system' name='gz::sim::systems::Physics'/>"
+		<< "<plugin filename='gz-sim-physics-system' name='gz::sim::systems::Physics'/>";
+	sdf
 		<< "<model name='ground_plane'><static>true</static><link name='link'><collision name='collision'>"
-		<< "<geometry><plane><normal>0 0 1</normal><size>200 200</size></plane></geometry></collision></link></model>"
+		<< "<geometry><plane><normal>0 0 1</normal><size>200 200</size></plane></geometry></collision>"
+		<< "<visual name='visual'><geometry><plane><normal>0 0 1</normal><size>200 200</size></plane></geometry></visual></link></model>"
 		<< "<include><uri>" << config.model_uri << "</uri><name>" << config.model_name << "</name>"
 		<< "<pose>0 0 " << config.spawn_z << " 0 0 0</pose></include>"
 		<< "</world></sdf>";
@@ -224,6 +250,34 @@ double rotorSpeed(const GzLinkConfig& config, float command)
 	}
 	const double u = command > 1.0F ? 1.0 : static_cast<double>(command);
 	return config.motor_min_rad_s + (config.motor_max_rad_s - config.motor_min_rad_s) * u;
+}
+
+/* One line of the vehicle's state after a step, every state_log_period_s of simulation time:
+ * written and flushed only, so tail -f shows the flight as it runs and the flight does not depend on it. */
+void writeStateLog(GzLink& state)
+{
+	if (state.state_log == nullptr) {
+		return;
+	}
+	const uint64_t time_usec = state.step_count * state.physics_step_usec;
+	if (time_usec < state.state_log_next_usec) {
+		return;
+	}
+	state.state_log_next_usec = time_usec
+		+ static_cast<uint64_t>(std::llround(state.config.state_log_period_s * 1e6));
+	const auto& truth = state.bridge->truth();
+	const auto& m = truth.motion;
+	constexpr double kDeg = 180.0 / 3.14159265358979323846;
+	std::fprintf(state.state_log, "GZ %9.3f %8.3f %8.3f %8.3f %7.3f %7.3f %7.3f %7.2f %7.2f %8.2f",
+		static_cast<double>(time_usec) * 1e-6,
+		m.position_nwu.x, m.position_nwu.y, m.position_nwu.z,
+		m.velocity_nwu.x, m.velocity_nwu.y, m.velocity_nwu.z,
+		truth.pose.roll * kDeg, truth.pose.pitch * kDeg, truth.pose.yaw * kDeg);
+	for (const double speed : state.speeds) {
+		std::fprintf(state.state_log, " %6.1f", speed);
+	}
+	std::fputc('\n', state.state_log);
+	std::fflush(state.state_log);
 }
 
 /* One physics step with the rotor speeds held, then the sensor host's step on the new truth. */
@@ -243,6 +297,7 @@ bool stepOnce(GzLink& state)
 		return false;
 	}
 	state.step_count++;
+	writeStateLog(state);
 	return true;
 }
 
@@ -323,6 +378,15 @@ extern "C" bool hako_sensor_link_initialize(const HakoSensorLinkConfig *config)
 			return false;
 		}
 		server_config.SetSeed(state->config.seed);
+		if (!state->config.log_record_path.empty()) {
+			/* Gazebo's own log of the world state (gz-sim LogRecord), for playback in Gazebo
+			 * (gz sim -g); it is only written, nothing of it goes back into the flight */
+			server_config.SetUseLogRecord(true);
+			server_config.SetLogRecordPath(state->config.log_record_path);
+			server_config.SetLogRecordResources(true);
+			server_config.SetLogRecordPeriod(std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+				std::chrono::duration<double>(state->config.log_record_period_s)));
+		}
 		state->server = std::make_unique<gz::sim::Server>(server_config);
 		state->bridge = std::make_shared<BridgeSystem>(state->config);
 		const auto added = state->server->AddSystem(state->bridge);
@@ -330,10 +394,22 @@ extern "C" bool hako_sensor_link_initialize(const HakoSensorLinkConfig *config)
 			std::cerr << "ERROR: hako_sensor_device_gz: can not add the bridge system" << std::endl;
 			return false;
 		}
+		if (!state->config.state_log_path.empty()) {
+			state->state_log = state->config.state_log_path == "-" ? stdout
+				: std::fopen(state->config.state_log_path.c_str(), "w");
+			if (state->state_log == nullptr) {
+				std::cerr << "ERROR: hako_sensor_device_gz: can not write " << state->config.state_log_path << std::endl;
+				return false;
+			}
+			std::fprintf(state->state_log, "GZ # Gazebo x500, world NWU (x north, y west, z up), body FLU; rotor speeds as given\n"
+				"GZ #   time_s    x_m      y_m      z_m    vx_m/s  vy_m/s  vz_m/s  roll_deg pitch_deg yaw_deg  rotor_rad/s\n");
+			std::fflush(state->state_log);
+		}
 		std::cout << "INFO: hako_sensor_device_gz: gz-sim world with " << state->config.model_uri
 			<< ", physics step " << state->physics_step_usec << " us, seed " << state->config.seed
 			<< ", rotor speed " << state->config.motor_min_rad_s << ".." << state->config.motor_max_rad_s
-			<< " rad/s" << std::endl;
+			<< " rad/s" << (state->config.log_record_path.empty() ? std::string()
+				: ", Gazebo log to " + state->config.log_record_path) << std::endl;
 		gz_link = std::move(state);
 		static bool exit_cleanup_registered = false;
 		if (!exit_cleanup_registered) {
@@ -429,5 +505,9 @@ extern "C" void hako_sensor_link_cleanup(void)
 		return;
 	}
 	gz_link->sensor_host.cleanup();
+	if (gz_link->state_log != nullptr && gz_link->state_log != stdout) {
+		std::fclose(gz_link->state_log);
+		gz_link->state_log = nullptr;
+	}
 	gz_link.reset();
 }

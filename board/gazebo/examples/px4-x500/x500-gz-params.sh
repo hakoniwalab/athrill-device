@@ -55,4 +55,7 @@ param set CAL_ACC0_ID 4259850
 param set CAL_GYRO0_ID 4325386
 param set CAL_ACC1_ID 0
 param set CAL_GYRO1_ID 0
+param set MAV_1_CONFIG 102
+param set MAV_1_MODE 0
+param set SER_TEL2_BAUD 57600
 param save
