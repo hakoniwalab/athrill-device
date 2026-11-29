@@ -1,0 +1,12 @@
+{
+  "id": "Barometer",
+  "type": "barometer",
+  "qnh": 1013.25,
+  "pressure_factor_sigma": 0.0,
+  "pressure-factor-tau": 3600.0,
+  "uncorrelated_noise_sigma": 2.5,
+  "update-frequency": 40,
+  "update-latency": 0.0,
+  "startup-delay": 0.0,
+  "_source": "TDK ICP-20100 DS-000416 rev 1.4 Table 2: MODE2 (BW 10 Hz, ODR 40 Hz) pressure noise 2.5 Pa RMS"
+}

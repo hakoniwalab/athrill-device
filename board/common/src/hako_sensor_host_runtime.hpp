@@ -1,0 +1,41 @@
+#ifndef HAKO_SENSOR_HOST_RUNTIME_HPP
+#define HAKO_SENSOR_HOST_RUNTIME_HPP
+
+#include "hako_sensor_device_link.h"
+
+#include "hakoniwa/sensor_adapter/host/sensor_host.hpp"
+
+#include <cstdint>
+#include <memory>
+#include <string>
+
+struct SensorHostRuntimeState;
+
+class SensorHostRuntime {
+public:
+	SensorHostRuntime();
+	~SensorHostRuntime();
+
+	SensorHostRuntime(const SensorHostRuntime&) = delete;
+	SensorHostRuntime& operator=(const SensorHostRuntime&) = delete;
+
+	bool loadConfiguration(const std::string& path);
+	bool initialize(uint64_t physics_step_usec,
+		const hakoniwa::sensor_adapter::host::World& world);
+	bool step(uint64_t time_ns,
+		const hakoniwa::sensor_adapter::host::RigidBodyMotion& motion,
+		const hakoniwa::sensor_adapter::host::ImuVibration& vibration);
+	void prepare(uint64_t sample_time_usec);
+	void latch();
+	bool find(const char *name, const char **type, uint32_t *index) const;
+	bool read(uint32_t index, HakoSensorSample *sensor, HakoGpsSample *gps,
+		bool *has_gps) const;
+	bool reportPeriod(uint32_t index, uint32_t kind, uint64_t period_ns);
+	bool empty() const;
+	void cleanup();
+
+private:
+	std::unique_ptr<SensorHostRuntimeState> state_;
+};
+
+#endif

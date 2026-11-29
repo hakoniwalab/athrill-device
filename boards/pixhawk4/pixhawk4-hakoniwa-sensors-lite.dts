@@ -1,0 +1,54 @@
+/* SPDX-License-Identifier: MIT */
+
+/*
+ * Pixhawk 4 with PWM motors and the sensor host, light variant: the ICM-20689 is
+ * disabled, so the BMI055 (2 kHz under PX4) is the only IMU and a 500 us physics
+ * step follows every chip. PX4's icm20689 probe fails normally on this board. Each
+ * remaining chip is fed by its own sensor instance (docs/sensor-host.md); an
+ * instance's node name is its name in HAKO_SENSOR_DEVICE_SENSORS.
+ */
+
+#include "pixhawk4-hakoniwa.dts"
+
+/ {
+	model = "Holybro Pixhawk 4 (light: BMI055 only) for Athrill";
+};
+
+&hakoniwa_sensor {
+	sensor_bmi055: bmi055 {
+		compatible = "hakoniwa,sensor-instance";
+	};
+	sensor_barometer: barometer {
+		compatible = "hakoniwa,sensor-instance";
+	};
+	sensor_magnetometer: magnetometer {
+		compatible = "hakoniwa,sensor-instance";
+	};
+	sensor_gps1: gps1 {
+		compatible = "hakoniwa,sensor-instance";
+	};
+};
+
+&icm20689 {
+	status = "disabled";
+};
+&bmi055_accel {
+	value-source = <&sensor_bmi055>;
+	/delete-property/ athrill,tick-before-value-source;
+};
+&bmi055_gyro {
+	value-source = <&sensor_bmi055>;
+	/delete-property/ athrill,tick-before-value-source;
+};
+&barometer {
+	value-source = <&sensor_barometer>;
+	/delete-property/ athrill,tick-before-value-source;
+};
+&magnetometer {
+	value-source = <&sensor_magnetometer>;
+	/delete-property/ athrill,tick-before-value-source;
+};
+&gps1 {
+	value-source = <&sensor_gps1>;
+	/delete-property/ athrill,tick-before-value-source;
+};

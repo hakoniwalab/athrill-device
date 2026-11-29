@@ -1,0 +1,18 @@
+{
+  "type": "imu",
+  "update-rate-hz": 2000,
+  "_source": "TDK InvenSense IIM-42652 data sheet DS-000440 Rev 1.0 (2021-01-07) Tables 1 and 2: gyro rate noise spectral density 0.0038 deg/s/sqrt(Hz), accel noise spectral density 70 ug/sqrt(Hz) (both @10 Hz). Converted to rad/s/sqrt(Hz) and m/s^2/sqrt(Hz). No bias-stability figure in the data sheet: 0. Turn-on bias 0.",
+  "accelerometer": {
+    "velocity-random-walk": 0.000686466,
+    "tau": 800,
+    "bias-stability": 0,
+    "turn-on-bias": "0 0 0"
+  },
+  "gyroscope": {
+    "angle-random-walk": 6.63225e-05,
+    "tau": 500,
+    "bias-stability": 0,
+    "turn-on-bias": "0 0 0"
+  },
+  "_note": "The IIM-42652 data sheet noise densities (imu-iim42652.json of the Pixhawk 6X runs) at the 2 kHz the BMI055 runs under PX4: the light Pixhawk 4 at a 500 us physics step."
+}

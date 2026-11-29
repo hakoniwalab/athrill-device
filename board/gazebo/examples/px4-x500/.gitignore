@@ -1,0 +1,10 @@
+fram.bin
+sd.img
+sd.img.blank
+*-run.txt
+*-run.json
+*.dtb
+*.pre.dts
+*.log
+*.out
+*.ulg

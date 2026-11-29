@@ -170,7 +170,8 @@ if(HAKO_SENSOR_DEVICE_BUILD_INPROC)
     target_compile_features(${target} PRIVATE cxx_std_17)
     target_compile_definitions(${target} PRIVATE HAKO_ENABLE_SENSOR_MODEL_V2)
     if(HAKO_SENSOR_DEVICE_SENSOR_HOST)
-      target_sources(${target} PRIVATE "${HAKONIWA_SENSOR_ADAPTER_DIR}/src/host/sensor_host.cpp"
+      target_sources(${target} PRIVATE src/hako_sensor_host_runtime.cpp
+        "${HAKONIWA_SENSOR_ADAPTER_DIR}/src/host/sensor_host.cpp"
         "${HAKONIWA_SENSOR_ADAPTER_DIR}/src/host/sensor_log.cpp")
       target_include_directories(${target} PRIVATE "${HAKONIWA_SENSOR_ADAPTER_DIR}/include")
       target_compile_definitions(${target} PRIVATE HAKO_SENSOR_DEVICE_SENSOR_HOST)
@@ -263,4 +264,68 @@ if(HAKO_SENSOR_DEVICE_BUILD_INPROC)
   target_include_directories(hako_sensor_hakoniwa_test PRIVATE
     src include "${HAKO_PDU_REGISTRY_DIR}/pdu/types")
   target_compile_features(hako_sensor_hakoniwa_test PRIVATE cxx_std_17)
+endif()
+
+# The Gazebo link (board/gazebo): gz-sim in process is the physics, the sensor host makes the
+# chips' values. No Hakoniwa Drone libraries; needs gz-sim 10 on CMAKE_PREFIX_PATH.
+option(HAKO_SENSOR_DEVICE_BUILD_GAZEBO "Also build libhako_sensor_device_gz (gz-sim in process)" OFF)
+if(HAKO_SENSOR_DEVICE_BUILD_GAZEBO)
+  enable_language(CXX)
+  find_package(gz-sim 10 REQUIRED)
+  set(HAKONIWA_SENSOR_ADAPTER_DIR "${CMAKE_CURRENT_LIST_DIR}/../../../hakoniwa-sensor-adapter"
+      CACHE PATH "hakoniwa-sensor-adapter source tree (host helpers)")
+  if(NOT EXISTS "${HAKONIWA_SENSOR_ADAPTER_DIR}/src/host/sensor_log.cpp")
+    message(FATAL_ERROR "HAKO_SENSOR_DEVICE_BUILD_GAZEBO needs HAKONIWA_SENSOR_ADAPTER_DIR (hakoniwa-sensor-adapter)")
+  endif()
+  set(HAKONIWA_SENSOR_ADAPTER_AIRSIM_DIR "${CMAKE_CURRENT_LIST_DIR}/../../../hakoniwa-sensor-adapter-airsim"
+      CACHE PATH "hakoniwa-sensor-adapter-airsim source tree: the \"airsim\" adapters (empty: not built in)")
+  if(HAKONIWA_SENSOR_ADAPTER_AIRSIM_DIR)
+    # the headers next to gz-sim (CMAKE_PREFIX_PATH), not a system Boost whose include directory
+    # would also put another protobuf's headers before gz-msgs' own
+    set(Boost_NO_BOOST_CMAKE ON)
+    find_package(Boost REQUIRED)
+  endif()
+  find_path(HAKO_NLOHMANN_JSON_INCLUDE_DIR nlohmann/json.hpp REQUIRED)
+  add_library(hako_sensor_device_gz SHARED
+    src/hako_sensor_device_model.c
+    src/hako_sensor_history.c
+    src/hako_sensor_registers_model.c
+    src/hako_sensor_instance_model.c
+    src/hako_sensor_device_exdev.c
+    src/hako_sensor_period_check.c
+    src/hako_sensor_host_runtime.cpp
+    ../gazebo/src/hako_sensor_device_link_gz.cpp
+    "${HAKONIWA_SENSOR_ADAPTER_DIR}/src/host/sensor_host.cpp"
+    "${HAKONIWA_SENSOR_ADAPTER_DIR}/src/host/sensor_log.cpp"
+    # the vehicle's pose for Hakoniwa viewers when athrill3 runs as a Hakoniwa asset
+    # (HAKO_SENSOR_DEVICE_PUBLISH_ASSET), as the in-process motor-status build does
+    src/hako_sensor_device_publish.cpp
+    src/hako_sensor_rotor_fault.c)
+  target_include_directories(hako_sensor_device_gz PRIVATE
+    "${CMAKE_CURRENT_LIST_DIR}/../../include"
+    "${CMAKE_CURRENT_LIST_DIR}/include"
+    src
+    "${HAKO_NLOHMANN_JSON_INCLUDE_DIR}"
+    "${HAKONIWA_SENSOR_ADAPTER_DIR}/include"
+    "${HAKO_PDU_REGISTRY_DIR}/pdu/types")
+  target_compile_features(hako_sensor_device_gz PRIVATE cxx_std_17)
+  target_compile_definitions(hako_sensor_device_gz PRIVATE
+    HAKO_SENSOR_DEVICE_INPROC HAKO_SENSOR_DEVICE_SENSOR_HOST HAKO_SENSOR_DEVICE_MOTOR_STATUS
+    ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_link_libraries(hako_sensor_device_gz PRIVATE hakoniwa-core::shakoc)
+  if(HAKONIWA_SENSOR_ADAPTER_AIRSIM_DIR)
+    target_sources(hako_sensor_device_gz PRIVATE
+      "${HAKONIWA_SENSOR_ADAPTER_AIRSIM_DIR}/src/projectairsim_imu_adapter.cpp"
+      "${HAKONIWA_SENSOR_ADAPTER_AIRSIM_DIR}/src/projectairsim_gps_adapter.cpp"
+      "${HAKONIWA_SENSOR_ADAPTER_AIRSIM_DIR}/src/projectairsim_baro_adapter.cpp"
+      "${HAKONIWA_SENSOR_ADAPTER_AIRSIM_DIR}/src/projectairsim_mag_adapter.cpp"
+      "${HAKONIWA_SENSOR_ADAPTER_AIRSIM_DIR}/src/airsim_implementation.cpp")
+    target_include_directories(hako_sensor_device_gz PRIVATE
+      "${HAKONIWA_SENSOR_ADAPTER_AIRSIM_DIR}/include" ${Boost_INCLUDE_DIRS})
+    target_compile_definitions(hako_sensor_device_gz PRIVATE HAKO_SENSOR_DEVICE_WITH_AIRSIM)
+  endif()
+  target_link_libraries(hako_sensor_device_gz PRIVATE gz-sim::gz-sim)
+  configure_hako_dual_abi_target(hako_sensor_device_gz)
+  set_target_properties(hako_sensor_device_gz PROPERTIES
+    C_VISIBILITY_PRESET hidden CXX_VISIBILITY_PRESET hidden)
 endif()
