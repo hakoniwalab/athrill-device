@@ -11,6 +11,11 @@
 #include <string.h>
 #include <unistd.h>
 
+/* Windows opens files in text mode unless told otherwise (CRLF, 0x1A). */
+#ifndef O_BINARY
+#define O_BINARY 0
+#endif
+
 #define FM25V02_SIZE 32768U
 #define CMD_WRSR     0x01U
 #define CMD_WRITE    0x02U
@@ -63,7 +68,7 @@ static void open_image(Fm25v02 *chip, const char *path)
 	if (path == NULL) {
 		return;
 	}
-	chip->fd = open(path, O_RDWR | O_CREAT, 0644);
+	chip->fd = open(path, O_RDWR | O_CREAT | O_BINARY, 0644);
 	if (chip->fd < 0) {
 		printf("WARNING: can not open F-RAM file %s\n", path);
 		return;

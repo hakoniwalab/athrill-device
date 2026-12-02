@@ -119,6 +119,11 @@ if(WIN32)
   endif()
   target_include_directories(athrill_device BEFORE PRIVATE ${ATHRILL_DEVICE_WINDOWS_COMPAT_DIRS})
   target_link_libraries(athrill_device PUBLIC ws2_32)
+  # A static libyaml (vcpkg x64-windows-static) needs YAML_DECLARE_STATIC, or
+  # yaml.h declares its functions __declspec(dllimport).
+  if(ATHRILL_DEVICE_STATIC_YAML OR VCPKG_TARGET_TRIPLET MATCHES "-static")
+    target_compile_definitions(athrill_device PUBLIC YAML_DECLARE_STATIC)
+  endif()
   if(MSVC)
     # <stdatomic.h> (the UART TCP rings) needs this switch on MSVC 17.5 and later.
     target_compile_options(athrill_device PRIVATE /experimental:c11atomics)
@@ -143,6 +148,10 @@ set_target_properties(athrill_hakoniwa_sensor PROPERTIES
 
 if(BUILD_TESTING)
   find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  if(WIN32)
+    # The tests and the generated traceability tests use the same POSIX headers.
+    include_directories(BEFORE ${ATHRILL_DEVICE_WINDOWS_COMPAT_DIRS})
+  endif()
   set(TEST_DTB_DIR "${CMAKE_CURRENT_BINARY_DIR}/tests/dtb")
   execute_process(
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/make_test_dtbs.py"
@@ -153,6 +162,11 @@ if(BUILD_TESTING)
   endif()
   file(GLOB_RECURSE TRACE_BOARD_DTBS CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/boards/*.dtb")
+  # Only the source DTBs re-run configure. The test DTBs below are written by
+  # make_test_dtbs.py (a configure dependency itself) at configure time and
+  # again by generate-test-dtbs at build time; as configure dependencies they
+  # made Ninja re-run CMake after every build of generate-test-dtbs, forever.
+  set(TRACE_SOURCE_DTBS ${TRACE_BOARD_DTBS})
   list(APPEND TRACE_BOARD_DTBS "${TEST_DTB_DIR}/adis16470.dtb")
   list(APPEND TRACE_BOARD_DTBS "${TEST_DTB_DIR}/icp201xx.dtb")
   list(APPEND TRACE_BOARD_DTBS "${TEST_DTB_DIR}/bmm150.dtb")
@@ -171,7 +185,7 @@ if(BUILD_TESTING)
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/make_test_dtbs.py"
     # The tests are generated at configure time: a changed board DTB must
     # re-run it (the glob above only sees DTBs added or removed, #59).
-    ${TRACE_BOARD_DTBS})
+    ${TRACE_SOURCE_DTBS})
   execute_process(
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/dt_testgen.py"
             --spec "${CMAKE_CURRENT_SOURCE_DIR}/spec/spi.yaml"

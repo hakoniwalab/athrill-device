@@ -146,7 +146,7 @@ int main(void)
 {
 	uint32 i;
 	FILE *file;
-	char path[] = "/tmp/athrill-shakti-uart-XXXXXX";
+	char path[] = TEST_TMP_DIR "/athrill-shakti-uart-XXXXXX";
 
 	dev = make();
 	TEST_CHECK(irq_level == 0);
