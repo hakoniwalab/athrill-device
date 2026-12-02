@@ -8,6 +8,11 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+/* Windows opens files in text mode unless told otherwise (CRLF, 0x1A). */
+#ifndef O_BINARY
+#define O_BINARY 0
+#endif
+
 #define STATE_IDLE	0U
 #define STATE_READY	1U
 #define STATE_IDENT	2U
@@ -40,7 +45,7 @@ void sdcard_open(SdcardType *card, const char *path)
 	if (path == NULL) {
 		return;
 	}
-	card->fd = open(path, O_RDWR);
+	card->fd = open(path, O_RDWR | O_BINARY);
 	if ((card->fd < 0) || (fstat(card->fd, &st) != 0) || (st.st_size < (off_t)MIB_HALF)) {
 		printf("WARNING: can not use SD card image %s (missing, or under 512 KiB)\n", path);
 		if (card->fd >= 0) {
