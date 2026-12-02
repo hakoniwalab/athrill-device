@@ -153,6 +153,11 @@ if(BUILD_TESTING)
   endif()
   file(GLOB_RECURSE TRACE_BOARD_DTBS CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/boards/*.dtb")
+  # Only the source DTBs re-run configure. The test DTBs below are written by
+  # make_test_dtbs.py (a configure dependency itself) at configure time and
+  # again by generate-test-dtbs at build time; as configure dependencies they
+  # made Ninja re-run CMake after every build of generate-test-dtbs, forever.
+  set(TRACE_SOURCE_DTBS ${TRACE_BOARD_DTBS})
   list(APPEND TRACE_BOARD_DTBS "${TEST_DTB_DIR}/adis16470.dtb")
   list(APPEND TRACE_BOARD_DTBS "${TEST_DTB_DIR}/icp201xx.dtb")
   list(APPEND TRACE_BOARD_DTBS "${TEST_DTB_DIR}/bmm150.dtb")
@@ -171,7 +176,7 @@ if(BUILD_TESTING)
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/make_test_dtbs.py"
     # The tests are generated at configure time: a changed board DTB must
     # re-run it (the glob above only sees DTBs added or removed, #59).
-    ${TRACE_BOARD_DTBS})
+    ${TRACE_SOURCE_DTBS})
   execute_process(
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/dt_testgen.py"
             --spec "${CMAKE_CURRENT_SOURCE_DIR}/spec/spi.yaml"
