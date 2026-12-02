@@ -41,9 +41,11 @@ function(configure_hako_dual_abi_target target)
     "$<$<COMPILE_LANGUAGE:C>:${ATHRILL_SRC_DIR}/lib>"
     "$<$<COMPILE_LANGUAGE:C>:${ATHRILL_SRC_DIR}/cpu>"
     "$<$<COMPILE_LANGUAGE:C>:${ATHRILL_SRC_DIR}/device/mpu>"
-    "$<$<COMPILE_LANGUAGE:C>:${ATHRILL_SRC_DIR}/device/peripheral/serial/fifo>")
+    "$<$<COMPILE_LANGUAGE:C>:${ATHRILL_SRC_DIR}/device/peripheral/serial/fifo>"
+    # Windows: Athrill's POSIX header stand-ins (unistd.h, sys/time.h).
+    "$<$<AND:$<COMPILE_LANGUAGE:C>,$<PLATFORM_ID:Windows>>:${ATHRILL_SRC_DIR}/osdep/windows/include>")
   target_compile_definitions(${target} PRIVATE
-    ATHRILL_EXT_DEVICE OS_LINUX ATHRILL_ADDRESS_WIDTH=${ATHRILL_ADDRESS_WIDTH})
+    ATHRILL_EXT_DEVICE $<$<NOT:$<PLATFORM_ID:Windows>>:OS_LINUX> ATHRILL_ADDRESS_WIDTH=${ATHRILL_ADDRESS_WIDTH})
   if(APPLE)
     # Athrill supplies the EXDEV callbacks to a library loaded with dlopen.
     target_link_options(${target} PRIVATE -undefined dynamic_lookup)
