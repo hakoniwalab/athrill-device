@@ -11,7 +11,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
-#if defined(__APPLE__)
+#if defined(_WIN32)
+#include <windows.h>
+#elif defined(__APPLE__)
 #include <mach-o/dyld.h>
 #elif defined(__linux__)
 #include <unistd.h>
@@ -96,7 +98,12 @@ static std_bool executable_bindings_dir(char *dir, size_t size)
 	char exe[400];
 	char *slash;
 	struct stat st;
-#if defined(__APPLE__)
+#if defined(_WIN32)
+	DWORD length = GetModuleFileNameA(NULL, exe, (DWORD)sizeof(exe));
+	if (length == 0U || length >= (DWORD)sizeof(exe)) {
+		return FALSE;
+	}
+#elif defined(__APPLE__)
 	uint32_t length = (uint32_t)sizeof(exe);
 	if (_NSGetExecutablePath(exe, &length) != 0) {
 		return FALSE;
@@ -111,6 +118,11 @@ static std_bool executable_bindings_dir(char *dir, size_t size)
 	return FALSE;
 #endif
 	slash = strrchr(exe, '/');
+#if defined(_WIN32)
+	if (strrchr(exe, '\\') != NULL && (slash == NULL || strrchr(exe, '\\') > slash)) {
+		slash = strrchr(exe, '\\');	/* Windows paths use backslashes */
+	}
+#endif
 	if (slash == NULL) {
 		return FALSE;
 	}
