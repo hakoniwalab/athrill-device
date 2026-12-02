@@ -25,7 +25,7 @@ static void test_parse(void)
 
 static void test_file(void)
 {
-	char path[] = "/tmp/rotor-fault-XXXXXX";
+	char path[] = TEST_TMP_DIR "/rotor-fault-XXXXXX";
 	float s[4] = {9.0F, 9.0F, 9.0F, 9.0F};
 	uint32_t n = 99U;
 	FILE *f;

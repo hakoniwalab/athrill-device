@@ -39,6 +39,9 @@ static const AthrillDeviceModelRegistration registrations[] = {
 #if defined(__GNUC__)
 __attribute__((visibility("default")))
 #endif
+#ifdef _WIN32
+__declspec(dllexport) /* dlsym (GetProcAddress) finds only exported symbols */
+#endif
 const AthrillDevicePlugin athrill_device_plugin_v1 = {
 	ATHRILL_DEVICE_PLUGIN_MAGIC, ATHRILL_DEVICE_ABI_MAJOR,
 	TEST_PLUGIN_MINOR, sizeof(AthrillDevicePlugin),

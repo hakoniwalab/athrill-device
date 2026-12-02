@@ -458,17 +458,17 @@ static void build_pair_dtb(Pair *pair, const char *case_name,
 	};
 	memset(pair, 0, sizeof(*pair));
 	(void)snprintf(pair->reference_target.tx_path,
-		sizeof(pair->reference_target.tx_path), "/tmp/athrill-tick-skip-%ld-%s-reference.bin",
+		sizeof(pair->reference_target.tx_path), TEST_TMP_DIR "/athrill-tick-skip-%ld-%s-reference.bin",
 		(long)getpid(), case_name);
 	(void)snprintf(pair->skipping_target.tx_path,
-		sizeof(pair->skipping_target.tx_path), "/tmp/athrill-tick-skip-%ld-%s-skipping.bin",
+		sizeof(pair->skipping_target.tx_path), TEST_TMP_DIR "/athrill-tick-skip-%ld-%s-skipping.bin",
 		(long)getpid(), case_name);
 	if (pwm) {
 		(void)snprintf(pair->reference_target.pwm_path,
-			sizeof(pair->reference_target.pwm_path), "/tmp/athrill-tick-skip-%ld-%s-reference.pwm",
+			sizeof(pair->reference_target.pwm_path), TEST_TMP_DIR "/athrill-tick-skip-%ld-%s-reference.pwm",
 			(long)getpid(), case_name);
 		(void)snprintf(pair->skipping_target.pwm_path,
-			sizeof(pair->skipping_target.pwm_path), "/tmp/athrill-tick-skip-%ld-%s-skipping.pwm",
+			sizeof(pair->skipping_target.pwm_path), TEST_TMP_DIR "/athrill-tick-skip-%ld-%s-skipping.pwm",
 			(long)getpid(), case_name);
 	}
 	(void)snprintf(dtb, sizeof(dtb), "%s/%s", TEST_DTB_DIR, dtb_name);
