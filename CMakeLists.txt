@@ -98,11 +98,31 @@ set(ATHRILL_DEVICE_BINDINGS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/spec/bindings" CACH
 target_compile_definitions(athrill_device PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES
   ATHRILL_DEVICE_BINDINGS_DEFAULT_DIR="${ATHRILL_DEVICE_BINDINGS_DIR}")
 find_package(Threads REQUIRED)
+# libm is part of the C runtime on Windows.
+set(ATHRILL_DEVICE_LIBM "")
+if(UNIX)
+  set(ATHRILL_DEVICE_LIBM m)
+endif()
 if(ATHRILL_DEVICE_STATIC_YAML)
   target_include_directories(athrill_device PRIVATE ${YAML_INCLUDE_DIRS})
-  target_link_libraries(athrill_device PUBLIC ${CMAKE_DL_LIBS} m ${ATHRILL_DEVICE_YAML_STATIC} Threads::Threads)
+  target_link_libraries(athrill_device PUBLIC ${CMAKE_DL_LIBS} ${ATHRILL_DEVICE_LIBM} ${ATHRILL_DEVICE_YAML_STATIC} Threads::Threads)
 else()
-  target_link_libraries(athrill_device PUBLIC ${CMAKE_DL_LIBS} m PkgConfig::YAML Threads::Threads)
+  target_link_libraries(athrill_device PUBLIC ${CMAKE_DL_LIBS} ${ATHRILL_DEVICE_LIBM} PkgConfig::YAML Threads::Threads)
+endif()
+# Native Windows (MSVC): POSIX headers the sources include (dlfcn.h, dirent.h,
+# pthread.h, the socket headers) map onto Win32 from compat/windows, and
+# unistd.h comes from Athrill core's compat headers when built inside a target.
+if(WIN32)
+  set(ATHRILL_DEVICE_WINDOWS_COMPAT_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/compat/windows")
+  if(DEFINED ATHRILL_WINDOWS_COMPAT_INCLUDE_DIR)
+    list(APPEND ATHRILL_DEVICE_WINDOWS_COMPAT_DIRS "${ATHRILL_WINDOWS_COMPAT_INCLUDE_DIR}")
+  endif()
+  target_include_directories(athrill_device BEFORE PRIVATE ${ATHRILL_DEVICE_WINDOWS_COMPAT_DIRS})
+  target_link_libraries(athrill_device PUBLIC ws2_32)
+  if(MSVC)
+    # <stdatomic.h> (the UART TCP rings) needs this switch on MSVC 17.5 and later.
+    target_compile_options(athrill_device PRIVATE /experimental:c11atomics)
+  endif()
 endif()
 
 # Dependency-free reference plugin used by board/boot checks.  Production

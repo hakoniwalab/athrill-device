@@ -34,6 +34,14 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+#ifdef _WIN32
+/* Winsock closes a socket with closesocket(); Sleep() takes milliseconds. */
+#define close_socket(fd)	closesocket(fd)
+#define usleep(us)		Sleep((DWORD)((us) / 1000U))
+#else
+#define close_socket(fd)	close(fd)
+#endif
+
 #define UART_TCP_RING_SIZE 65536U	/* power of two */
 #define UART_TCP_TX_SIZE 4096U
 
@@ -94,7 +102,7 @@ static void *receive_thread(void *arg)
 			put_into_ring(buffer, (uint32)received);
 		}
 		set_client(-1);
-		close(fd);
+		close_socket(fd);
 		printf("UART TCP: client disconnected\n");
 	}
 }
@@ -118,7 +126,7 @@ sint32 shakti_uart_tcp_open(uint32 port)
 		|| (listen(listen_fd, 1) != 0)
 		|| (pthread_create(&thread, NULL, receive_thread, NULL) != 0)) {
 		printf("ERROR: UART TCP: can not listen on 127.0.0.1:%u (errno=%d)\n", port, errno);
-		close(listen_fd);
+		close_socket(listen_fd);
 		listen_fd = -1;
 		return -1;
 	}
