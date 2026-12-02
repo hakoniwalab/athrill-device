@@ -119,6 +119,11 @@ if(WIN32)
   endif()
   target_include_directories(athrill_device BEFORE PRIVATE ${ATHRILL_DEVICE_WINDOWS_COMPAT_DIRS})
   target_link_libraries(athrill_device PUBLIC ws2_32)
+  # A static libyaml (vcpkg x64-windows-static) needs YAML_DECLARE_STATIC, or
+  # yaml.h declares its functions __declspec(dllimport).
+  if(ATHRILL_DEVICE_STATIC_YAML OR VCPKG_TARGET_TRIPLET MATCHES "-static")
+    target_compile_definitions(athrill_device PUBLIC YAML_DECLARE_STATIC)
+  endif()
   if(MSVC)
     # <stdatomic.h> (the UART TCP rings) needs this switch on MSVC 17.5 and later.
     target_compile_options(athrill_device PRIVATE /experimental:c11atomics)
@@ -143,6 +148,10 @@ set_target_properties(athrill_hakoniwa_sensor PROPERTIES
 
 if(BUILD_TESTING)
   find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  if(WIN32)
+    # The tests and the generated traceability tests use the same POSIX headers.
+    include_directories(BEFORE ${ATHRILL_DEVICE_WINDOWS_COMPAT_DIRS})
+  endif()
   set(TEST_DTB_DIR "${CMAKE_CURRENT_BINARY_DIR}/tests/dtb")
   execute_process(
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/make_test_dtbs.py"
