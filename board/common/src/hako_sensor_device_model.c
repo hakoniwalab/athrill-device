@@ -20,6 +20,11 @@
 #include <string.h>
 #ifndef ATHRILL_HAKONIWA_PASSIVE
 #include <unistd.h>
+#ifdef _WIN32
+#include <windows.h>
+/* Windows has no usleep: the waits below are 1 ms polls and short yields. */
+#define usleep(us) (Sleep((DWORD)((us) / 1000U)), 0)
+#endif
 #endif
 
 #define HAKO_ACTUATOR_ARMED 0x80U

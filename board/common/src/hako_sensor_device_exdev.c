@@ -45,6 +45,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#ifdef _WIN32
+#include <windows.h>
+/* Windows has no usleep: the waits below are 1 ms polls and short yields. */
+#define usleep(us) (Sleep((DWORD)((us) / 1000U)), 0)
+#endif
 
 #define DEFAULT_CPU_MHZ 100U
 #define TEST_GPS_EVERY 25U
