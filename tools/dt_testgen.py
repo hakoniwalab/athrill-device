@@ -2672,9 +2672,9 @@ def render_cmake(targets: list[dict[str, object]]) -> str:
             # A Windows object path must stay under 260 characters, and the long
             # board names made the object directory alone close to that.
             executable = "trace_bus_" + hashlib.sha1(executable.encode()).hexdigest()[:10]
-        source = str(target["source"])
+        source = Path(target["source"]).as_posix()
         lines.extend([
-            f"add_executable({executable} {json.dumps(source)})",
+            f"add_executable({executable} {json.dumps(source, ensure_ascii=False)})",
             f"target_compile_definitions({executable} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)",
             f"target_link_libraries({executable} PRIVATE athrill_device)",
         ])
