@@ -49,6 +49,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: PyYAML for the spec documents
         run: python3 -m pip install --user pyyaml
+      - name: Generated CMake path regression
+        run: python3 tests/test_dt_testgen_cmake.py
       - name: Committed generated tests match the generator
         run: python3 tools/gen_commit.py --check
       - name: Committed spec documents match the YAML
