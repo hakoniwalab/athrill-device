@@ -77,6 +77,18 @@ static void put_into_ring(const uint8 *data, uint32 size)
 	}
 }
 
+/*
+ * A UART sends a few bytes at a time. Without TCP_NODELAY, Nagle holds each small
+ * segment until the previous one is acknowledged, and a client that delays its
+ * ACKs (Linux: up to 40 ms) then adds that wait to every request/response.
+ */
+static void set_no_delay(int fd)
+{
+	int one = 1;
+
+	(void)setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, (const char *)&one, sizeof(one));
+}
+
 static void *receive_thread(void *arg)
 {
 	uint8 buffer[1024];
@@ -92,6 +104,7 @@ static void *receive_thread(void *arg)
 			}
 			return NULL;
 		}
+		set_no_delay(fd);
 		printf("UART TCP: client connected\n");
 		set_client(fd);
 		for (;;) {

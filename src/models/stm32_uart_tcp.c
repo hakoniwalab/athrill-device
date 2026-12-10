@@ -9,6 +9,7 @@
 #include <arpa/inet.h>
 #include <errno.h>
 #include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdio.h>
@@ -68,6 +69,18 @@ static void put_into_ring(UartTcpType *l, const uint8 *data, uint32 size)
 	}
 }
 
+/*
+ * A UART sends a few bytes at a time. Without TCP_NODELAY, Nagle holds each small
+ * segment until the previous one is acknowledged, and a client that delays its
+ * ACKs (Linux: up to 40 ms) then adds that wait to every request/response.
+ */
+static void set_no_delay(int fd)
+{
+	int one = 1;
+
+	(void)setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, (const char *)&one, sizeof(one));
+}
+
 static void *receive_thread(void *arg)
 {
 	UartTcpType *l = (UartTcpType *)arg;
@@ -83,6 +96,7 @@ static void *receive_thread(void *arg)
 			}
 			return NULL;
 		}
+		set_no_delay(fd);
 		printf("UART%u TCP: client connected\n", l->number);
 		set_client(l, fd);
 		for (;;) {
