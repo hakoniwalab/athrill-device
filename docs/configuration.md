@@ -28,6 +28,38 @@ advance at that virtual clock. The base `pixhawk4.dtb` keeps the node disabled a
 such edges, so SIH and bench runs need no plugin. Host-only link, channel,
 airframe, and trace settings remain in `device_config.txt`.
 
+## STM32 UART host links
+
+Configure a UART link in `device_config.txt`. Use the STM32 UART or USART
+number (1 through 8) for `<n>`.
+
+| Key | Meaning |
+| --- | --- |
+| `DEVICE_CONFIG_STM32_UART<n>_TCP_PORT` | Decimal port from 0 through 65535. `0` disables the link. For a nonzero port, Athrill listens on `127.0.0.1` and accepts one client at a time. |
+| `DEVICE_CONFIG_STM32_UART<n>_UDP_PEER_<k>` | One destination per key in `IPv4@port` form. Use consecutive keys starting at `1`, up to `8`. Use dotted decimal IPv4 without leading zeros in octets and a decimal port from 1 through 65535. |
+| `DEVICE_CONFIG_STM32_UART<n>_UDP_LISTEN_PORT` | Optional decimal listen port from 1 through 65535. Requires at least one UDP peer. |
+
+Athrill splits each configuration line at spaces, commas, and colons. Keep
+these characters out of values so each line has exactly one key and one value.
+TCP and UDP keys are mutually exclusive for the same UART, even when the TCP
+port is `0`. Invalid configurations stop startup.
+
+For example, to enable the TCP listener on USART2, use this line.
+
+```text
+DEVICE_CONFIG_STM32_UART2_TCP_PORT 5760
+```
+
+The following is a UDP configuration for USART2. UDP links come in a later
+version. A valid UDP configuration currently stops startup with
+`USART2: udp links come in a later version`.
+
+```text
+DEVICE_CONFIG_STM32_UART2_UDP_PEER_1 127.0.0.1@19410
+DEVICE_CONFIG_STM32_UART2_UDP_PEER_2 127.0.0.1@14550
+DEVICE_CONFIG_STM32_UART2_UDP_LISTEN_PORT 14560
+```
+
 ## DShot ESC host values
 
 The DShot ESC and its schedule fault model read these flight-specific values

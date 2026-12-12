@@ -1,8 +1,9 @@
 /*
  * STM32F7/H7 USART/UART (RM0410 34, RM0433 48; the register-compatible v2
  * block), one model per Devicetree node (st,stm32-usart / st,stm32-uart),
- * with the chip on its line as its Devicetree child (the GPS), or a TCP link
- * (DEVICE_CONFIG_STM32_UART<n>_TCP_PORT).
+ * with the chip on its line as its Devicetree child (the GPS), or a host
+ * TCP link (DEVICE_CONFIG_STM32_UART<n>_TCP_PORT). The _UDP_PEER_<k> and
+ * _UDP_LISTEN_PORT keys are parsed, but UDP links come in a later version.
  *
  * Ported unchanged from athrill-target-stm32's stm32_uart.c
  * (hakoniwalab/athrill-device#13 step 4-4): the transmitter (TDR, shift
@@ -35,6 +36,7 @@
  */
 #include "models.h"
 #include "athrill_protocol_uart.h"
+#include "stm32_uart_link.h"
 #include "stm32_uart_tcp.h"
 
 #include <stdio.h>
@@ -771,12 +773,38 @@ static void uart_destroy(void *instance)
 	free(u);
 }
 
+static sint32 uart_read_link(const Uart *u, Stm32UartLink *link)
+{
+	char key[64], error[128];
+	Stm32UartLinkValues values;
+	unsigned int peer;
+
+	(void)snprintf(key, sizeof(key), STM32_UART_TCP_PORT_KEY, u->number);
+	values.tcp_port = host_text(u, key);
+	for (peer = 0U; peer < STM32_UART_LINK_MAX_DESTINATIONS; peer++) {
+		(void)snprintf(key, sizeof(key), STM32_UART_UDP_PEER_KEY, u->number, peer + 1U);
+		values.udp_peers[peer] = host_text(u, key);
+	}
+	(void)snprintf(key, sizeof(key), STM32_UART_UDP_LISTEN_PORT_KEY, u->number);
+	values.udp_listen_port = host_text(u, key);
+	if (stm32_uart_link_parse(&values, u->number, link, error, sizeof(error)) != 0) {
+		fprintf(stderr, "%s\n", error);
+		return -1;
+	}
+	if (link->kind == STM32_UART_LINK_UDP) {
+		fprintf(stderr, "USART%u: udp links come in a later version\n", u->number);
+		return -1;
+	}
+	return 0;
+}
+
 static sint32 uart_connect(void *instance, const AthrillDeviceConnectArgs *args)
 {
 	Uart *u = instance;
-	char key[64];
-	uint32 port;
-	if (u->target_ops->time_now == NULL || u->target_ops->irq_set == NULL ||
+	Stm32UartLink link;
+
+	if (uart_read_link(u, &link) != 0 ||
+	    u->target_ops->time_now == NULL || u->target_ops->irq_set == NULL ||
 	    u->target_ops->irq_is_active == NULL || u->target_ops->end_batch == NULL ||
 	    u->target_ops->console_write == NULL ||
 	    args->resources->get_interrupt(args->context, NULL, 0U, &u->irq) != 0 ||
@@ -790,10 +818,8 @@ static sint32 uart_connect(void *instance, const AthrillDeviceConnectArgs *args)
 		u->chip = NULL;
 	}
 	/* a TCP link replaces the chip, as the target attached it after the board */
-	(void)snprintf(key, sizeof(key), "DEVICE_CONFIG_STM32_UART%u_TCP_PORT", u->number);
-	port = host_number(u, key, 0U);
-	if (port != 0U && port <= 65535U) {
-		u->tcp = stm32_uart_tcp_open(u->number, port);
+	if (link.kind == STM32_UART_LINK_TCP) {
+		u->tcp = stm32_uart_tcp_open(u->number, link.tcp_port);
 	}
 	return 0;
 }
