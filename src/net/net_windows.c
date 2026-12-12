@@ -275,7 +275,7 @@ int net_udp_open(NetAddr *bind, NetSocket *out)
 static int configure_tcp(SOCKET s, unsigned flags)
 {
 	if ((flags & NET_TCP_NODELAY) != 0) {
-		return set_socket_option(s, IPPROTO_TCP, TCP_NODELAY, 1);
+		(void)set_socket_option(s, IPPROTO_TCP, TCP_NODELAY, 1);
 	}
 	return NET_OK;
 }

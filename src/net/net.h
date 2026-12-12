@@ -64,8 +64,10 @@ int net_tcp_listen(NetAddr *bind, int backlog, NetSocket *out);
 int net_udp_open(NetAddr *bind, NetSocket *out);
 int net_local_addr(NetSocket s, NetAddr *out);
 
-/* Accepted and connected sockets are blocking. Both calls accept
- * NET_TCP_NODELAY. Connecting to a closed port can take seconds on Windows. */
+/* Accepted and connected sockets are blocking. If setting NET_TCP_NODELAY
+ * fails, both calls record the error for net_last_os_error() and still
+ * return NET_OK with the open socket in *out if all other steps succeed.
+ * Connecting to a closed port can take seconds on Windows. */
 int net_accept(NetSocket listener, unsigned flags, NetSocket *out);
 int net_tcp_connect(const NetAddr *to, unsigned flags, NetSocket *out);
 
@@ -90,7 +92,8 @@ void net_close(NetSocket *s);
 /* Windows rounds up to milliseconds and uses the system timer resolution. */
 void net_sleep_us(uint32_t us);
 
-/* The calling thread's last native error. Successful calls preserve it. */
+/* The calling thread's last native error. Successful calls preserve it
+ * except when net_accept() or net_tcp_connect() records a TCP_NODELAY error. */
 int net_last_os_error(void);
 const char *net_strerror(int err);
 

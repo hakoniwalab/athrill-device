@@ -267,7 +267,7 @@ static int configure_tcp(int fd, unsigned flags)
 	}
 #endif
 	if ((flags & NET_TCP_NODELAY) != 0) {
-		return set_socket_option(fd, IPPROTO_TCP, TCP_NODELAY, 1);
+		(void)set_socket_option(fd, IPPROTO_TCP, TCP_NODELAY, 1);
 	}
 	return NET_OK;
 }
