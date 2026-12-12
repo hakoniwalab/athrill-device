@@ -65,6 +65,13 @@ add_library(athrill_device STATIC
   src/sha256.c
   third_party/libfdt/libfdt.c)
 add_library(athrill-device::athrill-device ALIAS athrill_device)
+if(WIN32)
+  target_sources(athrill_device PRIVATE src/net/net_windows.c)
+else()
+  target_sources(athrill_device PRIVATE src/net/net_posix.c)
+endif()
+target_include_directories(athrill_device PRIVATE src/net)
+
 # Experiment, off by default: the runtime skips the ticks of models that
 # report a tick contract (docs/design/tick-skip.md), when the target also
 # passes the host value DEVICE_CONFIG_DEVICE_TICK_SKIP 1.
@@ -153,6 +160,17 @@ if(BUILD_TESTING)
     # The tests and the generated traceability tests use the same POSIX headers.
     include_directories(BEFORE ${ATHRILL_DEVICE_WINDOWS_COMPAT_DIRS})
   endif()
+
+  target_compile_definitions(athrill_device PRIVATE ATHRILL_DEVICE_NET_TESTING)
+  add_executable(test_net tests/test_net.c)
+  target_link_libraries(test_net PRIVATE athrill_device Threads::Threads)
+  target_include_directories(test_net PRIVATE src/net)
+  if(WIN32)
+    target_include_directories(test_net BEFORE PRIVATE compat/windows)
+  endif()
+  add_test(NAME net COMMAND test_net)
+  set_tests_properties(net PROPERTIES TIMEOUT 30)
+
   set(TEST_DTB_DIR "${CMAKE_CURRENT_BINARY_DIR}/tests/dtb")
   execute_process(
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/make_test_dtbs.py"
