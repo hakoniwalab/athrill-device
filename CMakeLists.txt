@@ -117,9 +117,8 @@ if(ATHRILL_DEVICE_STATIC_YAML)
 else()
   target_link_libraries(athrill_device PUBLIC ${CMAKE_DL_LIBS} ${ATHRILL_DEVICE_LIBM} PkgConfig::YAML Threads::Threads)
 endif()
-# Native Windows (MSVC): POSIX headers the sources include (dlfcn.h, dirent.h,
-# pthread.h, the socket headers) map onto Win32 from compat/windows, and
-# unistd.h comes from Athrill core's compat headers when built inside a target.
+# Native Windows (MSVC): dlfcn.h, dirent.h, and pthread.h map onto Win32 from
+# compat/windows, and unistd.h comes from Athrill core's compat headers.
 if(WIN32)
   set(ATHRILL_DEVICE_WINDOWS_COMPAT_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/compat/windows")
   if(DEFINED ATHRILL_WINDOWS_COMPAT_INCLUDE_DIR)

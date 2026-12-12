@@ -24,6 +24,11 @@ cmake --build build -j
 ctest --test-dir build --output-on-failure
 ```
 
+On native Windows (MSVC), the standalone build also needs the Athrill core's
+`unistd.h` and related headers via
+`-DATHRILL_WINDOWS_COMPAT_INCLUDE_DIR=<athrill>/src/osdep/windows/include`,
+which target builds pass automatically.
+
 `libfdt` is the read-only subset pinned to dtc v1.7.2 and used under its
 BSD-2-Clause option; its retained notice is in
 `LICENSES/BSD-2-Clause-libfdt.txt`.

@@ -23,24 +23,11 @@
  * SPDX-License-Identifier: MIT
  */
 #include "shakti_uart_tcp.h"
-#include <arpa/inet.h>
-#include <errno.h>
-#include <netinet/in.h>
-#include <netinet/tcp.h>
+#include "net.h"
+
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdio.h>
-#include <string.h>
-#include <sys/socket.h>
-#include <unistd.h>
-
-#ifdef _WIN32
-/* Winsock closes a socket with closesocket(); Sleep() takes milliseconds. */
-#define close_socket(fd)	closesocket(fd)
-#define usleep(us)		Sleep((DWORD)((us) / 1000U))
-#else
-#define close_socket(fd)	close(fd)
-#endif
 
 #define UART_TCP_RING_SIZE 65536U	/* power of two */
 #define UART_TCP_TX_SIZE 4096U
@@ -50,12 +37,12 @@ static atomic_uint rx_head;	/* next byte to take (consumer) */
 static atomic_uint rx_tail;	/* next byte to fill (producer) */
 static uint8 tx_buffer[UART_TCP_TX_SIZE];
 static uint32 tx_count;
-static int listen_fd = -1;
+static NetSocket listen_fd = { NET_SOCKET_INVALID_VALUE };
 static pthread_mutex_t client_mutex = PTHREAD_MUTEX_INITIALIZER;
-static int client_fd = -1;
+static NetSocket client_fd = { NET_SOCKET_INVALID_VALUE };
 static std_bool enabled = FALSE;
 
-static void set_client(int fd)
+static void set_client(NetSocket fd)
 {
 	pthread_mutex_lock(&client_mutex);
 	client_fd = fd;
@@ -70,77 +57,58 @@ static void put_into_ring(const uint8 *data, uint32 size)
 	for (index = 0U; index < size; index++) {
 		tail = atomic_load_explicit(&rx_tail, memory_order_relaxed);
 		while ((tail - atomic_load_explicit(&rx_head, memory_order_acquire)) >= UART_TCP_RING_SIZE) {
-			usleep(1000);
+			net_sleep_us(1000);
 		}
 		rx_ring[tail & (UART_TCP_RING_SIZE - 1U)] = data[index];
 		atomic_store_explicit(&rx_tail, tail + 1U, memory_order_release);
 	}
 }
 
-/*
- * A UART sends a few bytes at a time. Without TCP_NODELAY, Nagle holds each small
- * segment until the previous one is acknowledged, and a client that delays its
- * ACKs (Linux: up to 40 ms) then adds that wait to every request/response.
- */
-static void set_no_delay(int fd)
-{
-	int one = 1;
-
-	(void)setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, (const char *)&one, sizeof(one));
-}
-
 static void *receive_thread(void *arg)
 {
 	uint8 buffer[1024];
-	ssize_t received;
-	int fd;
+	long received;
+	NetSocket fd;
 
 	(void)arg;
 	for (;;) {
-		fd = accept(listen_fd, NULL, NULL);
-		if (fd < 0) {
-			if (errno == EINTR) {
-				continue;
-			}
+		if (net_accept(listen_fd, NET_TCP_NODELAY, &fd) != NET_OK) {
 			return NULL;
 		}
-		set_no_delay(fd);
 		printf("UART TCP: client connected\n");
 		set_client(fd);
 		for (;;) {
-			received = recv(fd, buffer, sizeof(buffer), 0);
+			received = net_recv(fd, buffer, sizeof(buffer));
 			if (received <= 0) {
 				break;
 			}
 			put_into_ring(buffer, (uint32)received);
 		}
-		set_client(-1);
-		close_socket(fd);
+		set_client(net_socket_invalid());
+		net_close(&fd);
 		printf("UART TCP: client disconnected\n");
 	}
 }
 
 sint32 shakti_uart_tcp_open(uint32 port)
 {
-	struct sockaddr_in address;
+	NetAddr a = { NET_LOOPBACK, (uint16_t)port };
 	pthread_t thread;
-	int reuse = 1;
+	int err;
 
-	listen_fd = socket(AF_INET, SOCK_STREAM, 0);
-	if (listen_fd < 0) {
+	if (net_init() != NET_OK) {
 		return -1;
 	}
-	(void)setsockopt(listen_fd, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse));
-	memset(&address, 0, sizeof(address));
-	address.sin_family = AF_INET;
-	address.sin_port = htons((uint16)port);
-	address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-	if ((bind(listen_fd, (struct sockaddr *)&address, sizeof(address)) != 0)
-		|| (listen(listen_fd, 1) != 0)
-		|| (pthread_create(&thread, NULL, receive_thread, NULL) != 0)) {
-		printf("ERROR: UART TCP: can not listen on 127.0.0.1:%u (errno=%d)\n", port, errno);
-		close_socket(listen_fd);
-		listen_fd = -1;
+	err = net_tcp_listen(&a, 1, &listen_fd);
+	if (err != NET_OK) {
+		printf("ERROR: UART TCP: can not listen on 127.0.0.1:%u (%s, os error %d)\n",
+			port, net_strerror(err), net_last_os_error());
+		return -1;
+	}
+	err = pthread_create(&thread, NULL, receive_thread, NULL);
+	if (err != 0) {
+		net_close(&listen_fd);
+		printf("ERROR: UART TCP: can not start receive thread (pthread error %d)\n", err);
 		return -1;
 	}
 	(void)pthread_detach(thread);
@@ -175,14 +143,14 @@ std_bool shakti_uart_tcp_get(uint8 *data)
 void shakti_uart_tcp_flush(void)
 {
 	uint32 sent = 0U;
-	ssize_t result;
+	long result;
 
 	if (tx_count == 0U) {
 		return;
 	}
 	pthread_mutex_lock(&client_mutex);
-	while ((client_fd >= 0) && (sent < tx_count)) {
-		result = send(client_fd, &tx_buffer[sent], tx_count - sent, 0);
+	while (net_socket_valid(client_fd) && (sent < tx_count)) {
+		result = net_send(client_fd, &tx_buffer[sent], tx_count - sent);
 		if (result <= 0) {
 			break;
 		}
