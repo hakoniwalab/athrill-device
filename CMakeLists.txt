@@ -55,6 +55,7 @@ add_library(athrill_device STATIC
   src/models/stm32_spi_bus.c
   src/models/stm32h7_spi.c
   src/models/stm32_uart.c
+  src/models/stm32_uart_link.c
   src/models/stm32_uart_tcp.c
   src/models/stm32_tim.c
   src/models/ublox_m8.c
@@ -598,6 +599,12 @@ if(BUILD_TESTING)
   add_test(NAME stm32-uart COMMAND test_stm32_uart)
   add_test(NAME stm32-uart-spec-gaps COMMAND test_stm32_uart spec-gaps)
   set_tests_properties(stm32-uart-spec-gaps PROPERTIES WILL_FAIL TRUE)
+
+  add_executable(test_stm32_uart_link tests/test_stm32_uart_link.c)
+  target_include_directories(test_stm32_uart_link PRIVATE src/models)
+  target_link_libraries(test_stm32_uart_link PRIVATE athrill_device)
+  add_test(NAME stm32-uart-link COMMAND test_stm32_uart_link
+    "${CMAKE_CURRENT_SOURCE_DIR}/docs/configuration.md")
 
   add_library(test_tick_skip_plugin MODULE tests/test_tick_skip_plugin.c)
   target_compile_definitions(test_tick_skip_plugin PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)

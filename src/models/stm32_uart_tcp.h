@@ -1,7 +1,8 @@
 /*
- * A UART line over TCP (DEVICE_CONFIG_STM32_UART<n>_TCP_PORT): Athrill listens
- * on 127.0.0.1, accepts one client at a time; what the client sends arrives
- * at the UART, what the UART sends goes to the client. Ported unchanged from
+ * A UART line over TCP (DEVICE_CONFIG_STM32_UART<n>_TCP_PORT). Athrill
+ * listens on 127.0.0.1 and accepts one client at a time; what the client
+ * sends arrives at the UART, what the UART sends goes to the client.
+ * UDP links come in a later version. Ported unchanged from
  * athrill-target-stm32's stm32_uart_tcp.c; the listener of a UART number is
  * opened once per process.
  * Copyright 2026 Hakoniwa Laboratory
