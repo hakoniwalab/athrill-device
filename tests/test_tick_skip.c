@@ -5,6 +5,7 @@
 #include "athrill_device_if.h"
 #include "test_check.h"
 
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -43,6 +44,9 @@
 #define CR1_RXNEIE (1U << 5)
 #define CR1_TCIE   (1U << 6)
 #define CR1_TXEIE  (1U << 7)
+#define ISR_RXNE   (1U << 5)
+/* USART1 on F7, with BRR 2 and 8N1. */
+#define UART_FRAME 40U
 
 typedef struct {
 	uint64 address;
@@ -62,6 +66,11 @@ typedef struct {
 	uint64 channel;
 	std_bool asserted;
 } DmaEvent;
+
+typedef struct {
+	uint64 stamp;
+	uint8 data;
+} ConsoleByte;
 
 /* a bus access a DMA model made through the target (address >= RAM_END: MMIO) */
 typedef struct {
@@ -89,6 +98,11 @@ typedef struct {
 	uint8 output[MAX_OUTPUT];
 	uint32 output_count;
 	uint32 end_batches;
+	ConsoleByte input[8];
+	uint32 input_next;
+	uint32 input_count;
+	uint32 input_reads;
+	char rx_path[256];
 	char tx_path[256];
 	char pwm_path[256];
 } Target;
@@ -190,6 +204,9 @@ static sint32 host_value(void *context, const char *key, const char **value)
 		*value = "1";
 	} else if (strcmp(key, "DEVICE_CONFIG_STM32_UART_TX_DMA") == 0) {
 		*value = "1";
+	} else if (strcmp(key, "DEVICE_CONFIG_STM32_UART_RX_FILE") == 0 &&
+		target->rx_path[0] != '\0') {
+		*value = target->rx_path;
 	} else if (strcmp(key, "DEVICE_CONFIG_STM32_UART_TX_FILE") == 0 &&
 		target->tx_path[0] != '\0') {
 		*value = target->tx_path;
@@ -210,6 +227,21 @@ static sint32 console_write(void *context, uint32 channel, uint8 data)
 	}
 	target->output[target->output_count++] = data;
 	return 0;
+}
+
+static std_bool console_read(void *context, uint32 channel, uint64 since, uint8 *data)
+{
+	Target *target = context;
+	TEST_CHECK(channel == 0U);
+	target->input_reads++;
+	while (target->input_next < target->input_count) {
+		const ConsoleByte *byte = &target->input[target->input_next++];
+		if (byte->stamp >= since) {
+			*data = byte->data;
+			return TRUE;
+		}
+	}
+	return FALSE;
 }
 
 static void end_batch(void *context)
@@ -1020,10 +1052,198 @@ static void contract_tests(const char *plugin_path)
 	puts("tick-skip-contract: ok");
 }
 
+static AthrillDeviceRuntime *build_console(Target *target, const AthrillDeviceTargetOps *ops)
+{
+	const AthrillDeviceHostValue opt_in = { ATHRILL_DEVICE_TICK_SKIP_HOST_VALUE, "1" };
+	const AthrillDeviceBuildOptions options = {
+		.dtb_path = TEST_DTB_DIR "/tick-skip-runtime.dtb",
+		.host_values = &opt_in,
+		.host_value_count = 1U,
+	};
+	AthrillDeviceRuntime *runtime = NULL;
+	TEST_CHECK(athrill_device_build(&options, ops, target, &runtime) == 0);
+	TEST_CHECK(athrill_device_reset(runtime) == 0);
+	write_one(target, UART_BASE + UART_BRR, 2U);
+	return runtime;
+}
+
+static uint64 console_tick(AthrillDeviceRuntime *runtime, Target *target, uint64 now)
+{
+	AthrillDeviceTickResult result;
+	target->now = now;
+	TEST_CHECK(athrill_device_tick(runtime, now, &result) == 0);
+	TEST_CHECK(result.can_skip);
+	return result.next_event_interval;
+}
+
+static void stamp_console(Target *target, uint8 data)
+{
+	TEST_CHECK(target->input_count < sizeof(target->input) / sizeof(target->input[0]));
+	target->input[target->input_count++] = (ConsoleByte){ target->now, data };
+}
+
+/* [ADV-UART-008.T1] Filter the stamps and deliver one byte per frame. */
+static void test_console_stamps(const AthrillDeviceTargetOps *ops)
+{
+	Target target = {0};
+	AthrillDeviceRuntime *runtime = build_console(&target, ops);
+	uint32 reads;
+
+	target.now = 90U;
+	write_one(&target, UART_BASE + UART_CR1, CR1_RE);
+	stamp_console(&target, 'x');
+	TEST_CHECK(athrill_device_console_arrived(runtime, 0U) == 0);
+	TEST_CHECK(console_tick(runtime, &target, 90U) == ATHRILL_DEVICE_NO_EVENT);
+	TEST_CHECK(target.input_reads == 0U);
+	target.now = 100U;
+	write_one(&target, UART_BASE + UART_CR1, CR1_UE | CR1_RE);
+	stamp_console(&target, 'a');
+	stamp_console(&target, 'b');
+	TEST_CHECK(athrill_device_console_arrived(runtime, 0U) == 0);
+	TEST_CHECK(console_tick(runtime, &target, 100U) == ATHRILL_DEVICE_NO_EVENT);
+	TEST_CHECK(target.input_next == 2U);
+	target.now = 110U;
+	stamp_console(&target, 'c');
+	/* Rewriting CR1 while listening keeps the original receiver start. */
+	write_one(&target, UART_BASE + UART_CR1, CR1_UE | CR1_RE);
+	reads = target.input_reads;
+	TEST_CHECK(athrill_device_console_arrived(runtime, 0U) == 0);
+	(void)console_tick(runtime, &target, 100U + UART_FRAME);
+	TEST_CHECK(target.input_reads == reads);
+	TEST_CHECK(read_one(&target, UART_BASE + UART_RDR) == 'a');
+	(void)console_tick(runtime, &target, 100U + UART_FRAME);
+	TEST_CHECK(read_one(&target, UART_BASE + UART_RDR) == 'b');
+	TEST_CHECK(console_tick(runtime, &target, 101U + UART_FRAME) == UART_FRAME - 1U);
+	(void)console_tick(runtime, &target, 100U + 2U * UART_FRAME - 1U);
+	TEST_CHECK((read_one(&target, UART_BASE + UART_ISR) & ISR_RXNE) == 0U);
+	(void)console_tick(runtime, &target, 100U + 2U * UART_FRAME);
+	TEST_CHECK(read_one(&target, UART_BASE + UART_RDR) == 'c');
+	TEST_CHECK(console_tick(runtime, &target, 100U + 3U * UART_FRAME) == ATHRILL_DEVICE_NO_EVENT);
+	athrill_device_destroy(runtime);
+}
+
+/* [ADV-UART-008.T2] RE going low and high starts a new receive window. */
+static void test_console_reenable(const AthrillDeviceTargetOps *ops)
+{
+	Target target = {0};
+	AthrillDeviceRuntime *runtime = build_console(&target, ops);
+
+	target.now = 100U;
+	write_one(&target, UART_BASE + UART_CR1, CR1_UE | CR1_RE);
+	stamp_console(&target, 'a');
+	stamp_console(&target, 'x');
+	TEST_CHECK(read_one(&target, UART_BASE + UART_RDR) == 'a');
+	target.now++;
+	write_one(&target, UART_BASE + UART_CR1, CR1_UE);
+	stamp_console(&target, 'y');
+	TEST_CHECK(athrill_device_console_arrived(runtime, 0U) == 0);
+	TEST_CHECK(console_tick(runtime, &target, 200U) == ATHRILL_DEVICE_NO_EVENT);
+	TEST_CHECK(target.input_next == 1U);
+	write_one(&target, UART_BASE + UART_CR1, CR1_UE | CR1_RE);
+	target.now++;
+	stamp_console(&target, 'b');
+	TEST_CHECK(read_one(&target, UART_BASE + UART_RDR) == 'b');
+	TEST_CHECK(target.input_next == 4U);
+	athrill_device_destroy(runtime);
+}
+
+/* [ADV-UART-008.T3] Debugger input queued before RE and file input have priority. */
+static void test_console_priority(const AthrillDeviceTargetOps *ops)
+{
+	Target target = {0};
+	AthrillDeviceRuntime *runtime;
+	FILE *file;
+
+	(void)snprintf(target.rx_path, sizeof(target.rx_path),
+		TEST_TMP_DIR "/athrill-console-input-%ld.bin", (long)getpid());
+	file = fopen(target.rx_path, "wb");
+	TEST_CHECK(file != NULL);
+	TEST_CHECK(fputc('f', file) == 'f');
+	TEST_CHECK(fclose(file) == 0);
+	runtime = build_console(&target, ops);
+	TEST_CHECK(athrill_device_console_input(runtime, 0U, 'd') == 0);
+	target.now = 100U;
+	write_one(&target, UART_BASE + UART_CR1, CR1_UE | CR1_RE);
+	stamp_console(&target, 't');
+	TEST_CHECK(athrill_device_console_arrived(runtime, 0U) == 0);
+	TEST_CHECK(read_one(&target, UART_BASE + UART_RDR) == 'd');
+	target.now += UART_FRAME;
+	TEST_CHECK(read_one(&target, UART_BASE + UART_RDR) == 'f');
+	target.now += UART_FRAME - 1U;
+	TEST_CHECK((read_one(&target, UART_BASE + UART_ISR) & ISR_RXNE) == 0U);
+	TEST_CHECK(target.input_reads == 0U);
+	target.now++;
+	TEST_CHECK(read_one(&target, UART_BASE + UART_RDR) == 't');
+	athrill_device_destroy(runtime);
+	TEST_CHECK(unlink(target.rx_path) == 0);
+}
+
+/* [ADV-UART-008.T4] Both ABI checks protect the optional operation. */
+static void test_console_legacy(const AthrillDeviceTargetOps *ops)
+{
+	AthrillDeviceTargetOps legacy[] = { *ops, *ops };
+
+	legacy[0].struct_size = offsetof(AthrillDeviceTargetOps, console_read);
+	legacy[1].abi_minor = 24U;
+	for (size_t i = 0U; i < sizeof(legacy) / sizeof(legacy[0]); i++) {
+		Target target = {0};
+		AthrillDeviceRuntime *runtime = build_console(&target, &legacy[i]);
+		TEST_CHECK(athrill_device_console_input(runtime, 0U, 'd') == 0);
+		write_one(&target, UART_BASE + UART_CR1, CR1_UE | CR1_RE);
+		stamp_console(&target, 'x');
+		TEST_CHECK(read_one(&target, UART_BASE + UART_RDR) == 'd');
+		TEST_CHECK(athrill_device_console_arrived(runtime, 0U) == 0);
+		TEST_CHECK(console_tick(runtime, &target, UART_FRAME) == ATHRILL_DEVICE_NO_EVENT);
+		TEST_CHECK((read_one(&target, UART_BASE + UART_ISR) & ISR_RXNE) == 0U);
+		TEST_CHECK(target.input_reads == 0U);
+		athrill_device_destroy(runtime);
+	}
+}
+
+/* [ADV-UART-008.T5] A notification wakes a deadline UART with no pending event. */
+static void test_console_wake(const AthrillDeviceTargetOps *ops)
+{
+	Target target = {0};
+	AthrillDeviceRuntime *runtime = build_console(&target, ops);
+	uint32 reads;
+
+	write_one(&target, UART_BASE + UART_CR1, CR1_UE | CR1_RE | CR1_RXNEIE);
+	TEST_CHECK(console_tick(runtime, &target, 0U) == ATHRILL_DEVICE_NO_EVENT);
+	TEST_CHECK(target.input_reads == 1U);
+	TEST_CHECK(athrill_device_console_arrived(runtime, 1U) == -1);
+	TEST_CHECK(athrill_device_console_arrived(runtime, (uint32)-1) == -1);
+	TEST_CHECK(athrill_device_console_arrived(NULL, 0U) == -1);
+	TEST_CHECK(console_tick(runtime, &target, 99U) == ATHRILL_DEVICE_NO_EVENT);
+#ifdef TEST_TICK_SKIP_COMPILED
+	TEST_CHECK(target.input_reads == 1U);
+#endif
+	target.now = 100U;
+	stamp_console(&target, 'a');
+	reads = target.input_reads;
+	TEST_CHECK(athrill_device_console_arrived(runtime, 0U) == 0);
+	(void)console_tick(runtime, &target, 100U);
+	TEST_CHECK(target.input_reads == reads + 1U);
+	TEST_CHECK(target.irq_count == 1U);
+	TEST_CHECK(target.irq[0].time == 100U);
+	TEST_CHECK(read_one(&target, UART_BASE + UART_RDR) == 'a');
+	athrill_device_destroy(runtime);
+}
+
+static void console_input_tests(void)
+{
+	AthrillDeviceTargetOps ops = target_ops;
+	ops.console_read = console_read;
+	test_console_stamps(&ops);
+	test_console_reenable(&ops);
+	test_console_priority(&ops);
+	test_console_legacy(&ops);
+	test_console_wake(&ops);
+}
+
 int main(int argc, char **argv)
 {
 	if (argc < 2) {
-		fprintf(stderr, "usage: %s directed|random|pwm|contract [plugin]\n", argv[0]);
+		fprintf(stderr, "usage: %s directed|random|pwm|dshot|console-input|contract [plugin]\n", argv[0]);
 		return EXIT_FAILURE;
 	}
 	if (strcmp(argv[1], "directed") == 0) {
@@ -1034,6 +1254,8 @@ int main(int argc, char **argv)
 		pwm_preload();
 	} else if (strcmp(argv[1], "dshot") == 0) {
 		dshot();
+	} else if (strcmp(argv[1], "console-input") == 0) {
+		console_input_tests();
 	} else if (strcmp(argv[1], "contract") == 0 && argc == 3) {
 		contract_tests(argv[2]);
 	} else {

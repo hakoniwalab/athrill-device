@@ -29,7 +29,7 @@ typedef int std_bool; /* same size as Athrill std_types.h */
 #endif
 
 #define ATHRILL_DEVICE_ABI_MAJOR       1U
-#define ATHRILL_DEVICE_ABI_MINOR       24U
+#define ATHRILL_DEVICE_ABI_MINOR       25U
 #define ATHRILL_DEVICE_NO_EVENT        ((uint64)-1)
 #define ATHRILL_DEVICE_MAX_SPEC_CELLS  8U
 #define ATHRILL_DEVICE_PLUGIN_MAGIC    0x41544450U /* "ATDP" */
@@ -490,6 +490,12 @@ typedef struct AthrillDeviceTargetOps {
 	 * check target_ops->abi_minor >= 23 before calling; when the field is
 	 * absent the model has no reset capability and must not dereference it. */
 	void (*request_system_reset)(void *target, uint32 reason);
+	/* Optional, added in ABI 1.25. On the CPU thread, discard terminal bytes
+	 * stamped before since and consume the oldest remaining byte. Return TRUE
+	 * and set data if a byte was read, or FALSE if none is available. The UART
+	 * passes its receiver start clock as since. Check abi_minor, struct_size
+	 * and the callback before calling. Channel 0 is the console. */
+	std_bool (*console_read)(void *target, uint32 channel, uint64 since, uint8 *data);
 } AthrillDeviceTargetOps;
 
 typedef struct AthrillDeviceResourceOps {
@@ -588,7 +594,8 @@ typedef struct AthrillDeviceResourceOps {
 	 * serial): the model that is console channel's receiver gets each
 	 * character athrill_device_console_input hands the runtime; receive
 	 * returns -1 when it cannot take one (its input queue is full). The
-	 * last listener of a channel takes it. */
+	 * last listener of a channel takes it and is woken by
+	 * athrill_device_console_arrived when terminal input is available. */
 	sint32 (*console_listen)(void *context, uint32 channel,
 	                         sint32 (*receive)(void *instance, uint8 data),
 	                         void *instance);
@@ -745,10 +752,15 @@ sint32 athrill_device_gpio_drive(AthrillDeviceRuntime *runtime,
                                  const char *provider_path, uint32 pin, std_bool level);
 sint32 athrill_device_gpio_level(AthrillDeviceRuntime *runtime,
                                  const char *provider_path, uint32 pin, std_bool *level);
-/* Added in ABI 1.17: a character of the host's console input (channel 0
+/* Added in ABI 1.17: a character of debugger input (channel 0
  * is the console) to its listener; -1 when there is none or it is full. */
 sint32 athrill_device_console_input(AthrillDeviceRuntime *runtime, uint32 channel,
                                     uint8 data);
+/* Added in ABI 1.25. After stamping terminal bytes, the target calls this
+ * on the CPU thread to request a tick for the channel's console listener.
+ * The listener can then pull input with console_read. Returns 0 on success
+ * or -1 when the channel has no listener or the arguments are invalid. */
+sint32 athrill_device_console_arrived(AthrillDeviceRuntime *runtime, uint32 channel);
 /* A 32-bit cell of a property of the first enabled node with the
  * compatible (for a target's own nodes, e.g. the NVIC's line count);
  * -1 when there is no such node, property or cell. */

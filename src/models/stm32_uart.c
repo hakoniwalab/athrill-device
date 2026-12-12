@@ -11,7 +11,8 @@
  * (RDR, RXNE, characters a frame apart, input waiting for an enabled
  * receiver), TX/RX DMA (CR3 DMAT/DMAR), the console (its output to the host
  * console and DEVICE_CONFIG_STM32_UART_TX_FILE, its input from the debugger
- * and DEVICE_CONFIG_STM32_UART_RX_FILE after DEVICE_CONFIG_STM32_UART_RX_DELAY_MS),
+ * and DEVICE_CONFIG_STM32_UART_RX_FILE after DEVICE_CONFIG_STM32_UART_RX_DELAY_MS,
+ * plus stamped terminal input via the optional ABI 1.25 console_read),
  * the interrupt as a level made pending again by the tick.
  * DEVICE_CONFIG_STM32_UART_TX_INSTANT (nonzero, console UART only): a character
  * leaves the shift register at once (TXE and TC without the frame time), so a
@@ -111,6 +112,8 @@ struct Uart {
 	std_bool rxne;
 	uint32 rdr;
 	uint64 rx_next;		/* the earliest clock of the next character */
+	uint64 rx_start;	/* the clock at which UE and RE became set */
+	uint64 rx_terminal_next;	/* a terminal byte waits a frame from the last arrival */
 	uint64 now;
 	uint32 asserted;	/* the interrupt line as last seen */
 	/* input waiting to arrive */
@@ -125,9 +128,10 @@ struct Uart {
 	AthrillUartProtocol *protocol;
 	/* the console (DEVICE_CONFIG_STM32_CONSOLE_UART, 3 by default) */
 	std_bool console;
+	std_bool (*console_read)(void *target, uint32 channel, uint64 since, uint8 *data);
 	FILE *rx_file;
 	FILE *tx_file;
-	std_bool rx_file_at_end;
+	uint64 rx_file_poll;	/* next poll after EOF, or zero if the file is ready to read */
 	uint64 rx_file_start;
 	std_bool tx_dma_enabled;
 	/* DMA request lines (ABI 1.14) */
@@ -314,8 +318,7 @@ static void shift_out(Uart *u, uint8 data, uint64 start)
 /*
  * Input waits for an enabled receiver (UE and RE). Reception does not depend
  * on RXNEIE or DMAR (RM0410 34.5.3, RM0433 48.5.6), so a polling driver
- * receives too. Input that comes before RE is set waits in the queue, as when
- * typing before the prompt.
+ * receives too. Debugger input can wait in the queue before RE is set.
  */
 static std_bool listening(const Uart *u)
 {
@@ -324,31 +327,37 @@ static std_bool listening(const Uart *u)
 
 static std_bool input_available(const Uart *u)
 {
-	return (u->input_count != 0U) || (u->console && (u->rx_file != NULL) && !u->rx_file_at_end);
+	return (u->input_count != 0U) || (u->rx_file != NULL && u->rx_file_poll == 0U);
 }
 
-/* The next input character of the UART (its queue, then the console's file), if any. */
+/* [ADV-UART-008] Read the queue, then the file, then stamped terminal input. */
 static std_bool next_input(Uart *u, uint8 *data)
 {
-	int c;
-
 	if (u->input_count != 0U) {
 		*data = u->input[u->input_head];
 		u->input_head = (u->input_head + 1U) % INPUT_QUEUE_SIZE;
 		u->input_count--;
 		return TRUE;
 	}
-	if (!u->console || (u->rx_file == NULL) || u->rx_file_at_end) {
-		return FALSE;
-	}
-	c = fgetc(u->rx_file);
-	if (c == EOF) {
+	if (u->rx_file != NULL && u->rx_file_poll == 0U) {
+		int c = fgetc(u->rx_file);
+		if (c != EOF) {
+			*data = (uint8)c;
+			return TRUE;
+		}
 		clearerr(u->rx_file);
-		u->rx_file_at_end = TRUE;
-		return FALSE;
+		u->rx_file_poll = u->now + RX_FILE_POLL_CLOCKS;
+		if (u->console_read == NULL) {
+			/* Preserve the existing receive delay after EOF for legacy targets. */
+			u->rx_next = u->rx_file_poll;
+		}
 	}
-	*data = (uint8)c;
-	return TRUE;
+	if (u->console_read != NULL && u->now >= u->rx_terminal_next &&
+	    u->console_read(u->target, 0U, u->rx_start, data)) {
+		u->rx_next = u->now;
+		return TRUE;
+	}
+	return FALSE;
 }
 
 /* The DMA requests follow DMAT/TE/TXE and DMAR/RXNE; the DMA is told each
@@ -394,27 +403,25 @@ static void advance_to(Uart *u, uint64 now)
 	/* TXE requests move at most the shift-register byte and one TDR byte. */
 	update_requests(u);
 	/* end of the input file: look for appended data from time to time */
-	if (u->console && u->rx_file_at_end && (now >= u->rx_next)) {
-		u->rx_file_at_end = FALSE;
+	if (u->rx_file_poll != 0U && now >= u->rx_file_poll) {
+		u->rx_file_poll = 0U;
 	}
 	/* A DMA request stays asserted while RDR is full (a level: the stream
 	 * takes it when it is enabled later). */
 	update_requests(u);
-	if (listening(u) && !u->rxne && (now >= u->rx_next) && input_available(u)) {
-		if (next_input(u, &data)) {
-			/* the character in RDR; with DMAR the stream reading RDR may take it at once */
-			u->rdr = data;
-			u->rxne = TRUE;
-			update_requests(u);
-			if (!u->rxne && (u->rx_next < now)) {
-				/* taken: the next character is a frame after this one arrived */
-				u->rx_next = now;
-			}
-			u->rx_next += frame_clocks(u);
+	if (listening(u) && !u->rxne && (now >= u->rx_next) && next_input(u, &data)) {
+		uint64 frame;
+		/* the character in RDR; with DMAR the stream reading RDR may take it at once */
+		u->rdr = data;
+		u->rxne = TRUE;
+		update_requests(u);
+		if (!u->rxne && u->rx_next < now) {
+			/* taken: the next character is a frame after this one arrived */
+			u->rx_next = now;
 		}
-		else {
-			u->rx_next = now + RX_FILE_POLL_CLOCKS;
-		}
+		frame = frame_clocks(u);
+		u->rx_next += frame;
+		u->rx_terminal_next = now + frame;
 	}
 	u->advancing = FALSE;
 }
@@ -528,7 +535,12 @@ static void write_register(Uart *u, uint32 offset, uint32 value, uint32 mask)
 		break;
 	}
 	if (offset < USART_REGS_SIZE) {
+		std_bool was_listening = offset == USART_CR1 && u->console && listening(u);
 		u->regs[offset / 4U] = (u->regs[offset / 4U] & ~mask) | (value & mask);
+		/* [ADV-UART-008] Bytes stamped before this receiver start are never read. */
+		if (offset == USART_CR1 && u->console && !was_listening && listening(u)) {
+			u->rx_start = u->now;
+		}
 	}
 	if ((offset == USART_CR1) && ((reg(u, USART_CR1) & CR1_UE) == 0U)) {
 		/* UE = 0 resets the transmitter and the receiver */
@@ -842,6 +854,8 @@ static sint32 uart_reset(void *instance)
 	u->rxne = FALSE;
 	u->rdr = 0U;
 	u->rx_next = 0U;
+	u->rx_start = 0U;
+	u->rx_terminal_next = 0U;
 	u->now = 0U;
 	u->asserted = 0U;
 	u->input_head = 0U;
@@ -853,8 +867,13 @@ static sint32 uart_reset(void *instance)
 	u->console = (u->number == console) ? TRUE : FALSE;
 	u->tx_instant = u->console &&
 		(host_number(u, "DEVICE_CONFIG_STM32_UART_TX_INSTANT", 0U) != 0U);
-	u->rx_file_at_end = FALSE;
+	u->rx_file_poll = 0U;
+	u->console_read = NULL;
 	if (u->console) {
+		if (u->target_ops->abi_minor >= 25U &&
+		    u->target_ops->struct_size >= offsetof(AthrillDeviceTargetOps, console_read) + sizeof(u->console_read)) {
+			u->console_read = u->target_ops->console_read;
+		}
 		/* the console UART takes the host's console input (channel 0) */
 		if (u->resources != NULL && u->resources->console_listen != NULL) {
 			(void)u->resources->console_listen(u->context, 0U, console_receive, u);
@@ -933,11 +952,23 @@ static sint32 uart_tick(void *instance, uint64 now, AthrillDeviceTickResult *res
 	if (u->tx_dma_enabled && ((reg(u, USART_CR3) & CR3_DMAT) != 0U) && (u->tdr_full || u->sending)) {
 		report_interval(result, u, u->shift_end);
 	}
-	if (listening(u) && !u->rxne && input_available(u)) {
-		report_interval(result, u, u->rx_next);
-	}
-	else if (u->console && u->rx_file_at_end && listening(u)) {
-		report_interval(result, u, u->rx_next);
+	if (listening(u)) {
+		/* [ADV-UART-008] Once a frame is due, an empty terminal needs no
+		 * deadline. console_arrived requests a tick when more bytes are stamped. */
+		if (!u->rxne) {
+			if (input_available(u)) {
+				report_interval(result, u, u->rx_next);
+			}
+			else if (u->console_read != NULL) {
+				uint64 at = u->rx_terminal_next > u->rx_next ? u->rx_terminal_next : u->rx_next;
+				if (now < at) {
+					report_interval(result, u, at);
+				}
+			}
+		}
+		if (u->rx_file_poll != 0U) {
+			report_interval(result, u, u->rx_file_poll);
+		}
 	}
 	uart_tick_contract(u, result);
 	return 0;
