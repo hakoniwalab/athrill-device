@@ -164,6 +164,28 @@ Reset calls model reset hooks in construction order; destruction and failed
 build rollback happen in reverse order. The DTB buffer and plugin libraries
 remain alive until every model is destroyed.
 
+### Console input
+
+The console model registers its channel with `console_listen`. The last
+listener registered for a channel receives the debugger bytes passed to
+`athrill_device_console_input`. The STM32 console UART queues these bytes,
+including bytes sent before the receiver is enabled.
+
+ABI 1.25 appends the optional `console_read` operation to
+`AthrillDeviceTargetOps`. The target calls `athrill_device_console_arrived`
+on the CPU thread after stamping new terminal bytes. It requests a tick
+for the registered listener, even when the runtime normally skips that tick.
+It returns `-1` if the channel has no listener. The STM32 console UART uses
+channel 0 and checks the table's ABI minor, size, and callback before reading.
+
+The UART records the receiver start clock whenever UE and RE first become set
+together. It receives one byte at a time while the receiver is enabled and RDR
+is empty, taking queued input first, then `DEVICE_CONFIG_STM32_UART_RX_FILE`,
+then terminal input. `console_read` uses the receiver start clock to discard
+older bytes and consume the oldest eligible byte. Bytes stamped before the
+receiver start are never read. A byte stamped at that clock is eligible.
+Disabling and re-enabling the receiver establishes a new start clock.
+
 ## Common interface draft: `athrill_device_if.h`
 
 This is the proposed public ABI, not an implementation copied from current

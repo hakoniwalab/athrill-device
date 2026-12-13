@@ -135,7 +135,8 @@ Each model reports `DEADLINE` only when skipping its tick provably changes nothi
   - it is not linked over TCP (that link is polled every tick);
   - no interrupt line is high;
   - nothing is being sent: the end of a frame writes the console or file and moves the DMA requests at a time that is reported as an event only when its interrupt is enabled.
-- Asks for a tick on every register access, and on input from its chip or from the console.
+- Asks for a tick on every register access and on input from its chip or the debugger.
+  The target requests a tick via `athrill_device_console_arrived` after stamping new terminal input.
 
 Athrill STM32 with its JIT, the same binary, the option off and on:
 

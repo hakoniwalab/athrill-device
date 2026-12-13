@@ -97,3 +97,30 @@
   - id: ADV-UART-007.T2
     stimulus: peer-line with baud 0, 9 data bits, parity 3, 3 stop bits, inverted 2, and only four cells.
     expect: Each construction is refused.
+
+- id: ADV-UART-008
+  statement: The STM32 console UART reads input while UE and RE are both set and RDR is empty, one character time apart.
+    It takes queued input first, then RX file input, then stamped terminal input from the optional ABI 1.25 host operation.
+    Bytes stamped before the latest receiver start are never read. Terminal arrivals request a tick for an idle listener.
+  source:
+    devicetree: "none (console UART selected by DEVICE_CONFIG_STM32_CONSOLE_UART)"
+    manual: "toppers/athrill#104; athrill-device ABI 1.25 console_read and athrill_device_console_arrived"
+  scope: Firmware can receive terminal keystrokes through its console UART.
+  verification: unit
+  applies_to: uart-controller
+  tests:
+  - id: ADV-UART-008.T1
+    stimulus: Stamp bytes before, at, and after enabling the receiver, then hold and empty RDR across consecutive frames.
+    expect: Only bytes stamped at or after receiver start arrive, in order, a frame apart and only when RDR is empty.
+  - id: ADV-UART-008.T2
+    stimulus: Leave terminal input unread, disable reception, stamp another byte, and then re-enable reception.
+    expect: The new receiver start discards both older bytes.
+  - id: ADV-UART-008.T3
+    stimulus: Queue a debugger byte before enabling reception, with RX file and terminal input also available.
+    expect: The UART delivers the debugger byte, the file byte, then the terminal byte.
+  - id: ADV-UART-008.T4
+    stimulus: Use a target ops table with the old size or old ABI minor, with debugger and terminal input waiting.
+    expect: Debugger input arrives and the terminal read callback is never called.
+  - id: ADV-UART-008.T5
+    stimulus: With tick skipping active and no UART deadline, stamp terminal input and notify the runtime.
+    expect: The UART requests no idle ticks and raises an RX interrupt on the tick after notification.

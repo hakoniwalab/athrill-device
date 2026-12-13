@@ -168,6 +168,7 @@ struct AthrillDeviceRuntime {
 	/* ABI 1.17: the console input's receivers by channel */
 	sint32 (*console_receive[CONSOLE_CHANNELS])(void *instance, uint8 data);
 	void *console_instance[CONSOLE_CHANNELS];
+	NodeRecord *console_listener[CONSOLE_CHANNELS];
 #ifdef ATHRILL_DEVICE_TICK_SKIP
 	/* the host value ATHRILL_DEVICE_TICK_SKIP_HOST_VALUE was 1: the contracts are used */
 	std_bool tick_skip;
@@ -216,9 +217,8 @@ static int abi_header_ok(uint32 major, uint32 minor, uint32 size,
 
 static int target_abi_header_ok(uint32 major, uint32 minor, uint32 size)
 {
-	/* ABI 1.10 appended console_write and end_batch to AthrillDeviceTargetOps
-	 * (REQUIRED): the size check refuses a target table without them. */
-	return abi_header_ok(major, minor, size, sizeof(AthrillDeviceTargetOps));
+	/* Keep the existing target ABI prefix. ABI 1.25's terminal read is optional. */
+	return abi_header_ok(major, minor, size, offsetof(AthrillDeviceTargetOps, console_read));
 }
 
 static sint32 noop_create(const AthrillDeviceCreateArgs *args, void **instance)
@@ -1446,6 +1446,7 @@ static sint32 resource_console_listen(void *context, uint32 channel,
 	}
 	node->runtime->console_receive[channel] = receive;
 	node->runtime->console_instance[channel] = instance;
+	node->runtime->console_listener[channel] = node;
 	return 0;
 }
 
@@ -3489,7 +3490,6 @@ sint32 athrill_device_gpio_level(AthrillDeviceRuntime *runtime,
 	return 0;
 }
 
-/* ABI 1.17: a character of the host's console input to its listener. */
 sint32 athrill_device_target_node_u32(AthrillDeviceRuntime *runtime,
                                       const char *compatible, const char *property,
                                       uint32 index, uint32 *value)
@@ -3527,6 +3527,7 @@ sint32 athrill_device_target_node_u32(AthrillDeviceRuntime *runtime,
 	return -1;
 }
 
+/* ABI 1.17: a debugger character to the console listener. */
 sint32 athrill_device_console_input(AthrillDeviceRuntime *runtime, uint32 channel,
 	uint8 data)
 {
@@ -3535,4 +3536,14 @@ sint32 athrill_device_console_input(AthrillDeviceRuntime *runtime, uint32 channe
 		return -1;
 	}
 	return runtime->console_receive[channel](runtime->console_instance[channel], data);
+}
+
+sint32 athrill_device_console_arrived(AthrillDeviceRuntime *runtime, uint32 channel)
+{
+	if (runtime == NULL || channel >= CONSOLE_CHANNELS ||
+	    runtime->console_listener[channel] == NULL) {
+		return -1;
+	}
+	resource_request_tick(runtime->console_listener[channel]);
+	return 0;
 }
