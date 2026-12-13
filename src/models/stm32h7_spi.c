@@ -42,10 +42,10 @@
 
 /* Register interpretation: offsets and bits come from the bindings,
  * resolved once at the first instance. */
-static uint32 CR1_OFFSET, CR2_OFFSET, CFG1_OFFSET, IER_OFFSET, SR_OFFSET, IFCR_OFFSET, TXDR_OFFSET, RXDR_OFFSET;
+static uint32 CR1_OFFSET, CR2_OFFSET, CFG1_OFFSET, CFG2_OFFSET, IER_OFFSET, SR_OFFSET, IFCR_OFFSET, TXDR_OFFSET, RXDR_OFFSET;
 static uint32 CR1_SPE, CR1_CSTART, CR1_CSUSP, SR_RXP, SR_TXP, SR_EOT, SR_TXTF, SR_SUSP, SR_TXC, IER_EOTIE;
 static uint32 CR2_TSIZE, SR_CTSIZE_SHIFT, IFCR_EOTC, IFCR_TXTFC, IFCR_SUSPC, CFG1_DSIZE;
-static uint32 CFG1_TXDMAEN, CFG1_RXDMAEN;
+static uint32 CFG1_TXDMAEN, CFG1_RXDMAEN, CFG2_LSBFRST;
 static uint32 spi_regs;				/* register window (bytes) */
 static uint32 reset_values[SPI_WORDS];	/* by word */
 static std_bool bound;
@@ -56,6 +56,7 @@ static void bind_registers(void)
 		BIND_OFFSET(CR1),
 		BIND_OFFSET(CR2),
 		BIND_OFFSET(CFG1),
+		BIND_OFFSET(CFG2),
 		BIND_OFFSET(IER),
 		BIND_OFFSET(SR),
 		BIND_OFFSET(IFCR),
@@ -79,6 +80,7 @@ static void bind_registers(void)
 		BIND_MASK(CFG1, DSIZE),
 		BIND_MASK(CFG1, TXDMAEN),
 		BIND_MASK(CFG1, RXDMAEN),
+		BIND_MASK(CFG2, LSBFRST),
 	};
 	if (bound) {
 		return;
@@ -139,15 +141,34 @@ static uint8 pop(H7SpiType *s)
 	return value;
 }
 
+/* The bits of a frame in reverse order: bit 0 swaps with bit (bits - 1). */
+static uint32 reverse_bits(uint32 frame, uint32 bits)
+{
+	uint32 reversed = 0U;
+	uint32 i;
+
+	for (i = 0U; i < bits; i++) {
+		reversed = (reversed << 1) | ((frame >> i) & 1U);
+	}
+	return reversed;
+}
+
 /* [ADV-SPI-H7-016BIT] A data register access holds whole frames (CFG1 DSIZE);
  * on the wire each frame goes most significant bit first (CFG2 LSBFRST = 0,
  * the reset value, RM0433 50.4.7), so the bytes of a frame wider than eight
  * bits leave high byte first, and the bytes received are put back into the
  * frame the same way before they enter the RxFIFO in register (little-endian)
- * order. Eight-bit frames are unchanged. */
+ * order. Eight-bit frames are unchanged.
+ * [ADV-SPI-H7-LSBFRST] With CFG2 LSBFRST = 1 (RM0433 50.4.7, 50.11.4) each
+ * frame goes least significant bit first: its bits are reversed and then
+ * sent most significant bit first, so bit 0 leads and a frame wider than
+ * eight bits leaves low byte first. The received frame is reversed back, the
+ * first bit received being bit 0. A chip sees each byte as it arrives on the
+ * wire. Frames are handled in whole bytes, as above. */
 static uint32 exchange(H7SpiType *s, uint32 size, uint32 value, std_bool queue)
 {
 	uint32 dsize = s->regs[CFG1_OFFSET / 4U] & CFG1_DSIZE;
+	std_bool lsb_first = (s->regs[CFG2_OFFSET / 4U] & CFG2_LSBFRST) != 0U;
 	uint32 frame_bytes = (dsize + 8U) / 8U;
 	uint32 response = 0U;
 	uint32 start;
@@ -156,19 +177,29 @@ static uint32 exchange(H7SpiType *s, uint32 size, uint32 value, std_bool queue)
 		frame_bytes = 1U;
 	}
 	for (start = 0U; start < size; start += frame_bytes) {
+		uint32 bits = 8U * frame_bytes;
+		uint32 mask = (bits >= 32U) ? 0xFFFFFFFFU : ((1U << bits) - 1U);
+		uint32 frame = (value >> (8U * start)) & mask;
+		uint32 received = 0U;
 		uint32 j = frame_bytes;
 
+		if (lsb_first) {
+			frame = reverse_bits(frame, bits);
+		}
 		while (j > 0U) {
-			uint32 i = start + j - 1U;
 			uint8 byte = stm32_spi_bus_exchange(&s->bus,
-				(uint8)(value >> (8U * i)));
+				(uint8)(frame >> (8U * (j - 1U))));
 
-			response |= (uint32)byte << (8U * i);
+			received |= (uint32)byte << (8U * (j - 1U));
 			j--;
 		}
+		if (lsb_first) {
+			received = reverse_bits(received, bits);
+		}
+		response |= received << (8U * start);
 		if (queue) {
 			for (j = 0U; j < frame_bytes; j++) {
-				push(s, (uint8)(response >> (8U * (start + j))));
+				push(s, (uint8)(received >> (8U * j)));
 			}
 		}
 	}

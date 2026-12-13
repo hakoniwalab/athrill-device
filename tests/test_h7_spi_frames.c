@@ -6,6 +6,15 @@
  *   (0xAB then 0xCD) read back from RXDR as 0xABCD.
  * - DSIZE 8 with a 16-bit access (two packed frames): frame 1 = low byte first, so 0x00 then 0x72;
  *   the received 0xAB, 0xCD read back as 0xCDAB (unchanged behaviour).
+ * STM32H7 SPI LSB-first frames (ADV-SPI-H7-LSBFRST, #171). RM0433 Rev 9 50.4.7 and 50.11.4: with CFG2 LSBFRST
+ * (bit 23) = 1 each frame is sent and received least significant bit first. A chip reads each byte MSB first, so
+ * the byte it sees is the wire's next eight frame bits in reverse order. Expected:
+ * - DSIZE 16, LSBFRST 1: TXDR 0x1234 sends frame bits 0..15 in that order: bits 0..7 (0x34) reversed = 0x2C,
+ *   then bits 8..15 (0x12) reversed = 0x48. Received 0xAB, 0xCD are frame bits 0..7 and 8..15 in wire order:
+ *   0xAB reversed = 0xD5 is the low byte, 0xCD reversed = 0xB3 the high byte: RXDR 0xB3D5.
+ * - DSIZE 8, LSBFRST 1, a 16-bit access (two packed frames): frame 1 is 0x34 -> 0x2C, frame 2 is 0x12 -> 0x48;
+ *   received frame 1 = 0xD5, frame 2 = 0xB3: RXDR 0xB3D5 (the same bytes as one LSB-first 16-bit frame).
+ * - DSIZE 16, LSBFRST 0 after LSBFRST 1: back to high byte first (0x12, 0x34) and RXDR 0xABCD.
  * The older header of the copied harness: STM32H7 SPI TSIZE/end-of-transfer behaviour for issue #112.
  *
  * Sources for the expectations below:
@@ -34,6 +43,9 @@
 #define TXDR       0x20U
 #define RXDR       0x30U
 #define CFG1       0x08U
+#define CFG2       0x0CU
+
+#define LSBFRST    (1U << 23)
 
 #define SPE        (1U << 0)
 #define CSTART     (1U << 9)
@@ -196,14 +208,20 @@ static void write_reg(uint32 offset, uint32 size, uint32 value)
 	TEST_CHECK(model->mmio->write(device, SPI2 + offset, size, value) == 0);
 }
 
-static void transfer(uint32 dsize, uint32 frames, uint32 value)
+static void transfer_cfg2(uint32 dsize, uint32 cfg2, uint32 frames, uint32 value)
 {
 	TEST_CHECK(model->reset(device) == 0);
 	write_reg(CFG1, 4U, dsize);
+	write_reg(CFG2, 4U, cfg2);
 	write_reg(CR2, 4U, frames);
 	write_reg(CR1, 4U, SPE | CSTART);
 	cs_edge(cs_instance, FALSE);	/* chip select low */
 	write_reg(TXDR, 2U, value);
+}
+
+static void transfer(uint32 dsize, uint32 frames, uint32 value)
+{
+	transfer_cfg2(dsize, 0U, frames, value);
 }
 
 static void test_16bit_frame(void)
@@ -226,8 +244,50 @@ static void test_8bit_packed(void)
 	cs_edge(cs_instance, TRUE);
 }
 
-int main(void)
+static void test_16bit_lsb_first(void)
 {
+	transfer_cfg2(15U, LSBFRST, 1U, 0x1234U);
+	CHECK_EQ("16-bit LSB first: bytes on MOSI", mosi_count, 2U);
+	CHECK_EQ("16-bit LSB first: first MOSI byte is bits 0..7 reversed", mosi_seen[0], 0x2CU);
+	CHECK_EQ("16-bit LSB first: second MOSI byte is bits 8..15 reversed", mosi_seen[1], 0x48U);
+	CHECK_EQ("16-bit LSB first: RXDR", read_reg(RXDR, 2U), 0xB3D5U);
+	cs_edge(cs_instance, TRUE);
+}
+
+static void test_8bit_lsb_first(void)
+{
+	transfer_cfg2(7U, LSBFRST, 2U, 0x1234U);
+	CHECK_EQ("8-bit LSB first: bytes on MOSI", mosi_count, 2U);
+	CHECK_EQ("8-bit LSB first: frame 1 reversed", mosi_seen[0], 0x2CU);
+	CHECK_EQ("8-bit LSB first: frame 2 reversed", mosi_seen[1], 0x48U);
+	CHECK_EQ("8-bit LSB first: RXDR", read_reg(RXDR, 2U), 0xB3D5U);
+	cs_edge(cs_instance, TRUE);
+}
+
+static void test_lsb_first_cleared(void)
+{
+	transfer_cfg2(15U, LSBFRST, 1U, 0x1234U);
+	cs_edge(cs_instance, TRUE);
+	(void)read_reg(RXDR, 2U);
+	write_reg(CR1, 4U, 0U);			/* SPE off: CFG2 may change */
+	write_reg(CFG2, 4U, 0U);
+	write_reg(CR2, 4U, 1U);
+	write_reg(CR1, 4U, SPE | CSTART);
+	cs_edge(cs_instance, FALSE);
+	write_reg(TXDR, 2U, 0x1234U);
+	CHECK_EQ("LSBFRST cleared: first MOSI byte is the high byte", mosi_seen[0], 0x12U);
+	CHECK_EQ("LSBFRST cleared: second MOSI byte", mosi_seen[1], 0x34U);
+	CHECK_EQ("LSBFRST cleared: RXDR", read_reg(RXDR, 2U), 0xABCDU);
+	cs_edge(cs_instance, TRUE);
+}
+
+/* No argument: every check. "016bit" (ADV-SPI-H7-016BIT.T1) or "lsbfrst"
+ * (ADV-SPI-H7-LSBFRST.T1): only that item's checks. */
+int main(int argc, char **argv)
+{
+	std_bool all = (argc < 2);
+	std_bool msb = all || (strcmp(argv[1], "016bit") == 0);
+	std_bool lsb = all || (strcmp(argv[1], "lsbfrst") == 0);
 	AthrillDeviceTargetOps target_ops;
 	AthrillDeviceNodeOps node_ops = {
 		ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
@@ -265,8 +325,16 @@ int main(void)
 	TEST_CHECK(model->create(&args, &device) == 0);
 	TEST_CHECK(model->connect(device, &connect) == 0);
 	TEST_CHECK(cs_edge != NULL);
-	test_16bit_frame();
-	test_8bit_packed();
+	TEST_CHECK(msb || lsb);
+	if (msb) {
+		test_16bit_frame();
+		test_8bit_packed();
+	}
+	if (lsb) {
+		test_16bit_lsb_first();
+		test_8bit_lsb_first();
+		test_lsb_first_cleared();
+	}
 	model->destroy(device);
 	printf("h7-spi-frames: %d checks, %d failures\n", checks, failures);
 	return failures == 0 ? 0 : 1;
