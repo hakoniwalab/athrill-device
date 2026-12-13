@@ -97,9 +97,10 @@ if(HAKO_SENSOR_DEVICE_BUILD_INPROC)
   if(NOT EXISTS "${HAKO_DRONE_SOURCE_DIR}/include/aircraft/interfaces/rotor_count.hpp")
     message(FATAL_ERROR "HAKO_DRONE_SOURCE_DIR (or HAKO_DRONE_ROOT) needs the Drone v5.2.0 or later public headers")
   endif()
-  # nlohmann/json: the Drone source tree's copy, else one on CMAKE_PREFIX_PATH (the Hakoniwa core install has it).
+  # Look for nlohmann/json in the Drone source tree and on CMAKE_PREFIX_PATH.
   find_path(HAKO_NLOHMANN_JSON_INCLUDE_DIR nlohmann/json.hpp
-    HINTS "${HAKO_DRONE_SOURCE_DIR}/thirdparty/nolman/single_include")
+    HINTS "${HAKO_DRONE_SOURCE_DIR}/thirdparty/nolman/single_include"
+    DOC "Include directory containing nlohmann/json.hpp")
   if(NOT HAKO_NLOHMANN_JSON_INCLUDE_DIR)
     message(FATAL_ERROR "nlohmann/json.hpp not found: set HAKO_NLOHMANN_JSON_INCLUDE_DIR")
   endif()
@@ -114,8 +115,16 @@ if(HAKO_SENSOR_DEVICE_BUILD_INPROC)
     set(HAKO_DRONE_PLATFORM_DIR "${HAKO_DRONE_ROOT}/lnx")
     set(HAKO_DRONE_SERVICE_LIBRARY "${HAKO_DRONE_PLATFORM_DIR}/libhako_service_c.so")
     set(HAKO_DRONE_MUJOCO_LIBRARY "${HAKO_DRONE_PLATFORM_DIR}/libmujoco.so.3.16.0")
+  elseif(WIN32)
+    set(HAKO_DRONE_PLATFORM_DIR "${HAKO_DRONE_ROOT}/win")
+    set(HAKO_DRONE_SERVICE_LIBRARY "${HAKO_DRONE_PLATFORM_DIR}/hako_service_c.dll")
+    set(HAKO_DRONE_SERVICE_IMPLIB "${HAKO_DRONE_PLATFORM_DIR}/hako_service_c.lib")
+    set(HAKO_DRONE_MUJOCO_LIBRARY "${HAKO_DRONE_PLATFORM_DIR}/mujoco.dll")
+    if(NOT EXISTS "${HAKO_DRONE_SERVICE_IMPLIB}")
+      message(FATAL_ERROR "Hakoniwa Drone import library not found: ${HAKO_DRONE_SERVICE_IMPLIB}. Use the republished v5.2.0 win.zip or later.")
+    endif()
   else()
-    message(FATAL_ERROR "The in-process build supports the macOS (mac.zip) and Linux (lnx.zip) releases")
+    message(FATAL_ERROR "The in-process build supports the macOS (mac.zip), Linux (lnx.zip), and Windows (win.zip) releases")
   endif()
   if(NOT EXISTS "${HAKO_DRONE_SERVICE_LIBRARY}" OR NOT EXISTS "${HAKO_DRONE_MUJOCO_LIBRARY}")
     message(FATAL_ERROR "Hakoniwa Drone release libraries were not found under ${HAKO_DRONE_PLATFORM_DIR}")
@@ -155,6 +164,8 @@ if(HAKO_SENSOR_DEVICE_BUILD_INPROC)
   function(configure_hako_inproc_target target)
     if(APPLE)
       target_link_libraries(${target} PRIVATE "${HAKO_DRONE_SERVICE_LIBRARY}")
+    elseif(WIN32)
+      target_link_libraries(${target} PRIVATE "${HAKO_DRONE_SERVICE_IMPLIB}")
     else()
       # by name, so the plugin needs libhako_service_c.so and finds the copy beside it ($ORIGIN)
       target_link_directories(${target} PRIVATE "${HAKO_DRONE_PLATFORM_DIR}")
@@ -171,6 +182,9 @@ if(HAKO_SENSOR_DEVICE_BUILD_INPROC)
       "${HAKO_PDU_REGISTRY_DIR}/pdu/types")
     target_compile_features(${target} PRIVATE cxx_std_17)
     target_compile_definitions(${target} PRIVATE HAKO_ENABLE_SENSOR_MODEL_V2)
+    if(MSVC)
+      target_compile_options(${target} PRIVATE /utf-8)
+    endif()
     if(HAKO_SENSOR_DEVICE_SENSOR_HOST)
       target_sources(${target} PRIVATE src/hako_sensor_host_runtime.cpp
         "${HAKONIWA_SENSOR_ADAPTER_DIR}/src/host/sensor_host.cpp"
@@ -194,8 +208,8 @@ if(HAKO_SENSOR_DEVICE_BUILD_INPROC)
         target_link_libraries(${target} PRIVATE ${HAKO_SENSOR_DEVICE_IMPLEMENTATION_LIBRARIES})
       endif()
     endif()
-    # Both release libraries find each other beside them (@loader_path on macOS, $ORIGIN on Linux), so
-    # keep them beside each consumer.
+    # Keep both runtime libraries beside each consumer. macOS and Linux resolve them via
+    # @loader_path and $ORIGIN, respectively. Athrill on Windows needs the Drone win/ directory on PATH.
     add_custom_command(TARGET ${target} POST_BUILD
       COMMAND ${CMAKE_COMMAND} -E copy_if_different
         "${HAKO_DRONE_SERVICE_LIBRARY}" "$<TARGET_FILE_DIR:${target}>"
