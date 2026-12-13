@@ -17,7 +17,7 @@ enum {
 	TRUNCATED_SIZE = 2048,
 	TX_SIZE = 4096,	/* the link's output buffer, as in stm32_uart_udp.c */
 	QUIET_MS = 100,
-	QUIET_CLOCKS = 100
+	QUIET_CLOCKS = 216000	/* 1 ms at 216 MHz, the shortest quiet time */
 };
 
 static uint64 test_clock;	/* the guest clock the tests pass to poll */
@@ -303,17 +303,17 @@ static void test_grouping(void)
 	/* Bytes that keep coming stay in the buffer. */
 	stm32_uart_udp_transmit(link, 'a');
 	stm32_uart_udp_transmit(link, 'b');
-	poll_at(link, 1000U);
+	poll_at(link, 1000000U);
 	stm32_uart_udp_transmit(link, 'c');
-	poll_at(link, 1050U);
-	poll_at(link, 1050U + QUIET_CLOCKS - 1U);
+	poll_at(link, 1000050U);
+	poll_at(link, 1000050U + QUIET_CLOCKS - 1U);
 	expect_nothing(first);
 	expect_nothing(second);
 	/* The line goes quiet: one datagram, the same at both destinations. */
-	poll_at(link, 1050U + QUIET_CLOCKS);
+	poll_at(link, 1000050U + QUIET_CLOCKS);
 	expect_datagram(first, sender, "abc", 3U);
 	expect_datagram(second, sender, "abc", 3U);
-	poll_at(link, 5000U);
+	poll_at(link, 2000000U);
 	expect_nothing(first);
 	/* A full buffer leaves at once, without a poll. */
 	for (int i = 0; i < TX_SIZE; i++) {
@@ -322,10 +322,10 @@ static void test_grouping(void)
 	expect_size(first, TX_SIZE, 'x');
 	expect_size(second, TX_SIZE, 'x');
 	stm32_uart_udp_transmit(link, 'y');
-	poll_at(link, 6000U);
-	poll_at(link, 6000U + QUIET_CLOCKS - 1U);
+	poll_at(link, 3000000U);
+	poll_at(link, 3000000U + QUIET_CLOCKS - 1U);
 	expect_nothing(first);
-	poll_at(link, 6000U + QUIET_CLOCKS);
+	poll_at(link, 3000000U + QUIET_CLOCKS);
 	expect_datagram(first, sender, "y", 1U);
 	expect_datagram(second, sender, "y", 1U);
 	net_close(&second);

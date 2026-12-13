@@ -123,6 +123,7 @@ struct Uart {
 	void *chip;
 	UartTcp *tcp;
 	UartUdp *udp;
+	uint64 udp_quiet_min;	/* 1 ms of guest time (DEVICE_CPU_FREQ) */
 	AthrillChannel *channel;
 	AthrillUartProtocol *protocol;
 	/* the console (DEVICE_CONFIG_STM32_CONSOLE_UART, 3 by default) */
@@ -837,6 +838,7 @@ static sint32 uart_reset(void *instance)
 	uint32 console = host_number(u, "DEVICE_CONFIG_STM32_CONSOLE_UART", 3U);
 	uint32 rx_delay_ms = host_number(u, "DEVICE_CONFIG_STM32_UART_RX_DELAY_MS", 0U);
 	uint32 mhz = host_number(u, "DEVICE_CPU_FREQ", 216U);
+	u->udp_quiet_min = (uint64)mhz * 1000U;
 	channel_disconnect(u);
 	close_files(u);
 	memset(u->regs, 0, sizeof(u->regs));
@@ -924,8 +926,17 @@ static sint32 uart_tick(void *instance, uint64 now, AthrillDeviceTickResult *res
 		stm32_uart_tcp_poll(u->tcp, chip_send, u);
 	}
 	else if (u->udp != NULL) {
-		/* a datagram leaves after 16 quiet character times */
-		stm32_uart_udp_poll(u->udp, chip_send, u, now, 16U * frame_clocks(u));
+		/*
+		 * a datagram leaves once the line has been quiet for 1 ms of guest
+		 * time or 16 character times, whichever is longer: the guest can
+		 * hold back the last byte of a packet for its own CPU time, which
+		 * does not depend on the baud rate
+		 */
+		uint64 quiet = 16U * frame_clocks(u);
+		if (quiet < u->udp_quiet_min) {
+			quiet = u->udp_quiet_min;
+		}
+		stm32_uart_udp_poll(u->udp, chip_send, u, now, quiet);
 	}
 	cr1 = reg(u, USART_CR1);
 	advance_to(u, now);

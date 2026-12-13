@@ -54,9 +54,9 @@ UDP uses one socket for both sending and receiving. Athrill binds it to
 `127.0.0.1` when every peer is in `127.x.x.x`, or to `0.0.0.0` when any peer
 is outside that range. Windows Firewall asks for permission when Athrill binds
 to `0.0.0.0`. Athrill collects what the guest transmits and sends it when the
-line goes quiet for 16 character times of guest time, or when 4096 bytes are
-waiting, so a MAVLink packet usually leaves as one datagram. Every peer gets
-the same datagrams. Replies to the bound port reach the UART.
+line has been quiet for 1 ms of guest time or 16 character times, whichever is
+longer, or when 4096 bytes are waiting, so a MAVLink packet usually leaves as
+one datagram. Every peer gets the same datagrams. Replies to the bound port reach the UART.
 `_UDP_LISTEN_PORT` fixes that port. If the key is omitted,
 the OS picks a port and Athrill logs it. The link keeps working if a peer is
 down or starts later.
