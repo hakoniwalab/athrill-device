@@ -57,6 +57,7 @@ add_library(athrill_device STATIC
   src/models/stm32_uart.c
   src/models/stm32_uart_link.c
   src/models/stm32_uart_tcp.c
+  src/models/stm32_uart_udp.c
   src/models/stm32_tim.c
   src/models/ublox_m8.c
   src/models/crsf_receiver.c
@@ -622,6 +623,15 @@ if(BUILD_TESTING)
   target_link_libraries(test_stm32_uart_link PRIVATE athrill_device)
   add_test(NAME stm32-uart-link COMMAND test_stm32_uart_link
     "${CMAKE_CURRENT_SOURCE_DIR}/docs/configuration.md")
+
+  add_executable(test_stm32_uart_udp tests/test_stm32_uart_udp.c)
+  target_compile_definitions(test_stm32_uart_udp PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_include_directories(test_stm32_uart_udp PRIVATE src/models src/net)
+  target_link_libraries(test_stm32_uart_udp PRIVATE athrill_device Threads::Threads)
+  if(WIN32)
+    target_include_directories(test_stm32_uart_udp BEFORE PRIVATE compat/windows)
+  endif()
+  add_test(NAME stm32-uart-udp COMMAND test_stm32_uart_udp)
 
   add_library(test_tick_skip_plugin MODULE tests/test_tick_skip_plugin.c)
   target_compile_definitions(test_tick_skip_plugin PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
