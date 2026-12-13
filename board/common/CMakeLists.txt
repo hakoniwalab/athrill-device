@@ -36,14 +36,31 @@ endif()
 
 function(configure_hako_dual_abi_target target)
   target_link_libraries(${target} PRIVATE hako_sensor_device_core)
-  target_include_directories(${target} PRIVATE
-    "$<$<COMPILE_LANGUAGE:C>:${ATHRILL_SRC_DIR}/inc>"
-    "$<$<COMPILE_LANGUAGE:C>:${ATHRILL_SRC_DIR}/lib>"
-    "$<$<COMPILE_LANGUAGE:C>:${ATHRILL_SRC_DIR}/cpu>"
-    "$<$<COMPILE_LANGUAGE:C>:${ATHRILL_SRC_DIR}/device/mpu>"
-    "$<$<COMPILE_LANGUAGE:C>:${ATHRILL_SRC_DIR}/device/peripheral/serial/fifo>"
-    # Windows: Athrill's POSIX header stand-ins (unistd.h, sys/time.h).
-    "$<$<AND:$<COMPILE_LANGUAGE:C>,$<PLATFORM_ID:Windows>>:${ATHRILL_SRC_DIR}/osdep/windows/include>")
+  # Athrill's headers are for the C sources only.
+  set(athrill_c_includes
+    "${ATHRILL_SRC_DIR}/inc"
+    "${ATHRILL_SRC_DIR}/lib"
+    "${ATHRILL_SRC_DIR}/cpu"
+    "${ATHRILL_SRC_DIR}/device/mpu"
+    "${ATHRILL_SRC_DIR}/device/peripheral/serial/fifo")
+  if(WIN32)
+    # Athrill's POSIX header stand-ins (unistd.h, sys/time.h).
+    list(APPEND athrill_c_includes "${ATHRILL_SRC_DIR}/osdep/windows/include")
+  endif()
+  if(CMAKE_GENERATOR MATCHES "Visual Studio")
+    # Visual Studio generators cannot give $<COMPILE_LANGUAGE:C> include directories to the C
+    # files of a target that also has C++ files, so put them on the C sources themselves.
+    get_target_property(target_sources ${target} SOURCES)
+    foreach(source IN LISTS target_sources)
+      if(source MATCHES "\\.c$")
+        set_property(SOURCE "${source}" APPEND PROPERTY INCLUDE_DIRECTORIES ${athrill_c_includes})
+      endif()
+    endforeach()
+  else()
+    foreach(dir IN LISTS athrill_c_includes)
+      target_include_directories(${target} PRIVATE "$<$<COMPILE_LANGUAGE:C>:${dir}>")
+    endforeach()
+  endif()
   target_compile_definitions(${target} PRIVATE
     ATHRILL_EXT_DEVICE $<$<NOT:$<PLATFORM_ID:Windows>>:OS_LINUX> ATHRILL_ADDRESS_WIDTH=${ATHRILL_ADDRESS_WIDTH})
   if(APPLE)
