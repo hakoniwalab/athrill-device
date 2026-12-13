@@ -57,6 +57,7 @@ add_library(athrill_device STATIC
   src/models/stm32_uart.c
   src/models/stm32_uart_link.c
   src/models/stm32_uart_tcp.c
+  src/models/stm32_uart_udp.c
   src/models/stm32_tim.c
   src/models/ublox_m8.c
   src/models/crsf_receiver.c
@@ -65,6 +66,13 @@ add_library(athrill_device STATIC
   src/sha256.c
   third_party/libfdt/libfdt.c)
 add_library(athrill-device::athrill-device ALIAS athrill_device)
+if(WIN32)
+  target_sources(athrill_device PRIVATE src/net/net_windows.c)
+else()
+  target_sources(athrill_device PRIVATE src/net/net_posix.c)
+endif()
+target_include_directories(athrill_device PRIVATE src/net)
+
 # Experiment, off by default: the runtime skips the ticks of models that
 # report a tick contract (docs/design/tick-skip.md), when the target also
 # passes the host value DEVICE_CONFIG_DEVICE_TICK_SKIP 1.
@@ -110,9 +118,8 @@ if(ATHRILL_DEVICE_STATIC_YAML)
 else()
   target_link_libraries(athrill_device PUBLIC ${CMAKE_DL_LIBS} ${ATHRILL_DEVICE_LIBM} PkgConfig::YAML Threads::Threads)
 endif()
-# Native Windows (MSVC): POSIX headers the sources include (dlfcn.h, dirent.h,
-# pthread.h, the socket headers) map onto Win32 from compat/windows, and
-# unistd.h comes from Athrill core's compat headers when built inside a target.
+# Native Windows (MSVC): dlfcn.h, dirent.h, and pthread.h map onto Win32 from
+# compat/windows, and unistd.h comes from Athrill core's compat headers.
 if(WIN32)
   set(ATHRILL_DEVICE_WINDOWS_COMPAT_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/compat/windows")
   if(DEFINED ATHRILL_WINDOWS_COMPAT_INCLUDE_DIR)
@@ -153,6 +160,17 @@ if(BUILD_TESTING)
     # The tests and the generated traceability tests use the same POSIX headers.
     include_directories(BEFORE ${ATHRILL_DEVICE_WINDOWS_COMPAT_DIRS})
   endif()
+
+  target_compile_definitions(athrill_device PRIVATE ATHRILL_DEVICE_NET_TESTING)
+  add_executable(test_net tests/test_net.c)
+  target_link_libraries(test_net PRIVATE athrill_device Threads::Threads)
+  target_include_directories(test_net PRIVATE src/net)
+  if(WIN32)
+    target_include_directories(test_net BEFORE PRIVATE compat/windows)
+  endif()
+  add_test(NAME net COMMAND test_net)
+  set_tests_properties(net PROPERTIES TIMEOUT 30)
+
   set(TEST_DTB_DIR "${CMAKE_CURRENT_BINARY_DIR}/tests/dtb")
   execute_process(
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/make_test_dtbs.py"
@@ -605,6 +623,15 @@ if(BUILD_TESTING)
   target_link_libraries(test_stm32_uart_link PRIVATE athrill_device)
   add_test(NAME stm32-uart-link COMMAND test_stm32_uart_link
     "${CMAKE_CURRENT_SOURCE_DIR}/docs/configuration.md")
+
+  add_executable(test_stm32_uart_udp tests/test_stm32_uart_udp.c)
+  target_compile_definitions(test_stm32_uart_udp PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_include_directories(test_stm32_uart_udp PRIVATE src/models src/net)
+  target_link_libraries(test_stm32_uart_udp PRIVATE athrill_device Threads::Threads)
+  if(WIN32)
+    target_include_directories(test_stm32_uart_udp BEFORE PRIVATE compat/windows)
+  endif()
+  add_test(NAME stm32-uart-udp COMMAND test_stm32_uart_udp)
 
   add_library(test_tick_skip_plugin MODULE tests/test_tick_skip_plugin.c)
   target_compile_definitions(test_tick_skip_plugin PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)

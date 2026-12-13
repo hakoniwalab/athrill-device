@@ -2,8 +2,8 @@
  * STM32F7/H7 USART/UART (RM0410 34, RM0433 48; the register-compatible v2
  * block), one model per Devicetree node (st,stm32-usart / st,stm32-uart),
  * with the chip on its line as its Devicetree child (the GPS), or a host
- * TCP link (DEVICE_CONFIG_STM32_UART<n>_TCP_PORT). The _UDP_PEER_<k> and
- * _UDP_LISTEN_PORT keys are parsed, but UDP links come in a later version.
+ * TCP or UDP link (DEVICE_CONFIG_STM32_UART<n>_TCP_PORT or _UDP_PEER_<k>,
+ * with an optional _UDP_LISTEN_PORT for UDP).
  *
  * Ported unchanged from athrill-target-stm32's stm32_uart.c
  * (hakoniwalab/athrill-device#13 step 4-4): the transmitter (TDR, shift
@@ -39,6 +39,7 @@
 #include "athrill_protocol_uart.h"
 #include "stm32_uart_link.h"
 #include "stm32_uart_tcp.h"
+#include "stm32_uart_udp.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -120,10 +121,12 @@ struct Uart {
 	uint8 input[INPUT_QUEUE_SIZE];
 	uint32 input_head;
 	uint32 input_count;
-	/* the chip on the line: the Devicetree child, or the TCP link */
+	/* the chip on the line: the Devicetree child, or a host link */
 	const AthrillDeviceUartPeripheralOps *chip_ops;
 	void *chip;
 	UartTcp *tcp;
+	UartUdp *udp;
+	uint64 udp_quiet_min;	/* 1 ms of guest time (DEVICE_CPU_FREQ) */
 	AthrillChannel *channel;
 	AthrillUartProtocol *protocol;
 	/* the console (DEVICE_CONFIG_STM32_CONSOLE_UART, 3 by default) */
@@ -226,6 +229,10 @@ static sint32 channel_child_receive(void *context, uint8 data,
 		stm32_uart_tcp_transmit(u->tcp, data);
 		return 0;
 	}
+	if (u->udp != NULL) {
+		stm32_uart_udp_transmit(u->udp, data);
+		return 0;
+	}
 	return u->chip_ops->receive_byte(u->chip, data);
 }
 
@@ -254,7 +261,8 @@ static std_bool channel_connect(Uart *u)
 	AthrillChannelConfig config = {0};
 	AthrillUartTiming timing;
 	uint64 ticks;
-	if (u->tcp == NULL && (u->chip_ops == NULL || u->chip_ops->receive_byte == NULL)) {
+	if (u->tcp == NULL && u->udp == NULL &&
+	    (u->chip_ops == NULL || u->chip_ops->receive_byte == NULL)) {
 		return FALSE;
 	}
 	ticks = frame_clocks(u);
@@ -308,7 +316,7 @@ static void shift_out(Uart *u, uint8 data, uint64 start)
 			(void)fputc(data, u->tx_file);
 		}
 	}
-	/* A console/file sink and a TCP attachment may observe the same line. */
+	/* A console/file sink and a host link may observe the same line. */
 	if (channel_connect(u)) {
 		(void)athrill_uart_send_to_child(u->protocol, data, start,
 			&completion);
@@ -666,7 +674,7 @@ static std_bool peer_line_matches(const Uart *u)
 		(((cr2 & CR2_RXINV) != 0U) ? 1U : 0U) == u->peer_inverted) ? TRUE : FALSE;
 }
 
-/* A byte from the chip (the child's uart_send, or the TCP client) onto the line. */
+/* A byte from the chip (the child's uart_send, or a host link) onto the line. */
 static sint32 chip_send(void *instance, uint8 data)
 {
 	Uart *u = instance;
@@ -803,10 +811,6 @@ static sint32 uart_read_link(const Uart *u, Stm32UartLink *link)
 		fprintf(stderr, "%s\n", error);
 		return -1;
 	}
-	if (link->kind == STM32_UART_LINK_UDP) {
-		fprintf(stderr, "USART%u: udp links come in a later version\n", u->number);
-		return -1;
-	}
 	return 0;
 }
 
@@ -829,9 +833,12 @@ static sint32 uart_connect(void *instance, const AthrillDeviceConnectArgs *args)
 		u->chip_ops = NULL;
 		u->chip = NULL;
 	}
-	/* a TCP link replaces the chip, as the target attached it after the board */
+	/* a host link replaces the chip, as the target attached it after the board */
 	if (link.kind == STM32_UART_LINK_TCP) {
 		u->tcp = stm32_uart_tcp_open(u->number, link.tcp_port);
+	}
+	else if (link.kind == STM32_UART_LINK_UDP) {
+		u->udp = stm32_uart_udp_open(u->number, &link);
 	}
 	return 0;
 }
@@ -843,6 +850,7 @@ static sint32 uart_reset(void *instance)
 	uint32 console = host_number(u, "DEVICE_CONFIG_STM32_CONSOLE_UART", 3U);
 	uint32 rx_delay_ms = host_number(u, "DEVICE_CONFIG_STM32_UART_RX_DELAY_MS", 0U);
 	uint32 mhz = host_number(u, "DEVICE_CPU_FREQ", 216U);
+	u->udp_quiet_min = (uint64)mhz * 1000U;
 	channel_disconnect(u);
 	close_files(u);
 	memset(u->regs, 0, sizeof(u->regs));
@@ -910,7 +918,7 @@ static void report_interval(AthrillDeviceTickResult *result, const Uart *u, uint
 
 /*
  * ABI 1.19: a tick before the next reported event does nothing observable
- * when the UART is not linked over TCP (polled every tick), no interrupt
+ * when the UART has no host link (polled every tick), no interrupt
  * line is high (a high line is pended again once its handler is no longer
  * active, which the CPU decides) and nothing is being sent (the end of a
  * frame writes the console or file and moves the DMA requests at a time
@@ -920,7 +928,8 @@ static void report_interval(AthrillDeviceTickResult *result, const Uart *u, uint
  */
 static void uart_tick_contract(const Uart *u, AthrillDeviceTickResult *result)
 {
-	if ((u->tcp == NULL) && (u->asserted == 0U) && !u->tdr_full && !u->sending) {
+	if ((u->tcp == NULL) && (u->udp == NULL) && (u->asserted == 0U) &&
+	    !u->tdr_full && !u->sending) {
 		result->contract = ATHRILL_DEVICE_TICK_DEADLINE;
 	}
 }
@@ -930,10 +939,23 @@ static sint32 uart_tick(void *instance, uint64 now, AthrillDeviceTickResult *res
 	Uart *u = instance;
 	uint32 cr1;
 
-	/* the TCP client's bytes first, as the target ticked its links before
+	/* the host link's bytes first, as the target ticked its links before
 	 * its UARTs */
 	if (u->tcp != NULL) {
 		stm32_uart_tcp_poll(u->tcp, chip_send, u);
+	}
+	else if (u->udp != NULL) {
+		/*
+		 * a datagram leaves once the line has been quiet for 1 ms of guest
+		 * time or 16 character times, whichever is longer: the guest can
+		 * hold back the last byte of a packet for its own CPU time, which
+		 * does not depend on the baud rate
+		 */
+		uint64 quiet = 16U * frame_clocks(u);
+		if (quiet < u->udp_quiet_min) {
+			quiet = u->udp_quiet_min;
+		}
+		stm32_uart_udp_poll(u->udp, chip_send, u, now, quiet);
 	}
 	cr1 = reg(u, USART_CR1);
 	advance_to(u, now);
