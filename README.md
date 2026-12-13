@@ -110,10 +110,12 @@ for STM32, 64 for the current RISC-V target); there is no cross-target
 default. The EXDEV entry also rejects a width mismatch at load time, before
 starting Hakoniwa or supplying sensor samples.
 
-The in-process build is an opt-in second target, for macOS and Linux. It needs the public Hakoniwa Drone v5.2.0 or
-later: a `hakoniwa-drone-core` checkout at that tag with the release's `mac.zip` (macOS) or `lnx.zip` (Linux)
-unpacked in it (the `mac/` or `lnx/` folder beside `include/`). On Linux the release's libraries need the Hakoniwa
-core's libraries at run time (`LD_LIBRARY_PATH` with the core's `lib`), because `lnx.zip` does not carry them:
+### In-process device on macOS and Linux
+
+The in-process build is an opt-in second target for macOS, Linux, and Windows. Use a `hakoniwa-drone-core` checkout
+at v5.2.0 or later and unpack the matching release archive into it. Use `mac.zip` on macOS or `lnx.zip` on Linux,
+so that `mac/` or `lnx/` is beside `include/`. On Linux, add the Hakoniwa Core install's `lib` directory to
+`LD_LIBRARY_PATH` for the Drone libraries at run time.
 
 ```bash
 cmake -S board/common -B build-stm32-inproc -DCMAKE_BUILD_TYPE=Release \
@@ -128,9 +130,44 @@ This produces `libhako_sensor_device_inproc.dylib` beside the default library an
 dependencies beside it. Add `-DHAKO_SENSOR_DEVICE_BUILD_INPROC_MOTOR=ON` for
 `libhako_sensor_device_inproc_motor.dylib`, which also gives the aircraft's rotor state to the DShot ESCs.
 
-The public headers include `nlohmann/json.hpp`. The build takes it from the Hakoniwa core install on
-`CMAKE_PREFIX_PATH`, or from `HAKO_NLOHMANN_JSON_INCLUDE_DIR`. `HAKO_DRONE_SOURCE_DIR` is optional; leave it empty.
-Hakoniwa Drone v5.0.0 does not work here, because its public headers include headers that it does not publish.
+On all platforms, CMake searches for `nlohmann/json.hpp` in the Drone source tree and in standard include paths,
+including the Hakoniwa Core install on `CMAKE_PREFIX_PATH`. Set the `HAKO_NLOHMANN_JSON_INCLUDE_DIR` cache variable
+to the directory containing `nlohmann/json.hpp` to provide your own copy. The optional `HAKO_DRONE_SOURCE_DIR`
+defaults to `HAKO_DRONE_ROOT`.
+
+### In-process device on Windows (MSVC)
+
+- Use the v5.2.0 `win.zip` republished on 2026-12-13 or a later release with the in-process C++ exports.
+  Unpack it into the matching `hakoniwa-drone-core` checkout so `win/` contains `hako_service_c.dll`,
+  its import library `hako_service_c.lib`, and `mujoco.dll`.
+- Use the Hakoniwa Core install prefix produced by `win-build-install.ps1` for `CMAKE_PREFIX_PATH`.
+  The Windows Core install omits nlohmann/json. Point `HAKO_NLOHMANN_JSON_INCLUDE_DIR` to the `single_include`
+  directory from the Core build, or to another include directory containing `nlohmann/json.hpp`.
+- Use the Athrill source tree for the EXDEV headers and the `hakoniwa-pdu-registry` checkout for the PDU types.
+  Set `ATHRILL_ADDRESS_WIDTH` to match the loading Athrill target.
+
+Run these commands from the `athrill-device` checkout in Developer PowerShell for Visual Studio 2022.
+
+```powershell
+$droneRoot = 'C:/path/to/hakoniwa-drone-core'
+cmake -S board/common -B build-win-inproc -G "Visual Studio 17 2022" -A x64 `
+  "-DCMAKE_PREFIX_PATH=C:/path/to/hakoniwa-core-pro/install-win" `
+  "-DATHRILL_SOURCE_DIR=C:/path/to/athrill" -DATHRILL_ADDRESS_WIDTH=32 `
+  "-DHAKO_PDU_REGISTRY_DIR=C:/path/to/hakoniwa-pdu-registry" `
+  -DHAKO_SENSOR_DEVICE_BUILD_INPROC=ON "-DHAKO_DRONE_ROOT=$droneRoot" `
+  "-DHAKO_NLOHMANN_JSON_INCLUDE_DIR=C:/path/to/hakoniwa-core-pro/build-win/_deps/json-src/single_include"
+cmake --build build-win-inproc --config Release --target hako_sensor_device_inproc --parallel
+```
+
+The build puts `hako_sensor_device_inproc.dll` and both Drone runtime DLLs in `build-win-inproc/Release/`.
+Before starting Athrill directly, prepend the Drone `win/` directory to `PATH` in the same PowerShell session.
+Athrill's `LoadLibraryA` call relies on the DLL search path to find `hako_service_c.dll` and its dependency
+`mujoco.dll` when loading the plugin. The `examples/px4-hakoniwa/run.py` launcher in `athrill-target-stm32`
+already sets this path.
+
+```powershell
+$env:Path = "$droneRoot/win;$env:Path"
+```
 
 ## Use it
 
