@@ -169,6 +169,8 @@ struct GzLink {
 	uint64_t state_log_next_usec{0};
 	HakoVehiclePoseSample read_pose{};
 	bool has_pose{false};
+	/* why a step failed; then no more steps (#165); nullptr: no failure */
+	const char *failure{nullptr};
 };
 
 std::unique_ptr<GzLink> gz_link;
@@ -281,30 +283,27 @@ void writeStateLog(GzLink& state)
 	std::fflush(state.state_log);
 }
 
-/* One physics step with the rotor speeds held, then the sensor host's step on the new truth. */
-bool stepOnce(GzLink& state)
+/* One physics step with the rotor speeds held, then the sensor host's step on the new truth:
+ * nullptr when it ran, else why it failed (#165; the read then stops stepping, so each
+ * failure is reported once). */
+const char *stepOnce(GzLink& state)
 {
 	state.bridge->setSpeeds(state.speeds);
 	if (!state.server->RunOnce(false)) {
-		/* reported once: the caller asks again at every sample */
-		static bool reported = false;
-		if (!reported) {
-			std::cerr << "ERROR: hako_sensor_device_gz: RunOnce failed" << std::endl;
-			reported = true;
-		}
-		return false;
+		std::cerr << "ERROR: hako_sensor_device_gz: RunOnce failed" << std::endl;
+		return "the Gazebo server's RunOnce failed";
 	}
 	if (!state.bridge->error().empty()) {
 		std::cerr << "ERROR: hako_sensor_device_gz: " << state.bridge->error() << std::endl;
-		return false;
+		return "the Gazebo bridge reported an error (printed above)";
 	}
 	const uint64_t time_ns = state.step_count * state.physics_step_usec * 1000U;
 	if (!state.sensor_host.step(time_ns, state.bridge->truth().motion, host::ImuVibration{})) {
-		return false;
+		return "the sensor host could not step";
 	}
 	state.step_count++;
 	writeStateLog(state);
-	return true;
+	return nullptr;
 }
 
 /* The base sample from the instances (the first of each type), for chips without an instance. */
@@ -447,7 +446,11 @@ extern "C" bool hako_sensor_link_read(uint64_t last_time_usec, HakoSensorSample 
 	if (!gz_link || sensor == nullptr || gps == nullptr || has_gps == nullptr) {
 		return false;
 	}
-	if (!stepOnce(*gz_link)) {
+	if (gz_link->failure != nullptr) {
+		return false;	/* final: hako_sensor_link_state tells why */
+	}
+	if (const char *const failure = stepOnce(*gz_link)) {
+		gz_link->failure = failure;
 		return false;
 	}
 	const uint64_t time_usec = gz_link->step_count * gz_link->physics_step_usec;
@@ -460,6 +463,25 @@ extern "C" bool hako_sensor_link_read(uint64_t last_time_usec, HakoSensorSample 
 	gz_link->read_pose = gz_link->bridge->truth().pose;
 	gz_link->has_pose = true;
 	return true;
+}
+
+extern "C" HakoSensorLinkState hako_sensor_link_state(const char **reason)
+{
+	HakoSensorLinkState state = HAKO_SENSOR_LINK_RUNNING;
+	const char *why = nullptr;
+
+	if (!gz_link) {
+		state = HAKO_SENSOR_LINK_STOPPED;
+		why = "the Gazebo link is not initialized or was cleaned up";
+	}
+	else if (gz_link->failure != nullptr) {
+		state = HAKO_SENSOR_LINK_FAILED;
+		why = gz_link->failure;
+	}
+	if (reason != nullptr) {
+		*reason = why;
+	}
+	return state;
 }
 
 extern "C" bool hako_sensor_link_write_actuator(const HakoActuatorSample *actuator)

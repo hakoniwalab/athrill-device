@@ -178,6 +178,9 @@ struct InProcessLink {
 	bool worker_sample_ready{false};
 	bool worker_stop{false};
 	bool worker_failed{false};
+	/* why the physics stopped producing samples, for good (#165); with the worker
+	 * set under worker_mutex, without it by the device's thread; nullptr: no failure */
+	const char *failure{nullptr};
 	/* the same states for spinning without the mutex (set after them, under it): a waiter spins a
 	 * little before it sleeps, since waking a sleeping thread costs more than a physics step */
 	std::atomic<bool> spin_pending{false};
@@ -318,7 +321,9 @@ void logTruth(InProcessLink& state, const Hako_HakoHilSensor& sensor)
 }
 #endif
 
-bool stepUntilSensor(InProcessLink& state, uint64_t last_time_usec)
+/* Steps the aircraft until it has a sensor sample newer than last_time_usec:
+ * nullptr when it has, else why it cannot (#165). */
+const char *stepUntilSensor(InProcessLink& state, uint64_t last_time_usec)
 {
 	Hako_HakoHilSensor sensor{};
 	Hako_HakoHilGps gps{};
@@ -335,30 +340,30 @@ bool stepUntilSensor(InProcessLink& state, uint64_t last_time_usec)
 			logTruth(state, sensor);
 			state.sensor_host.prepare(sensor.time_usec);
 #endif
-			return true;
+			return nullptr;
 		}
 		if (state.has_actuator) {
 			if (!state.mavlink_service->deliverActuator(state.actuator)) {
-				return false;
+				return "the aircraft did not take the actuator command (deliverActuator)";
 			}
 		}
 		else if (!state.aircraft_service->flushSensorData(0U)) {
-			return false;
+			return "the aircraft did not step without an actuator command (flushSensorData)";
 		}
 #ifdef HAKO_SENSOR_DEVICE_SENSOR_HOST
 		if (!captureTruth(state)) {
-			return false;
+			return "the sensor host could not capture the vehicle's true motion";
 		}
 #endif
 	}
 	if (!state.mavlink_service->readSensor(sensor, gps, has_gps)
 		|| sensor.time_usec <= last_time_usec) {
-		return false;
+		return "no new sensor sample after one sensor period of physics steps";
 	}
 #ifdef HAKO_SENSOR_DEVICE_SENSOR_HOST
 	state.sensor_host.prepare(sensor.time_usec);
 #endif
-	return true;
+	return nullptr;
 }
 
 /* The vehicle's pose now, in Hakoniwa's world frame (as the aircraft
@@ -452,7 +457,8 @@ void runAircraftWorker(InProcessLink *state)
 
 		const uint64_t last_time_usec = state->worker_after_usec;
 		lock.unlock();
-		const bool success = stepUntilSensor(*state, last_time_usec);
+		const char *const failure = stepUntilSensor(*state, last_time_usec);
+		const bool success = (failure == nullptr);
 		std::vector<HakoMotorStatusSample> motors = captureMotors(*state);
 		const HakoVehiclePoseSample pose = capturePose(*state);
 		lock.lock();
@@ -462,6 +468,9 @@ void runAircraftWorker(InProcessLink *state)
 		state->worker_pending = false;
 		state->worker_sample_ready = success;
 		state->worker_failed = !success;
+		if (!success) {
+			state->failure = failure;	/* final: write_actuator takes no more work */
+		}
 		state->spin_pending.store(false, std::memory_order_release);
 		state->spin_ready.store(true, std::memory_order_release);
 		state->worker_condition.notify_all();
@@ -654,7 +663,11 @@ extern "C" bool hako_sensor_link_read(
 	if (link->worker_enabled) {
 		return readWorkerSample(*link, last_time_usec, sensor, gps, has_gps);
 	}
-	if (!stepUntilSensor(*link, last_time_usec)) {
+	if (link->failure != nullptr) {
+		return false;	/* final, as with the worker */
+	}
+	if (const char *const failure = stepUntilSensor(*link, last_time_usec)) {
+		link->failure = failure;
 		return false;
 	}
 	link->read_motors = captureMotors(*link);
@@ -677,6 +690,32 @@ extern "C" bool hako_sensor_link_read(
 		hako_sensor_link_decode_gps(&source_gps, gps);
 	}
 	return true;
+}
+
+extern "C" HakoSensorLinkState hako_sensor_link_state(const char **reason)
+{
+	HakoSensorLinkState state = HAKO_SENSOR_LINK_RUNNING;
+	const char *why = nullptr;
+
+	if (!link) {
+		state = HAKO_SENSOR_LINK_STOPPED;
+		why = "the in-process link is not initialized or was cleaned up";
+	}
+	else {
+		std::lock_guard<std::mutex> lock(link->worker_mutex);
+		if (link->failure != nullptr) {
+			state = HAKO_SENSOR_LINK_FAILED;
+			why = link->failure;
+		}
+		else if (link->worker_stop) {
+			state = HAKO_SENSOR_LINK_STOPPED;
+			why = "the aircraft worker was stopped";
+		}
+	}
+	if (reason != nullptr) {
+		*reason = why;
+	}
+	return state;
 }
 
 extern "C" bool hako_sensor_link_write_actuator(const HakoActuatorSample *actuator)

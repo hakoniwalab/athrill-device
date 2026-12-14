@@ -105,6 +105,16 @@ bool hako_sensor_link_read(uint64_t last_time_usec, HakoSensorSample *sensor, Ha
 	return true;
 }
 
+/* A sample comes when another asset writes it; Hakoniwa's STOP and RESET only
+ * pause that until the next START, so the reader keeps waiting. */
+HakoSensorLinkState hako_sensor_link_state(const char **reason)
+{
+	if (reason != NULL) {
+		*reason = NULL;
+	}
+	return HAKO_SENSOR_LINK_RUNNING;
+}
+
 bool hako_sensor_link_write_actuator(const HakoActuatorSample *actuator)
 {
 	char buffer[PDU_SIZE(Hako_HakoHilActuatorControls)];

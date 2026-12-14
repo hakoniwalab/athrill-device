@@ -292,10 +292,32 @@ static void test_feed(HakoSensorRegisters *m, uint64 time_usec)
 }
 
 #ifndef ATHRILL_HAKONIWA_PASSIVE
-static void wait_for_sample(HakoSensorRegisters *m)
+/* TRUE when no sample can come any more (the link stopped, or a physics step
+ * failed), after saying why (#165): the tick then fails and the run ends
+ * instead of waiting forever. */
+static std_bool link_ended(void)
+{
+	const char *reason = NULL;
+	const HakoSensorLinkState state = hako_sensor_link_state(&reason);
+
+	if (state == HAKO_SENSOR_LINK_RUNNING) {
+		return FALSE;
+	}
+	printf("ERROR: hako_sensor_registers: no more sensor samples, the link %s: %s\n",
+		(state == HAKO_SENSOR_LINK_FAILED) ? "failed" : "stopped",
+		(reason != NULL) ? reason : "no reason given");
+	(void)fflush(stdout);
+	return TRUE;
+}
+
+/* TRUE with the next sample pending; FALSE when none can come (link_ended). */
+static std_bool wait_for_sample(HakoSensorRegisters *m)
 {
 	while (!m->has_pending) {
 		if (!hako_sensor_link_poll_events()) {
+			if (link_ended()) {
+				return FALSE;
+			}
 			(void)usleep(1000);
 			continue;
 		}
@@ -304,9 +326,13 @@ static void wait_for_sample(HakoSensorRegisters *m)
 			m->has_pending = TRUE;
 		}
 		else {
+			if (link_ended()) {
+				return FALSE;
+			}
 			(void)usleep(20);
 		}
 	}
+	return TRUE;
 }
 
 static void limit(AthrillDeviceTickResult *result, uint64 interval)
@@ -316,7 +342,8 @@ static void limit(AthrillDeviceTickResult *result, uint64 interval)
 	}
 }
 
-static void hakoniwa_tick(HakoSensorRegisters *m, uint64 now, AthrillDeviceTickResult *result)
+/* 0, or -1 when no sample can come any more (#165). */
+static sint32 hakoniwa_tick(HakoSensorRegisters *m, uint64 now, AthrillDeviceTickResult *result)
 {
 	HakoActuatorSample actuator;
 	uint64 async_period;
@@ -330,10 +357,12 @@ static void hakoniwa_tick(HakoSensorRegisters *m, uint64 now, AthrillDeviceTickR
 			next = (m->last_time_usec + async_period - m->time_offset_usec) * m->cpu_mhz;
 			if (now < next) {
 				limit(result, next - now);
-				return;
+				return 0;
 			}
 		}
-		wait_for_sample(m);
+		if (!wait_for_sample(m)) {
+			return -1;	/* the target ends the run (a failed device tick) */
+		}
 		if (!m->has_time_offset) {
 			m->time_offset_usec = m->pending_sensor.time_usec - (now / m->cpu_mhz);
 			m->has_time_offset = TRUE;
@@ -341,7 +370,7 @@ static void hakoniwa_tick(HakoSensorRegisters *m, uint64 now, AthrillDeviceTickR
 		next = (m->pending_sensor.time_usec - m->time_offset_usec) * m->cpu_mhz;
 		if (now < next) {
 			limit(result, next - now);
-			return;
+			return 0;
 		}
 		raise(m, hako_sensor_device_latch_sensor(&m->device, &m->pending_sensor));
 		trace_sensor(m, &m->pending_sensor, m->pending_sensor.time_usec - m->time_offset_usec);
@@ -516,8 +545,7 @@ static sint32 registers_tick(void *instance, uint64 now, AthrillDeviceTickResult
 	result->can_skip = TRUE;
 #ifndef ATHRILL_HAKONIWA_PASSIVE
 	if (m->hakoniwa_mode) {
-		hakoniwa_tick(m, now, result);
-		return 0;
+		return hakoniwa_tick(m, now, result);
 	}
 #endif
 	if (m->test_period_usec == 0U) {

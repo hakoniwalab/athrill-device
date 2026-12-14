@@ -309,10 +309,28 @@ static bool load_test_vehicle(AthrillExDevOperationType *ops)
 	return ok;
 }
 
+/* When no sample can come any more (the link stopped, or a physics step
+ * failed), say why and end the run (#165): supply_clock has no error result,
+ * and waiting would hang the firmware forever. */
+static void exit_if_link_ended(void)
+{
+	const char *reason = NULL;
+	const HakoSensorLinkState state = hako_sensor_link_state(&reason);
+
+	if (state == HAKO_SENSOR_LINK_RUNNING) {
+		return;
+	}
+	printf("ERROR: hako_sensor_device: no more sensor samples, the link %s: %s\n",
+		(state == HAKO_SENSOR_LINK_FAILED) ? "failed" : "stopped",
+		(reason != NULL) ? reason : "no reason given");
+	exit(EXIT_FAILURE);
+}
+
 static void wait_for_sample(void)
 {
 	while (!has_pending) {
 		if (!hako_sensor_link_poll_events()) {
+			exit_if_link_ended();
 			(void)usleep(1000);
 			continue;
 		}
@@ -320,6 +338,7 @@ static void wait_for_sample(void)
 			has_pending = true;
 		}
 		else {
+			exit_if_link_ended();
 			(void)usleep(20);
 		}
 	}
