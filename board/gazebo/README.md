@@ -4,6 +4,11 @@ The stock PX4 firmware for the Pixhawk 4 (`px4_fmu-v5_default.elf`, PX4 v1.17.0)
 STM32F765. Its own drivers read the emulated sensor chips and drive the emulated PWM outputs. The vehicle is PX4's
 Gazebo x500, simulated by gz-sim inside the Athrill process.
 
+This is not PX4 SITL. In SITL, PX4 is built for the host and talks to a separate `gz sim` process over gz-transport.
+Here the firmware is the unchanged ELF for the real board, and Gazebo is a library inside `athrill3`: one process,
+one thread, one virtual clock. Each sensor sample is one Gazebo physics step, so the flight does not depend on how
+fast the host is.
+
 ```text
 athrill3 process (one thread)
   PX4 v1.17.0 px4_fmu-v5 (unchanged ELF)
@@ -17,7 +22,8 @@ athrill3 process (one thread)
 ```
 
 Status (2026-11-29): flown on macOS arm64 (Apple M2 Pro): take-off to 2.5 m and a 40 s hover, the last 10 s at
-2.47-2.51 m, about 1.7 to 2.2 times real time. As a Hakoniwa asset in the Business Pack Recipe it is flown from
+2.47-2.51 m, about 1.7 to 2.2 times real time. Reproduced on 2026-12-15 by following this page from an empty
+directory (main at 967c7cd, same Mac): `PASS`, the last 10 s at 2.50-2.53 m, `RTF 2.25`. As a Hakoniwa asset in the Business Pack Recipe it is flown from
 QGroundControl and seen in the browser at real time (the Recipe's pacer holds it there; without the pacer it runs
 1.7 to 1.8 times real time, so Hakoniwa costs about a tenth). The procedure with QGroundControl and the browser, and
 the speed measurements, are in athrill-target-stm32's
@@ -47,7 +53,20 @@ Linux, run-to-run repeatability, Gazebo's own sensor noise models (see Limits).
 
 Needed: Xcode command line tools, CMake 3.22 or later, git, Python 3, [pixi](https://pixi.sh), and
 the Hakoniwa core installed at `/usr/local/hakoniwa` (the sensor device's CMake project needs it for its default
-library; see the repository README, "Build the device").
+library; see the repository README, "Build the device"). No Gazebo installation: pixi puts gz-sim into
+`board/gazebo/.pixi` (about 2 GB).
+
+pixi installs into `~/.pixi/bin`. If `pixi --version` is not found, put it on the `PATH` of the terminal you use:
+
+```bash
+curl -fsSL https://pixi.sh/install.sh | sh    # only if pixi is not installed yet
+export PATH="$HOME/.pixi/bin:$PATH"
+pixi --version
+```
+
+The commands below use `$HOME/athrill-gazebo` as the working directory. Any empty directory works, as long as
+the repositories stay side by side in it: `run.sh` finds athrill-target-stm32 and PX4-gazebo-models next to
+athrill-device.
 
 ### 1. Sources
 
@@ -55,7 +74,7 @@ Everything goes side by side in one directory. The versions come from `board/gaz
 
 ```bash
 mkdir -p "$HOME/athrill-gazebo" && cd "$HOME/athrill-gazebo"
-git clone -b feat/gazebo-link https://github.com/hakoniwalab/athrill-device.git
+git clone https://github.com/hakoniwalab/athrill-device.git
 V() { awk -v k="$1" '$1 == k { print $2 }' athrill-device/board/gazebo/versions.txt; }
 git clone https://github.com/toppers/athrill.git && git -C athrill checkout -q "$(V athrill)"
 git clone https://github.com/hakoniwalab/hakoniwa-pdu-registry.git && git -C hakoniwa-pdu-registry checkout -q "$(V hakoniwa-pdu-registry)"
@@ -134,8 +153,10 @@ It ends with `PASS` when the vehicle holds 2.5 m (±0.3 m) over the last 10 s of
 the speed of the run, `RTF <x> over the hold`: the simulation time over the wall time of the hover (1.7 to
 2.2 on an Apple M2 Pro). To fly from QGroundControl instead, skip `fly.py` and add a TCP link to `127.0.0.1:5760`
 (one client at a time); nothing holds this headless run to real time, so it flies about twice as fast as the wall
-clock. Stop the first
-terminal with Ctrl+C. PX4's log of the flight, without mounting the SD card image:
+clock. `fly.py` ends after the check, but the flight keeps running: stop the first terminal with Ctrl+C.
+
+The release `athrill3` has the JIT and tick skip built in; `examples/px4-x500/device_config.txt` turns both on
+(`DEVICE_CONFIG_STM32_JIT 1`, `DEVICE_CONFIG_DEVICE_TICK_SKIP 1`), and the speeds above are with both. PX4's log of the flight, without mounting the SD card image:
 
 ```bash
 cd "$HOME/athrill-gazebo/athrill-device/board/gazebo/examples/px4-x500"
