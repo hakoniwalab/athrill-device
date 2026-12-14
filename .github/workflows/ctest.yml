@@ -16,7 +16,17 @@ jobs:
       - uses: actions/checkout@v4
       - name: libyaml (bindings loader)
         run: |
-          if [ "$RUNNER_OS" = "Linux" ]; then sudo apt-get update -qq && sudo apt-get install -y -qq libyaml-dev pkg-config; else brew install libyaml pkg-config || true; fi
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            # The runner image also lists third-party apt sources, and one failing
+            # (packages.microsoft.com answered 403 on 2026-12-14) makes apt-get update
+            # exit non-zero even though Ubuntu's own lists were refreshed. Warn and go
+            # on; if libyaml-dev really can't be installed, the install fails the job.
+            sudo apt-get update -qq -o Acquire::Retries=3 \
+              || echo "::warning::apt-get update reported errors (see above); installing libyaml-dev anyway"
+            sudo apt-get install -y -qq -o Acquire::Retries=3 libyaml-dev pkg-config
+          else
+            brew install libyaml pkg-config || true
+          fi
       - name: Configure
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=${{ matrix.build-type }}
       - name: Build
