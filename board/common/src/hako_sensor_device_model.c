@@ -235,10 +235,32 @@ static void trace_actuator(HakoSensorModel *model, uint64 time_usec)
 #endif
 
 #ifndef ATHRILL_HAKONIWA_PASSIVE
-static void wait_for_sample(HakoSensorModel *model)
+/* TRUE when no sample can come any more (the link stopped, or a physics step
+ * failed), after saying why (#165): the tick then fails and the run ends
+ * instead of waiting forever. */
+static std_bool link_ended(void)
+{
+	const char *reason = NULL;
+	const HakoSensorLinkState state = hako_sensor_link_state(&reason);
+
+	if (state == HAKO_SENSOR_LINK_RUNNING) {
+		return FALSE;
+	}
+	printf("ERROR: hako_sensor_device: no more sensor samples, the link %s: %s\n",
+		(state == HAKO_SENSOR_LINK_FAILED) ? "failed" : "stopped",
+		(reason != NULL) ? reason : "no reason given");
+	(void)fflush(stdout);
+	return TRUE;
+}
+
+/* TRUE with the next sample pending; FALSE when none can come (link_ended). */
+static std_bool wait_for_sample(HakoSensorModel *model)
 {
 	while (!model->has_pending) {
 		if (!hako_sensor_link_poll_events()) {
+			if (link_ended()) {
+				return FALSE;
+			}
 			(void)usleep(1000);
 			continue;
 		}
@@ -264,9 +286,13 @@ static void wait_for_sample(HakoSensorModel *model)
 #endif
 			model->has_pending = TRUE;
 		} else {
+			if (link_ended()) {
+				return FALSE;
+			}
 			(void)usleep(20);
 		}
 	}
+	return TRUE;
 }
 
 static void gps_from_hil(const HakoGpsSample *gps, AthrillDeviceGpsSample *out)
@@ -378,7 +404,9 @@ static sint32 linked_tick(HakoSensorModel *model, uint64 now,
 				return 0;
 			}
 		}
-		wait_for_sample(model);
+		if (!wait_for_sample(model)) {
+			return -1;	/* the target ends the run (a failed device tick) */
+		}
 		if (!model->has_time_offset) {
 			model->time_offset_usec = model->pending_sensor.time_usec -
 				(now / model->clocks_per_usec);

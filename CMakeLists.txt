@@ -370,6 +370,21 @@ if(BUILD_TESTING)
   target_include_directories(test_hako_sensor_registers PRIVATE
     include board/common/src board/common/include tests)
   add_test(NAME hako-sensor-registers COMMAND test_hako_sensor_registers)
+  if(NOT WIN32)
+    # #165: the linked sensor models (no ATHRILL_HAKONIWA_PASSIVE) against a
+    # scripted link: a link that can give no more samples ends the run.
+    add_executable(test_hako_sensor_link_state tests/test_hako_sensor_link_state.c
+      board/common/src/hako_sensor_device_model.c
+      board/common/src/hako_sensor_history.c
+      board/common/src/hako_sensor_registers_model.c
+      board/common/src/hako_sensor_instance_model.c
+      board/common/src/hako_sensor_device.c)
+    target_compile_definitions(test_hako_sensor_link_state PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+    target_include_directories(test_hako_sensor_link_state PRIVATE
+      include board/common/src board/common/include tests)
+    add_test(NAME hako-sensor-link-state COMMAND test_hako_sensor_link_state)
+    set_tests_properties(hako-sensor-link-state PROPERTIES TIMEOUT 30)
+  endif()
   add_executable(test_hako_sensor_history tests/test_hako_sensor_history.c
     board/common/src/hako_sensor_history.c)
   target_compile_definitions(test_hako_sensor_history PRIVATE

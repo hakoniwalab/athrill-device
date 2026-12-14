@@ -66,6 +66,20 @@ bool hako_sensor_link_poll_events(void);
  */
 bool hako_sensor_link_read(uint64_t last_time_usec, HakoSensorSample *sensor, HakoGpsSample *gps, bool *has_gps);
 
+/* Whether a sample can still come when hako_sensor_link_read gave none (#165). */
+typedef enum {
+	HAKO_SENSOR_LINK_RUNNING = 0,	/* not yet: a later read may give one */
+	HAKO_SENSOR_LINK_STOPPED,	/* the link is shut down: none will come */
+	HAKO_SENSOR_LINK_FAILED		/* a physics step failed: none will come */
+} HakoSensorLinkState;
+
+/*
+ * The link's state, for a reader that got no sample. With STOPPED or FAILED and
+ * reason not NULL, *reason names the cause (a string the link owns, valid until
+ * hako_sensor_link_cleanup). A failure is final: later reads give no sample.
+ */
+HakoSensorLinkState hako_sensor_link_state(const char **reason);
+
 bool hako_sensor_link_write_actuator(const HakoActuatorSample *actuator);
 
 /* Nonzero when an in-process worker can run until this next sample period. */
