@@ -25,10 +25,12 @@ Status (2026-11-29): flown on macOS arm64 (Apple M2 Pro): take-off to 2.5 m and 
 2.47-2.51 m, about 1.7 to 2.2 times real time. Reproduced on 2026-12-15 by following this page from an empty
 directory (main at 967c7cd, same Mac): `PASS`, the last 10 s at 2.50-2.53 m, `RTF 2.25`. As a Hakoniwa asset in the Business Pack Recipe it is flown from
 QGroundControl and seen in the browser at real time (the Recipe's pacer holds it there; without the pacer it runs
-1.7 to 1.8 times real time, so Hakoniwa costs about a tenth). The procedure with QGroundControl and the browser, and
-the speed measurements, are in athrill-target-stm32's
-[docs/gazebo.md](https://github.com/hakoniwalab/athrill-target-stm32/blob/main/docs/gazebo.md). Not yet checked:
-Linux, run-to-run repeatability, Gazebo's own sensor noise models (see Limits).
+1.7 to 1.8 times real time, so Hakoniwa costs about a tenth). The procedure with QGroundControl and the browser is
+the Business Pack's [guide (Japanese)](https://github.com/hakoniwalab/hakoniwa-business-pack/blob/main/docs/athrill-px4-gazebo-guide-ja.md), checked from an empty directory on macOS arm64 and on WSL2 Ubuntu 24.04
+(2026-12-15); athrill-target-stm32's
+[docs/gazebo.md](https://github.com/hakoniwalab/athrill-target-stm32/blob/main/docs/gazebo.md) has it in English,
+with the speed measurements. Not yet checked: this headless run on Linux, run-to-run repeatability, Gazebo's own
+sensor noise models (see Limits).
 
 ## How it works
 
@@ -50,6 +52,10 @@ Linux, run-to-run repeatability, Gazebo's own sensor noise models (see Limits).
   counted as calibrated. The first run writes them to the emulated F-RAM (`fram.bin`).
 
 ## Run it (macOS arm64)
+
+This page runs the flight headless, without Hakoniwa, and checks it with `fly.py`. To fly it from QGroundControl and
+watch the x500 in a browser, use the Business Pack's [guide](https://github.com/hakoniwalab/hakoniwa-business-pack/blob/main/docs/athrill-px4-gazebo-guide-ja.md) instead: its Recipe fetches and builds everything
+in one workspace.
 
 Needed: Xcode command line tools, CMake 3.22 or later, git, Python 3, [pixi](https://pixi.sh), and
 the Hakoniwa core installed at `/usr/local/hakoniwa` (the sensor device's CMake project needs it for its default
