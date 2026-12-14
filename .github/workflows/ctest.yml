@@ -6,11 +6,21 @@ on:
 
 jobs:
   test:
+    # The name keeps the four default checks as "test (<os>, <build-type>)".
+    name: test (${{ matrix.os }}, ${{ matrix.build-type }}${{ matrix.tick-skip == 'ON' && ', tick-skip' || '' }})
     strategy:
       fail-fast: false
       matrix:
         os: [macos-15, ubuntu-24.04]
         build-type: [Debug, Release]
+        tick-skip: ['OFF']
+        # Tick skipping is compiled in only with this option. Without it the
+        # tick-skip equivalence tests compare two runtimes that both tick
+        # every time and cannot fail (#96).
+        include:
+          - os: ubuntu-24.04
+            build-type: Debug
+            tick-skip: 'ON'
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -18,7 +28,7 @@ jobs:
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then sudo apt-get update -qq && sudo apt-get install -y -qq libyaml-dev pkg-config; else brew install libyaml pkg-config || true; fi
       - name: Configure
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=${{ matrix.build-type }}
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=${{ matrix.build-type }} -DATHRILL_DEVICE_ENABLE_TICK_SKIP=${{ matrix.tick-skip }}
       - name: Build
         run: cmake --build build --parallel
       - name: Test
@@ -37,7 +47,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: trace-report-${{ matrix.os }}-${{ matrix.build-type }}
+          name: trace-report-${{ matrix.os }}-${{ matrix.build-type }}${{ matrix.tick-skip == 'ON' && '-tick-skip' || '' }}
           path: |
             build/trace-report.md
             build/traceability/trace-map.json
