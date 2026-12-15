@@ -45,6 +45,26 @@ void printGps(const HakoGpsSample& gps, uint64_t epoch)
         gps.vn, gps.ve, gps.vd, gps.cog, gps.satellites_visible, gps.id, gps.yaw, gps.fix_type);
 }
 
+/* The sensor host's instances with this sample (HAKO_SENSOR_DEVICE_SENSORS); these lines must
+ * be the same with HAKO_AIRCRAFT_WORKER 0 and 1 (#204). */
+void printInstances(uint64_t epoch)
+{
+    HakoSensorSample sensor{};
+    HakoGpsSample gps{};
+    bool has_gps = false;
+    for (uint32_t index = 0; hako_sensor_link_read_instance(index, &sensor, &gps, &has_gps); index++) {
+        std::printf("instance %" PRIu32 " ", index);
+        printSensor(sensor, sensor.time_usec - epoch);
+        if (has_gps) {
+            std::printf("instance %" PRIu32 " ", index);
+            printGps(gps, epoch);
+        }
+        sensor = HakoSensorSample{};
+        gps = HakoGpsSample{};
+        has_gps = false;
+    }
+}
+
 HakoActuatorSample fixedActuator(uint64_t time_usec, uint64_t sample_index)
 {
     static const float levels[] = { 0.0F, 0.125F, 0.25F, 0.5F, 0.75F };
@@ -99,6 +119,9 @@ int main(int argc, char **argv)
         config.aircraft_worker = worker == nullptr || std::strcmp(worker, "0") != 0;
         const char *spin = std::getenv("HAKO_AIRCRAFT_WORKER_SPIN_USEC");
         config.worker_spin_usec = spin == nullptr ? 0U : static_cast<uint32_t>(std::strtoul(spin, nullptr, 10));
+        const char *step = std::getenv("HAKO_AIRCRAFT_PHYSICS_STEP_USEC");
+        config.physics_step_usec = step == nullptr ? 0U : std::strtoull(step, nullptr, 10);
+        config.sensors_config_path = std::getenv("HAKO_SENSOR_DEVICE_SENSORS");
     }
     if (!hako_sensor_link_initialize(&config)) {
         return 1;
@@ -131,6 +154,7 @@ int main(int argc, char **argv)
         if (has_gps) {
             printGps(gps, epoch);
         }
+        printInstances(epoch);
         const HakoActuatorSample actuator = fixedActuator(sensor.time_usec, sample_index);
         printActuator(actuator, relative_time);
         if (!hako_sensor_link_write_actuator(&actuator)) {
