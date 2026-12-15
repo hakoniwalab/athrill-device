@@ -29,9 +29,9 @@ QGroundControl and seen in the browser at real time (the Recipe's pacer holds it
 the Business Pack's [guide (Japanese)](https://github.com/hakoniwalab/hakoniwa-business-pack/blob/main/docs/athrill-px4-gazebo-guide-ja.md), checked from an empty directory on macOS arm64 and on WSL2 Ubuntu 24.04
 (2026-12-15); athrill-target-stm32's
 [docs/gazebo.md](https://github.com/hakoniwalab/athrill-target-stm32/blob/main/docs/gazebo.md) has it in English,
-with the speed measurements. Not yet checked: this headless run on Linux, run-to-run repeatability of a flight (see
-Limits). Gazebo's own sensor models are a build option, flown on 2026-12-15 (macOS arm64):
-[Gazebo's own sensor models](#gazebos-own-sensor-models).
+with the speed measurements. Gazebo's own sensor models are a build option, flown on 2026-12-15 on macOS arm64 and
+WSL2 Ubuntu 24.04: [Gazebo's own sensor models](#gazebos-own-sensor-models). Not yet checked: the procedure of this page
+on Linux (see Limits), run-to-run repeatability of a flight.
 
 ## How it works
 
@@ -212,8 +212,14 @@ PX4's Gazebo `x500_base`. Error of each model at rest, measured over 200 simulat
 The IMU values are 1/√2 of what the data-sheet noise density gives at 2 kHz: the `airsim` model takes sample times
 below its `min-sample-time` (default 1 ms) as 1 ms. The `gazebo` values follow what that model puts out.
 
-**Speed** (Apple M2 Pro, 4 hovers each, alternating): median 2.36 times real time with Gazebo's models and 2.39 with
-the `airsim` ones; the sensor host takes 6.3 ms instead of 1.6 ms per simulated second.
+**Speed** (2026-12-15, 4 hovers each, alternating, all `PASS`; medians):
+
+| | Apple M2 Pro, macOS | Core Ultra 7 155H, WSL2 Ubuntu 24.04 |
+| --- | --- | --- |
+| Real-time factor, `gazebo` models | 2.36 (2.32 to 2.40) | 0.87 (0.84 to 0.92) |
+| Real-time factor, `airsim` models | 2.39 (2.32 to 2.46) | 0.90 (0.81 to 0.94) |
+| Sensor host per simulated second, `gazebo` | 6.3 ms | 26.6 ms |
+| Sensor host per simulated second, `airsim` | 1.6 ms | 6.0 ms |
 
 **Repeatability**: gz-sensors has one random number generator per process. Two boots of 25 simulated seconds without
 MAVLink input left identical SD card and FRAM images; a flight has not been compared.
@@ -259,4 +265,7 @@ then writes the x500's pose to Hakoniwa's visual-state PDU for a Hakoniwa viewer
 - **Rotor vibration.** Gazebo has no rotor vibration model, so the IMU sees none.
 - **Viewer.** Headless here; the Hakoniwa viewer needs an `athrill3` built with Hakoniwa (the release one has no
   Hakoniwa link) and the Business Pack Recipe.
-- **Platforms.** Flown on macOS arm64 only.
+- **Platforms.** Flown on macOS arm64 and on WSL2 Ubuntu 24.04 (x86_64). The WSL2 flights used the `athrill3` and state
+  of a workspace prepared by the Business Pack's Recipes, and this library built there with that workspace's CMake
+  settings. They did not follow the commands of this page, which are for macOS. On that PC
+  the flight is slower than real time (table above).
