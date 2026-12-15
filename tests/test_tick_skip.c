@@ -1240,11 +1240,29 @@ static void console_input_tests(void)
 	test_console_wake(&ops);
 }
 
+/* The equivalence modes compare a runtime that skips ticks with one that
+ * does not; without ATHRILL_DEVICE_ENABLE_TICK_SKIP neither skips, so they
+ * cannot fail (#96). Say so instead of a bare "ok". */
+static void note_if_vacuous(const char *mode)
+{
+#ifndef TEST_TICK_SKIP_COMPILED
+	printf("tick-skip-%s: note: built without ATHRILL_DEVICE_ENABLE_TICK_SKIP, "
+		"so both runtimes tick every time and this comparison cannot fail; "
+		"configure with -DATHRILL_DEVICE_ENABLE_TICK_SKIP=ON to check skipping\n", mode);
+#else
+	(void)mode;
+#endif
+}
+
 int main(int argc, char **argv)
 {
 	if (argc < 2) {
 		fprintf(stderr, "usage: %s directed|random|pwm|dshot|console-input|contract [plugin]\n", argv[0]);
 		return EXIT_FAILURE;
+	}
+	if (strcmp(argv[1], "directed") == 0 || strcmp(argv[1], "random") == 0
+		|| strcmp(argv[1], "pwm") == 0 || strcmp(argv[1], "dshot") == 0) {
+		note_if_vacuous(argv[1]);
 	}
 	if (strcmp(argv[1], "directed") == 0) {
 		directed();
