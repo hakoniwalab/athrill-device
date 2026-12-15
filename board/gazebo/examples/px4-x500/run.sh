@@ -9,6 +9,8 @@
 #
 # Settings (environment):
 #   MAVLINK_TCP_PORT       PX4's TELEM1 MAVLink on this TCP port (default 5760), e.g. for QGroundControl
+#   MAVLINK_UDP_PEERS      send TELEM1 over UDP to these IPv4@port peers instead of serving TCP (separated by spaces),
+#                          e.g. "127.0.0.1@19410 127.0.0.1@14550" for Hawkeye and QGroundControl at the same time
 #   MAVLINK_TCP_PORT2      also TELEM2 on this TCP port (default: none), for a second client at the same time
 #   ATHRILL_WORK_DIR       where fram.bin, sd.img and the run's files are kept (default: this directory)
 #   ATHRILL_PREPARE_ONLY   1: make sd.img and fram.bin, then stop
@@ -82,7 +84,20 @@ if [ "${ATHRILL_PREPARE_ONLY:-0}" = 1 ]; then
 	exit 0
 fi
 board_config "$DIR/device_config.txt" "$WORK_DIR/pixhawk4-hakoniwa-sensors-lite.dtb" device_config-run.txt
-{ echo "DEVICE_CONFIG_STM32_UART2_TCP_PORT ${MAVLINK_TCP_PORT:-5760}"
+# TELEM1 (UART2) is either a TCP listener or a UDP sender; athrill-device refuses both keys on one UART.
+MAVLINK="TCP 127.0.0.1:${MAVLINK_TCP_PORT:-5760}"
+if [ -n "${MAVLINK_UDP_PEERS:-}" ]; then
+	MAVLINK="UDP to $MAVLINK_UDP_PEERS"
+fi
+{ if [ -n "${MAVLINK_UDP_PEERS:-}" ]; then
+	peer_number=0
+	for peer in $MAVLINK_UDP_PEERS; do
+		peer_number=$((peer_number + 1))
+		echo "DEVICE_CONFIG_STM32_UART2_UDP_PEER_$peer_number $peer"
+	done
+  else
+	echo "DEVICE_CONFIG_STM32_UART2_TCP_PORT ${MAVLINK_TCP_PORT:-5760}"
+  fi
   if [ -n "${MAVLINK_TCP_PORT2:-}" ]; then echo "DEVICE_CONFIG_STM32_UART3_TCP_PORT $MAVLINK_TCP_PORT2"; fi
   echo "HAKO_AIRCRAFT_CONFIG_PATH $WORK_DIR/gz-x500-run.json"
   echo "HAKO_SENSOR_DEVICE_SENSORS $DIR/sensors/sensors.json"
@@ -90,6 +105,6 @@ board_config "$DIR/device_config.txt" "$WORK_DIR/pixhawk4-hakoniwa-sensors-lite.
 if [ -n "$EXTRA" ]; then
 	cat "$EXTRA" >> device_config-run.txt
 fi
-echo "PX4 on Athrill with Gazebo in process; MAVLink on TCP 127.0.0.1:${MAVLINK_TCP_PORT:-5760}${MAVLINK_TCP_PORT2:+ and $MAVLINK_TCP_PORT2}"
+echo "PX4 on Athrill with Gazebo in process; MAVLink on $MAVLINK${MAVLINK_TCP_PORT2:+ and TCP $MAVLINK_TCP_PORT2}"
 # shellcheck disable=SC2086
 exec "$ATHRILL" ${ATHRILL_OPTIONS:-} -c1 -m "$DIR/memory.txt" -d device_config-run.txt -t "${ATHRILL_TICKS:--1}" "$ELF"

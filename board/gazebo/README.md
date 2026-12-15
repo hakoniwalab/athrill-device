@@ -174,6 +174,7 @@ python3 "$HOME/athrill-gazebo/athrill-target-stm32/examples/px4-hakoniwa/get-sd-
 | Environment | Meaning |
 | --- | --- |
 | `MAVLINK_TCP_PORT` | PX4's TELEM1 MAVLink on this TCP port (default 5760), for QGroundControl or `fly.py` (one client at a time) |
+| `MAVLINK_UDP_PEERS` | send TELEM1 over UDP to these `IPv4@port` peers (separated by spaces) instead of serving TCP, for example `"127.0.0.1@19410 127.0.0.1@14550"` for [Hawkeye](https://github.com/PX4/Hawkeye) and QGroundControl at the same time. Needs an `athrill3` with the UART's UDP link (athrill-target-stm32 v1.1.0 or later) |
 | `MAVLINK_TCP_PORT2` | also TELEM2 (normal MAVLink, 57600) on this TCP port. Not yet working: a client gets PX4's heartbeat but no home position |
 | `HAKO_GZ_STATE_LOG` | a text line of the x500's state every 0.1 s of simulation time (time, position, velocity, attitude, rotor speeds), to this file or `-` for standard output; each line starts with `GZ`, so `tail -f` follows the flight |
 | `HAKO_GZ_LOG_RECORD_PATH` | Gazebo's own log of the world (gz-sim LogRecord, `state.tlog` and the model files) in this directory, for playback in Gazebo |
