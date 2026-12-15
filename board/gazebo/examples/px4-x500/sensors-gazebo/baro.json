@@ -4,13 +4,13 @@
  "sensor": {
   "@name": "baro",
   "@type": "air_pressure",
-  "update_rate": 50,
+  "update_rate": 40,
   "air_pressure": {
    "pressure": {
     "noise": {
      "@type": "gaussian",
      "mean": 0,
-     "stddev": 3
+     "stddev": 2.5
     }
    }
   }

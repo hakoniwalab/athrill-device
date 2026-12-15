@@ -10,21 +10,21 @@
     "noise": {
      "@type": "gaussian",
      "mean": 0,
-     "stddev": 1e-08
+     "stddev": 3e-07
     }
    },
    "y": {
     "noise": {
      "@type": "gaussian",
      "mean": 0,
-     "stddev": 1e-08
+     "stddev": 3e-07
     }
    },
    "z": {
     "noise": {
      "@type": "gaussian",
      "mean": 0,
-     "stddev": 1e-08
+     "stddev": 3e-07
     }
    }
   }

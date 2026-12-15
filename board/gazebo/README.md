@@ -197,16 +197,23 @@ env -u DYLD_LIBRARY_PATH SENSOR_MODELS=gazebo pixi run examples/px4-x500/run.sh 
 
 The same build still flies with the default models when `SENSOR_MODELS` is not set.
 
-**Noise** (`examples/px4-x500/sensors-gazebo/`): the values of PX4's Gazebo `x500_base`, with these differences.
+**Noise and rates** (`examples/px4-x500/sensors-gazebo/`) are those of the default models (`examples/px4-x500/sensors/`),
+which the speed comparison with Hakoniwa Drone uses too, so the two can be compared. They are not the values of
+PX4's Gazebo `x500_base`. Error of each model at rest, measured over 200 simulated seconds at a 500 us step:
 
-| Sensor | PX4's model | Here |
-| --- | --- | --- |
-| IMU | 250 Hz | 2000 Hz, the rate PX4 runs the BMI055 at; standard deviations times √(2000/250), so the noise density is the same |
-| Magnetometer | 0.0001 per axis. Its comments disagree on the unit (tesla or gauss) and say 3 mgauss RMS | 0.0001 gauss, written in tesla: 1e-8. For 3 mgauss write 3e-7 |
-| GPS | 30 Hz, no noise | 10 Hz, no noise |
+| Sensor | Rate | Standard deviation, `airsim` | Standard deviation, `gazebo` |
+| --- | --- | --- | --- |
+| Gyroscope | 2000 Hz | 0.002099 rad/s | 0.002097 rad/s |
+| Accelerometer | 2000 Hz | 0.02171 m/s² | 0.02170 m/s² |
+| Magnetometer | 100 Hz | 3.00 mgauss | 3.00 mgauss |
+| Barometer | 40 Hz | 2.49 Pa | 2.51 Pa |
+| GPS | 10 Hz | no noise | no noise |
 
-**Speed** (Apple M2 Pro, 4 and 3 hovers): 2.59 times real time with Gazebo's models and 2.62 with the `airsim` ones; the
-sensor host takes 5.9 ms instead of 1.5 ms per simulated second.
+The IMU values are 1/√2 of what the data-sheet noise density gives at 2 kHz: the `airsim` model takes sample times
+below its `min-sample-time` (default 1 ms) as 1 ms. The `gazebo` values follow what that model puts out.
+
+**Speed** (Apple M2 Pro, 4 hovers each, alternating): median 2.36 times real time with Gazebo's models and 2.39 with
+the `airsim` ones; the sensor host takes 6.3 ms instead of 1.6 ms per simulated second.
 
 **Repeatability**: gz-sensors has one random number generator per process. Two boots of 25 simulated seconds without
 MAVLink input left identical SD card and FRAM images; a flight has not been compared.
