@@ -11,16 +11,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, ubuntu-24.04]
-        build-type: [Debug, Release]
-        tick-skip: ['OFF']
-        # Tick skipping is compiled in only with this option. Without it the
+        # Tick skipping is compiled in only with tick-skip 'ON'. Without it the
         # tick-skip equivalence tests compare two runtimes that both tick
         # every time and cannot fail (#96).
         include:
-          - os: ubuntu-24.04
-            build-type: Debug
-            tick-skip: 'ON'
+          - { os: macos-15,     build-type: Debug,   tick-skip: 'OFF' }
+          - { os: macos-15,     build-type: Release, tick-skip: 'OFF' }
+          - { os: ubuntu-24.04, build-type: Debug,   tick-skip: 'OFF' }
+          - { os: ubuntu-24.04, build-type: Release, tick-skip: 'OFF' }
+          - { os: ubuntu-24.04, build-type: Debug,   tick-skip: 'ON' }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
