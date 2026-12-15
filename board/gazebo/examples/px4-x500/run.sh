@@ -12,6 +12,8 @@
 #   MAVLINK_UDP_PEERS      send TELEM1 over UDP to these IPv4@port peers instead of serving TCP (separated by spaces),
 #                          e.g. "127.0.0.1@19410 127.0.0.1@14550" for Hawkeye and QGroundControl at the same time
 #   MAVLINK_TCP_PORT2      also TELEM2 on this TCP port (default: none), for a second client at the same time
+#   SENSOR_MODELS          airsim (default: sensors/) or gazebo (sensors-gazebo/: Gazebo's own sensor models; the
+#                          device must be built with HAKONIWA_SENSOR_ADAPTER_GAZEBO_DIR)
 #   ATHRILL_WORK_DIR       where fram.bin, sd.img and the run's files are kept (default: this directory)
 #   ATHRILL_PREPARE_ONLY   1: make sd.img and fram.bin, then stop
 #   ATHRILL_OPTIONS        options for athrill3 before the ELF, e.g. "--hakoniwa athrill --pdudef PDUDEF
@@ -39,6 +41,11 @@ STM32_EXAMPLES=${ATHRILL_TARGET_ROOT:-$WORK/athrill-target-stm32}/examples
 PX4_GZ_MODELS=${PX4_GZ_MODELS:-$WORK/PX4-gazebo-models/models}
 BASE_DTB=$REPO/boards/pixhawk4/pixhawk4-hakoniwa.dtb
 WORK_DIR=${ATHRILL_WORK_DIR:-$DIR}
+case "${SENSOR_MODELS:-airsim}" in
+airsim) SENSORS=$DIR/sensors/sensors.json ;;
+gazebo) SENSORS=$DIR/sensors-gazebo/sensors.json ;;
+*) echo "SENSOR_MODELS must be airsim or gazebo: $SENSOR_MODELS" >&2; exit 1 ;;
+esac
 mkdir -p "$WORK_DIR"
 WORK_DIR=$(cd "$WORK_DIR" && pwd)
 for f in "$ELF" "$ATHRILL" "$DEVICE" "$BASE_DTB" "$STM32_EXAMPLES/px4-sih/make-sd-image.sh" "$PX4_GZ_MODELS/x500/model.sdf"; do
@@ -100,11 +107,11 @@ fi
   fi
   if [ -n "${MAVLINK_TCP_PORT2:-}" ]; then echo "DEVICE_CONFIG_STM32_UART3_TCP_PORT $MAVLINK_TCP_PORT2"; fi
   echo "HAKO_AIRCRAFT_CONFIG_PATH $WORK_DIR/gz-x500-run.json"
-  echo "HAKO_SENSOR_DEVICE_SENSORS $DIR/sensors/sensors.json"
+  echo "HAKO_SENSOR_DEVICE_SENSORS $SENSORS"
   echo "DEVICE_CONFIG_DEVICE_PLUGIN_1 hakoniwa%2Csensor-instance=$DEVICE"; } >> device_config-run.txt
 if [ -n "$EXTRA" ]; then
 	cat "$EXTRA" >> device_config-run.txt
 fi
-echo "PX4 on Athrill with Gazebo in process; MAVLink on $MAVLINK${MAVLINK_TCP_PORT2:+ and TCP $MAVLINK_TCP_PORT2}"
+echo "PX4 on Athrill with Gazebo in process, ${SENSOR_MODELS:-airsim} sensor models; MAVLink on $MAVLINK${MAVLINK_TCP_PORT2:+ and TCP $MAVLINK_TCP_PORT2}"
 # shellcheck disable=SC2086
 exec "$ATHRILL" ${ATHRILL_OPTIONS:-} -c1 -m "$DIR/memory.txt" -d device_config-run.txt -t "${ATHRILL_TICKS:--1}" "$ELF"

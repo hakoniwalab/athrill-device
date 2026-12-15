@@ -29,8 +29,9 @@ QGroundControl and seen in the browser at real time (the Recipe's pacer holds it
 the Business Pack's [guide (Japanese)](https://github.com/hakoniwalab/hakoniwa-business-pack/blob/main/docs/athrill-px4-gazebo-guide-ja.md), checked from an empty directory on macOS arm64 and on WSL2 Ubuntu 24.04
 (2026-12-15); athrill-target-stm32's
 [docs/gazebo.md](https://github.com/hakoniwalab/athrill-target-stm32/blob/main/docs/gazebo.md) has it in English,
-with the speed measurements. Not yet checked: this headless run on Linux, run-to-run repeatability, Gazebo's own
-sensor noise models (see Limits).
+with the speed measurements. Not yet checked: this headless run on Linux, run-to-run repeatability of a flight (see
+Limits). Gazebo's own sensor models are a build option, flown on 2026-12-15 (macOS arm64):
+[Gazebo's own sensor models](#gazebos-own-sensor-models).
 
 ## How it works
 
@@ -155,6 +156,10 @@ cd "$HOME/athrill-gazebo/athrill-device/board/gazebo"
 pixi run python3 "$HOME/athrill-gazebo/athrill-target-stm32/examples/px4-hakoniwa/fly.py"
 ```
 
+The first start after `pixi install` loads Gazebo's libraries for the first time, which takes macOS up to about half
+a minute (about 3 s afterwards). `fly.py` gives up after a few seconds: if it ends with `Connection refused`, leave
+the first terminal running and start `fly.py` again.
+
 It ends with `PASS` when the vehicle holds 2.5 m (±0.3 m) over the last 10 s of a 40 s hover. Before that it prints
 the speed of the run, `RTF <x> over the hold`: the simulation time over the wall time of the hover (1.7 to
 2.2 on an Apple M2 Pro). To fly from QGroundControl instead, skip `fly.py` and add a TCP link to `127.0.0.1:5760`
@@ -169,6 +174,43 @@ cd "$HOME/athrill-gazebo/athrill-device/board/gazebo/examples/px4-x500"
 python3 "$HOME/athrill-gazebo/athrill-target-stm32/examples/px4-hakoniwa/get-sd-file.py" sd.img --newest '*.ulg' flight.ulg
 ```
 
+## Gazebo's own sensor models
+
+By default the physics is Gazebo's and the sensor models are the sensor host's `airsim` adapters. The sensors can also
+be Gazebo's (gz-sensors, through hakoniwa-sensor-adapter-gazebo): IMU, magnetometer, barometer and GPS. They measure
+the true motion read from Gazebo and go through the same chips and buses to PX4's drivers. Gazebo's sensor
+*systems* are still not loaded: only the models are used, so the speed stays (below).
+
+Get the adapters, then build the device with them and fly as in steps 3 and 5:
+
+```bash
+cd "$HOME/athrill-gazebo"
+V() { awk -v k="$1" '$1 == k { print $2 }' athrill-device/board/gazebo/versions.txt; }
+git clone https://github.com/hakoniwalab/hakoniwa-sensor-adapter-gazebo.git && git -C hakoniwa-sensor-adapter-gazebo checkout -q "$(V hakoniwa-sensor-adapter-gazebo)"
+cd athrill-device/board/gazebo
+pixi run cmake -S ../common -B ../../build-gz -DHAKONIWA_SENSOR_ADAPTER_GAZEBO_DIR="$HOME/athrill-gazebo/hakoniwa-sensor-adapter-gazebo"
+pixi run cmake --build ../../build-gz --target hako_sensor_device_gz --parallel
+env -u DYLD_LIBRARY_PATH SENSOR_MODELS=gazebo pixi run examples/px4-x500/run.sh "$HOME/athrill-gazebo/px4_fmu-v5_default.elf" \
+  "$HOME/athrill-gazebo/athrill3-$(V athrill-target-stm32)-macos-arm64/athrill3" \
+  "$HOME/athrill-gazebo/athrill-device/build-gz/libhako_sensor_device_gz.dylib"
+```
+
+The same build still flies with the default models when `SENSOR_MODELS` is not set.
+
+**Noise** (`examples/px4-x500/sensors-gazebo/`): the values of PX4's Gazebo `x500_base`, with these differences.
+
+| Sensor | PX4's model | Here |
+| --- | --- | --- |
+| IMU | 250 Hz | 2000 Hz, the rate PX4 runs the BMI055 at; standard deviations times √(2000/250), so the noise density is the same |
+| Magnetometer | 0.0001 per axis. Its comments disagree on the unit (tesla or gauss) and say 3 mgauss RMS | 0.0001 gauss, written in tesla: 1e-8. For 3 mgauss write 3e-7 |
+| GPS | 30 Hz, no noise | 10 Hz, no noise |
+
+**Speed** (Apple M2 Pro, 4 and 3 hovers): 2.59 times real time with Gazebo's models and 2.62 with the `airsim` ones; the
+sensor host takes 5.9 ms instead of 1.5 ms per simulated second.
+
+**Repeatability**: gz-sensors has one random number generator per process. Two boots of 25 simulated seconds without
+MAVLink input left identical SD card and FRAM images; a flight has not been compared.
+
 ## Settings of run.sh
 
 | Environment | Meaning |
@@ -178,6 +220,7 @@ python3 "$HOME/athrill-gazebo/athrill-target-stm32/examples/px4-hakoniwa/get-sd-
 | `MAVLINK_TCP_PORT2` | also TELEM2 (normal MAVLink, 57600) on this TCP port. Not yet working: a client gets PX4's heartbeat but no home position |
 | `HAKO_GZ_STATE_LOG` | a text line of the x500's state every 0.1 s of simulation time (time, position, velocity, attitude, rotor speeds), to this file or `-` for standard output; each line starts with `GZ`, so `tail -f` follows the flight |
 | `HAKO_GZ_LOG_RECORD_PATH` | Gazebo's own log of the world (gz-sim LogRecord, `state.tlog` and the model files) in this directory, for playback in Gazebo |
+| `SENSOR_MODELS` | `airsim` (default) or `gazebo`: the sensor models ([Gazebo's own sensor models](#gazebos-own-sensor-models)) |
 | `ATHRILL_WORK_DIR` | where `fram.bin`, `sd.img` and the run's files are kept (default: `examples/px4-x500`) |
 | `ATHRILL_PREPARE_ONLY` | `1`: make `sd.img` and `fram.bin`, then stop |
 | `ATHRILL_OPTIONS` | options for `athrill3` before the ELF, e.g. `--hakoniwa athrill --pdudef ...` with an `athrill3` built with Hakoniwa |
@@ -198,13 +241,14 @@ then writes the x500's pose to Hakoniwa's visual-state PDU for a Hakoniwa viewer
 | `examples/px4-x500/run.sh` | makes the light board, the SD card and `fram.bin`, then runs the flight |
 | `examples/px4-x500/pixhawk4-hakoniwa-sensors-lite.overlay` | the light board as an overlay on the committed `pixhawk4-hakoniwa.dtb` (the same as `boards/pixhawk4/pixhawk4-hakoniwa-sensors-lite.dts`, which needs the Zephyr tree) |
 | `examples/px4-x500/gz-x500.json.in` | the link's configuration: model, spawn, seed, motor range, geodetic origin and magnetic field |
-| `examples/px4-x500/sensors/` | the sensor instances and their noise |
+| `examples/px4-x500/sensors/` | the sensor instances and their noise (`airsim` models) |
+| `examples/px4-x500/sensors-gazebo/` | the same instances with Gazebo's own sensor models |
 | `pixi.toml`, `versions.txt` | the Gazebo libraries and the pinned sources |
 
 ## Limits
 
-- **Sensor noise.** The chips' noise comes from the sensor host's `airsim` adapters with data-sheet values, not
-  yet from Gazebo's own noise models (`gz-sensors`, hakoniwa-sensor-adapter-gazebo).
+- **Sensor noise.** By default the chips' noise comes from the sensor host's `airsim` adapters with data-sheet values;
+  Gazebo's own models are a build option ([above](#gazebos-own-sensor-models)).
 - **Rotor vibration.** Gazebo has no rotor vibration model, so the IMU sees none.
 - **Viewer.** Headless here; the Hakoniwa viewer needs an `athrill3` built with Hakoniwa (the release one has no
   Hakoniwa link) and the Business Pack Recipe.
