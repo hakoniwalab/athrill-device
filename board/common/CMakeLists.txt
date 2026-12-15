@@ -357,6 +357,25 @@ if(HAKO_SENSOR_DEVICE_BUILD_GAZEBO)
       "${HAKONIWA_SENSOR_ADAPTER_AIRSIM_DIR}/include" ${Boost_INCLUDE_DIRS})
     target_compile_definitions(hako_sensor_device_gz PRIVATE HAKO_SENSOR_DEVICE_WITH_AIRSIM)
   endif()
+  # "gazebo": Gazebo's own sensor models (gz-sensors) as adapters of the sensor instances.
+  set(HAKONIWA_SENSOR_ADAPTER_GAZEBO_DIR "" CACHE PATH
+      "hakoniwa-sensor-adapter-gazebo source tree: the \"gazebo\" adapters (empty: not built in)")
+  if(HAKONIWA_SENSOR_ADAPTER_GAZEBO_DIR)
+    find_package(gz-sensors REQUIRED COMPONENTS imu magnetometer air_pressure navsat force_torque)
+    find_package(gz-transport REQUIRED)
+    find_package(gz-msgs REQUIRED)
+    find_package(sdformat REQUIRED)
+    foreach(name gz_imu_sensor_adapter gz_mag_sensor_adapter gz_baro_sensor_adapter gz_gps_sensor_adapter
+                 gz_force_torque_sensor_adapter gz_joint_sensor_adapter gazebo_implementation)
+      target_sources(hako_sensor_device_gz PRIVATE "${HAKONIWA_SENSOR_ADAPTER_GAZEBO_DIR}/src/${name}.cpp")
+    endforeach()
+    target_include_directories(hako_sensor_device_gz PRIVATE "${HAKONIWA_SENSOR_ADAPTER_GAZEBO_DIR}/include")
+    target_compile_definitions(hako_sensor_device_gz PRIVATE
+      "HAKO_SENSOR_DEVICE_IMPLEMENTATION_LIST=HAKO_SENSOR_DEVICE_IMPLEMENTATION(gazebo)")
+    target_link_libraries(hako_sensor_device_gz PRIVATE
+      gz-sensors::imu gz-sensors::magnetometer gz-sensors::air_pressure gz-sensors::navsat gz-sensors::force_torque
+      gz-transport::gz-transport gz-msgs::gz-msgs sdformat::sdformat)
+  endif()
   target_link_libraries(hako_sensor_device_gz PRIVATE gz-sim::gz-sim)
   configure_hako_dual_abi_target(hako_sensor_device_gz)
   set_target_properties(hako_sensor_device_gz PROPERTIES

@@ -10,3 +10,4 @@ athrill c78bab17e9515df93c1f75f5e3ba4769f658f1dd
 hakoniwa-pdu-registry 428115be5f88d216885d689d086926e7fbe1ec96
 hakoniwa-sensor-adapter adbbf8154e055df1daf90f1472ab23c3d8531009
 hakoniwa-sensor-adapter-airsim b6c86c1053a8a3a2f44c849e25ab67ddef538315
+hakoniwa-sensor-adapter-gazebo 2173e542826e62f597da6a96c87f28d952637a80
