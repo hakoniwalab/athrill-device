@@ -739,7 +739,17 @@ extern "C" bool hako_sensor_link_write_actuator(const HakoActuatorSample *actuat
 	}
 	link->actuator = *actuator;
 	link->has_actuator = true;
-	return link->mavlink_service->deliverActuator(link->actuator);
+	if (!link->mavlink_service->deliverActuator(link->actuator)) {
+		return false;
+	}
+#ifdef HAKO_SENSOR_DEVICE_SENSOR_HOST
+	/* the command stepped the aircraft: the sensor host takes this step too (#204) */
+	if (!captureTruth(*link)) {
+		link->failure = "the sensor host could not capture the vehicle's true motion";	/* final */
+		return false;
+	}
+#endif
+	return true;
 }
 
 extern "C" uint64_t hako_sensor_link_async_sample_period_usec(void)
