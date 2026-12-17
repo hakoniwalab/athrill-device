@@ -14,6 +14,15 @@ option(HAKO_SENSOR_DEVICE_BUILD_INPROC
 option(HAKO_SENSOR_DEVICE_BUILD_INPROC_MOTOR
   "Also build libhako_sensor_device_inproc_motor: the in-process link that gives the aircraft's motor state (rotor rpm, current, voltage) to the ESC; needs a Drone tree with IAirCraft::get_rotor_status"
   OFF)
+set(HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION "" CACHE STRING "Name of the linked aircraft extension")
+set(HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION_LIBRARIES "" CACHE STRING "Libraries of the linked aircraft extension")
+if(NOT HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION STREQUAL "" OR
+   NOT HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION_LIBRARIES STREQUAL "")
+  if(NOT HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION MATCHES "^[A-Za-z_][A-Za-z_0-9]*$" OR
+     HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION_LIBRARIES STREQUAL "")
+    message(FATAL_ERROR "Set HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION to one name and supply HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION_LIBRARIES")
+  endif()
+endif()
 
 # Keep the legacy EXDEV entry point until the EXDEV deprecation gate.  The
 # same shared library also exports the Devicetree model-plugin entry point.
@@ -63,7 +72,7 @@ function(configure_hako_dual_abi_target target)
   endif()
   target_compile_definitions(${target} PRIVATE
     ATHRILL_EXT_DEVICE $<$<NOT:$<PLATFORM_ID:Windows>>:OS_LINUX> ATHRILL_ADDRESS_WIDTH=${ATHRILL_ADDRESS_WIDTH})
-  if(APPLE)
+  if(APPLE AND "${ARGN}" STREQUAL "")
     # Athrill supplies the EXDEV callbacks to a library loaded with dlopen.
     target_link_options(${target} PRIVATE -undefined dynamic_lookup)
   endif()
@@ -179,6 +188,12 @@ if(HAKO_SENSOR_DEVICE_BUILD_INPROC)
   endforeach()
 
   function(configure_hako_inproc_target target)
+    if(NOT "${ARGN}" STREQUAL "")
+      target_compile_definitions(${target} PRIVATE "HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION_NAME=${ARGN}")
+      if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        target_link_options(${target} PRIVATE "LINKER:--no-undefined")
+      endif()
+    endif()
     if(APPLE)
       target_link_libraries(${target} PRIVATE "${HAKO_DRONE_SERVICE_LIBRARY}")
     elseif(WIN32)
@@ -246,10 +261,13 @@ if(HAKO_SENSOR_DEVICE_BUILD_INPROC)
   target_include_directories(hako_sensor_device_inproc PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/../../include"
     "${CMAKE_CURRENT_LIST_DIR}/include")
-  configure_hako_inproc_target(hako_sensor_device_inproc)
+  if(NOT HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION STREQUAL "")
+    target_link_libraries(hako_sensor_device_inproc PRIVATE ${HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION_LIBRARIES})
+  endif()
+  configure_hako_inproc_target(hako_sensor_device_inproc "${HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION}")
   target_compile_definitions(hako_sensor_device_inproc PRIVATE
     HAKO_SENSOR_DEVICE_INPROC ATHRILL_DEVICE_STANDALONE_TYPES)
-  configure_hako_dual_abi_target(hako_sensor_device_inproc)
+  configure_hako_dual_abi_target(hako_sensor_device_inproc "${HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION}")
   set_target_properties(hako_sensor_device_inproc PROPERTIES
     C_VISIBILITY_PRESET hidden CXX_VISIBILITY_PRESET hidden)
 
@@ -273,10 +291,13 @@ if(HAKO_SENSOR_DEVICE_BUILD_INPROC)
     target_include_directories(hako_sensor_device_inproc_motor PRIVATE
       "${CMAKE_CURRENT_LIST_DIR}/../../include"
       "${CMAKE_CURRENT_LIST_DIR}/include")
-    configure_hako_inproc_target(hako_sensor_device_inproc_motor)
+    if(NOT HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION STREQUAL "")
+      target_link_libraries(hako_sensor_device_inproc_motor PRIVATE ${HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION_LIBRARIES})
+    endif()
+    configure_hako_inproc_target(hako_sensor_device_inproc_motor "${HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION}")
     target_compile_definitions(hako_sensor_device_inproc_motor PRIVATE
       HAKO_SENSOR_DEVICE_INPROC HAKO_SENSOR_DEVICE_MOTOR_STATUS ATHRILL_DEVICE_STANDALONE_TYPES)
-    configure_hako_dual_abi_target(hako_sensor_device_inproc_motor)
+    configure_hako_dual_abi_target(hako_sensor_device_inproc_motor "${HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION}")
     set_target_properties(hako_sensor_device_inproc_motor PROPERTIES
       C_VISIBILITY_PRESET hidden CXX_VISIBILITY_PRESET hidden)
   endif()
@@ -288,6 +309,22 @@ if(HAKO_SENSOR_DEVICE_BUILD_INPROC)
     src/hako_sensor_device_link_mavlink.c)
   target_include_directories(hako_sensor_inproc_test PRIVATE src include)
   configure_hako_inproc_target(hako_sensor_inproc_test)
+
+  add_executable(hako_sensor_aircraft_extension_test
+    test/hako_sensor_aircraft_extension_test.cpp
+    src/hako_sensor_device_model.c
+    src/hako_sensor_history.c
+    src/hako_sensor_registers_model.c
+    src/hako_sensor_instance_model.c
+    src/hako_sensor_period_check.c
+    src/hako_sensor_device_link_inproc.cpp
+    src/hako_sensor_device_link_mavlink.c)
+  target_compile_definitions(hako_sensor_aircraft_extension_test PRIVATE
+    HAKO_SENSOR_DEVICE_INPROC ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_include_directories(hako_sensor_aircraft_extension_test PRIVATE
+    "${CMAKE_CURRENT_LIST_DIR}/../../include" src include)
+  target_link_libraries(hako_sensor_aircraft_extension_test PRIVATE hako_sensor_device_core)
+  configure_hako_inproc_target(hako_sensor_aircraft_extension_test fixture)
 
   add_executable(hako_sensor_hakoniwa_test
     test/hako_sensor_inproc_test.cpp
