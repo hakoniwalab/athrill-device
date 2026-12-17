@@ -2,6 +2,13 @@
 #include "hako_sensor_device_link_mavlink.h"
 
 #include "service.hpp"
+#ifdef HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION_NAME
+#include "hako_sensor_device_aircraft_extension.hpp"
+#define AIRCRAFT_EXTENSION_ENTRY(name) HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION_ENTRY(name)
+std::unique_ptr<hako::sensor_device::AircraftExtension>
+AIRCRAFT_EXTENSION_ENTRY(HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION_NAME)(
+	const hako::sensor_device::AircraftExtensionContext& context);
+#endif
 #ifdef HAKO_SENSOR_DEVICE_SENSOR_HOST
 #include "hako_sensor_host_runtime.hpp"
 #endif
@@ -149,10 +156,21 @@ private:
 	bool has_gps_{false};
 };
 
-class NoopPduSyncher final : public IServicePduSyncher {
+class InProcessPduSyncher final : public IServicePduSyncher {
 public:
 	bool flush(uint32_t, ServicePduDataType&) override { return true; }
+#ifdef HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION_NAME
+	bool load(uint32_t, ServicePduDataType& data) override
+	{
+		if (data.id == hako::service::SERVICE_PDU_DATA_ID_TYPE_DISTURBANCE) {
+			data.pdu.disturbance = disturbance;
+		}
+		return true;
+	}
+	HakoCpp_Disturbance disturbance{};
+#else
 	bool load(uint32_t, ServicePduDataType&) override { return true; }
+#endif
 	bool reset_data() override { return true; }
 	void sync_time(uint64_t) override {}
 };
@@ -163,7 +181,11 @@ struct InProcessLink {
 	std::shared_ptr<InProcessMavLinkService> mavlink_service;
 	std::shared_ptr<MavLinkServiceContainer> mavlink_container;
 	std::shared_ptr<IAircraftServiceContainer> aircraft_service;
-	std::shared_ptr<NoopPduSyncher> pdu_syncher;
+	std::shared_ptr<InProcessPduSyncher> pdu_syncher;
+#ifdef HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION_NAME
+	std::unique_ptr<hako::sensor_device::AircraftExtension> extension;
+	std::string extension_failure;
+#endif
 	HakoActuatorSample actuator{};
 	uint64_t physics_step_usec{0};
 	uint64_t sensor_period_usec{0};
@@ -594,7 +616,7 @@ extern "C" bool hako_sensor_link_initialize(const HakoSensorLinkConfig *config)
 		state->mavlink_container->addService(state->mavlink_service);
 		state->aircraft_service = IAircraftServiceContainer::create(
 			state->mavlink_container, state->aircraft_container);
-		state->pdu_syncher = std::make_shared<NoopPduSyncher>();
+		state->pdu_syncher = std::make_shared<InProcessPduSyncher>();
 		state->aircraft_service->setPduSyncher(state->pdu_syncher);
 		state->aircraft_service->setSitlConfig(aircraft_config.getSimSitlConfig());
 		state->aircraft_service->setRealTimeStepUsec(0U);
@@ -615,6 +637,33 @@ extern "C" bool hako_sensor_link_initialize(const HakoSensorLinkConfig *config)
 			if (!state->aircraft_service->setSitlSensorPeriodUsec(0U, state->physics_step_usec)) {
 				return false;
 			}
+		}
+#endif
+#ifdef HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION_NAME
+		try {
+			auto aircraft = state->aircraft_container->getAirCraft(0U);
+			if (!aircraft || config->host_value == nullptr) {
+				throw std::runtime_error("missing aircraft or device configuration lookup");
+			}
+			/* Sensor output is quantized to physics steps. The service's default is 3 ms. */
+			const uint64_t period = state->sensor_period_usec == 0U ? 3000U : state->sensor_period_usec;
+			const uint64_t step = state->physics_step_usec;
+			const hako::sensor_device::AircraftExtensionContext context{
+				*aircraft, step, ((period - 1U) / step + 1U) * step,
+				config->host_value, config->host_context
+			};
+			state->extension = AIRCRAFT_EXTENSION_ENTRY(HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION_NAME)(context);
+			if (!state->extension) {
+				throw std::runtime_error("factory returned no extension");
+			}
+		}
+		catch (const std::exception& error) {
+			std::fprintf(stderr, "ERROR: hako_sensor_device: can not create aircraft extension: %s\n", error.what());
+			return false;
+		}
+		catch (...) {
+			std::fprintf(stderr, "ERROR: hako_sensor_device: can not create aircraft extension: unknown exception\n");
+			return false;
 		}
 #endif
 		state->aircraft_service->enableReceiveEvent(0U);
@@ -717,6 +766,29 @@ extern "C" HakoSensorLinkState hako_sensor_link_state(const char **reason)
 	}
 	return state;
 }
+
+#ifdef HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION_NAME
+extern "C" bool hako_sensor_link_before_actuator(uint64_t time_usec, uint64_t *next_usec)
+{
+	/* The device has consumed the sample. The worker waits until write_actuator. */
+	try {
+		*next_usec = link->extension->before_actuator(time_usec, link->pdu_syncher->disturbance).value_or(0U);
+		return true;
+	}
+	catch (const std::exception& error) {
+		link->extension_failure = error.what();
+	}
+	catch (...) {
+		link->extension_failure = "unknown exception";
+	}
+	std::fprintf(stderr, "ERROR: hako_sensor_device: aircraft extension failed: %s\n",
+		link->extension_failure.c_str());
+	std::lock_guard<std::mutex> lock(link->worker_mutex);
+	link->failure = link->extension_failure.c_str();
+	link->worker_failed = true;
+	return false;
+}
+#endif
 
 extern "C" bool hako_sensor_link_write_actuator(const HakoActuatorSample *actuator)
 {
@@ -822,6 +894,9 @@ extern "C" void hako_sensor_link_cleanup(void)
 		return;
 	}
 	stopAircraftWorker(*link);
+#ifdef HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION_NAME
+	link->extension.reset();
+#endif
 	link->aircraft_service->stopService();
 	link->mavlink_service->stopService();
 #ifdef HAKO_SENSOR_DEVICE_SENSOR_HOST

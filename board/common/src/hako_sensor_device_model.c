@@ -67,6 +67,9 @@ typedef struct {
 	HakoGpsSample pending_gps;
 	uint64 last_time_usec;
 	uint64 time_offset_usec;
+#ifdef HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION_NAME
+	uint64 extension_next_usec;
+#endif
 	/* ABI 1.21: the motors with the pending sample, and with the latched one */
 	HakoMotorStatusSample pending_motors[HAKO_MOTOR_STATUS_MAX];
 	uint32 pending_motor_count;
@@ -110,8 +113,9 @@ static uint32 float_bits(float32 value)
 }
 #endif
 
-static const char *host_value(HakoSensorModel *model, const char *key)
+static const char *host_value(void *context, const char *key)
 {
+	HakoSensorModel *model = context;
 	const char *value = NULL;
 	if (model->target_ops->host_value == NULL ||
 	    model->target_ops->host_value(model->target, key, &value) != 0) {
@@ -389,6 +393,14 @@ static void trace_flight(HakoSensorModel *model, uint64 time_usec)
 }
 #endif
 
+#ifdef HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION_NAME
+static uint64 extension_deadline(HakoSensorModel *model, uint64 now, uint64 sample_clock)
+{
+	uint64 clock = model->extension_next_usec * model->clocks_per_usec;
+	return clock > now && clock < sample_clock ? clock : sample_clock;
+}
+#endif
+
 static sint32 linked_tick(HakoSensorModel *model, uint64 now,
 	AthrillDeviceTickResult *result)
 {
@@ -400,6 +412,9 @@ static sint32 linked_tick(HakoSensorModel *model, uint64 now,
 			next = (model->last_time_usec + async_period -
 				model->time_offset_usec) * model->clocks_per_usec;
 			if (now < next) {
+#ifdef HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION_NAME
+				next = extension_deadline(model, now, next);
+#endif
 				result->next_event_interval = next - now;
 				return 0;
 			}
@@ -415,6 +430,9 @@ static sint32 linked_tick(HakoSensorModel *model, uint64 now,
 		next = (model->pending_sensor.time_usec - model->time_offset_usec) *
 			model->clocks_per_usec;
 		if (now < next) {
+#ifdef HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION_NAME
+			next = extension_deadline(model, now, next);
+#endif
 			result->next_event_interval = next - now;
 			return 0;
 		}
@@ -458,6 +476,15 @@ static sint32 linked_tick(HakoSensorModel *model, uint64 now,
 		model->has_pending = FALSE;
 		model->actuator.time_usec = model->last_time_usec;
 		trace_actuator(model, model->last_time_usec - model->time_offset_usec);
+#ifdef HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION_NAME
+		if (!hako_sensor_link_before_actuator(model->last_time_usec -
+			model->time_offset_usec, &model->extension_next_usec)) {
+			return -1;
+		}
+		if (model->extension_next_usec > UINT64_MAX / model->clocks_per_usec) {
+			model->extension_next_usec = 0U;
+		}
+#endif
 		(void)hako_sensor_link_write_actuator(&model->actuator);
 		hako_sensor_link_notify_time(model->last_time_usec -
 			model->time_offset_usec);
@@ -518,6 +545,10 @@ static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 			}
 			link.truth_log_path = host_value(model, "HAKO_SENSOR_DEVICE_TRUTH_LOG");
 			link.sensors_config_path = host_value(model, "HAKO_SENSOR_DEVICE_SENSORS");
+#ifdef HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION_NAME
+			link.host_value = host_value;
+			link.host_context = model;
+#endif
 			model->linked = hako_sensor_link_initialize(&link);
 		}
 #else
@@ -564,6 +595,9 @@ static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 				model->flight = fopen(flight_path, "w");
 				if (model->flight == NULL) {
 					printf("ERROR: hako_sensor_device: can not open flight trace %s\n", flight_path);
+#ifdef HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION_NAME
+					if (model->linked) hako_sensor_link_cleanup();
+#endif
 					if (model->trace != NULL) fclose(model->trace);
 					free(model);
 					return -1;
@@ -627,6 +661,9 @@ static sint32 reset(void *instance)
 	model->has_time_offset = FALSE;
 	model->last_time_usec = 0U;
 	model->time_offset_usec = 0U;
+#ifdef HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION_NAME
+	model->extension_next_usec = 0U;
+#endif
 	model->pending_motor_count = 0U;
 	model->motor_count = 0U;
 #ifdef HAKO_SENSOR_DEVICE_MOTOR_STATUS

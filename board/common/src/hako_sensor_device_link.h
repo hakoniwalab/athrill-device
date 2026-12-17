@@ -31,6 +31,10 @@ typedef struct {
 	/* in process with the sensor host: the sensor instances' configuration (a JSON file,
 	 * HAKO_SENSOR_DEVICE_SENSORS), or NULL */
 	const char *sensors_config_path;
+#ifdef HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION_NAME
+	const char *(*host_value)(void *context, const char *key);
+	void *host_context;
+#endif
 } HakoSensorLinkConfig;
 
 /* One motor's state at the last sample read (hako_sensor_link_read_motor_status). */
@@ -81,6 +85,11 @@ typedef enum {
 HakoSensorLinkState hako_sensor_link_state(const char **reason);
 
 bool hako_sensor_link_write_actuator(const HakoActuatorSample *actuator);
+
+#ifdef HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION_NAME
+/* Run the extension while the aircraft waits for its next actuator. Zero means no deadline. */
+bool hako_sensor_link_before_actuator(uint64_t time_usec, uint64_t *next_usec);
+#endif
 
 /* Nonzero when an in-process worker can run until this next sample period. */
 uint64_t hako_sensor_link_async_sample_period_usec(void);

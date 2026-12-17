@@ -169,6 +169,18 @@ already sets this path.
 $env:Path = "$droneRoot/win;$env:Path"
 ```
 
+### In-process aircraft extensions
+
+An aircraft extension can change the aircraft's environment while it flies (for example, wind) and read its
+true state. Set `HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION` to the name used in
+`HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION_ENTRY(name)` and set
+`HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION_LIBRARIES` to the libraries that provide it.
+The interface is in [hako_sensor_device_aircraft_extension.hpp](board/common/include/hako_sensor_device_aircraft_extension.hpp).
+The device calls the extension at each sensor sample, just before giving the aircraft its motor command.
+Build the library with the same compiler and Hakoniwa Drone version as the device, with position-independent
+code. The aircraft and its library are already in the process, so leave the Hakoniwa Drone library out of
+the extension library.
+
 ## Use it
 
 **Hakoniwa Drone (v5.0.0 or later):**
