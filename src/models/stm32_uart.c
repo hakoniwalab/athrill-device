@@ -124,6 +124,7 @@ struct Uart {
 	/* the chip on the line: the Devicetree child, or a host link */
 	const AthrillDeviceUartPeripheralOps *chip_ops;
 	void *chip;
+	AthrillDeviceUartLinks *links;
 	UartTcp *tcp;
 	UartUdp *udp;
 	uint64 udp_quiet_min;	/* 1 ms of guest time (DEVICE_CPU_FREQ) */
@@ -767,6 +768,7 @@ static sint32 uart_create(const AthrillDeviceCreateArgs *args, void **instance)
 		}
 		u->peer_line = TRUE;
 	}
+	u->links = athrill_device_uart_links(args->node);
 	u->target_ops = args->target_ops;
 	u->target = args->target;
 	*instance = u;
@@ -790,6 +792,10 @@ static void uart_destroy(void *instance)
 	Uart *u = instance;
 	channel_disconnect(u);
 	close_files(u);
+	if (u->links == NULL) {
+		stm32_uart_tcp_close(u->tcp);
+		stm32_uart_udp_close(u->udp);
+	}
 	free(u);
 }
 
@@ -819,8 +825,15 @@ static sint32 uart_connect(void *instance, const AthrillDeviceConnectArgs *args)
 	Uart *u = instance;
 	Stm32UartLink link;
 
-	if (uart_read_link(u, &link) != 0 ||
-	    u->target_ops->time_now == NULL || u->target_ops->irq_set == NULL ||
+	if (uart_read_link(u, &link) != 0) {
+		return -1;
+	}
+	if (link.kind != STM32_UART_LINK_NONE && stm32_uart_link_apply_index(&link,
+		host_number(u, ATHRILL_DEVICE_MACHINE_INDEX_HOST_VALUE, 0U)) != 0) {
+		fprintf(stderr, "UART%u: local port plus machine index exceeds 65535\n", u->number);
+		return -1;
+	}
+	if (u->target_ops->time_now == NULL || u->target_ops->irq_set == NULL ||
 	    u->target_ops->irq_is_active == NULL || u->target_ops->end_batch == NULL ||
 	    u->target_ops->console_write == NULL ||
 	    args->resources->get_interrupt(args->context, NULL, 0U, &u->irq) != 0 ||
@@ -835,10 +848,18 @@ static sint32 uart_connect(void *instance, const AthrillDeviceConnectArgs *args)
 	}
 	/* a host link replaces the chip, as the target attached it after the board */
 	if (link.kind == STM32_UART_LINK_TCP) {
-		u->tcp = stm32_uart_tcp_open(u->number, link.tcp_port);
+		UartTcp *existing = u->links != NULL ? u->links->tcp[u->number - 1U] : u->tcp;
+		u->tcp = stm32_uart_tcp_open(existing, u->number, link.tcp_port);
+		if (u->links != NULL && u->tcp != NULL) {
+			u->links->tcp[u->number - 1U] = u->tcp;
+		}
 	}
 	else if (link.kind == STM32_UART_LINK_UDP) {
-		u->udp = stm32_uart_udp_open(u->number, &link);
+		UartUdp *existing = u->links != NULL ? u->links->udp[u->number - 1U] : u->udp;
+		u->udp = stm32_uart_udp_open(existing, u->number, &link);
+		if (u->links != NULL && u->udp != NULL) {
+			u->links->udp[u->number - 1U] = u->udp;
+		}
 	}
 	return 0;
 }

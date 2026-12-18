@@ -7,6 +7,7 @@
 #include "bindings_internal.h"
 
 #include <dirent.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -27,7 +28,7 @@
 
 static AthrillBindings *loaded[MAX_LOADED];
 static uint32 loaded_count;
-static std_bool loaded_done;
+static pthread_once_t load_once = PTHREAD_ONCE_INIT;
 static char load_error[512];
 
 static const struct {
@@ -139,14 +140,10 @@ static std_bool executable_bindings_dir(char *dir, size_t size)
  */
 static void load_all(void)
 {
-	static char exe_dir[420];
+	char exe_dir[420];
 	const char *dir = getenv("ATHRILL_DEVICE_BINDINGS_DIR");
 	DIR *d;
 	struct dirent *e;
-	if (loaded_done) {
-		return;
-	}
-	loaded_done = TRUE;
 	if (dir == NULL || dir[0] == '\0') {
 		dir = executable_bindings_dir(exe_dir, sizeof(exe_dir)) ? exe_dir : ATHRILL_DEVICE_BINDINGS_DEFAULT_DIR;
 	}
@@ -192,7 +189,7 @@ const AthrillBindings *athrill_bindings_for(const char *compatible, const char *
 {
 	const AthrillBindings *found = NULL;
 	uint32 i, j, matches = 0U;
-	load_all();
+	(void)pthread_once(&load_once, load_all);
 	for (i = 0U; compatible != NULL && i < loaded_count; i++) {
 		if (soc != NULL && strcmp(loaded[i]->soc, soc) != 0) {
 			continue;

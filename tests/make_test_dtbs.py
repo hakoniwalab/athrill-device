@@ -250,6 +250,30 @@ def main() -> None:
                                         "line10-15")),
         ], []),
     ])
+    runtime_isolation = board([
+        provider("intc", 2, "#interrupt-cells", 1),
+        device("syscfg@40013800", 0x40013800, 0x400, compatible="st,stm32f7-syscfg"),
+        node("interrupt-controller@40013c00", [
+            ("compatible", strings("st,stm32-exti")),
+            ("reg", be32(0x40013c00, 0x400)),
+            ("interrupt-parent", be32(2)),
+            ("interrupts", be32(6, 7, 8, 9, 10, 23, 40)),
+            ("interrupt-names", strings("line0", "line1", "line2", "line3", "line4",
+                                        "line5-9", "line10-15")),
+        ], []),
+        device("spi@40013000", 0x40013000, 0x400, compatible="st,stm32-spi",
+               extra=[("interrupt-parent", be32(2)), ("interrupts", be32(35)),
+                      ("#address-cells", be32(1)), ("#size-cells", be32(0))]),
+        device("spi@40003800", 0x40003800, 0x400, compatible="st,stm32h7-spi",
+               extra=[("interrupt-parent", be32(2)), ("interrupts", be32(36)),
+                      ("#address-cells", be32(1)), ("#size-cells", be32(0))]),
+        device("serial@40011000", 0x40011000, 0x400, compatible="st,stm32-uart",
+               extra=[("interrupt-parent", be32(2)), ("interrupts", be32(37)),
+                      ("#address-cells", be32(1)), ("#size-cells", be32(0))]),
+        device("serial@40004400", 0x40004400, 0x400, compatible="st,stm32-uart",
+               extra=[("interrupt-parent", be32(2)), ("interrupts", be32(38)),
+                      ("#address-cells", be32(1)), ("#size-cells", be32(0))]),
+    ])
     timer_pwm = board([
         provider("intc", 2, "#interrupt-cells", 1),
         node("timers@40000800", [
@@ -462,6 +486,7 @@ def main() -> None:
         "icp201xx.dtb": icp201xx,
         "gpio.dtb": gpio,
         "exti.dtb": exti,
+        "runtime-isolation.dtb": runtime_isolation,
         "timer-pwm.dtb": timer_pwm,
         "timer-h7-pwm.dtb": timer_h7_pwm,
         "tick-skip-runtime.dtb": tick_skip_runtime,

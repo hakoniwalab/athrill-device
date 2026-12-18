@@ -25,6 +25,7 @@
 #include "stm32_spi_bindings.h"
 #include "stm32_spi_config.h"
 
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -40,7 +41,7 @@ static uint32 spi_regs;				/* register window (bytes) */
 static uint32 reset_values[SPI_WORDS];	/* by word */
 static uint32 CR1_SPE, CR2_DS_SHIFT, CR2_FRXTH, CR2_TXDMAEN, CR2_RXDMAEN, SR_RXNE, SR_TXE,
 	SR_FRLVL_SHIFT;
-static std_bool bound;
+static pthread_once_t bind_once = PTHREAD_ONCE_INIT;
 
 static void bind_registers(void)
 {
@@ -59,12 +60,8 @@ static void bind_registers(void)
 		BIND_MASK(SR, TXE),
 		BIND_SHIFT(SR, FRLVL),
 	};
-	if (bound) {
-		return;
-	}
 	stm32_spi_bind("st,stm32-spi", "st,stm32f7", table, sizeof(table) / sizeof(table[0]));
 	spi_regs = stm32_spi_bind_resets("st,stm32-spi", "st,stm32f7", reset_values, SPI_WORDS);
-	bound = TRUE;
 }
 
 typedef struct {
@@ -263,7 +260,7 @@ static sint32 spi_create(const AthrillDeviceCreateArgs *args, void **instance)
 		free(s);
 		return -1;
 	}
-	bind_registers();
+	(void)pthread_once(&bind_once, bind_registers);
 	s->bus.target_ops = args->target_ops;
 	s->bus.target = args->target;
 	*instance = s;

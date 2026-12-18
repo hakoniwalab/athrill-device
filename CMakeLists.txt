@@ -266,6 +266,26 @@ if(BUILD_TESTING)
       "${TEST_DTB_DIR}/truncated.dtb"
       "${TEST_DTB_DIR}/bad-string-offset.dtb"
     VERBATIM)
+  add_executable(test_runtime_isolation tests/test_runtime_isolation.c)
+  target_compile_definitions(test_runtime_isolation PRIVATE
+    ATHRILL_DEVICE_STANDALONE_TYPES TEST_DTB_DIR="${TEST_DTB_DIR}")
+  target_include_directories(test_runtime_isolation PRIVATE src/net)
+  target_link_libraries(test_runtime_isolation PRIVATE athrill_device Threads::Threads)
+  if(MSVC)
+    target_compile_options(test_runtime_isolation PRIVATE /experimental:c11atomics)
+  endif()
+  add_dependencies(test_runtime_isolation generate-test-dtbs)
+  add_test(NAME runtime-isolation COMMAND test_runtime_isolation)
+  set_tests_properties(runtime-isolation PROPERTIES TIMEOUT 120)
+
+  add_executable(test_runtime_rebuild tests/test_runtime_rebuild.c)
+  target_compile_definitions(test_runtime_rebuild PRIVATE
+    ATHRILL_DEVICE_STANDALONE_TYPES TEST_DTB_DIR="${TEST_DTB_DIR}")
+  target_include_directories(test_runtime_rebuild PRIVATE src/models)
+  target_link_libraries(test_runtime_rebuild PRIVATE athrill_device)
+  add_dependencies(test_runtime_rebuild generate-test-dtbs)
+  add_test(NAME runtime-rebuild COMMAND test_runtime_rebuild)
+
   add_executable(test_device_tree tests/test_device_tree.c)
   target_compile_definitions(test_device_tree PRIVATE
     ATHRILL_DEVICE_STANDALONE_TYPES TEST_DTB_DIR="${TEST_DTB_DIR}")

@@ -116,3 +116,16 @@ int stm32_uart_link_parse(const Stm32UartLinkValues *values,
 	link->kind = link->udp_destination_count == 0U ? STM32_UART_LINK_NONE : STM32_UART_LINK_UDP;
 	return 0;
 }
+
+int stm32_uart_link_apply_index(Stm32UartLink *link, uint32_t index)
+{
+	uint16_t *port = link->kind == STM32_UART_LINK_TCP ? &link->tcp_port : &link->udp_listen_port;
+	if (*port == 0U) {
+		return 0;
+	}
+	if (index > (uint32_t)UINT16_MAX - *port) {
+		return -1;
+	}
+	*port = (uint16_t)(*port + index);
+	return 0;
+}

@@ -14,9 +14,10 @@
 
 typedef struct UartUdp UartUdp;
 
-/* One link per UART number (1 to 8) per process. Returns the existing link
+/* Returns the existing link
  * for the same settings, or NULL if the link cannot be opened. */
-UartUdp *stm32_uart_udp_open(uint32 number, const Stm32UartLink *link);
+UartUdp *stm32_uart_udp_open(UartUdp *existing, uint32 number, const Stm32UartLink *link);
+void stm32_uart_udp_close(UartUdp *link);
 /* Buffer a byte from the UART and flush when the buffer fills. */
 void stm32_uart_udp_transmit(UartUdp *link, uint8 data);
 /* Deliver received bytes until send returns nonzero. Flush the output when

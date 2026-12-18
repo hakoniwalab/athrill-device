@@ -665,6 +665,8 @@ typedef struct {
  * unless the model asked for one since (request_tick) */
 #define ATHRILL_DEVICE_TICK_DEADLINE   2U
 #define ATHRILL_DEVICE_TICK_SKIP_HOST_VALUE "DEVICE_CONFIG_DEVICE_TICK_SKIP"
+/* Optional numeric host value used when binding local model ports. */
+#define ATHRILL_DEVICE_MACHINE_INDEX_HOST_VALUE "ATHRILL_MACHINE_INDEX"
 
 typedef struct {
 	uint64 next_event_interval;
@@ -739,6 +741,13 @@ typedef struct {
 typedef struct AthrillDeviceRuntime AthrillDeviceRuntime;
 
 sint32 athrill_device_build(const AthrillDeviceBuildOptions *options,
+                            const AthrillDeviceTargetOps *target_ops, void *target,
+                            AthrillDeviceRuntime **runtime);
+/* Destroy the old graph (if any) and build its replacement, preserving
+ * host connections for the same target. Always consumes old_runtime.
+ * Returns 0 with the new runtime, or -1 with *runtime set to NULL on failure. */
+sint32 athrill_device_rebuild(AthrillDeviceRuntime *old_runtime,
+                            const AthrillDeviceBuildOptions *options,
                             const AthrillDeviceTargetOps *target_ops, void *target,
                             AthrillDeviceRuntime **runtime);
 sint32 athrill_device_reset(AthrillDeviceRuntime *runtime);

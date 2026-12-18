@@ -190,12 +190,29 @@ static void test_examples_have_no_core_delimiters(const char *configuration_doc)
 	TEST_CHECK(documented >= 4U);
 }
 
+static void test_machine_index(void)
+{
+	Stm32UartLink tcp = {.kind = STM32_UART_LINK_TCP, .tcp_port = 5760U};
+	TEST_CHECK(stm32_uart_link_apply_index(&tcp, 0U) == 0 && tcp.tcp_port == 5760U);
+	TEST_CHECK(stm32_uart_link_apply_index(&tcp, 1U) == 0 && tcp.tcp_port == 5761U);
+	tcp.tcp_port = UINT16_MAX;
+	TEST_CHECK(stm32_uart_link_apply_index(&tcp, 1U) != 0 && tcp.tcp_port == UINT16_MAX);
+	Stm32UartLink udp = {.kind = STM32_UART_LINK_UDP, .udp_listen_port = 14560U,
+		.udp_destination_count = 1U, .udp_destinations = {{{127U, 0U, 0U, 1U}, 14550U}}};
+	TEST_CHECK(stm32_uart_link_apply_index(&udp, 0U) == 0 && udp.udp_listen_port == 14560U);
+	TEST_CHECK(stm32_uart_link_apply_index(&udp, 1U) == 0 && udp.udp_listen_port == 14561U);
+	TEST_CHECK(udp.udp_destinations[0].port == 14550U);
+	udp.udp_listen_port = 0U;
+	TEST_CHECK(stm32_uart_link_apply_index(&udp, 1U) == 0 && udp.udp_listen_port == 0U);
+}
+
 int main(int argc, char **argv)
 {
 	TEST_CHECK(argc == 2);
 	test_tcp_and_none();
 	test_udp();
 	test_invalid_values();
+	test_machine_index();
 	test_key_rules();
 	test_examples_have_no_core_delimiters(argv[1]);
 	return 0;

@@ -35,7 +35,7 @@ typedef struct {
 } Stm32ExtiInput;
 
 struct Stm32ExtiFabric {
-	void *target;
+	Stm32ExtiFabric **owner;
 	uint32 exticr_base;
 	uint32 syscfg[SYSCFG_REGS / 4U];
 	uint32 references;
@@ -65,24 +65,26 @@ struct Stm32Exti {
 	uint32 pr;
 };
 
-static Stm32ExtiFabric *fabrics;
-
-static Stm32ExtiFabric *fabric_acquire(void *target, uint32 exticr_base)
+static Stm32ExtiFabric *fabric_acquire(const AthrillDeviceNode *node, uint32 exticr_base)
 {
 	Stm32ExtiFabric *fabric;
-	for (fabric = fabrics; fabric != NULL; fabric = fabric->next) {
-		if (fabric->target == target && fabric->exticr_base == exticr_base) {
+	Stm32ExtiFabric **fabrics = athrill_device_exti_fabrics(node);
+	if (fabrics == NULL) {
+		return NULL;
+	}
+	for (fabric = *fabrics; fabric != NULL; fabric = fabric->next) {
+		if (fabric->exticr_base == exticr_base) {
 			fabric->references++;
 			return fabric;
 		}
 	}
 	fabric = calloc(1U, sizeof(*fabric));
 	if (fabric != NULL) {
-		fabric->target = target;
+		fabric->owner = fabrics;
 		fabric->exticr_base = exticr_base;
 		fabric->references = 1U;
-		fabric->next = fabrics;
-		fabrics = fabric;
+		fabric->next = *fabrics;
+		*fabrics = fabric;
 	}
 	return fabric;
 }
@@ -93,7 +95,7 @@ static void fabric_release(Stm32ExtiFabric *fabric)
 	if (fabric == NULL || --fabric->references != 0U) {
 		return;
 	}
-	for (at = &fabrics; *at != NULL; at = &(*at)->next) {
+	for (at = fabric->owner; *at != NULL; at = &(*at)->next) {
 		if (*at == fabric) {
 			*at = fabric->next;
 			free(fabric);
@@ -147,7 +149,7 @@ static sint32 exti_create(const AthrillDeviceCreateArgs *args, void **instance)
 		exti->emr = 0x84U;
 		exti->pr = 0x88U;
 	}
-	exti->fabric = fabric_acquire(args->target, exti->exticr_base);
+	exti->fabric = fabric_acquire(args->node, exti->exticr_base);
 	if (exti->fabric == NULL) {
 		free(exti);
 		return -1;
@@ -357,7 +359,7 @@ static sint32 syscfg_create(const AthrillDeviceCreateArgs *args, void **instance
 		free(syscfg);
 		return -1;
 	}
-	syscfg->fabric = fabric_acquire(args->target, syscfg->base + 8U);
+	syscfg->fabric = fabric_acquire(args->node, syscfg->base + 8U);
 	if (syscfg->fabric == NULL) {
 		free(syscfg);
 		return -1;

@@ -74,7 +74,7 @@ static Stm32UartLink udp_config(uint16_t peer_port)
 
 static UartUdp *open_link(uint32 number, const Stm32UartLink *config)
 {
-	UartUdp *link = stm32_uart_udp_open(number, config);
+	UartUdp *link = stm32_uart_udp_open(NULL, number, config);
 	CHECK(link != NULL);
 	return link;
 }
@@ -180,14 +180,15 @@ static void test_out(void)
 	UartUdp *link = open_link(1U, &config);
 	NetAddr sender = link_addr(link);
 
-	CHECK(stm32_uart_udp_open(1U, &config) == link);
+	CHECK(stm32_uart_udp_open(link, 1U, &config) == link);
 	config.udp_destinations[1] = loopback_peer(first_addr.port);
-	CHECK(stm32_uart_udp_open(1U, &config) == NULL);
+	CHECK(stm32_uart_udp_open(link, 1U, &config) == NULL);
 	transmit(link, "hello");
 	expect_datagram(first, sender, "hello", 5U);
 	expect_datagram(second, sender, "hello", 5U);
 	net_close(&second);
 	net_close(&first);
+	stm32_uart_udp_close(link);
 }
 
 /* UDP-02 */
@@ -202,6 +203,7 @@ static void test_in(void)
 	CHECK(net_sendto(peer, "abc", 3U, &addr) == 3);
 	expect_input(link, "abc", 3U);
 	net_close(&peer);
+	stm32_uart_udp_close(link);
 }
 
 /* UDP-03 */
@@ -220,6 +222,7 @@ static void test_closed_peer(void)
 	CHECK(net_sendto(peer, "x", 1U, &addr) == 1);
 	expect_input(link, "x", 1U);
 	net_close(&peer);
+	stm32_uart_udp_close(link);
 }
 
 /* UDP-04 */
@@ -238,6 +241,7 @@ static void test_one_closed_destination(void)
 	transmit(link, "ok");
 	expect_datagram(peer, sender, "ok", 2U);
 	net_close(&peer);
+	stm32_uart_udp_close(link);
 }
 
 /* UDP-05 */
@@ -255,6 +259,7 @@ static void test_listen_port(void)
 	CHECK(net_sendto(peer, "listen", 6U, &listen_addr) == 6);
 	expect_input(link, "listen", 6U);
 	net_close(&peer);
+	stm32_uart_udp_close(link);
 }
 
 /* UDP-06 */
@@ -265,7 +270,7 @@ static void test_port_taken(void)
 	Stm32UartLink config = udp_config(occupied_addr.port);
 	config.udp_listen_port = occupied_addr.port;
 
-	CHECK(stm32_uart_udp_open(6U, &config) == NULL);
+	CHECK(stm32_uart_udp_open(NULL, 6U, &config) == NULL);
 	net_close(&occupied);
 }
 
@@ -286,6 +291,7 @@ static void test_large_datagram(void)
 	CHECK(net_sendto(peer, "next", 4U, &addr) == 4);
 	expect_input(link, "next", 4U);
 	net_close(&peer);
+	stm32_uart_udp_close(link);
 }
 
 /* UDP-08 */
@@ -330,6 +336,7 @@ static void test_grouping(void)
 	expect_datagram(second, sender, "y", 1U);
 	net_close(&second);
 	net_close(&first);
+	stm32_uart_udp_close(link);
 }
 
 int main(void)
@@ -354,7 +361,7 @@ int main(void)
 		test_name = cases[i].name;
 		cases[i].run();
 	}
-	/* The links' detached receive threads use the sockets until process exit. */
+	net_fini();
 	puts("UDP-01 through UDP-08 passed");
 	return EXIT_SUCCESS;
 }

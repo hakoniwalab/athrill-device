@@ -1,6 +1,6 @@
 /*
  * Native Windows (MSVC) only: the few pthread calls the models use (mutex,
- * create, detach) over SRWLOCK and CreateThread.
+ * create, join, detach, once) over SRWLOCK and CreateThread.
  * Copyright 2026 Hakoniwa Laboratory
  * SPDX-License-Identifier: MIT
  */
@@ -18,6 +18,8 @@
 #include <stdlib.h>
 
 typedef HANDLE pthread_t;
+typedef INIT_ONCE pthread_once_t;
+#define PTHREAD_ONCE_INIT INIT_ONCE_STATIC_INIT
 typedef SRWLOCK pthread_mutex_t;
 typedef int pthread_attr_t;
 typedef int pthread_mutexattr_t;
@@ -55,9 +57,40 @@ static __inline int pthread_create(pthread_t *thread, const pthread_attr_t *attr
 	return 0;
 }
 
+static __inline BOOL CALLBACK athrill_device_pthread_once(PINIT_ONCE once, PVOID param, PVOID *context)
+{
+	void (*init)(void) = *(void (**)(void))param;
+	(void)once;
+	(void)context;
+	init();
+	return TRUE;
+}
+
+static __inline int pthread_once(pthread_once_t *once, void (*init)(void))
+{
+	return InitOnceExecuteOnce(once, athrill_device_pthread_once, &init, NULL) ? 0 : EINVAL;
+}
+
 static __inline int pthread_detach(pthread_t thread)
 {
 	return CloseHandle(thread) ? 0 : EINVAL;
+}
+
+static __inline int pthread_join(pthread_t thread, void **result)
+{
+	if (WaitForSingleObject(thread, INFINITE) != WAIT_OBJECT_0) {
+		return EINVAL;
+	}
+	if (result != NULL) {
+		*result = NULL;
+	}
+	return CloseHandle(thread) ? 0 : EINVAL;
+}
+
+static __inline int pthread_mutex_destroy(pthread_mutex_t *mutex)
+{
+	(void)mutex; /* SRWLOCK requires no deallocation. */
+	return 0;
 }
 
 static __inline int pthread_mutex_init(pthread_mutex_t *mutex, const pthread_mutexattr_t *attr)
