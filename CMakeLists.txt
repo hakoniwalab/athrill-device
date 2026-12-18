@@ -151,10 +151,18 @@ target_include_directories(athrill_hakoniwa_sensor PRIVATE
   include board/common/src board/common/include)
 target_compile_definitions(athrill_hakoniwa_sensor PRIVATE
   ATHRILL_DEVICE_STANDALONE_TYPES ATHRILL_HAKONIWA_PASSIVE)
+target_link_libraries(athrill_hakoniwa_sensor PRIVATE Threads::Threads)
 set_target_properties(athrill_hakoniwa_sensor PROPERTIES
   PREFIX "" OUTPUT_NAME "athrill_hakoniwa_sensor")
 
 if(BUILD_TESTING)
+  enable_language(CXX)
+  add_executable(test_hako_aircraft_round tests/test_hako_aircraft_round.cpp)
+  target_compile_features(test_hako_aircraft_round PRIVATE cxx_std_17)
+  target_include_directories(test_hako_aircraft_round PRIVATE board/common/src)
+  target_link_libraries(test_hako_aircraft_round PRIVATE Threads::Threads)
+  add_test(NAME hako-aircraft-round COMMAND test_hako_aircraft_round)
+  set_tests_properties(hako-aircraft-round PROPERTIES TIMEOUT 60)
   find_package(Python3 REQUIRED COMPONENTS Interpreter)
   if(WIN32)
     # The tests and the generated traceability tests use the same POSIX headers.
@@ -399,6 +407,7 @@ if(BUILD_TESTING)
       board/common/src/hako_sensor_registers_model.c
       board/common/src/hako_sensor_instance_model.c
       board/common/src/hako_sensor_device.c)
+    target_link_libraries(test_hako_sensor_link_state PRIVATE Threads::Threads)
     target_compile_definitions(test_hako_sensor_link_state PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
     target_include_directories(test_hako_sensor_link_state PRIVATE
       include board/common/src board/common/include tests)

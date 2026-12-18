@@ -799,6 +799,10 @@ static int load_plugins(AthrillDeviceRuntime *runtime,
                         const AthrillDeviceBuildOptions *options)
 {
 	uint32 i, j;
+	const char *independent = NULL;
+	if (runtime->target_ops->host_value != NULL) {
+		(void)runtime->target_ops->host_value(runtime->target, ATHRILL_DEVICE_INDEPENDENT_HOST_VALUE, &independent);
+	}
 	if (options->plugin_count == 0U) {
 		return 0;
 	}
@@ -828,6 +832,14 @@ static int load_plugins(AthrillDeviceRuntime *runtime,
 		if (handle == NULL) {
 			error_line("plugin-open", "/", options->plugins[i].compatible, dlerror());
 			return -1;
+		}
+		if (independent != NULL && strcmp(independent, "1") == 0) {
+			const uint32 *capability = (const uint32 *)dlsym(handle, ATHRILL_DEVICE_MULTI_INSTANCE_SYMBOL);
+			if (capability == NULL || *capability != 1U) {
+				fprintf(stderr, "ERROR: DEVICE_CONFIG_DEVICE_PLUGIN_%u is unavailable for multiple machines\n", i);
+				dlclose(handle);
+				return -1;
+			}
 		}
 		plugin = (const AthrillDevicePlugin *)dlsym(handle, "athrill_device_plugin_v1");
 		if (plugin == NULL || plugin->magic != ATHRILL_DEVICE_PLUGIN_MAGIC ||
@@ -3468,6 +3480,29 @@ sint32 athrill_device_tick(AthrillDeviceRuntime *runtime, uint64 now,
 		}
 	}
 	return 0;
+}
+
+void athrill_device_finish(AthrillDeviceRuntime *runtime)
+{
+	uint32 i, j;
+	if (runtime == NULL) {
+		return;
+	}
+	for (i = 0; i < runtime->plugin_count; ++i) {
+		PluginRecord *plugin = &runtime->plugins[i];
+		void (*finish)(const AthrillDeviceModelOps *, void *) =
+			(void (*)(const AthrillDeviceModelOps *, void *))dlsym(plugin->handle, ATHRILL_DEVICE_FINISH_SYMBOL);
+		if (finish == NULL) {
+			continue;
+		}
+		for (j = 0; j < runtime->node_count; ++j) {
+			NodeRecord *node = &runtime->nodes[j];
+			if (node->created && node->matched != NULL &&
+				strcmp(node->matched, plugin->configured_compatible) == 0) {
+				finish(node->model, node->instance);
+			}
+		}
+	}
 }
 
 void athrill_device_destroy(AthrillDeviceRuntime *runtime)

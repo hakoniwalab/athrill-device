@@ -11,6 +11,8 @@
 
 #include "hako_sensor_device.h"
 
+typedef void HakoSensorLink;
+
 typedef struct {
 	const char *asset_name;
 	const char *robot_name;
@@ -19,6 +21,10 @@ typedef struct {
 	uint32_t gps_channel;
 	uint32_t actuator_channel;
 	bool aircraft_worker;
+	uint32_t aircraft_index;
+	bool independent_machine;
+	bool (*stop_requested)(void *context);
+	void *stop_context;
 	/* in process with the worker: how long [us] each side of the handoff spins before it sleeps
 	 * (HAKO_AIRCRAFT_WORKER_SPIN_USEC, 0: never); faster, but a host core stays busy */
 	uint32_t worker_spin_usec;
@@ -59,16 +65,19 @@ extern "C" {
 #endif
 
 /* Registers the asset; false on failure. */
-bool hako_sensor_link_initialize(const HakoSensorLinkConfig *config);
+bool hako_sensor_link_initialize(const HakoSensorLinkConfig *config, HakoSensorLink **handle);
+#ifdef HAKO_SENSOR_DEVICE_DRONE
+bool hako_sensor_link_parse_index(const char *text, uint32_t *index);
+#endif
 
 /* Handles START/STOP/RESET; returns true while the simulation runs. */
-bool hako_sensor_link_poll_events(void);
+bool hako_sensor_link_poll_events(HakoSensorLink *handle);
 
 /*
  * Reads hil_sensor (and hil_gps); true when hil_sensor holds a sample newer
  * than last_time_usec. has_gps tells whether hil_gps changed as well.
  */
-bool hako_sensor_link_read(uint64_t last_time_usec, HakoSensorSample *sensor, HakoGpsSample *gps, bool *has_gps);
+bool hako_sensor_link_read(HakoSensorLink *handle, uint64_t last_time_usec, HakoSensorSample *sensor, HakoGpsSample *gps, bool *has_gps);
 
 /* Whether a sample can still come when hako_sensor_link_read gave none (#165). */
 typedef enum {
@@ -82,27 +91,27 @@ typedef enum {
  * reason not NULL, *reason names the cause (a string the link owns, valid until
  * hako_sensor_link_cleanup). A failure is final: later reads give no sample.
  */
-HakoSensorLinkState hako_sensor_link_state(const char **reason);
+HakoSensorLinkState hako_sensor_link_state(HakoSensorLink *handle, const char **reason);
 
-bool hako_sensor_link_write_actuator(const HakoActuatorSample *actuator);
+bool hako_sensor_link_write_actuator(HakoSensorLink *handle, const HakoActuatorSample *actuator);
 
 #ifdef HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION_NAME
 /* Run the extension while the aircraft waits for its next actuator. Zero means no deadline. */
-bool hako_sensor_link_before_actuator(uint64_t time_usec, uint64_t *next_usec);
+bool hako_sensor_link_before_actuator(HakoSensorLink *handle, uint64_t time_usec, uint64_t *next_usec);
 #endif
 
 /* Nonzero when an in-process worker can run until this next sample period. */
-uint64_t hako_sensor_link_async_sample_period_usec(void);
+uint64_t hako_sensor_link_async_sample_period_usec(HakoSensorLink *handle);
 
-void hako_sensor_link_notify_time(uint64_t time_usec);
+void hako_sensor_link_notify_time(HakoSensorLink *handle, uint64_t time_usec);
 /*
  * The state of motor index (the actuator channel) as the aircraft left it
  * at the last sample hako_sensor_link_read returned; false when this link
  * has no motor state (only the in-process link with motor status has).
  */
-bool hako_sensor_link_read_motor_status(uint32_t index, HakoMotorStatusSample *status);
+bool hako_sensor_link_read_motor_status(HakoSensorLink *handle, uint32_t index, HakoMotorStatusSample *status);
 /* The vehicle's pose with the last sample read; false when this link has none. */
-bool hako_sensor_link_read_pose(HakoVehiclePoseSample *pose);
+bool hako_sensor_link_read_pose(HakoSensorLink *handle, HakoVehiclePoseSample *pose);
 
 /*
  * The sensor instance name in the sensor host's configuration: true with its type
@@ -111,14 +120,14 @@ bool hako_sensor_link_read_pose(HakoVehiclePoseSample *pose);
  */
 /* The sensor host's instance of this name (HAKO_SENSOR_DEVICE_SENSORS): its type and
  * index; false when there is none. */
-bool hako_sensor_link_sensor_instance(const char *name, const char **type, uint32_t *index);
+bool hako_sensor_link_sensor_instance(HakoSensorLink *handle, const char *name, const char **type, uint32_t *index);
 
 /* The value of sensor instance index with the sample hako_sensor_link_read gave last, in
  * the units of that sample (body FRD axes are the instance's sensor axes in FRD): an IMU
  * fills acc and gyro (and temperature), a magnetometer mag, a barometer abs_pressure,
  * pressure_alt and temperature, a GPS receiver *gps with *has_gps true. False when the
  * index is out of range. */
-bool hako_sensor_link_read_instance(uint32_t index, HakoSensorSample *sensor, HakoGpsSample *gps, bool *has_gps);
+bool hako_sensor_link_read_instance(HakoSensorLink *handle, uint32_t index, HakoSensorSample *sensor, HakoGpsSample *gps, bool *has_gps);
 
 /* The kinds of chip samples: the values of ATHRILL_DEVICE_SAMPLE_* (athrill_device_if.h). */
 #define HAKO_SENSOR_SAMPLE_ACCEL 0U
@@ -128,9 +137,14 @@ bool hako_sensor_link_read_instance(uint32_t index, HakoSensorSample *sensor, Ha
  * every period_ns (its output data rate as the firmware programmed it). The sensor host
  * checks it against the instance's adapter before the next physics step and reports the
  * result (docs/sensor-host.md, Chip rates). False when there is no such instance. */
-bool hako_sensor_link_instance_sample_period(uint32_t index, uint32_t kind, uint64_t period_ns);
+bool hako_sensor_link_instance_sample_period(HakoSensorLink *handle, uint32_t index, uint32_t kind, uint64_t period_ns);
 
-void hako_sensor_link_cleanup(void);
+void hako_sensor_link_cleanup(HakoSensorLink *handle);
+
+/* Stop participating in exchanges, retaining the last command in the world. */
+#ifdef HAKO_SENSOR_DEVICE_DRONE
+void hako_sensor_link_finish(HakoSensorLink *handle);
+#endif
 
 #ifdef __cplusplus
 }

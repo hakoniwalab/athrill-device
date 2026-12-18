@@ -348,8 +348,9 @@ void baseSample(GzLink& state, uint64_t time_usec, HakoSensorSample *sensor, Hak
 
 }  // namespace
 
-extern "C" bool hako_sensor_link_initialize(const HakoSensorLinkConfig *config)
+extern "C" bool hako_sensor_link_initialize(const HakoSensorLinkConfig *config, HakoSensorLink **handle)
 {
+	*handle = &gz_link;
 	if (config == nullptr || config->aircraft_config_path == nullptr || gz_link) {
 		return false;
 	}
@@ -424,7 +425,7 @@ extern "C" bool hako_sensor_link_initialize(const HakoSensorLinkConfig *config)
 		gz_link = std::move(state);
 		static bool exit_cleanup_registered = false;
 		if (!exit_cleanup_registered) {
-			exit_cleanup_registered = std::atexit([] { hako_sensor_link_cleanup(); }) == 0;
+			exit_cleanup_registered = std::atexit([] { hako_sensor_link_cleanup(nullptr); }) == 0;
 		}
 		return true;
 	}
@@ -434,15 +435,17 @@ extern "C" bool hako_sensor_link_initialize(const HakoSensorLinkConfig *config)
 	}
 }
 
-extern "C" bool hako_sensor_link_poll_events(void)
+extern "C" bool hako_sensor_link_poll_events(HakoSensorLink *handle)
 {
+	(void)handle;
 	return gz_link != nullptr;
 }
 
 /* Each call is one exchange: one physics step with the motors the device gave last, then
  * the sample at the step's end. */
-extern "C" bool hako_sensor_link_read(uint64_t last_time_usec, HakoSensorSample *sensor, HakoGpsSample *gps, bool *has_gps)
+extern "C" bool hako_sensor_link_read(HakoSensorLink *handle, uint64_t last_time_usec, HakoSensorSample *sensor, HakoGpsSample *gps, bool *has_gps)
 {
+	(void)handle;
 	if (!gz_link || sensor == nullptr || gps == nullptr || has_gps == nullptr) {
 		return false;
 	}
@@ -465,8 +468,9 @@ extern "C" bool hako_sensor_link_read(uint64_t last_time_usec, HakoSensorSample 
 	return true;
 }
 
-extern "C" HakoSensorLinkState hako_sensor_link_state(const char **reason)
+extern "C" HakoSensorLinkState hako_sensor_link_state(HakoSensorLink *handle, const char **reason)
 {
+	(void)handle;
 	HakoSensorLinkState state = HAKO_SENSOR_LINK_RUNNING;
 	const char *why = nullptr;
 
@@ -484,8 +488,9 @@ extern "C" HakoSensorLinkState hako_sensor_link_state(const char **reason)
 	return state;
 }
 
-extern "C" bool hako_sensor_link_write_actuator(const HakoActuatorSample *actuator)
+extern "C" bool hako_sensor_link_write_actuator(HakoSensorLink *handle, const HakoActuatorSample *actuator)
 {
+	(void)handle;
 	if (!gz_link || actuator == nullptr) {
 		return false;
 	}
@@ -495,22 +500,26 @@ extern "C" bool hako_sensor_link_write_actuator(const HakoActuatorSample *actuat
 	return true;
 }
 
-extern "C" uint64_t hako_sensor_link_async_sample_period_usec(void)
+extern "C" uint64_t hako_sensor_link_async_sample_period_usec(HakoSensorLink *handle)
 {
+	(void)handle;
 	return 0U;
 }
 
-extern "C" void hako_sensor_link_notify_time(uint64_t)
+extern "C" void hako_sensor_link_notify_time(HakoSensorLink *handle, uint64_t)
 {
+	(void)handle;
 }
 
-extern "C" bool hako_sensor_link_read_motor_status(uint32_t, HakoMotorStatusSample *)
+extern "C" bool hako_sensor_link_read_motor_status(HakoSensorLink *handle, uint32_t, HakoMotorStatusSample *)
 {
+	(void)handle;
 	return false;
 }
 
-extern "C" bool hako_sensor_link_read_pose(HakoVehiclePoseSample *pose)
+extern "C" bool hako_sensor_link_read_pose(HakoSensorLink *handle, HakoVehiclePoseSample *pose)
 {
+	(void)handle;
 	if (!gz_link || pose == nullptr || !gz_link->has_pose) {
 		return false;
 	}
@@ -518,23 +527,27 @@ extern "C" bool hako_sensor_link_read_pose(HakoVehiclePoseSample *pose)
 	return true;
 }
 
-extern "C" bool hako_sensor_link_sensor_instance(const char *name, const char **type, uint32_t *index)
+extern "C" bool hako_sensor_link_sensor_instance(HakoSensorLink *handle, const char *name, const char **type, uint32_t *index)
 {
+	(void)handle;
 	return gz_link && gz_link->sensor_host.find(name, type, index);
 }
 
-extern "C" bool hako_sensor_link_read_instance(uint32_t index, HakoSensorSample *sensor, HakoGpsSample *gps, bool *has_gps)
+extern "C" bool hako_sensor_link_read_instance(HakoSensorLink *handle, uint32_t index, HakoSensorSample *sensor, HakoGpsSample *gps, bool *has_gps)
 {
+	(void)handle;
 	return gz_link && gz_link->sensor_host.read(index, sensor, gps, has_gps);
 }
 
-extern "C" bool hako_sensor_link_instance_sample_period(uint32_t index, uint32_t kind, uint64_t period_ns)
+extern "C" bool hako_sensor_link_instance_sample_period(HakoSensorLink *handle, uint32_t index, uint32_t kind, uint64_t period_ns)
 {
+	(void)handle;
 	return gz_link && gz_link->sensor_host.reportPeriod(index, kind, period_ns);
 }
 
-extern "C" void hako_sensor_link_cleanup(void)
+extern "C" void hako_sensor_link_cleanup(HakoSensorLink *handle)
 {
+	(void)handle;
 	if (!gz_link) {
 		return;
 	}

@@ -22,36 +22,21 @@
 #include <string.h>
 
 typedef struct {
-	char name[64];
+	void *target;
+	void *device;
+	const char *path;
 	const char *type;
 	uint32 index;
 } HakoSensorInstance;
 
 static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 {
-	const char *path = args->node->path;
-	const char *name = strrchr(path, '/');
-	const char *type = NULL;
-	uint32_t index = 0U;
-
-	name = (name == NULL) ? path : name + 1;
-	HakoSensorInstance *sensor;
-#ifdef ATHRILL_HAKONIWA_PASSIVE
-	/* no sensor host here: the instance gives the sensor device's own values */
-	type = "device";
-#else
-	if (!hako_sensor_link_sensor_instance(name, &type, &index)) {
-		printf("ERROR: hako_sensor_device: %s has no entry in HAKO_SENSOR_DEVICE_SENSORS\n", path);
-		return -1;
-	}
-#endif
-	sensor = calloc(1U, sizeof(*sensor));
+	HakoSensorInstance *sensor = calloc(1U, sizeof(*sensor));
 	if (sensor == NULL) {
 		return -1;
 	}
-	(void)snprintf(sensor->name, sizeof(sensor->name), "%s", name);
-	sensor->type = type;
-	sensor->index = index;
+	sensor->target = args->target;
+	sensor->path = args->node->path;
 	*instance = sensor;
 	return 0;
 }
@@ -63,19 +48,21 @@ static void destroy(void *instance)
 
 static sint32 sensor_sample(void *instance, AthrillDeviceSensorSample *sample)
 {
-	return hako_sensor_device_instance_sample(((HakoSensorInstance *)instance)->index, sample);
+	HakoSensorInstance *sensor = instance;
+	return hako_sensor_device_instance_sample(sensor->device, sensor->index, sample);
 }
 
 static sint32 sensor_sample_at(void *instance, uint64 time,
 	AthrillDeviceSensorSample *sample)
 {
-	return hako_sensor_device_instance_sample_at(
-		((HakoSensorInstance *)instance)->index, time, sample);
+	HakoSensorInstance *sensor = instance;
+	return hako_sensor_device_instance_sample_at(sensor->device, sensor->index, time, sample);
 }
 
 static sint32 gps_sample(void *instance, AthrillDeviceGpsSample *sample)
 {
-	return hako_sensor_device_instance_gps_sample(((HakoSensorInstance *)instance)->index, sample);
+	HakoSensorInstance *sensor = instance;
+	return hako_sensor_device_instance_gps_sample(sensor->device, sensor->index, sample);
 }
 
 /* A sensor drives no actuators: the motors are the sensor device's. */
@@ -97,7 +84,9 @@ static sint32 sample_period(void *instance, uint32 kind, uint64 period_ns)
 	(void)period_ns;
 	return -1;
 #else
-	return hako_sensor_link_instance_sample_period(((HakoSensorInstance *)instance)->index, kind, period_ns) ? 0 : -1;
+	HakoSensorInstance *sensor = instance;
+	return hako_sensor_link_instance_sample_period(hako_sensor_device_model_link(sensor->device),
+		sensor->index, kind, period_ns) ? 0 : -1;
 #endif
 }
 
@@ -109,6 +98,20 @@ static const AthrillDeviceSamplePeriodOps sample_period_ops = {
 static sint32 connect_model(void *instance, const AthrillDeviceConnectArgs *args)
 {
 	const AthrillDeviceResourceOps *r = args->resources;
+	HakoSensorInstance *sensor = instance;
+	/* All models have now been created, irrespective of their DT node order. */
+	sensor->device = hako_sensor_device_for_target(sensor->target);
+#ifdef ATHRILL_HAKONIWA_PASSIVE
+	sensor->type = "device";
+#else
+	const char *name = strrchr(sensor->path, '/');
+	name = name != NULL ? name + 1 : sensor->path;
+	if (!hako_sensor_link_sensor_instance(hako_sensor_device_model_link(sensor->device), name,
+		&sensor->type, &sensor->index)) {
+		printf("ERROR: hako_sensor_device: %s has no entry in HAKO_SENSOR_DEVICE_SENSORS\n", sensor->path);
+		return -1;
+	}
+#endif
 	if (r == NULL || r->struct_size < offsetof(AthrillDeviceResourceOps, sample_period_provide) +
 	    sizeof(r->sample_period_provide) || r->sample_period_provide == NULL) {
 		return 0;	/* an older runtime: no chip periods */
