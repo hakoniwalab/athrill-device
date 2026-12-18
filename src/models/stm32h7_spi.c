@@ -33,6 +33,7 @@
 #include "stm32_spi_bindings.h"
 #include "stm32_spi_config.h"
 
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -48,7 +49,7 @@ static uint32 CR2_TSIZE, SR_CTSIZE_SHIFT, IFCR_EOTC, IFCR_TXTFC, IFCR_SUSPC, CFG
 static uint32 CFG1_TXDMAEN, CFG1_RXDMAEN, CFG2_LSBFRST;
 static uint32 spi_regs;				/* register window (bytes) */
 static uint32 reset_values[SPI_WORDS];	/* by word */
-static std_bool bound;
+static pthread_once_t bind_once = PTHREAD_ONCE_INIT;
 
 static void bind_registers(void)
 {
@@ -82,12 +83,8 @@ static void bind_registers(void)
 		BIND_MASK(CFG1, RXDMAEN),
 		BIND_MASK(CFG2, LSBFRST),
 	};
-	if (bound) {
-		return;
-	}
 	stm32_spi_bind("st,stm32h7-spi", "st,stm32h7", table, sizeof(table) / sizeof(table[0]));
 	spi_regs = stm32_spi_bind_resets("st,stm32h7-spi", "st,stm32h7", reset_values, SPI_WORDS);
-	bound = TRUE;
 }
 
 /* SPI1..SPI6 by base, for the RX FIFO depth (RM0433 Table 422). */
@@ -433,7 +430,7 @@ static sint32 spi_create(const AthrillDeviceCreateArgs *args, void **instance)
 		free(s);
 		return -1;
 	}
-	bind_registers();
+	(void)pthread_once(&bind_once, bind_registers);
 	s->fifo_bytes = fifo_bytes[i];
 	s->bus.target_ops = args->target_ops;
 	s->bus.target = args->target;

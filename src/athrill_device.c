@@ -6,6 +6,8 @@
 #include "athrill_device_if.h"
 #include "libfdt.h"
 #include "models/models.h"
+#include "models/stm32_uart_tcp.h"
+#include "models/stm32_uart_udp.h"
 #include "sha256.h"
 
 #include <ctype.h>
@@ -137,6 +139,8 @@ typedef struct {
 } RuntimeGpioSubscriber;
 
 struct AthrillDeviceRuntime {
+	AthrillDeviceUartLinks *uart_links;
+	struct Stm32ExtiFabric *exti_fabrics;
 	uint8 *dtb;
 	uint32 dtb_size;
 	char hash[65];
@@ -724,6 +728,24 @@ static const AthrillDeviceNodeOps node_ops = {
 	node_get_u64, node_get_string, node_get_reg
 };
 
+struct Stm32ExtiFabric **athrill_device_exti_fabrics(const AthrillDeviceNode *node)
+{
+	if (node->ops != &node_ops) {
+		return NULL;
+	}
+	NodeRecord *record = node->context;
+	return &record->runtime->exti_fabrics;
+}
+
+AthrillDeviceUartLinks *athrill_device_uart_links(const AthrillDeviceNode *node)
+{
+	if (node->ops != &node_ops) {
+		return NULL;
+	}
+	NodeRecord *record = node->context;
+	return record->runtime->uart_links;
+}
+
 static int target_owns(const AthrillDeviceBuildOptions *options,
                        const char *compatible)
 {
@@ -777,6 +799,10 @@ static int load_plugins(AthrillDeviceRuntime *runtime,
                         const AthrillDeviceBuildOptions *options)
 {
 	uint32 i, j;
+	const char *independent = NULL;
+	if (runtime->target_ops->host_value != NULL) {
+		(void)runtime->target_ops->host_value(runtime->target, ATHRILL_DEVICE_INDEPENDENT_HOST_VALUE, &independent);
+	}
 	if (options->plugin_count == 0U) {
 		return 0;
 	}
@@ -806,6 +832,14 @@ static int load_plugins(AthrillDeviceRuntime *runtime,
 		if (handle == NULL) {
 			error_line("plugin-open", "/", options->plugins[i].compatible, dlerror());
 			return -1;
+		}
+		if (independent != NULL && strcmp(independent, "1") == 0) {
+			const uint32 *capability = (const uint32 *)dlsym(handle, ATHRILL_DEVICE_MULTI_INSTANCE_SYMBOL);
+			if (capability == NULL || *capability != 1U) {
+				fprintf(stderr, "ERROR: DEVICE_CONFIG_DEVICE_PLUGIN_%u is unavailable for multiple machines\n", i);
+				dlclose(handle);
+				return -1;
+			}
 		}
 		plugin = (const AthrillDevicePlugin *)dlsym(handle, "athrill_device_plugin_v1");
 		if (plugin == NULL || plugin->magic != ATHRILL_DEVICE_PLUGIN_MAGIC ||
@@ -3201,15 +3235,42 @@ static void log_runtime(AthrillDeviceRuntime *runtime,
 	}
 }
 
+static void destroy_uart_links(AthrillDeviceUartLinks *links)
+{
+	if (links == NULL) {
+		return;
+	}
+	for (uint32 i = 0U; i < 8U; i++) {
+		stm32_uart_tcp_close(links->tcp[i]);
+		stm32_uart_udp_close(links->udp[i]);
+	}
+	free(links);
+}
+
 /* [ADV-DT-005] build the same stable graph and description from identical input */
 sint32 athrill_device_build(const AthrillDeviceBuildOptions *options,
                             const AthrillDeviceTargetOps *target_ops, void *target,
                             AthrillDeviceRuntime **result)
 {
+	return athrill_device_rebuild(NULL, options, target_ops, target, result);
+}
+
+sint32 athrill_device_rebuild(AthrillDeviceRuntime *old_runtime,
+                            const AthrillDeviceBuildOptions *options,
+                            const AthrillDeviceTargetOps *target_ops, void *target,
+                            AthrillDeviceRuntime **result)
+{
 	AthrillDeviceRuntime *runtime;
+	AthrillDeviceUartLinks *links = NULL;
 	uint8 digest[32];
 	uint32 i;
+	if (old_runtime != NULL && old_runtime->target == target) {
+		links = old_runtime->uart_links;
+		old_runtime->uart_links = NULL;
+	}
+	athrill_device_destroy(old_runtime);
 	if (result == NULL) {
+		destroy_uart_links(links);
 		return -1;
 	}
 	*result = NULL;
@@ -3217,10 +3278,17 @@ sint32 athrill_device_build(const AthrillDeviceBuildOptions *options,
 	    !target_abi_header_ok(target_ops->abi_major, target_ops->abi_minor,
 	                          target_ops->struct_size)) {
 		error_line("target-abi", "/", "target-ops", "unsupported");
+		destroy_uart_links(links);
 		return -1;
 	}
 	runtime = calloc(1U, sizeof(*runtime));
 	if (runtime == NULL) {
+		destroy_uart_links(links);
+		return -1;
+	}
+	runtime->uart_links = links != NULL ? links : calloc(1U, sizeof(*links));
+	if (runtime->uart_links == NULL) {
+		free(runtime);
 		return -1;
 	}
 	runtime->target_ops = target_ops;
@@ -3414,6 +3482,29 @@ sint32 athrill_device_tick(AthrillDeviceRuntime *runtime, uint64 now,
 	return 0;
 }
 
+void athrill_device_finish(AthrillDeviceRuntime *runtime)
+{
+	uint32 i, j;
+	if (runtime == NULL) {
+		return;
+	}
+	for (i = 0; i < runtime->plugin_count; ++i) {
+		PluginRecord *plugin = &runtime->plugins[i];
+		void (*finish)(const AthrillDeviceModelOps *, void *) =
+			(void (*)(const AthrillDeviceModelOps *, void *))dlsym(plugin->handle, ATHRILL_DEVICE_FINISH_SYMBOL);
+		if (finish == NULL) {
+			continue;
+		}
+		for (j = 0; j < runtime->node_count; ++j) {
+			NodeRecord *node = &runtime->nodes[j];
+			if (node->created && node->matched != NULL &&
+				strcmp(node->matched, plugin->configured_compatible) == 0) {
+				finish(node->model, node->instance);
+			}
+		}
+	}
+}
+
 void athrill_device_destroy(AthrillDeviceRuntime *runtime)
 {
 	uint32 i, j;
@@ -3433,6 +3524,7 @@ void athrill_device_destroy(AthrillDeviceRuntime *runtime)
 				node->model->destroy(node->instance);
 			}
 		}
+	destroy_uart_links(runtime->uart_links);
 	if (runtime->plugins != NULL)
 		for (i = runtime->plugin_count; i > 0U;
 		     i--)

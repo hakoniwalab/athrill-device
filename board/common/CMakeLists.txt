@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.20)
 
 # Hakoniwa sensor device for Athrill (a Devicetree model plugin).
 project(hako-athrill-sensor-device LANGUAGES C)
+find_package(Threads REQUIRED)
 
 # The Athrill headers are C11 with GNU extensions. GCC 15 defaults to C23, where
 # bool is a keyword and Athrill's std_types.h typedef no longer compiles.
@@ -44,6 +45,7 @@ if(NOT ATHRILL_ADDRESS_WIDTH STREQUAL "32" AND
 endif()
 
 function(configure_hako_dual_abi_target target)
+  target_link_libraries(${target} PRIVATE Threads::Threads)
   target_link_libraries(${target} PRIVATE hako_sensor_device_core)
   # Athrill's headers are for the C sources only.
   set(athrill_c_includes
@@ -188,6 +190,7 @@ if(HAKO_SENSOR_DEVICE_BUILD_INPROC)
   endforeach()
 
   function(configure_hako_inproc_target target)
+    target_link_libraries(${target} PRIVATE Threads::Threads)
     if(NOT "${ARGN}" STREQUAL "")
       target_compile_definitions(${target} PRIVATE "HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION_NAME=${ARGN}")
       if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
@@ -213,7 +216,7 @@ if(HAKO_SENSOR_DEVICE_BUILD_INPROC)
       "${HAKO_DRONE_SOURCE_DIR}/thirdparty/glm"
       "${HAKO_PDU_REGISTRY_DIR}/pdu/types")
     target_compile_features(${target} PRIVATE cxx_std_17)
-    target_compile_definitions(${target} PRIVATE HAKO_ENABLE_SENSOR_MODEL_V2)
+    target_compile_definitions(${target} PRIVATE HAKO_ENABLE_SENSOR_MODEL_V2 HAKO_SENSOR_DEVICE_DRONE)
     if(MSVC)
       target_compile_options(${target} PRIVATE /utf-8)
     endif()

@@ -6,6 +6,17 @@
 
 #include <stddef.h>
 
+struct UartTcp;
+struct UartUdp;
+typedef struct AthrillDeviceUartLinks {
+	struct UartTcp *tcp[8];
+	struct UartUdp *udp[8];
+} AthrillDeviceUartLinks;
+AthrillDeviceUartLinks *athrill_device_uart_links(const AthrillDeviceNode *node);
+
+struct Stm32ExtiFabric;
+struct Stm32ExtiFabric **athrill_device_exti_fabrics(const AthrillDeviceNode *node);
+
 extern const AthrillDeviceModelOps athrill_device_fm25v02_model;
 extern const AthrillDeviceModelOps athrill_device_bmi055_model;
 extern const AthrillDeviceModelOps athrill_device_adis16470_model;

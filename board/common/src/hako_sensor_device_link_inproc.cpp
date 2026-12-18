@@ -1,4 +1,5 @@
 #include "hako_sensor_device_link.h"
+#include "hako_aircraft_round.hpp"
 #include "hako_sensor_device_link_mavlink.h"
 
 #include "service.hpp"
@@ -52,6 +53,7 @@ using hako::service::ServicePduDataType;
 
 class InProcessMavLinkService final : public IMavLinkService {
 public:
+	explicit InProcessMavLinkService(uint32_t index) : index_(index) {}
 	bool addMavProxyClient(MavlinkServiceIoType, const IMavlinkCommEndpointType&) override
 	{
 		return false;
@@ -111,7 +113,7 @@ public:
 		hako_sensor_link_encode_actuator(&actuator, &actuator_.data.hil_actuator_controls);
 		has_actuator_ = true;
 		actuator_dirty_ = true;
-		callback_->onReceiveMessage(0);
+		callback_->onReceiveMessage(index_);
 		return true;
 	}
 
@@ -145,6 +147,7 @@ private:
 		}
 	}
 
+	uint32_t index_;
 	IMavLinkServiceCallback *callback_{nullptr};
 	MavlinkHakoMessage actuator_{};
 	Hako_HakoHilSensor sensor_{};
@@ -175,11 +178,15 @@ public:
 	void sync_time(uint64_t) override {}
 };
 
+struct AircraftWorld;
+
 struct InProcessLink {
-	DroneConfigManager config_manager;
+	AircraftWorld *world{nullptr};
+	uint32_t index{0};
+	bool (*stop_requested)(void *){nullptr};
+	void *stop_context{nullptr};
 	std::shared_ptr<IAirCraftContainer> aircraft_container;
 	std::shared_ptr<InProcessMavLinkService> mavlink_service;
-	std::shared_ptr<MavLinkServiceContainer> mavlink_container;
 	std::shared_ptr<IAircraftServiceContainer> aircraft_service;
 	std::shared_ptr<InProcessPduSyncher> pdu_syncher;
 #ifdef HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION_NAME
@@ -187,28 +194,18 @@ struct InProcessLink {
 	std::string extension_failure;
 #endif
 	HakoActuatorSample actuator{};
+	uint64_t configured_step_usec{0};
 	uint64_t physics_step_usec{0};
 	uint64_t sensor_period_usec{0};
 	uint64_t gps_time_usec{0};
 	bool has_actuator{false};
 	bool worker_enabled{true};
-	std::mutex worker_mutex;
-	std::condition_variable worker_condition;
-	std::thread worker_thread;
 	uint64_t worker_after_usec{0};
-	bool worker_pending{false};
 	bool worker_sample_ready{false};
-	bool worker_stop{false};
-	bool worker_failed{false};
-	/* why the physics stopped producing samples, for good (#165); with the worker
-	 * set under worker_mutex, without it by the device's thread; nullptr: no failure */
+	bool finished{false};
 	const char *failure{nullptr};
-	/* the same states for spinning without the mutex (set after them, under it): a waiter spins a
-	 * little before it sleeps, since waking a sleeping thread costs more than a physics step */
-	std::atomic<bool> spin_pending{false};
 	std::atomic<bool> spin_ready{false};
-	std::atomic<bool> spin_stop{false};
-	uint32_t spin_usec{0};	/* 0: sleep at once */
+	uint32_t spin_usec{0};
 	/* the rotors as the aircraft left them with the sample being prepared,
 	 * and with the sample the device read last (hako_sensor_link_read) */
 	std::vector<HakoMotorStatusSample> worker_motors;
@@ -227,7 +224,31 @@ struct InProcessLink {
 #endif
 };
 
-std::unique_ptr<InProcessLink> link;
+struct AircraftWorld {
+	explicit AircraftWorld(std::size_t count)
+		: round(count), aircraft(count) {}
+
+	~AircraftWorld();
+	DroneConfigManager config_manager;
+	std::string path;
+	std::shared_ptr<IAirCraftContainer> aircraft_container;
+	std::shared_ptr<MavLinkServiceContainer> mavlink_container;
+	std::shared_ptr<IAircraftServiceContainer> aircraft_service;
+	std::shared_ptr<InProcessPduSyncher> pdu_syncher;
+	HakoAircraftRound round;
+	std::vector<std::unique_ptr<InProcessLink>> aircraft;
+	std::mutex mutex;
+	std::condition_variable condition;
+	std::thread worker;
+	std::atomic<bool> pending{false};
+	std::atomic<bool> stopping{false};
+	bool warned{false};
+	std::size_t users{0};
+	uint32_t spin_usec{0};
+};
+
+std::mutex owner_mutex;
+std::unique_ptr<AircraftWorld> owner;
 
 uint64_t usecFromMsec(const std::optional<uint64_t>& msec)
 {
@@ -247,26 +268,26 @@ bool configureSensorPeriods(InProcessLink& state, DroneConfig& config)
 	const auto sitl = config.getSimSitlConfig();
 	state.sensor_period_usec = acc_msec ? *acc_msec * 1000U : sitl.sensor_period_msec * 1000U;
 	if (state.sensor_period_usec != 0U
-		&& !state.aircraft_service->setSitlSensorPeriodUsec(0U, state.sensor_period_usec)) {
+		&& !state.aircraft_service->setSitlSensorPeriodUsec(state.index, state.sensor_period_usec)) {
 		return false;
 	}
 	return state.aircraft_service->setSitlSensorUpdatePeriodsUsec(
-		0U,
+		state.index,
 		usecFromMsec(config.getCompSensorUpdatePeriodMsec("baro")),
 		usecFromMsec(config.getCompSensorUpdatePeriodMsec("mag")),
 		usecFromMsec(config.getCompSensorUpdatePeriodMsec("gps")));
 }
 
-bool loadAircraftConfig(InProcessLink& state, const std::string& path)
+bool loadAircraftConfig(DroneConfigManager& config_manager, const std::string& path)
 {
 	if (std::filesystem::is_directory(path)) {
-		state.config_manager.loadConfigsFromDirectory(path);
+		config_manager.loadConfigsFromDirectory(path);
 	}
-	else if (!state.config_manager.loadConfigFromFile(path)) {
+	else if (!config_manager.loadConfigFromFile(path)) {
 		return false;
 	}
-	if (state.config_manager.getConfigCount() != 1) {
-		std::cerr << "ERROR: hako_sensor_device: in-process mode needs exactly one aircraft config" << std::endl;
+	if (config_manager.getConfigCount() <= 0) {
+		std::cerr << "ERROR: hako_sensor_device: in-process mode needs an aircraft config" << std::endl;
 		return false;
 	}
 	return true;
@@ -286,7 +307,7 @@ hakoniwa::sensor_adapter::Vector3 nedToNwu(double x, double y, double z)
  * is used, not get_acc_body_frame (that is d(v_body)/dt, without w x v). */
 bool captureTruth(InProcessLink& state)
 {
-	auto aircraft = state.aircraft_container->getAirCraft(0U);
+	auto aircraft = state.aircraft_container->getAirCraft(state.index);
 	if (aircraft != nullptr) {
 		auto& dynamics = aircraft->get_drone_dynamics();
 		const auto pos = dynamics.get_pos();
@@ -345,47 +366,67 @@ void logTruth(InProcessLink& state, const Hako_HakoHilSensor& sensor)
 
 /* Steps the aircraft until it has a sensor sample newer than last_time_usec:
  * nullptr when it has, else why it cannot (#165). */
-const char *stepUntilSensor(InProcessLink& state, uint64_t last_time_usec)
+const char *stepUntilSensor(AircraftWorld& world)
 {
-	Hako_HakoHilSensor sensor{};
-	Hako_HakoHilGps gps{};
-	bool has_gps = false;
-	const uint64_t period = state.sensor_period_usec != 0U
-		? state.sensor_period_usec
-		: state.physics_step_usec * 3U;
-	const uint64_t max_steps = (period + state.physics_step_usec - 1U) / state.physics_step_usec + 1U;
+	const auto& first = *world.aircraft[0];
+	const uint64_t period = first.sensor_period_usec != 0U
+		? first.sensor_period_usec : first.physics_step_usec * 3U;
+	const uint64_t max_steps = (period + first.physics_step_usec - 1U) / first.physics_step_usec + 1U;
 
-	for (uint64_t step = 0U; step < max_steps; step++) {
-		if (state.mavlink_service->readSensor(sensor, gps, has_gps)
-			&& sensor.time_usec > last_time_usec) {
+	for (uint64_t step = 0U; step <= max_steps; ++step) {
+		bool all_ready = true;
+		for (const auto& state : world.aircraft) {
+			Hako_HakoHilSensor sensor{};
+			Hako_HakoHilGps gps{};
+			bool has_gps = false;
+			if (!state->mavlink_service->readSensor(sensor, gps, has_gps)
+				|| sensor.time_usec <= state->worker_after_usec) {
+				all_ready = false;
+			}
+		}
+		if (all_ready) {
 #ifdef HAKO_SENSOR_DEVICE_SENSOR_HOST
-			logTruth(state, sensor);
-			state.sensor_host.prepare(sensor.time_usec);
+			for (auto& state : world.aircraft) {
+				Hako_HakoHilSensor sensor{};
+				Hako_HakoHilGps gps{};
+				bool has_gps = false;
+				state->mavlink_service->readSensor(sensor, gps, has_gps);
+				if (step < max_steps) {
+					logTruth(*state, sensor);
+				}
+				state->sensor_host.prepare(sensor.time_usec);
+			}
 #endif
 			return nullptr;
 		}
-		if (state.has_actuator) {
-			if (!state.mavlink_service->deliverActuator(state.actuator)) {
-				return "the aircraft did not take the actuator command (deliverActuator)";
+		if (step == max_steps) {
+			break;
+		}
+		const char *failure = nullptr;
+		world.round.ordered([&](std::size_t index) {
+			auto& state = *world.aircraft[index];
+			if (failure != nullptr) {
+				return;
 			}
-		}
-		else if (!state.aircraft_service->flushSensorData(0U)) {
-			return "the aircraft did not step without an actuator command (flushSensorData)";
-		}
+			if (state.has_actuator) {
+				if (!state.mavlink_service->deliverActuator(state.actuator)) {
+					failure = "the aircraft did not take the actuator command (deliverActuator)";
+				}
+			}
+			else if (!state.aircraft_service->flushSensorData(state.index)) {
+				failure = "the aircraft did not step without an actuator command (flushSensorData)";
+			}
 #ifdef HAKO_SENSOR_DEVICE_SENSOR_HOST
-		if (!captureTruth(state)) {
-			return "the sensor host could not capture the vehicle's true motion";
+			if (!captureTruth(state)) {
+				failure = "the sensor host could not capture the vehicle's true motion";
+			}
+#endif
+		});
+		if (failure != nullptr) {
+			return failure;
 		}
-#endif
 	}
-	if (!state.mavlink_service->readSensor(sensor, gps, has_gps)
-		|| sensor.time_usec <= last_time_usec) {
-		return "no new sensor sample after one sensor period of physics steps";
-	}
-#ifdef HAKO_SENSOR_DEVICE_SENSOR_HOST
-	state.sensor_host.prepare(sensor.time_usec);
-#endif
-	return nullptr;
+	return "no new sensor sample after one sensor period of physics steps";
 }
 
 /* The vehicle's pose now, in Hakoniwa's world frame (as the aircraft
@@ -393,7 +434,7 @@ const char *stepUntilSensor(InProcessLink& state, uint64_t last_time_usec)
 HakoVehiclePoseSample capturePose(InProcessLink& state)
 {
 	HakoVehiclePoseSample pose{};
-	auto aircraft = state.aircraft_container->getAirCraft(0U);
+	auto aircraft = state.aircraft_container->getAirCraft(state.index);
 	if (aircraft != nullptr) {
 		const auto pos = aircraft->get_drone_dynamics().get_pos();
 		const auto angle = aircraft->get_drone_dynamics().get_angle();
@@ -412,7 +453,7 @@ std::vector<HakoMotorStatusSample> captureMotors(InProcessLink& state)
 {
 	std::vector<HakoMotorStatusSample> motors;
 #ifdef HAKO_SENSOR_DEVICE_MOTOR_STATUS
-	auto aircraft = state.aircraft_container->getAirCraft(0U);
+	auto aircraft = state.aircraft_container->getAirCraft(state.index);
 	if (aircraft == nullptr) {
 		return motors;
 	}
@@ -458,59 +499,96 @@ static void spinBriefly(uint32_t usec, Done done)
 	}
 }
 
-void runAircraftWorker(InProcessLink *state)
+void prepareRound(AircraftWorld& world)
 {
-	std::unique_lock<std::mutex> lock(state->worker_mutex);
+	const char *failure = stepUntilSensor(world);
+	for (auto& state : world.aircraft) {
+		state->worker_motors = captureMotors(*state);
+		state->worker_pose = capturePose(*state);
+		Hako_HakoHilSensor sensor{};
+		Hako_HakoHilGps gps{};
+		bool has_gps = false;
+		if (state->mavlink_service->readSensor(sensor, gps, has_gps)) {
+			state->worker_after_usec = sensor.time_usec;
+		}
+		state->failure = failure;
+		state->worker_sample_ready = failure == nullptr;
+		state->spin_ready.store(true, std::memory_order_release);
+	}
+	world.round.complete();
+	world.pending.store(false, std::memory_order_release);
+	world.condition.notify_all();
+}
+
+void runAircraftWorker(AircraftWorld *world)
+{
+	std::unique_lock<std::mutex> lock(world->mutex);
 	for (;;) {
-		if (!state->worker_stop && !state->worker_pending) {
+		if (!world->stopping && !world->round.ready()) {
 			lock.unlock();
-			spinBriefly(state->spin_usec, [state] {
-				return state->spin_pending.load(std::memory_order_acquire)
-					|| state->spin_stop.load(std::memory_order_acquire);
+			spinBriefly(world->spin_usec, [world] {
+				return world->pending.load(std::memory_order_acquire)
+					|| world->stopping.load(std::memory_order_acquire);
 			});
 			lock.lock();
 		}
-		state->worker_condition.wait(lock, [state] {
-			return state->worker_stop || state->worker_pending;
+		world->condition.wait(lock, [world] {
+			return world->stopping || world->round.ready();
 		});
-		if (state->worker_stop) {
+		if (world->stopping) {
 			return;
 		}
-
-		const uint64_t last_time_usec = state->worker_after_usec;
-		lock.unlock();
-		const char *const failure = stepUntilSensor(*state, last_time_usec);
-		const bool success = (failure == nullptr);
-		std::vector<HakoMotorStatusSample> motors = captureMotors(*state);
-		const HakoVehiclePoseSample pose = capturePose(*state);
-		lock.lock();
-		state->worker_motors = std::move(motors);
-		state->worker_pose = pose;
-
-		state->worker_pending = false;
-		state->worker_sample_ready = success;
-		state->worker_failed = !success;
-		if (!success) {
-			state->failure = failure;	/* final: write_actuator takes no more work */
-		}
-		state->spin_pending.store(false, std::memory_order_release);
-		state->spin_ready.store(true, std::memory_order_release);
-		state->worker_condition.notify_all();
+		prepareRound(*world);
 	}
+}
+
+static void notifyRound(AircraftWorld& world)
+{
+	if (world.round.ready()) {
+		world.pending.store(true, std::memory_order_release);
+	}
+	world.condition.notify_all();
+}
+
+static void retire(InProcessLink& state)
+{
+	auto& world = *state.world;
+	world.round.retire(state.index);
+	state.finished = true;
+	notifyRound(world);
 }
 
 bool readWorkerSample(
 	InProcessLink& state, uint64_t last_time_usec,
 	HakoSensorSample *sensor, HakoGpsSample *gps, bool *has_gps)
 {
+	auto& world = *state.world;
 	spinBriefly(state.spin_usec, [&state] {
-		return state.spin_ready.load(std::memory_order_acquire) || state.spin_stop.load(std::memory_order_acquire);
+		return state.spin_ready.load(std::memory_order_acquire);
 	});
-	std::unique_lock<std::mutex> lock(state.worker_mutex);
-	state.worker_condition.wait(lock, [&state] {
-		return state.worker_stop || state.worker_failed || state.worker_sample_ready;
-	});
-	if (state.worker_stop || state.worker_failed) {
+	std::unique_lock<std::mutex> lock(world.mutex);
+	while (!state.finished && !state.failure && !state.worker_sample_ready) {
+		if (state.stop_requested && state.stop_requested(state.stop_context)) {
+			retire(state);
+			break;
+		}
+		if (!world.warned && !world.round.all_attached()) {
+			for (std::size_t i = 0; i < world.aircraft.size(); ++i) {
+				if (!world.round.attached(i)) {
+					std::fprintf(stderr, "hako_sensor_device: waiting for aircraft %zu\n", i);
+					world.warned = true;
+					break;
+				}
+			}
+		}
+		if (state.stop_requested) {
+			world.condition.wait_for(lock, std::chrono::milliseconds(20));
+		}
+		else {
+			world.condition.wait(lock);
+		}
+	}
+	if (state.finished || state.failure) {
 		return false;
 	}
 
@@ -538,38 +616,77 @@ bool readWorkerSample(
 	return true;
 }
 
-void stopAircraftWorker(InProcessLink& state)
+AircraftWorld::~AircraftWorld()
 {
-	if (!state.worker_enabled || !state.worker_thread.joinable()) {
-		return;
-	}
 	{
-		std::lock_guard<std::mutex> lock(state.worker_mutex);
-		state.worker_stop = true;
-		state.spin_stop.store(true, std::memory_order_release);
-		state.worker_condition.notify_all();
+		std::lock_guard<std::mutex> lock(mutex);
+		stopping.store(true, std::memory_order_release);
+		condition.notify_all();
 	}
-	state.worker_thread.join();
+	if (worker.joinable()) {
+		worker.join();
+	}
+	for (auto& state : aircraft) {
+		if (!state) {
+			continue;
+		}
+#ifdef HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION_NAME
+		state->extension.reset();
+#endif
+#ifdef HAKO_SENSOR_DEVICE_SENSOR_HOST
+		if (state->truth_log != nullptr) {
+			std::fclose(state->truth_log);
+		}
+		state->sensor_host.cleanup();
+#endif
+	}
+	if (aircraft_service) {
+		aircraft_service->stopService();
+	}
+	for (auto& state : aircraft) {
+		if (state && state->mavlink_service) {
+			state->mavlink_service->stopService();
+		}
+	}
 }
 
-}  // namespace
-
-extern "C" bool hako_sensor_link_initialize(const HakoSensorLinkConfig *config)
+bool createWorld(const HakoSensorLinkConfig *config, std::unique_ptr<AircraftWorld>& world)
 {
-	if (config == nullptr || config->aircraft_config_path == nullptr || link) {
+	DroneConfigManager manager;
+	if (!loadAircraftConfig(manager, config->aircraft_config_path)) {
 		return false;
 	}
-	try {
+	const auto count = static_cast<std::size_t>(manager.getConfigCount());
+	if (!config->independent_machine && count != 1) {
+		std::fprintf(stderr, "ERROR: hako_sensor_device: in-process mode needs exactly one aircraft config\n");
+		return false;
+	}
+	world = std::make_unique<AircraftWorld>(count);
+	world->path = config->aircraft_config_path;
+	world->spin_usec = config->worker_spin_usec;
+	world->config_manager = std::move(manager);
+	for (std::size_t index = 0; index < count; ++index) {
 		auto state = std::make_unique<InProcessLink>();
-		state->worker_enabled = config->aircraft_worker;
+		state->world = world.get();
+		state->index = static_cast<uint32_t>(index);
 		state->spin_usec = config->worker_spin_usec;
-		if (!loadAircraftConfig(*state, config->aircraft_config_path)) {
+		state->worker_enabled = config->aircraft_worker;
+		auto& aircraft_config = world->config_manager.getConfig(index);
+		state->configured_step_usec = static_cast<uint64_t>(std::llround(aircraft_config.getSimTimeStep() * 1000000.0));
+		if (config->physics_step_usec != 0U) {
+			aircraft_config.setSimTimeStep(static_cast<double>(config->physics_step_usec) / 1000000.0);
+		}
+		const double step_usec = aircraft_config.getSimTimeStep() * 1000000.0;
+		state->physics_step_usec = static_cast<uint64_t>(std::llround(step_usec));
+		if (state->physics_step_usec == 0U ||
+			std::fabs(step_usec - static_cast<double>(state->physics_step_usec)) > 1e-6) {
+			std::cerr << "ERROR: hako_sensor_device: simulation.timeStep must be whole microseconds" << std::endl;
 			return false;
 		}
-		DroneConfig& aircraft_config = state->config_manager.getConfig(0U);
-		if (config->physics_step_usec != 0U) {
-			/* before the aircraft is made: every part of it takes its step from here */
-			aircraft_config.setSimTimeStep(static_cast<double>(config->physics_step_usec) / 1000000.0);
+		if (index != 0 && state->physics_step_usec != world->aircraft[0]->physics_step_usec) {
+			std::fprintf(stderr, "ERROR: hako_sensor_device: physics steps differ: %llu and %llu us\n",
+				(unsigned long long)world->aircraft[0]->physics_step_usec, (unsigned long long)state->physics_step_usec);
+			return false;
 		}
 #ifdef HAKO_SENSOR_DEVICE_SENSOR_HOST
 		if (config->truth_log_path != nullptr) {
@@ -589,16 +706,16 @@ extern "C" bool hako_sensor_link_initialize(const HakoSensorLinkConfig *config)
 			return false;
 		}
 #endif
-		const double step_usec = aircraft_config.getSimTimeStep() * 1000000.0;
-		state->physics_step_usec = static_cast<uint64_t>(std::llround(step_usec));
-		if (state->physics_step_usec == 0U
-			|| std::fabs(step_usec - static_cast<double>(state->physics_step_usec)) > 1e-6) {
-			std::cerr << "ERROR: hako_sensor_device: simulation.timeStep must be whole microseconds" << std::endl;
-			return false;
-		}
-
-		state->aircraft_container = IAirCraftContainer::create();
-		state->aircraft_container->createAirCrafts(state->config_manager);
+		world->aircraft[index] = std::move(state);
+	}
+	world->aircraft_container = IAirCraftContainer::create();
+	world->aircraft_container->createAirCrafts(world->config_manager);
+	world->mavlink_container = std::make_shared<MavLinkServiceContainer>();
+	for (auto& state : world->aircraft) {
+		state->aircraft_container = world->aircraft_container;
+		state->mavlink_service = std::make_shared<InProcessMavLinkService>(state->index);
+		world->mavlink_container->addService(state->mavlink_service);
+		auto& aircraft_config = world->config_manager.getConfig(state->index);
 #ifdef HAKO_SENSOR_DEVICE_SENSOR_HOST
 		if (!state->sensor_host.empty()) {
 			host::World world{};
@@ -611,17 +728,23 @@ extern "C" bool hako_sensor_link_initialize(const HakoSensorLinkConfig *config)
 			}
 		}
 #endif
-		state->mavlink_service = std::make_shared<InProcessMavLinkService>();
-		state->mavlink_container = std::make_shared<MavLinkServiceContainer>();
-		state->mavlink_container->addService(state->mavlink_service);
-		state->aircraft_service = IAircraftServiceContainer::create(
-			state->mavlink_container, state->aircraft_container);
-		state->pdu_syncher = std::make_shared<InProcessPduSyncher>();
-		state->aircraft_service->setPduSyncher(state->pdu_syncher);
-		state->aircraft_service->setSitlConfig(aircraft_config.getSimSitlConfig());
-		state->aircraft_service->setRealTimeStepUsec(0U);
+	}
+	world->aircraft_service = IAircraftServiceContainer::create(world->mavlink_container, world->aircraft_container);
+	world->pdu_syncher = std::make_shared<InProcessPduSyncher>();
+	world->aircraft_service->setPduSyncher(world->pdu_syncher);
+	world->aircraft_service->setSitlConfig(world->config_manager.getConfig(0U).getSimSitlConfig());
+	world->aircraft_service->setRealTimeStepUsec(0U);
+	for (auto& state : world->aircraft) {
+		state->aircraft_service = world->aircraft_service;
+		state->pdu_syncher = world->pdu_syncher;
+		auto& aircraft_config = world->config_manager.getConfig(state->index);
 		if (!configureSensorPeriods(*state, aircraft_config)) {
 			std::cerr << "ERROR: hako_sensor_device: invalid sensor update periods" << std::endl;
+			return false;
+		}
+		if (state->sensor_period_usec != world->aircraft[0]->sensor_period_usec) {
+			std::fprintf(stderr, "ERROR: hako_sensor_device: sensor periods differ: %llu and %llu us\n",
+				(unsigned long long)world->aircraft[0]->sensor_period_usec, (unsigned long long)state->sensor_period_usec);
 			return false;
 		}
 #ifdef HAKO_SENSOR_DEVICE_SENSOR_HOST
@@ -641,7 +764,7 @@ extern "C" bool hako_sensor_link_initialize(const HakoSensorLinkConfig *config)
 #endif
 #ifdef HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION_NAME
 		try {
-			auto aircraft = state->aircraft_container->getAirCraft(0U);
+			auto aircraft = state->aircraft_container->getAirCraft(state->index);
 			if (!aircraft || config->host_value == nullptr) {
 				throw std::runtime_error("missing aircraft or device configuration lookup");
 			}
@@ -666,56 +789,137 @@ extern "C" bool hako_sensor_link_initialize(const HakoSensorLinkConfig *config)
 			return false;
 		}
 #endif
-		state->aircraft_service->enableReceiveEvent(0U);
-		if (!state->aircraft_service->startService(true, state->physics_step_usec)) {
+		state->aircraft_service->enableReceiveEvent(state->index);
+	}
+	return world->aircraft_service->startService(true, world->aircraft[0]->physics_step_usec);
+}
+
+}  // namespace
+
+extern "C" bool hako_sensor_link_parse_index(const char *text, uint32_t *index)
+{
+	if (text == nullptr) {
+		*index = 0U;
+		return true;
+	}
+	char *end = nullptr;
+	const auto value = std::strtoull(text, &end, 10);
+	if (text[0] == '-' || end == text || *end != '\0' || value > UINT32_MAX) {
+		std::fprintf(stderr, "ERROR: invalid HAKO_AIRCRAFT_INDEX: %s\n", text);
+		return false;
+	}
+	*index = static_cast<uint32_t>(value);
+	return true;
+}
+
+extern "C" bool hako_sensor_link_initialize(const HakoSensorLinkConfig *config, HakoSensorLink **handle)
+{
+	if (!config || !config->aircraft_config_path || !handle) {
+		return false;
+	}
+	*handle = nullptr;
+	if (config->independent_machine && (config->truth_log_path || config->sensors_config_path)) {
+		std::fprintf(stderr, "ERROR: %s is unavailable for multiple machines\n",
+			config->truth_log_path ? "HAKO_SENSOR_DEVICE_TRUTH_LOG" : "HAKO_SENSOR_DEVICE_SENSORS");
+		return false;
+	}
+#ifdef HAKO_SENSOR_DEVICE_SENSOR_HOST
+	if (config->independent_machine) {
+		std::fprintf(stderr, "ERROR: HAKO_SENSOR_DEVICE_SENSOR_HOST is unavailable for multiple machines\n");
+		return false;
+	}
+#endif
+#ifdef HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION_NAME
+	if (config->independent_machine) {
+		std::fprintf(stderr, "ERROR: HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION is unavailable for multiple machines\n");
+		return false;
+	}
+#endif
+	std::lock_guard<std::mutex> guard(owner_mutex);
+	try {
+		if (!owner) {
+			std::unique_ptr<AircraftWorld> world;
+			if (!createWorld(config, world)) {
+				return false;
+			}
+			owner = std::move(world);
+		}
+		auto& world = *owner;
+		std::unique_lock<std::mutex> lock(world.mutex);
+		if (world.path != config->aircraft_config_path) {
+			std::fprintf(stderr, "ERROR: HAKO_AIRCRAFT_CONFIG_PATH differs: %s and %s\n",
+				world.path.c_str(), config->aircraft_config_path);
 			return false;
 		}
-		if (state->worker_enabled) {
-			/* The worker also prepares the initial sample, before any actuator. */
-			state->worker_pending = true;
-			state->spin_pending.store(true, std::memory_order_release);
-			InProcessLink *worker_state = state.get();
-			state->worker_thread = std::thread([worker_state] {
-				runAircraftWorker(worker_state);
-			});
+		if (config->aircraft_index >= world.aircraft.size() || world.round.attached(config->aircraft_index)) {
+			std::fprintf(stderr, "ERROR: HAKO_AIRCRAFT_INDEX %u is out of range or already attached\n", config->aircraft_index);
+			lock.unlock();
+			if (world.users == 0) {
+				owner.reset();
+			}
+			return false;
 		}
-		link = std::move(state);
-		/* At exit, the aircraft must go while Hakoniwa Drone's library is still whole. exit()
-		 * runs its handlers in the reverse order of registration: the host's own teardown was
-		 * registered at start-up, before this library and Hakoniwa Drone's were loaded, so it
-		 * would run after their static objects are destroyed and reach into them. Registered
-		 * now, this cleanup runs before those; the host's teardown then finds nothing left. */
+		auto& state = *world.aircraft[config->aircraft_index];
+		const uint64_t requested_step = config->physics_step_usec != 0 ?
+			config->physics_step_usec : state.configured_step_usec;
+		if (requested_step != state.physics_step_usec) {
+			std::fprintf(stderr, "ERROR: HAKO_AIRCRAFT_PHYSICS_STEP_USEC differs: %llu and %llu us\n",
+				(unsigned long long)state.physics_step_usec, (unsigned long long)requested_step);
+			return false;
+		}
+		world.round.attach(config->aircraft_index);
+		state.spin_usec = config->worker_spin_usec;
+		state.worker_enabled = config->aircraft_worker;
+		state.stop_requested = config->stop_requested;
+		state.stop_context = config->stop_context;
+		if (!world.worker.joinable() && (world.aircraft.size() > 1 || state.worker_enabled)) {
+			world.worker = std::thread(runAircraftWorker, &world);
+		}
+		++world.users;
+		*handle = &state;
+		notifyRound(world);
+		/* The CLI exit handler precedes the Drone library's static teardown.
+		 * Independent models release the world before their plugin can be unloaded. */
 		static bool exit_cleanup_registered = false;
-		if (!exit_cleanup_registered) {
-			exit_cleanup_registered = std::atexit([] { hako_sensor_link_cleanup(); }) == 0;
+		if (!config->independent_machine && !exit_cleanup_registered) {
+			exit_cleanup_registered = std::atexit([] {
+				std::lock_guard<std::mutex> guard(owner_mutex);
+				owner.reset();
+			}) == 0;
 		}
 		return true;
 	}
 	catch (const std::exception& error) {
 		std::cerr << "ERROR: hako_sensor_device: can not create in-process aircraft: "
 			<< error.what() << std::endl;
+		if (owner && owner->users == 0) {
+			owner.reset();
+		}
 		return false;
 	}
 }
 
-extern "C" bool hako_sensor_link_poll_events(void)
+extern "C" bool hako_sensor_link_poll_events(HakoSensorLink *handle)
 {
+	auto *link = static_cast<InProcessLink *>(handle);
 	return link != nullptr;
 }
 
-extern "C" bool hako_sensor_link_read(
+extern "C" bool hako_sensor_link_read(HakoSensorLink *handle,
 	uint64_t last_time_usec, HakoSensorSample *sensor, HakoGpsSample *gps, bool *has_gps)
 {
+	auto *link = static_cast<InProcessLink *>(handle);
 	if (!link || sensor == nullptr || gps == nullptr || has_gps == nullptr) {
 		return false;
 	}
-	if (link->worker_enabled) {
+	if (link->world->worker.joinable()) {
 		return readWorkerSample(*link, last_time_usec, sensor, gps, has_gps);
 	}
 	if (link->failure != nullptr) {
 		return false;	/* final, as with the worker */
 	}
-	if (const char *const failure = stepUntilSensor(*link, last_time_usec)) {
+	link->worker_after_usec = last_time_usec;
+	if (const char *const failure = stepUntilSensor(*link->world)) {
 		link->failure = failure;
 		return false;
 	}
@@ -741,8 +945,9 @@ extern "C" bool hako_sensor_link_read(
 	return true;
 }
 
-extern "C" HakoSensorLinkState hako_sensor_link_state(const char **reason)
+extern "C" HakoSensorLinkState hako_sensor_link_state(HakoSensorLink *handle, const char **reason)
 {
+	auto *link = static_cast<InProcessLink *>(handle);
 	HakoSensorLinkState state = HAKO_SENSOR_LINK_RUNNING;
 	const char *why = nullptr;
 
@@ -751,12 +956,12 @@ extern "C" HakoSensorLinkState hako_sensor_link_state(const char **reason)
 		why = "the in-process link is not initialized or was cleaned up";
 	}
 	else {
-		std::lock_guard<std::mutex> lock(link->worker_mutex);
+		std::lock_guard<std::mutex> lock(link->world->mutex);
 		if (link->failure != nullptr) {
 			state = HAKO_SENSOR_LINK_FAILED;
 			why = link->failure;
 		}
-		else if (link->worker_stop) {
+		else if (link->finished) {
 			state = HAKO_SENSOR_LINK_STOPPED;
 			why = "the aircraft worker was stopped";
 		}
@@ -768,8 +973,9 @@ extern "C" HakoSensorLinkState hako_sensor_link_state(const char **reason)
 }
 
 #ifdef HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION_NAME
-extern "C" bool hako_sensor_link_before_actuator(uint64_t time_usec, uint64_t *next_usec)
+extern "C" bool hako_sensor_link_before_actuator(HakoSensorLink *handle, uint64_t time_usec, uint64_t *next_usec)
 {
+	auto *link = static_cast<InProcessLink *>(handle);
 	/* The device has consumed the sample. The worker waits until write_actuator. */
 	try {
 		*next_usec = link->extension->before_actuator(time_usec, link->pdu_syncher->disturbance).value_or(0U);
@@ -783,30 +989,28 @@ extern "C" bool hako_sensor_link_before_actuator(uint64_t time_usec, uint64_t *n
 	}
 	std::fprintf(stderr, "ERROR: hako_sensor_device: aircraft extension failed: %s\n",
 		link->extension_failure.c_str());
-	std::lock_guard<std::mutex> lock(link->worker_mutex);
+	std::lock_guard<std::mutex> lock(link->world->mutex);
 	link->failure = link->extension_failure.c_str();
-	link->worker_failed = true;
 	return false;
 }
 #endif
 
-extern "C" bool hako_sensor_link_write_actuator(const HakoActuatorSample *actuator)
+extern "C" bool hako_sensor_link_write_actuator(HakoSensorLink *handle, const HakoActuatorSample *actuator)
 {
+	auto *link = static_cast<InProcessLink *>(handle);
 	if (!link || actuator == nullptr) {
 		return false;
 	}
-	if (link->worker_enabled) {
-		std::lock_guard<std::mutex> lock(link->worker_mutex);
-		if (link->worker_stop || link->worker_failed || link->worker_pending
-			|| link->worker_sample_ready) {
+	if (link->world->worker.joinable()) {
+		auto& world = *link->world;
+		std::lock_guard<std::mutex> lock(world.mutex);
+		if (link->finished || link->failure || link->worker_sample_ready ||
+			!world.round.submit(link->index)) {
 			return false;
 		}
 		link->actuator = *actuator;
 		link->has_actuator = true;
-		link->worker_after_usec = actuator->time_usec;
-		link->worker_pending = true;
-		link->spin_pending.store(true, std::memory_order_release);
-		link->worker_condition.notify_one();
+		notifyRound(world);
 		return true;
 	}
 	link->actuator = *actuator;
@@ -824,17 +1028,19 @@ extern "C" bool hako_sensor_link_write_actuator(const HakoActuatorSample *actuat
 	return true;
 }
 
-extern "C" uint64_t hako_sensor_link_async_sample_period_usec(void)
+extern "C" uint64_t hako_sensor_link_async_sample_period_usec(HakoSensorLink *handle)
 {
+	auto *link = static_cast<InProcessLink *>(handle);
 	return link && link->worker_enabled ? link->sensor_period_usec : 0U;
 }
 
-extern "C" void hako_sensor_link_notify_time(uint64_t)
+extern "C" void hako_sensor_link_notify_time(HakoSensorLink *, uint64_t)
 {
 }
 
-extern "C" bool hako_sensor_link_read_pose(HakoVehiclePoseSample *pose)
+extern "C" bool hako_sensor_link_read_pose(HakoSensorLink *handle, HakoVehiclePoseSample *pose)
 {
+	auto *link = static_cast<InProcessLink *>(handle);
 	if (!link || pose == nullptr || !link->has_pose) {
 		return false;
 	}
@@ -842,8 +1048,9 @@ extern "C" bool hako_sensor_link_read_pose(HakoVehiclePoseSample *pose)
 	return true;
 }
 
-extern "C" bool hako_sensor_link_read_motor_status(uint32_t index, HakoMotorStatusSample *status)
+extern "C" bool hako_sensor_link_read_motor_status(HakoSensorLink *handle, uint32_t index, HakoMotorStatusSample *status)
 {
+	auto *link = static_cast<InProcessLink *>(handle);
 	if (!link || status == nullptr || index >= link->read_motors.size()) {
 		return false;
 	}
@@ -851,11 +1058,13 @@ extern "C" bool hako_sensor_link_read_motor_status(uint32_t index, HakoMotorStat
 	return true;
 }
 
-extern "C" bool hako_sensor_link_sensor_instance(const char *name, const char **type, uint32_t *index)
+extern "C" bool hako_sensor_link_sensor_instance(HakoSensorLink *handle, const char *name, const char **type, uint32_t *index)
 {
 #ifdef HAKO_SENSOR_DEVICE_SENSOR_HOST
+	auto *link = static_cast<InProcessLink *>(handle);
 	return link && link->sensor_host.find(name, type, index);
 #else
+	(void)handle;
 	(void)name;
 	(void)type;
 	(void)index;
@@ -863,11 +1072,13 @@ extern "C" bool hako_sensor_link_sensor_instance(const char *name, const char **
 #endif
 }
 
-extern "C" bool hako_sensor_link_instance_sample_period(uint32_t index, uint32_t kind, uint64_t period_ns)
+extern "C" bool hako_sensor_link_instance_sample_period(HakoSensorLink *handle, uint32_t index, uint32_t kind, uint64_t period_ns)
 {
 #ifdef HAKO_SENSOR_DEVICE_SENSOR_HOST
+	auto *link = static_cast<InProcessLink *>(handle);
 	return link && link->sensor_host.reportPeriod(index, kind, period_ns);
 #else
+	(void)handle;
 	(void)index;
 	(void)kind;
 	(void)period_ns;
@@ -875,11 +1086,13 @@ extern "C" bool hako_sensor_link_instance_sample_period(uint32_t index, uint32_t
 #endif
 }
 
-extern "C" bool hako_sensor_link_read_instance(uint32_t index, HakoSensorSample *sensor, HakoGpsSample *gps, bool *has_gps)
+extern "C" bool hako_sensor_link_read_instance(HakoSensorLink *handle, uint32_t index, HakoSensorSample *sensor, HakoGpsSample *gps, bool *has_gps)
 {
 #ifdef HAKO_SENSOR_DEVICE_SENSOR_HOST
+	auto *link = static_cast<InProcessLink *>(handle);
 	return link && link->sensor_host.read(index, sensor, gps, has_gps);
 #else
+	(void)handle;
 	(void)index;
 	(void)sensor;
 	(void)gps;
@@ -888,23 +1101,27 @@ extern "C" bool hako_sensor_link_read_instance(uint32_t index, HakoSensorSample 
 #endif
 }
 
-extern "C" void hako_sensor_link_cleanup(void)
+extern "C" void hako_sensor_link_finish(HakoSensorLink *handle)
 {
-	if (!link) {
+	auto *link = static_cast<InProcessLink *>(handle);
+	if (link) {
+		std::lock_guard<std::mutex> lock(link->world->mutex);
+		retire(*link);
+	}
+}
+
+extern "C" void hako_sensor_link_cleanup(HakoSensorLink *handle)
+{
+	std::lock_guard<std::mutex> guard(owner_mutex);
+	if (!owner || !handle) {
 		return;
 	}
-	stopAircraftWorker(*link);
-#ifdef HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION_NAME
-	link->extension.reset();
-#endif
-	link->aircraft_service->stopService();
-	link->mavlink_service->stopService();
-#ifdef HAKO_SENSOR_DEVICE_SENSOR_HOST
-	if (link->truth_log != nullptr) {
-		std::fclose(link->truth_log);
-		link->truth_log = nullptr;
+	auto *link = static_cast<InProcessLink *>(handle);
+	{
+		std::lock_guard<std::mutex> lock(owner->mutex);
+		retire(*link);
 	}
-	link->sensor_host.cleanup();
-#endif
-	link.reset();
+	if (--owner->users == 0) {
+		owner.reset();
+	}
 }

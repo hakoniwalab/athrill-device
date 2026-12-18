@@ -54,20 +54,23 @@ static void fake_script(bool polling, uint32_t empty_reads, HakoSensorLinkState 
 	fake.next_time_usec = 1000000U;
 }
 
-bool hako_sensor_link_initialize(const HakoSensorLinkConfig *config)
+bool hako_sensor_link_initialize(const HakoSensorLinkConfig *config, HakoSensorLink **handle)
 {
+	*handle = &fake;
 	(void)config;
 	return true;
 }
 
-bool hako_sensor_link_poll_events(void)
+bool hako_sensor_link_poll_events(HakoSensorLink *handle)
 {
+	(void)handle;
 	return fake.polling;
 }
 
-bool hako_sensor_link_read(uint64_t last_time_usec, HakoSensorSample *sensor, HakoGpsSample *gps,
+bool hako_sensor_link_read(HakoSensorLink *handle, uint64_t last_time_usec, HakoSensorSample *sensor, HakoGpsSample *gps,
 	bool *has_gps)
 {
+	(void)handle;
 	(void)gps;
 	fake.reads++;
 	if (fake.empty_reads != 0U) {
@@ -86,8 +89,9 @@ bool hako_sensor_link_read(uint64_t last_time_usec, HakoSensorSample *sensor, Ha
 	return true;
 }
 
-HakoSensorLinkState hako_sensor_link_state(const char **reason)
+HakoSensorLinkState hako_sensor_link_state(HakoSensorLink *handle, const char **reason)
 {
+	(void)handle;
 	fake.state_calls++;
 	if (reason != NULL) {
 		*reason = fake.reason;
@@ -95,46 +99,53 @@ HakoSensorLinkState hako_sensor_link_state(const char **reason)
 	return fake.state;
 }
 
-bool hako_sensor_link_write_actuator(const HakoActuatorSample *actuator)
+bool hako_sensor_link_write_actuator(HakoSensorLink *handle, const HakoActuatorSample *actuator)
 {
+	(void)handle;
 	(void)actuator;
 	return true;
 }
 
-uint64_t hako_sensor_link_async_sample_period_usec(void)
+uint64_t hako_sensor_link_async_sample_period_usec(HakoSensorLink *handle)
 {
+	(void)handle;
 	return 0U;
 }
 
-void hako_sensor_link_notify_time(uint64_t time_usec)
+void hako_sensor_link_notify_time(HakoSensorLink *handle, uint64_t time_usec)
 {
+	(void)handle;
 	(void)time_usec;
 }
 
-bool hako_sensor_link_read_motor_status(uint32_t index, HakoMotorStatusSample *status)
+bool hako_sensor_link_read_motor_status(HakoSensorLink *handle, uint32_t index, HakoMotorStatusSample *status)
 {
+	(void)handle;
 	(void)index;
 	(void)status;
 	return false;
 }
 
-bool hako_sensor_link_read_pose(HakoVehiclePoseSample *pose)
+bool hako_sensor_link_read_pose(HakoSensorLink *handle, HakoVehiclePoseSample *pose)
 {
+	(void)handle;
 	(void)pose;
 	return false;
 }
 
-bool hako_sensor_link_sensor_instance(const char *name, const char **type, uint32_t *index)
+bool hako_sensor_link_sensor_instance(HakoSensorLink *handle, const char *name, const char **type, uint32_t *index)
 {
+	(void)handle;
 	(void)name;
 	(void)type;
 	(void)index;
 	return false;
 }
 
-bool hako_sensor_link_read_instance(uint32_t index, HakoSensorSample *sensor, HakoGpsSample *gps,
+bool hako_sensor_link_read_instance(HakoSensorLink *handle, uint32_t index, HakoSensorSample *sensor, HakoGpsSample *gps,
 	bool *has_gps)
 {
+	(void)handle;
 	(void)index;
 	(void)sensor;
 	(void)gps;
@@ -142,16 +153,18 @@ bool hako_sensor_link_read_instance(uint32_t index, HakoSensorSample *sensor, Ha
 	return false;
 }
 
-bool hako_sensor_link_instance_sample_period(uint32_t index, uint32_t kind, uint64_t period_ns)
+bool hako_sensor_link_instance_sample_period(HakoSensorLink *handle, uint32_t index, uint32_t kind, uint64_t period_ns)
 {
+	(void)handle;
 	(void)index;
 	(void)kind;
 	(void)period_ns;
 	return false;
 }
 
-void hako_sensor_link_cleanup(void)
+void hako_sensor_link_cleanup(HakoSensorLink *handle)
 {
+	(void)handle;
 }
 
 /* ---- the target ---- */

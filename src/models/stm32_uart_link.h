@@ -51,4 +51,7 @@ typedef struct {
 int stm32_uart_link_parse(const Stm32UartLinkValues *values,
 	unsigned int number, Stm32UartLink *link, char *error, size_t error_size);
 
+/* Offset only configured local ports. Zero retains its existing meaning. */
+int stm32_uart_link_apply_index(Stm32UartLink *link, uint32_t index);
+
 #endif

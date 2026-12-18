@@ -2,6 +2,7 @@
 #include "athrill_device_if.h"
 #include "hako_sensor_device_aircraft_extension.hpp"
 #include "hako_sensor_device_link.h"
+extern "C" HakoSensorLink *hako_sensor_device_model_link(void *instance);
 #include "aircraft/iaircraft.hpp"
 
 #include <cmath>
@@ -142,7 +143,7 @@ void run(const char *airframe, const char *worker)
 	check(ops.tick(instance, (first_sample + 2 * period) * clocks_per_usec, &result) == -1 && host.calls == 3,
 		"extension failure did not fail the tick");
 	const char *reason = nullptr;
-	check(hako_sensor_link_state(&reason) == HAKO_SENSOR_LINK_FAILED &&
+	check(hako_sensor_link_state(hako_sensor_device_model_link(instance), &reason) == HAKO_SENSOR_LINK_FAILED &&
 		reason != nullptr && std::strcmp(reason, "fixture refused sample") == 0, "link did not retain the failure reason");
 	device.reset();
 	check(host.destroyed, "extension was not destroyed with a live aircraft");

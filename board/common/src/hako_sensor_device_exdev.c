@@ -73,6 +73,7 @@ static TestVehicle test_vehicle;
 static uint8 register_space[HAKO_SENSOR_DEVICE_SIZE];
 
 static bool hakoniwa_mode;
+static HakoSensorLink *sensor_link;
 static bool has_pending;
 static bool pending_has_gps;
 static HakoSensorSample pending_sensor;
@@ -315,7 +316,7 @@ static bool load_test_vehicle(AthrillExDevOperationType *ops)
 static void exit_if_link_ended(void)
 {
 	const char *reason = NULL;
-	const HakoSensorLinkState state = hako_sensor_link_state(&reason);
+	const HakoSensorLinkState state = hako_sensor_link_state(sensor_link, &reason);
 
 	if (state == HAKO_SENSOR_LINK_RUNNING) {
 		return;
@@ -329,12 +330,12 @@ static void exit_if_link_ended(void)
 static void wait_for_sample(void)
 {
 	while (!has_pending) {
-		if (!hako_sensor_link_poll_events()) {
+		if (!hako_sensor_link_poll_events(sensor_link)) {
 			exit_if_link_ended();
 			(void)usleep(1000);
 			continue;
 		}
-		if (hako_sensor_link_read(last_time_usec, &pending_sensor, &pending_gps, &pending_has_gps)) {
+		if (hako_sensor_link_read(sensor_link, last_time_usec, &pending_sensor, &pending_gps, &pending_has_gps)) {
 			has_pending = true;
 		}
 		else {
@@ -357,7 +358,7 @@ static void hakoniwa_supply_clock(DeviceClockType *clock)
 		 * the serial and shared-memory links return zero and retain the eager
 		 * read used before the worker was added.
 		 */
-		async_period = hako_sensor_link_async_sample_period_usec();
+		async_period = hako_sensor_link_async_sample_period_usec(sensor_link);
 		if (!has_pending && has_time_offset && (async_period != 0U)) {
 			next = (last_time_usec + async_period - time_offset_usec) * cpu_mhz;
 			if (clock->clock < next) {
@@ -392,7 +393,7 @@ static void hakoniwa_supply_clock(DeviceClockType *clock)
 		}
 		actuator.time_usec = last_time_usec;
 		trace_actuator(&actuator, actuator.time_usec - time_offset_usec);
-		(void)hako_sensor_link_write_actuator(&actuator);
+		(void)hako_sensor_link_write_actuator(sensor_link, &actuator);
 		/*
 		 * hil_actuator carries the HIL time of the sample (Drone PRO's time base,
 		 * from its wall-clock start). The Hakoniwa asset time starts at zero, as
@@ -400,7 +401,7 @@ static void hakoniwa_supply_clock(DeviceClockType *clock)
 		 * Reporting the HIL time put this asset far ahead of the world, out of the
 		 * conductor's wait, so the lockstep was paced by the data only.
 		 */
-		hako_sensor_link_notify_time(last_time_usec - time_offset_usec);
+		hako_sensor_link_notify_time(sensor_link, last_time_usec - time_offset_usec);
 	}
 }
 
@@ -474,7 +475,7 @@ static void devinit(MpuAddressRegionType *region, AthrillExDevOperationType *ops
 	if (ops->param.get_devcfg_value("HAKO_AIRCRAFT_WORKER_SPIN_USEC", &value) == STD_E_OK) {
 		link.worker_spin_usec = value;
 	}
-	if (!hako_sensor_link_initialize(&link)) {
+	if (!hako_sensor_link_initialize(&link, &sensor_link)) {
 		printf("ERROR: hako_sensor_device: can not create aircraft from %s\n", text);
 		return;
 	}
@@ -497,7 +498,7 @@ static void devinit(MpuAddressRegionType *region, AthrillExDevOperationType *ops
 		printf("ERROR: hako_sensor_device: HAKO_SENSOR_DEVICE_ROBOT and the three channels are needed\n");
 		return;
 	}
-	if (!hako_sensor_link_initialize(&link)) {
+	if (!hako_sensor_link_initialize(&link, &sensor_link)) {
 		printf("ERROR: hako_sensor_device: can not register Hakoniwa asset %s\n", link.asset_name);
 		return;
 	}
@@ -510,7 +511,7 @@ static void devinit(MpuAddressRegionType *region, AthrillExDevOperationType *ops
 static void cleanup(void)
 {
 	if (hakoniwa_mode) {
-		hako_sensor_link_cleanup();
+		hako_sensor_link_cleanup(sensor_link);
 	}
 	if (trace_file != NULL) {
 		(void)fclose(trace_file);

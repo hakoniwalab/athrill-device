@@ -10,6 +10,7 @@
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define UART_COUNT	8U
@@ -33,11 +34,9 @@ struct UartUdp {
 	uint32 tx_count;
 	uint32 tx_count_at_poll;	/* tx_count when the last poll ended */
 	uint64 last_tx_clock;	/* guest clock of the last poll that saw new bytes */
-	std_bool open;
+	atomic_bool stop;
+	pthread_t thread;
 };
-
-static UartUdp links[UART_COUNT];
-static pthread_mutex_t links_mutex = PTHREAD_MUTEX_INITIALIZER;
 
 static void put_into_ring(UartUdp *l, const uint8 *data, uint32 size)
 {
@@ -47,6 +46,9 @@ static void put_into_ring(UartUdp *l, const uint8 *data, uint32 size)
 	for (i = 0U; i < size; i++) {
 		tail = atomic_load_explicit(&l->rx_tail, memory_order_relaxed);
 		while ((tail - atomic_load_explicit(&l->rx_head, memory_order_acquire)) >= RING_SIZE) {
+			if (atomic_load_explicit(&l->stop, memory_order_relaxed)) {
+				return;
+			}
 			net_sleep_us(1000);
 		}
 		l->rx_ring[tail & (RING_SIZE - 1U)] = data[i];
@@ -61,7 +63,15 @@ static void *receive_thread(void *arg)
 	NetAddr from;
 	std_bool warned = FALSE;
 
-	for (;;) {
+	while (!atomic_load_explicit(&l->stop, memory_order_relaxed)) {
+		int ready = net_wait_readable(l->socket, 10U);
+		if (ready == -NET_ETIMEDOUT) {
+			continue;
+		}
+		if (ready != 1) {
+			net_sleep_us(1000);
+			continue;
+		}
 		int truncated = 0;
 		long received = net_recvfrom(l->socket, buffer, sizeof(buffer), &from, &truncated);
 		if (received < 0) {
@@ -77,6 +87,7 @@ static void *receive_thread(void *arg)
 			put_into_ring(l, buffer, (uint32)received);
 		}
 	}
+	return NULL;
 }
 
 static NetAddr destination_addr(const Stm32UartLinkDestination *destination)
@@ -112,7 +123,6 @@ static std_bool start_link(UartUdp *l, const Stm32UartLink *link)
 	char address[ADDR_TEXT_SIZE];
 	char peers[STM32_UART_LINK_MAX_DESTINATIONS * ADDR_TEXT_SIZE + 1U] = "";
 	char *next = peers;
-	pthread_t thread;
 	size_t i;
 	int err;
 
@@ -135,13 +145,12 @@ static std_bool start_link(UartUdp *l, const Stm32UartLink *link)
 	(void)net_set_rcvbuf(l->socket, 256 * 1024);
 	atomic_init(&l->rx_head, 0U);
 	atomic_init(&l->rx_tail, 0U);
-	err = pthread_create(&thread, NULL, receive_thread, l);
+	err = pthread_create(&l->thread, NULL, receive_thread, l);
 	if (err != 0) {
 		net_close(&l->socket);
 		printf("ERROR: UART%u UDP: can not start receive thread (pthread error %d)\n", l->number, err);
 		return FALSE;
 	}
-	(void)pthread_detach(thread);
 	for (i = 0U; i < l->destination_count; i++) {
 		*next++ = ' ';
 		net_addr_format(&l->destinations[i], next, ADDR_TEXT_SIZE);
@@ -151,7 +160,7 @@ static std_bool start_link(UartUdp *l, const Stm32UartLink *link)
 	return TRUE;
 }
 
-UartUdp *stm32_uart_udp_open(uint32 number, const Stm32UartLink *link)
+UartUdp *stm32_uart_udp_open(UartUdp *existing, uint32 number, const Stm32UartLink *link)
 {
 	UartUdp *l;
 
@@ -163,24 +172,32 @@ UartUdp *stm32_uart_udp_open(uint32 number, const Stm32UartLink *link)
 	    link->udp_destination_count > STM32_UART_LINK_MAX_DESTINATIONS) {
 		return NULL;
 	}
-	pthread_mutex_lock(&links_mutex);
-	l = &links[number - 1U];
-	if (l->open) {
-		if (!same_settings(l, link)) {
-			l = NULL;
-		}
+	if (existing != NULL) {
+		return existing->number == number && same_settings(existing, link) ? existing : NULL;
 	}
-	else {
-		l->number = number;
-		if (start_link(l, link)) {
-			l->open = TRUE;
-		}
-		else {
-			l = NULL;
-		}
+	l = calloc(1U, sizeof(*l));
+	if (l == NULL) {
+		return NULL;
 	}
-	pthread_mutex_unlock(&links_mutex);
+	l->number = number;
+	l->socket = net_socket_invalid();
+	atomic_init(&l->stop, 0);
+	if (!start_link(l, link)) {
+		free(l);
+		return NULL;
+	}
 	return l;
+}
+
+void stm32_uart_udp_close(UartUdp *link)
+{
+	if (link == NULL) {
+		return;
+	}
+	atomic_store_explicit(&link->stop, 1, memory_order_relaxed);
+	(void)pthread_join(link->thread, NULL);
+	net_close(&link->socket);
+	free(link);
 }
 
 static void flush(UartUdp *l)

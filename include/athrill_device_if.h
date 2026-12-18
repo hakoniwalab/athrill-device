@@ -665,6 +665,10 @@ typedef struct {
  * unless the model asked for one since (request_tick) */
 #define ATHRILL_DEVICE_TICK_DEADLINE   2U
 #define ATHRILL_DEVICE_TICK_SKIP_HOST_VALUE "DEVICE_CONFIG_DEVICE_TICK_SKIP"
+/* Optional numeric host value used when binding local model ports. */
+#define ATHRILL_DEVICE_MACHINE_INDEX_HOST_VALUE "ATHRILL_MACHINE_INDEX"
+#define ATHRILL_DEVICE_INDEPENDENT_HOST_VALUE "ATHRILL_MACHINE_INDEPENDENT"
+#define ATHRILL_DEVICE_STOP_REQUESTED_HOST_VALUE "ATHRILL_MACHINE_STOP_REQUESTED"
 
 typedef struct {
 	uint64 next_event_interval;
@@ -741,9 +745,24 @@ typedef struct AthrillDeviceRuntime AthrillDeviceRuntime;
 sint32 athrill_device_build(const AthrillDeviceBuildOptions *options,
                             const AthrillDeviceTargetOps *target_ops, void *target,
                             AthrillDeviceRuntime **runtime);
+/* Destroy the old graph (if any) and build its replacement, preserving
+ * host connections for the same target. Always consumes old_runtime.
+ * Returns 0 with the new runtime, or -1 with *runtime set to NULL on failure. */
+sint32 athrill_device_rebuild(AthrillDeviceRuntime *old_runtime,
+                            const AthrillDeviceBuildOptions *options,
+                            const AthrillDeviceTargetOps *target_ops, void *target,
+                            AthrillDeviceRuntime **runtime);
 sint32 athrill_device_reset(AthrillDeviceRuntime *runtime);
 sint32 athrill_device_tick(AthrillDeviceRuntime *runtime, uint64 now,
                            AthrillDeviceTickResult *result);
+/* Optional plugin exports: a uint32 value of 1 declares independent machine
+ * support; a process_state_v1 value of 1 requires the same plugin binary
+ * across machines sharing process state. finish_v1 is called for each of that
+ * plugin's model instances at the end of an independent machine's run. */
+#define ATHRILL_DEVICE_MULTI_INSTANCE_SYMBOL "athrill_device_plugin_multi_instance_v1"
+#define ATHRILL_DEVICE_PROCESS_STATE_SYMBOL "athrill_device_plugin_process_state_v1"
+#define ATHRILL_DEVICE_FINISH_SYMBOL "athrill_device_plugin_finish_v1"
+void athrill_device_finish(AthrillDeviceRuntime *runtime);
 void athrill_device_destroy(AthrillDeviceRuntime *runtime);
 /* Added in ABI 1.16: a level driven from outside the models (a host or a
  * test) onto pin of the GPIO controller node at provider_path, and the

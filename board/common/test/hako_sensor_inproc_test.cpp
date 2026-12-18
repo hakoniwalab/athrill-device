@@ -47,12 +47,12 @@ void printGps(const HakoGpsSample& gps, uint64_t epoch)
 
 /* The sensor host's instances with this sample (HAKO_SENSOR_DEVICE_SENSORS); these lines must
  * be the same with HAKO_AIRCRAFT_WORKER 0 and 1 (#204). */
-void printInstances(uint64_t epoch)
+void printInstances(HakoSensorLink *link, uint64_t epoch)
 {
     HakoSensorSample sensor{};
     HakoGpsSample gps{};
     bool has_gps = false;
-    for (uint32_t index = 0; hako_sensor_link_read_instance(index, &sensor, &gps, &has_gps); index++) {
+    for (uint32_t index = 0; hako_sensor_link_read_instance(link, index, &sensor, &gps, &has_gps); index++) {
         std::printf("instance %" PRIu32 " ", index);
         printSensor(sensor, sensor.time_usec - epoch);
         if (has_gps) {
@@ -123,7 +123,8 @@ int main(int argc, char **argv)
         config.physics_step_usec = step == nullptr ? 0U : std::strtoull(step, nullptr, 10);
         config.sensors_config_path = std::getenv("HAKO_SENSOR_DEVICE_SENSORS");
     }
-    if (!hako_sensor_link_initialize(&config)) {
+    HakoSensorLink *link = nullptr;
+    if (!hako_sensor_link_initialize(&config, &link)) {
         return 1;
     }
 
@@ -134,10 +135,10 @@ int main(int argc, char **argv)
     uint64_t epoch = 0;
     int result = 0;
     for (uint64_t sample_index = 0; sample_index < sample_count; sample_index++) {
-        while (!hako_sensor_link_poll_events()) {
+        while (!hako_sensor_link_poll_events(link)) {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
-        while (!hako_sensor_link_read(last_time_usec, &sensor, &gps, &has_gps)) {
+        while (!hako_sensor_link_read(link, last_time_usec, &sensor, &gps, &has_gps)) {
             std::this_thread::sleep_for(std::chrono::microseconds(20));
         }
         if (sample_index == 0) {
@@ -154,18 +155,18 @@ int main(int argc, char **argv)
         if (has_gps) {
             printGps(gps, epoch);
         }
-        printInstances(epoch);
+        printInstances(link, epoch);
         const HakoActuatorSample actuator = fixedActuator(sensor.time_usec, sample_index);
         printActuator(actuator, relative_time);
-        if (!hako_sensor_link_write_actuator(&actuator)) {
+        if (!hako_sensor_link_write_actuator(link, &actuator)) {
             std::fprintf(stderr, "failed to write actuator %" PRIu64 "\n", sample_index);
             result = 1;
             break;
         }
         last_time_usec = sensor.time_usec;
-        hako_sensor_link_notify_time(relative_time);
+        hako_sensor_link_notify_time(link, relative_time);
     }
 
-    hako_sensor_link_cleanup();
+    hako_sensor_link_cleanup(link);
     return result;
 }

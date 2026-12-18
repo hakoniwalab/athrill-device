@@ -22,8 +22,9 @@ static bool started;
 static bool ready;
 static uint64_t gps_time_usec;
 
-bool hako_sensor_link_initialize(const HakoSensorLinkConfig *config)
+bool hako_sensor_link_initialize(const HakoSensorLinkConfig *config, HakoSensorLink **handle)
 {
+	*handle = &link;
 	link = *config;
 	if (hakoniwa_asset_init() != 0) {
 		return false;
@@ -36,8 +37,9 @@ bool hako_sensor_link_initialize(const HakoSensorLinkConfig *config)
  * storage is attached, and the asset is ready once the simulation runs, the
  * PDUs exist and the PDU sync phase (write-done notifications) is over.
  */
-bool hako_sensor_link_poll_events(void)
+bool hako_sensor_link_poll_events(HakoSensorLink *handle)
 {
+	(void)handle;
 	switch (hakoniwa_asset_get_event(link.asset_name)) {
 	case HAKO_EVENT_START:
 		(void)hakoniwa_asset_is_pdu_created();
@@ -82,8 +84,9 @@ static const void *read_pdu(uint32_t channel, char *buffer, size_t size)
 	return buffer + ((const HakoPduMetaDataType *)buffer)->base_off;
 }
 
-bool hako_sensor_link_read(uint64_t last_time_usec, HakoSensorSample *sensor, HakoGpsSample *gps, bool *has_gps)
+bool hako_sensor_link_read(HakoSensorLink *handle, uint64_t last_time_usec, HakoSensorSample *sensor, HakoGpsSample *gps, bool *has_gps)
 {
+	(void)handle;
 	char sensor_buffer[PDU_SIZE(Hako_HakoHilSensor)];
 	char gps_buffer[PDU_SIZE(Hako_HakoHilGps)];
 	const Hako_HakoHilSensor *s;
@@ -107,16 +110,18 @@ bool hako_sensor_link_read(uint64_t last_time_usec, HakoSensorSample *sensor, Ha
 
 /* A sample comes when another asset writes it; Hakoniwa's STOP and RESET only
  * pause that until the next START, so the reader keeps waiting. */
-HakoSensorLinkState hako_sensor_link_state(const char **reason)
+HakoSensorLinkState hako_sensor_link_state(HakoSensorLink *handle, const char **reason)
 {
+	(void)handle;
 	if (reason != NULL) {
 		*reason = NULL;
 	}
 	return HAKO_SENSOR_LINK_RUNNING;
 }
 
-bool hako_sensor_link_write_actuator(const HakoActuatorSample *actuator)
+bool hako_sensor_link_write_actuator(HakoSensorLink *handle, const HakoActuatorSample *actuator)
 {
+	(void)handle;
 	char buffer[PDU_SIZE(Hako_HakoHilActuatorControls)];
 	HakoPduMetaDataType *meta = (HakoPduMetaDataType *)buffer;
 	Hako_HakoHilActuatorControls *body;
@@ -132,40 +137,46 @@ bool hako_sensor_link_write_actuator(const HakoActuatorSample *actuator)
 	return hakoniwa_asset_write_pdu(link.asset_name, link.robot_name, link.actuator_channel, buffer, sizeof(buffer)) == 0;
 }
 
-uint64_t hako_sensor_link_async_sample_period_usec(void)
+uint64_t hako_sensor_link_async_sample_period_usec(HakoSensorLink *handle)
 {
+	(void)handle;
 	return 0U;
 }
 
-void hako_sensor_link_notify_time(uint64_t time_usec)
+void hako_sensor_link_notify_time(HakoSensorLink *handle, uint64_t time_usec)
 {
+	(void)handle;
 	hakoniwa_asset_notify_simtime(link.asset_name, (hako_time_t)time_usec);
 }
 
-void hako_sensor_link_cleanup(void)
+void hako_sensor_link_cleanup(HakoSensorLink *handle)
 {
+	(void)handle;
 	(void)hakoniwa_asset_unregister(link.asset_name);
 }
 
 /* The Hakoniwa link carries no motor state. */
-bool hako_sensor_link_read_motor_status(uint32_t index, HakoMotorStatusSample *status)
+bool hako_sensor_link_read_motor_status(HakoSensorLink *handle, uint32_t index, HakoMotorStatusSample *status)
 {
+	(void)handle;
 	(void)index;
 	(void)status;
 	return false;
 }
 
 /* Nor sensor instances: the sensor host runs in process only. */
-bool hako_sensor_link_sensor_instance(const char *name, const char **type, uint32_t *index)
+bool hako_sensor_link_sensor_instance(HakoSensorLink *handle, const char *name, const char **type, uint32_t *index)
 {
+	(void)handle;
 	(void)name;
 	(void)type;
 	(void)index;
 	return false;
 }
 
-bool hako_sensor_link_read_instance(uint32_t index, HakoSensorSample *sensor, HakoGpsSample *gps, bool *has_gps)
+bool hako_sensor_link_read_instance(HakoSensorLink *handle, uint32_t index, HakoSensorSample *sensor, HakoGpsSample *gps, bool *has_gps)
 {
+	(void)handle;
 	(void)index;
 	(void)sensor;
 	(void)gps;
@@ -173,8 +184,9 @@ bool hako_sensor_link_read_instance(uint32_t index, HakoSensorSample *sensor, Ha
 	return false;
 }
 
-bool hako_sensor_link_instance_sample_period(uint32_t index, uint32_t kind, uint64_t period_ns)
+bool hako_sensor_link_instance_sample_period(HakoSensorLink *handle, uint32_t index, uint32_t kind, uint64_t period_ns)
 {
+	(void)handle;
 	(void)index;
 	(void)kind;
 	(void)period_ns;
@@ -182,8 +194,9 @@ bool hako_sensor_link_instance_sample_period(uint32_t index, uint32_t kind, uint
 }
 
 /* Nor a pose: the aircraft service publishes it itself. */
-bool hako_sensor_link_read_pose(HakoVehiclePoseSample *pose)
+bool hako_sensor_link_read_pose(HakoSensorLink *handle, HakoVehiclePoseSample *pose)
 {
+	(void)handle;
 	(void)pose;
 	return false;
 }

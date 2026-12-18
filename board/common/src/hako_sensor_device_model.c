@@ -18,10 +18,14 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <pthread.h>
+#endif
 #ifndef ATHRILL_HAKONIWA_PASSIVE
 #include <unistd.h>
 #ifdef _WIN32
-#include <windows.h>
 /* Windows has no usleep: the waits below are 1 ms polls and short yields. */
 #define usleep(us) (Sleep((DWORD)((us) / 1000U)), 0)
 #endif
@@ -45,7 +49,8 @@ typedef struct {
 	bool has_gps;
 } HakoInstanceValue;
 
-typedef struct {
+typedef struct HakoSensorModel {
+	struct HakoSensorModel *next;
 	const AthrillDeviceTargetOps *target_ops;
 	void *target;
 	AthrillDeviceSensorSample sample;
@@ -60,6 +65,7 @@ typedef struct {
 	HakoSensorHistory instance_history[HAKO_SENSOR_INSTANCE_MAX];
 #ifndef ATHRILL_HAKONIWA_PASSIVE
 	std_bool linked;
+	HakoSensorLink *link;
 	std_bool has_pending;
 	bool pending_has_gps;
 	std_bool has_time_offset;
@@ -242,10 +248,10 @@ static void trace_actuator(HakoSensorModel *model, uint64 time_usec)
 /* TRUE when no sample can come any more (the link stopped, or a physics step
  * failed), after saying why (#165): the tick then fails and the run ends
  * instead of waiting forever. */
-static std_bool link_ended(void)
+static std_bool link_ended(HakoSensorModel *model)
 {
 	const char *reason = NULL;
-	const HakoSensorLinkState state = hako_sensor_link_state(&reason);
+	const HakoSensorLinkState state = hako_sensor_link_state(model->link, &reason);
 
 	if (state == HAKO_SENSOR_LINK_RUNNING) {
 		return FALSE;
@@ -261,36 +267,36 @@ static std_bool link_ended(void)
 static std_bool wait_for_sample(HakoSensorModel *model)
 {
 	while (!model->has_pending) {
-		if (!hako_sensor_link_poll_events()) {
-			if (link_ended()) {
+		if (!hako_sensor_link_poll_events(model->link)) {
+			if (link_ended(model)) {
 				return FALSE;
 			}
 			(void)usleep(1000);
 			continue;
 		}
-		if (hako_sensor_link_read(model->last_time_usec,
+		if (hako_sensor_link_read(model->link, model->last_time_usec,
 			&model->pending_sensor, &model->pending_gps,
 			&model->pending_has_gps)) {
 			uint32 i;
 			for (i = 0U; i < HAKO_MOTOR_STATUS_MAX; i++) {
-				if (!hako_sensor_link_read_motor_status(i, &model->pending_motors[i])) {
+				if (!hako_sensor_link_read_motor_status(model->link, i, &model->pending_motors[i])) {
 					break;
 				}
 			}
 			model->pending_motor_count = i;
 			for (i = 0U; i < HAKO_SENSOR_INSTANCE_MAX; i++) {
 				HakoInstanceValue *value = &model->pending_instances[i];
-				if (!hako_sensor_link_read_instance(i, &value->sensor, &value->gps, &value->has_gps)) {
+				if (!hako_sensor_link_read_instance(model->link, i, &value->sensor, &value->gps, &value->has_gps)) {
 					break;
 				}
 			}
 			model->pending_instance_count = i;
 #ifdef HAKO_SENSOR_DEVICE_MOTOR_STATUS
-			model->pending_has_pose = hako_sensor_link_read_pose(&model->pending_pose) ? TRUE : FALSE;
+			model->pending_has_pose = hako_sensor_link_read_pose(model->link, &model->pending_pose) ? TRUE : FALSE;
 #endif
 			model->has_pending = TRUE;
 		} else {
-			if (link_ended()) {
+			if (link_ended(model)) {
 				return FALSE;
 			}
 			(void)usleep(20);
@@ -405,7 +411,7 @@ static sint32 linked_tick(HakoSensorModel *model, uint64 now,
 	AthrillDeviceTickResult *result)
 {
 	for (;;) {
-		uint64 async_period = hako_sensor_link_async_sample_period_usec();
+		uint64 async_period = hako_sensor_link_async_sample_period_usec(model->link);
 		uint64 next;
 		if (!model->has_pending && model->has_time_offset &&
 		    async_period != 0U) {
@@ -477,7 +483,7 @@ static sint32 linked_tick(HakoSensorModel *model, uint64 now,
 		model->actuator.time_usec = model->last_time_usec;
 		trace_actuator(model, model->last_time_usec - model->time_offset_usec);
 #ifdef HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION_NAME
-		if (!hako_sensor_link_before_actuator(model->last_time_usec -
+		if (!hako_sensor_link_before_actuator(model->link, model->last_time_usec -
 			model->time_offset_usec, &model->extension_next_usec)) {
 			return -1;
 		}
@@ -485,15 +491,50 @@ static sint32 linked_tick(HakoSensorModel *model, uint64 now,
 			model->extension_next_usec = 0U;
 		}
 #endif
-		(void)hako_sensor_link_write_actuator(&model->actuator);
-		hako_sensor_link_notify_time(model->last_time_usec -
+		(void)hako_sensor_link_write_actuator(model->link, &model->actuator);
+		hako_sensor_link_notify_time(model->link, model->last_time_usec -
 			model->time_offset_usec);
 	}
 }
 #endif
 
-/* The board's one sensor device, for its sensor instances (hako_sensor_instance_model.c). */
-static HakoSensorModel *the_device;
+/* Sensor instances bind to their own board's model once, during creation. */
+static HakoSensorModel *devices;
+#ifdef _WIN32
+static SRWLOCK devices_mutex = SRWLOCK_INIT;
+#define devices_lock() AcquireSRWLockExclusive(&devices_mutex)
+#define devices_unlock() ReleaseSRWLockExclusive(&devices_mutex)
+#else
+static pthread_mutex_t devices_mutex = PTHREAD_MUTEX_INITIALIZER;
+#define devices_lock() pthread_mutex_lock(&devices_mutex)
+#define devices_unlock() pthread_mutex_unlock(&devices_mutex)
+#endif
+
+void *hako_sensor_device_for_target(void *target)
+{
+	HakoSensorModel *model;
+	devices_lock();
+	for (model = devices; model != NULL && model->target != target; model = model->next) {
+	}
+	devices_unlock();
+	return model;
+}
+
+#ifndef ATHRILL_HAKONIWA_PASSIVE
+HakoSensorLink *hako_sensor_device_model_link(void *instance)
+{
+	HakoSensorModel *model = instance;
+	return model != NULL ? model->link : NULL;
+}
+#endif
+
+#ifdef HAKO_SENSOR_DEVICE_DRONE
+static bool stop_requested(void *context)
+{
+	const char *value = host_value(context, ATHRILL_DEVICE_STOP_REQUESTED_HOST_VALUE);
+	return value != NULL && strcmp(value, "1") == 0;
+}
+#endif
 
 static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 {
@@ -536,6 +577,39 @@ static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 		path = host_value(model, "HAKO_AIRCRAFT_CONFIG_PATH");
 		if (path != NULL) {
 			link.aircraft_config_path = path;
+#ifdef HAKO_SENSOR_DEVICE_DRONE
+			{
+				const char *index = host_value(model, "HAKO_AIRCRAFT_INDEX");
+				if (index == NULL) {
+					index = host_value(model, ATHRILL_DEVICE_MACHINE_INDEX_HOST_VALUE);
+				}
+				if (!hako_sensor_link_parse_index(index, &link.aircraft_index)) {
+					if (model->trace != NULL) {
+						fclose(model->trace);
+					}
+					free(model);
+					return -1;
+				}
+			}
+			link.independent_machine = host_u32(model, ATHRILL_DEVICE_INDEPENDENT_HOST_VALUE, 0U) != 0U;
+			if (link.independent_machine) {
+				link.stop_requested = stop_requested;
+				link.stop_context = model;
+				const char *keys[] = {"HAKO_SENSOR_DEVICE_TRUTH_LOG", "HAKO_SENSOR_DEVICE_SENSORS",
+					"HAKO_SENSOR_DEVICE_PUBLISH_ASSET"};
+				uint32 i;
+				for (i = 0; i < sizeof(keys) / sizeof(keys[0]); ++i) {
+					if (host_value(model, keys[i]) != NULL) {
+						fprintf(stderr, "ERROR: %s is unavailable for multiple machines\n", keys[i]);
+						if (model->trace != NULL) {
+							fclose(model->trace);
+						}
+						free(model);
+						return -1;
+					}
+				}
+			}
+#endif
 			link.aircraft_worker = host_u32(model,
 				"HAKO_AIRCRAFT_WORKER", 1U) != 0U;
 			link.worker_spin_usec = host_u32(model, "HAKO_AIRCRAFT_WORKER_SPIN_USEC", 0U);
@@ -549,7 +623,7 @@ static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 			link.host_value = host_value;
 			link.host_context = model;
 #endif
-			model->linked = hako_sensor_link_initialize(&link);
+			model->linked = hako_sensor_link_initialize(&link, &model->link);
 		}
 #else
 		path = host_value(model, "HAKO_SENSOR_DEVICE_ASSET");
@@ -565,7 +639,7 @@ static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 			if (link.robot_name != NULL && link.sensor_channel != UINT32_MAX &&
 			    link.gps_channel != UINT32_MAX &&
 			    link.actuator_channel != UINT32_MAX) {
-				model->linked = hako_sensor_link_initialize(&link);
+				model->linked = hako_sensor_link_initialize(&link, &model->link);
 			}
 		}
 #endif
@@ -595,10 +669,10 @@ static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 				model->flight = fopen(flight_path, "w");
 				if (model->flight == NULL) {
 					printf("ERROR: hako_sensor_device: can not open flight trace %s\n", flight_path);
-#ifdef HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION_NAME
-					if (model->linked) hako_sensor_link_cleanup();
-#endif
-					if (model->trace != NULL) fclose(model->trace);
+					if (model->linked) hako_sensor_link_cleanup(model->link);
+					if (model->trace != NULL) {
+						fclose(model->trace);
+					}
 					free(model);
 					return -1;
 				}
@@ -618,7 +692,10 @@ static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 		}
 	}
 #endif
-	the_device = model;
+	devices_lock();
+	model->next = devices;
+	devices = model;
+	devices_unlock();
 	*instance = model;
 	return 0;
 }
@@ -626,12 +703,18 @@ static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 static void destroy(void *instance)
 {
 	HakoSensorModel *model = instance;
-	if (the_device == model) {
-		the_device = NULL;
+	HakoSensorModel **entry;
+	devices_lock();
+	for (entry = &devices; *entry != NULL; entry = &(*entry)->next) {
+		if (*entry == model) {
+			*entry = model->next;
+			break;
+		}
 	}
+	devices_unlock();
 #ifndef ATHRILL_HAKONIWA_PASSIVE
 	if (model->linked) {
-		hako_sensor_link_cleanup();
+		hako_sensor_link_cleanup(model->link);
 	}
 #endif
 	if (model->trace != NULL) {
@@ -695,21 +778,21 @@ static sint32 sensor_sample_at(void *instance, uint64 time,
 	AthrillDeviceSensorSample *sample);
 static sint32 gps_sample(void *instance, AthrillDeviceGpsSample *sample);
 
-sint32 hako_sensor_device_sensor_sample(AthrillDeviceSensorSample *sample)
+sint32 hako_sensor_device_sensor_sample(void *device, AthrillDeviceSensorSample *sample)
 {
-	return (the_device == NULL) ? -1 : sensor_sample(the_device, sample);
+	return (device == NULL) ? -1 : sensor_sample(device, sample);
 }
 
-sint32 hako_sensor_device_gps_sample(AthrillDeviceGpsSample *sample)
+sint32 hako_sensor_device_gps_sample(void *device, AthrillDeviceGpsSample *sample)
 {
-	return (the_device == NULL) ? -1 : gps_sample(the_device, sample);
+	return (device == NULL) ? -1 : gps_sample(device, sample);
 }
 
 /* Sensor instance index's value with the latched sample; the device's own on the bench. */
-sint32 hako_sensor_device_instance_sample(uint32 index, AthrillDeviceSensorSample *sample)
+sint32 hako_sensor_device_instance_sample(void *device, uint32 index, AthrillDeviceSensorSample *sample)
 {
 #ifndef ATHRILL_HAKONIWA_PASSIVE
-	HakoSensorModel *model = the_device;
+	HakoSensorModel *model = device;
 	const HakoSensorSample *source;
 	uint32 i;
 	if (model == NULL || sample == NULL) {
@@ -732,16 +815,16 @@ sint32 hako_sensor_device_instance_sample(uint32 index, AthrillDeviceSensorSampl
 	return 0;
 #else
 	(void)index;
-	return hako_sensor_device_sensor_sample(sample);
+	return hako_sensor_device_sensor_sample(device, sample);
 #endif
 }
 
 /* [ADV-FIFO-007] The instance sample at target time, interpolated between latches. */
-sint32 hako_sensor_device_instance_sample_at(uint32 index, uint64 time,
+sint32 hako_sensor_device_instance_sample_at(void *device, uint32 index, uint64 time,
 	AthrillDeviceSensorSample *sample)
 {
 #ifndef ATHRILL_HAKONIWA_PASSIVE
-	HakoSensorModel *model = the_device;
+	HakoSensorModel *model = device;
 	if (model == NULL || sample == NULL) {
 		return -1;
 	}
@@ -755,14 +838,14 @@ sint32 hako_sensor_device_instance_sample_at(uint32 index, uint64 time,
 		time, sample);
 #else
 	(void)index;
-	return (the_device == NULL) ? -1 : sensor_sample_at(the_device, time, sample);
+	return (device == NULL) ? -1 : sensor_sample_at(device, time, sample);
 #endif
 }
 
-sint32 hako_sensor_device_instance_gps_sample(uint32 index, AthrillDeviceGpsSample *sample)
+sint32 hako_sensor_device_instance_gps_sample(void *device, uint32 index, AthrillDeviceGpsSample *sample)
 {
 #ifndef ATHRILL_HAKONIWA_PASSIVE
-	HakoSensorModel *model = the_device;
+	HakoSensorModel *model = device;
 	if (model == NULL || sample == NULL) {
 		return -1;
 	}
@@ -776,7 +859,7 @@ sint32 hako_sensor_device_instance_gps_sample(uint32 index, AthrillDeviceGpsSamp
 	return 0;
 #else
 	(void)index;
-	return hako_sensor_device_gps_sample(sample);
+	return hako_sensor_device_gps_sample(device, sample);
 #endif
 }
 
@@ -963,3 +1046,20 @@ ATHRILL_PLUGIN_EXPORT const AthrillDevicePlugin athrill_device_plugin_v1 = {
 	ATHRILL_DEVICE_ABI_MINOR, sizeof(AthrillDevicePlugin),
 	"hakoniwa-sensor-device", "2", registrations, 3U
 };
+
+#ifdef HAKO_SENSOR_DEVICE_DRONE
+/* Optional plugin entry points, independent of the ABI 1.x structures. */
+ATHRILL_PLUGIN_EXPORT const uint32 athrill_device_plugin_multi_instance_v1 = 1U;
+ATHRILL_PLUGIN_EXPORT const uint32 athrill_device_plugin_process_state_v1 = 1U;
+
+ATHRILL_PLUGIN_EXPORT void athrill_device_plugin_finish_v1(const AthrillDeviceModelOps *ops, void *instance)
+{
+	if (ops == &model_ops) {
+		HakoSensorModel *model = instance;
+		hako_sensor_link_finish(model->link);
+	}
+	else if (ops == &hako_sensor_registers_model_ops) {
+		hako_sensor_registers_finish(instance);
+	}
+}
+#endif
