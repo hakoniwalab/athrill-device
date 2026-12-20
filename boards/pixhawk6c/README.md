@@ -24,6 +24,11 @@ stop: nothing changes until a run sets the host value
 in-process sensor host (`docs/sensor-host.md`): `bmi055` (the BMI055's accelerometer and gyro), `icm42688p`,
 `barometer`, `magnetometer` and `gps1`, children of the Hakoniwa sensor device. The motors stay on the sensor device.
 
+`pixhawk6c-dshot.dts` puts the same DShot ESC on the base board instead: the ESC and the sensor chips take
+their values from the bench sensor source of `pixhawk6c.dts` (the vehicle at rest), and no sensor-device plugin
+is loaded. The board runs from the open-source parts only, for headless regression runs that check the frames
+the ESC receives (`DEVICE_CONFIG_DSHOT_ESC_FILE`).
+
 The reviewed DTB hashes are filled in after compilation:
 
 ```text
@@ -31,4 +36,5 @@ df101d83cc918571884495d46ed861ee5a44ceaee5f4644fa3d268ac1e0ca262  pixhawk6c.dtb
 cc7359fda3d1c779ff7f63cc48d2ab96119553c8f74227c50a231fa6c80876c3  pixhawk6c-hakoniwa.dtb
 601acc6b14f87aa34ee6144ae7ddac251ff3b8c5fcc3ae119497266e4e5a594c  pixhawk6c-hakoniwa-dshot.dtb
 71fd1159e80cedb38fd68f2d5efb4207d7e7a5f013021e483d2571860c70a454  pixhawk6c-hakoniwa-dshot-sensors.dtb
+7899c6ce16cce27e5a9082663bd377389c411f58421415b44b94a2121565e7a9  pixhawk6c-dshot.dtb
 ```
