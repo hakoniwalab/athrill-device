@@ -132,9 +132,10 @@ static void raw_from_sample(const Icm42688p *chip,
 
 	to_chip_axes(chip, sample->acceleration, acc);
 	to_chip_axes(chip, sample->angular_velocity, gyro);
+	/* The most negative code is the FIFO invalid-sample marker. */
 	for (k = 0U; k < 3U; k++) {
-		raw->acc[k] = saturate(acc[k] * acc_scale, hires ? -131072 : -32768, hires ? 131071 : 32767);
-		raw->gyro[k] = saturate(gyro[k] * gyro_scale, hires ? -262144 : -32768, hires ? 262143 : 32767);
+		raw->acc[k] = saturate(acc[k] * acc_scale, hires ? -131071 : -32767, hires ? 131071 : 32767);
+		raw->gyro[k] = saturate(gyro[k] * gyro_scale, hires ? -262143 : -32767, hires ? 262143 : 32767);
 	}
 	raw->temp = (int16_t)saturate((sample->temperature_c - 25.0F) *
 		(hires ? 132.48F : 2.0F), -32768, 32767);

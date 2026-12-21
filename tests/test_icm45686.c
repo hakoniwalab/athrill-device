@@ -635,6 +635,36 @@ static void test_fifo_packet(void)
 	athrill_device_icm45686_model.destroy(fixture.chip);
 }
 
+/* Saturation stops one code short of the FIFO invalid-sample marker -524288,
+ * which PX4 drops (found 2026-12-21 together with the ICM-42688-P). */
+static void test_saturation_avoids_invalid_marker(void)
+{
+	static const float32 signs[] = { -1.0F, 1.0F };
+	uint32 s;
+	uint32 axis;
+	for (s = 0U; s < 2U; s++) {
+		Fixture fixture;
+		uint8 packet[FIFO_PACKET_BYTES];
+		setup(&fixture, SOURCE_CONSTANT, NULL);
+		for (axis = 0U; axis < 3U; axis++) {
+			fixture.harness.sample.acceleration[axis] = signs[s] * 1000.0F;
+			fixture.harness.sample.angular_velocity[axis] = signs[s] * 100.0F;
+		}
+		fixture.harness.sample.temperature_c = 25.0F;
+		px4_start(&fixture);
+		fixture.harness.now = SAMPLE_CLOCKS;
+		TEST_CHECK(fifo_count(&fixture) == 1U);
+		read_registers(&fixture, REG_FIFO_DATA, packet, sizeof(packet));
+		for (axis = 0U; axis < 3U; axis++) {
+			/* chip x keeps the sign of FRD x; chip y/z flip it */
+			sint32 sign = ((s == 0U) == (axis == 0U)) ? -1 : 1;
+			TEST_CHECK(accel20(packet, axis) == sign * 524286);
+			TEST_CHECK(gyro20(packet, axis) == sign * 524287);
+		}
+		athrill_device_icm45686_model.destroy(fixture.chip);
+	}
+}
+
 /* [ADV-CHIP-ICM45686-005.T1] DS-000577 Rev 1.0 section 17.31. */
 static void test_fifo_flush(void)
 {
@@ -754,6 +784,7 @@ int main(int argc, char **argv)
 	}
 	else if (strcmp(argv[1], "packet") == 0) {
 		test_fifo_packet();
+		test_saturation_avoids_invalid_marker();
 	}
 	else if (strcmp(argv[1], "flush") == 0) {
 		test_fifo_flush();

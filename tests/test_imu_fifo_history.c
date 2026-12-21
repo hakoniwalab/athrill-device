@@ -797,8 +797,79 @@ static int run_retime(const ChipSpec *spec)
 	return failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }
 
+/* A value beyond the full scale saturates to the largest code the chip can
+ * report. The most negative code is the FIFO's "invalid sample" marker
+ * (16-bit -32768; 20-bit -524288), which PX4 drops, so a saturated sample
+ * stops at the next code (found 2026-12-21: exactly -16 g was dropped). */
+static sint32 field20(const uint8 *record, uint32 offset, std_bool high_nibble)
+{
+	uint32 ext = record[17U];
+	uint32 low = high_nibble ? (ext >> 4) : (ext & 0x0FU);
+	sint32 value = (sint32)(((uint32)record[offset] << 12) |
+		((uint32)record[offset + 1U] << 4) | low);
+	return (value & 0x80000) != 0 ? value - 0x100000 : value;
+}
+
+static sint32 field16(const ChipSpec *spec, const uint8 *record, uint32 offset)
+{
+	uint16 value = spec->little_endian ?
+		(uint16)(record[offset] | ((uint16)record[offset + 1U] << 8)) :
+		(uint16)(((uint16)record[offset] << 8) | record[offset + 1U]);
+	return (sint32)(int16_t)value;
+}
+
+static void test_saturation_avoids_invalid_marker(const ChipSpec *spec)
+{
+	static const float32 signs[] = { -1.0F, 1.0F };
+	uint32 s;
+	uint32 hires;
+	uint32 i;
+	if (spec->kind != CHIP_ICM42688) {
+		return;
+	}
+	for (hires = 0U; hires < 2U; hires++) {
+		for (s = 0U; s < 2U; s++) {
+			Fixture fixture;
+			uint8 record[20];
+			uint32 size = hires != 0U ? 20U : 16U;
+			if (setup_fixture(&fixture, spec, &history_ops, TRUE, TRUE) != 0) {
+				CHECK("saturation", FALSE, "fixture setup");
+				return;
+			}
+			for (i = 0U; i < MAX_LATCHES; i++) {
+				fixture.harness.source.samples[i].acceleration[0] = signs[s] * 1000.0F;
+				fixture.harness.source.samples[i].angular_velocity[0] = signs[s] * 100.0F;
+			}
+			configure_sensor(&fixture);
+			spi_write(&fixture, 0x16U, 0x40U);
+			spi_write(&fixture, 0x5fU, hires != 0U ? 0x13U : 0x03U);
+			fixture.harness.now = 4U * spec->period_clocks;
+			spi_read(&fixture, spec->fifo_data, record, size);
+			if (hires != 0U) {
+				sint32 acc = field20(record, 1U, TRUE);
+				sint32 gyro = field20(record, 7U, FALSE);
+				CHECK("saturation", record[0] == 0x78U, "20-bit record header");
+				CHECK("saturation", acc == (s == 0U ? -524284 : 524284),
+					"20-bit accel saturates at +-131071 x 4, never the -524288 marker");
+				CHECK("saturation", gyro == (s == 0U ? -524286 : 524286),
+					"20-bit gyro saturates at +-262143 x 2, never the -524288 marker");
+			}
+			else {
+				sint32 acc = field16(spec, record, 1U);
+				sint32 gyro = field16(spec, record, 7U);
+				CHECK("saturation", acc == (s == 0U ? -32767 : 32767),
+					"16-bit accel saturates at +-32767, never the -32768 marker");
+				CHECK("saturation", gyro == (s == 0U ? -32767 : 32767),
+					"16-bit gyro saturates at +-32767, never the -32768 marker");
+			}
+			spec->model->destroy(fixture.chip);
+		}
+	}
+}
+
 static int run_chip(const ChipSpec *spec)
 {
+	test_saturation_avoids_invalid_marker(spec);
 	test_bursts(spec);
 	test_overflow(spec);
 	test_legacy_fallback(spec);
