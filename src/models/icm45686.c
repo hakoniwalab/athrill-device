@@ -204,12 +204,13 @@ static void raw_from_sample(const Icm45686 *chip,
 	uint32 axis;
 	to_chip_axes(chip, sample->acceleration, acceleration);
 	to_chip_axes(chip, sample->angular_velocity, angular_velocity);
+	/* The most negative code is the FIFO invalid-sample marker. */
 	for (axis = 0U; axis < 3U; axis++) {
 		raw->accel[axis] = 2 * saturate(acceleration[axis] *
 			(ACCEL_HIRES_COUNTS_PER_G * 0.5F) / GRAVITY,
-			-262144, 262143);
+			-262143, 262143);
 		raw->gyro[axis] = saturate(angular_velocity[axis] * RAD_TO_DEG *
-			GYRO_HIRES_COUNTS_PER_DPS, -524288, 524287);
+			GYRO_HIRES_COUNTS_PER_DPS, -524287, 524287);
 	}
 	raw->temperature = (int16_t)saturate((sample->temperature_c - 25.0F) *
 		TEMP_HIRES_COUNTS_PER_C, -32768, 32767);
@@ -462,7 +463,7 @@ static sint32 direct_raw(Icm45686 *chip, uint8 address)
 		axis = (address - REG_ACCEL_DATA_X1) / 2U;
 		return saturate(acceleration[axis] *
 			scale[(chip->registers[REG_ACCEL_CONFIG0] >> 4) & 7U] /
-			GRAVITY, -32768, 32767);
+			GRAVITY, -32767, 32767);
 	}
 	if (address < REG_TEMP_DATA1) {
 		static const float32 scale[16] = {
@@ -474,7 +475,7 @@ static sint32 direct_raw(Icm45686 *chip, uint8 address)
 		axis = (address - REG_GYRO_DATA_X1) / 2U;
 		return saturate(angular_velocity[axis] * RAD_TO_DEG *
 			scale[chip->registers[REG_GYRO_CONFIG0] >> 4],
-			-32768, 32767);
+			-32767, 32767);
 	}
 	return saturate((sample.temperature_c - 25.0F) * 128.0F,
 		-32768, 32767);
