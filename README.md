@@ -114,7 +114,8 @@ starting Hakoniwa or supplying sensor samples.
 
 The in-process build is an opt-in second target for macOS, Linux, and Windows. Use a `hakoniwa-drone-core` checkout
 at v5.2.0 or later and unpack the matching release archive into it. Use `mac.zip` on macOS or `lnx.zip` on Linux,
-so that `mac/` or `lnx/` is beside `include/`. On Linux, add the Hakoniwa Core install's `lib` directory to
+so that `mac/` or `lnx/` is beside `include/`. The archive must be from the same release as the checkout: the build takes
+the MuJoCo version from the checkout's `MUJOCO_VERSION.txt`. On Linux, add the Hakoniwa Core install's `lib` directory to
 `LD_LIBRARY_PATH` for the Drone libraries at run time.
 
 ```bash
