@@ -1,0 +1,589 @@
+/*
+ * The Arm PrimeCell UART PL011 (arm,pl011), as documented in Arm's Technical
+ * Reference Manual DDI 0183: the console of a Raspberry Pi 4 and of QEMU's
+ * `virt` machine.
+ *
+ * Transmitter: a character reaches the host's console (channel 0) when it is
+ * written, so the transmit FIFO is always empty and its interrupt is raised by
+ * every character. Firmware that polls for room does not wait. A character
+ * written while the UART or its transmitter is off is lost.
+ *
+ * Receiver: the FIFO, its trigger level, the receive and the receive timeout
+ * interrupt and the overrun error. Characters arrive at 115200 baud, whatever
+ * the divisors say.
+ *
+ * Input: the debugger's console input (console_listen, channel 0), or a file
+ * (DEVICE_CONFIG_PL011_RX_FILE) while the receiver is on. With
+ * DEVICE_CONFIG_PL011_RX_PROMPT the file is typed as a person would: each line
+ * starts when the text of that key has just been transmitted (%20 stands for a
+ * space there, as Athrill's configuration has no spaces in a value). Both follow
+ * the virtual clock only: every run gets the same input at the same time.
+ *
+ * The peripheral ID is that of the Raspberry Pi 4 (r1p5, FIFOs of 32), or the
+ * node's arm,primecell-periphid; revisions before r1p5 have FIFOs of 16.
+ *
+ * Left out: DMA, the modem lines (they read as inactive), loopback, IrDA,
+ * breaks, framing and parity errors.
+ *
+ * Copyright 2026 Hakoniwa Laboratory
+ * SPDX-License-Identifier: MIT
+ */
+#include "models.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define PL011_SIZE 0x1000U
+#define PL011_DR 0x000U
+#define PL011_RSR 0x004U
+#define PL011_FR 0x018U
+#define PL011_ILPR 0x020U
+#define PL011_IBRD 0x024U
+#define PL011_FBRD 0x028U
+#define PL011_LCR_H 0x02CU
+#define PL011_CR 0x030U
+#define PL011_IFLS 0x034U
+#define PL011_IMSC 0x038U
+#define PL011_RIS 0x03CU
+#define PL011_MIS 0x040U
+#define PL011_ICR 0x044U
+#define PL011_DMACR 0x048U
+#define PL011_PERIPH_ID 0xFE0U
+#define PL011_CELL_ID 0xFF0U
+
+#define DR_OE (1U << 11)
+#define RSR_OE (1U << 3)
+#define FR_RXFE (1U << 4)
+#define FR_RXFF (1U << 6)
+#define FR_TXFE (1U << 7)
+#define LCR_H_FEN (1U << 4)
+#define CR_UARTEN (1U << 0)
+#define CR_TXE (1U << 8)
+#define CR_RXE (1U << 9)
+#define INT_RX (1U << 4)
+#define INT_TX (1U << 5)
+#define INT_RT (1U << 6)
+#define INT_OE (1U << 10)
+#define INT_ALL 0x7FFU
+
+#define CR_RESET (CR_RXE | CR_TXE)
+#define IFLS_RESET 0x12U
+#define PERIPH_ID_RESET 0x00341011U
+#define CELL_ID 0xB105F00DU
+#define FIFO_MAX 32U
+#define BAUD 115200U
+#define BITS_PER_CHARACTER 10U
+#define TIMEOUT_BITS 32U
+#define PROMPT_MAX 64U
+
+typedef struct {
+	const AthrillDeviceTargetOps *target_ops;
+	void *target;
+	uint64 base;
+	AthrillDeviceIrqLine irq;
+	std_bool irq_level;
+	uint32 periph_id;
+	uint32 fifo_size;
+	uint32 ilpr, ibrd, fbrd, lcr_h, cr, ifls, imsc, ris, dmacr, rsr;
+	uint16 fifo[FIFO_MAX];		/* as DR gives them, with the error bits */
+	uint32 head, count;
+	std_bool overrun;		/* a character was lost: the next one says so */
+	std_bool timeout_armed;
+	uint64 timeout_clock;
+	FILE *file;
+	std_bool typing;		/* the file's current line is on its way */
+	uint64 next_character;
+	char prompt[PROMPT_MAX];
+	char sent[PROMPT_MAX];		/* the last characters transmitted */
+	uint32 prompt_length;
+} Pl011;
+
+static uint64 now(const Pl011 *u)
+{
+	return u->target_ops->time_now(u->target);
+}
+
+/* The clocks of a number of bits on the line */
+static uint64 bit_clocks(const Pl011 *u, uint32 bits)
+{
+	return (u->target_ops->time_frequency_hz(u->target) * bits) / BAUD;
+}
+
+/* The place the FIFO has: one character while it is off */
+static uint32 fifo_depth(const Pl011 *u)
+{
+	return ((u->lcr_h & LCR_H_FEN) != 0U) ? u->fifo_size : 1U;
+}
+
+/* The number of characters that raises the receive interrupt */
+static uint32 receive_trigger(const Pl011 *u)
+{
+	static const uint32 eighths[8] = { 1U, 2U, 4U, 6U, 7U, 7U, 7U, 7U };	/* the last three are reserved */
+
+	if ((u->lcr_h & LCR_H_FEN) == 0U) {
+		return 1U;
+	}
+	return (u->fifo_size * eighths[(u->ifls >> 3U) & 7U]) / 8U;
+}
+
+static std_bool receiver_is_on(const Pl011 *u)
+{
+	return (u->cr & (CR_UARTEN | CR_RXE)) == (CR_UARTEN | CR_RXE);
+}
+
+static std_bool transmitter_is_on(const Pl011 *u)
+{
+	return (u->cr & (CR_UARTEN | CR_TXE)) == (CR_UARTEN | CR_TXE);
+}
+
+static void update_irq(Pl011 *u)
+{
+	std_bool level = ((u->ris & u->imsc) != 0U) ? TRUE : FALSE;
+
+	if (level != u->irq_level) {
+		u->irq_level = level;
+		(void)u->target_ops->irq_set(u->target, u->irq, level);
+	}
+}
+
+/* A character from the line; -1 when it is lost. */
+static sint32 receive(void *instance, uint8 data)
+{
+	Pl011 *u = instance;
+	uint32 value = data;
+
+	if (!receiver_is_on(u)) {
+		return -1;
+	}
+	if (u->count == fifo_depth(u)) {
+		u->overrun = TRUE;
+		u->ris |= INT_OE;
+		u->rsr |= RSR_OE;
+		update_irq(u);
+		return -1;
+	}
+	if (u->overrun) {
+		value |= DR_OE;
+		u->overrun = FALSE;
+	}
+	u->fifo[(u->head + u->count) % FIFO_MAX] = (uint16)value;
+	u->count++;
+	/* The interrupt comes with the change to the trigger level, not with the level. */
+	if (u->count == receive_trigger(u)) {
+		u->ris |= INT_RX;
+	}
+	u->timeout_armed = TRUE;
+	u->timeout_clock = now(u) + bit_clocks(u, TIMEOUT_BITS);
+	update_irq(u);
+	return 0;
+}
+
+static uint32 read_character(Pl011 *u)
+{
+	uint32 value;
+
+	if (u->count == 0U) {
+		return 0U;
+	}
+	value = u->fifo[u->head];
+	u->head = (u->head + 1U) % FIFO_MAX;
+	u->count--;
+	u->rsr = (value >> 8U) & 0xFU;
+	if (u->count < receive_trigger(u)) {
+		u->ris &= ~INT_RX;
+	}
+	if (u->count == 0U) {
+		u->ris &= ~INT_RT;
+		u->timeout_armed = FALSE;
+	}
+	update_irq(u);
+	return value;
+}
+
+/* The file's next line may start when the prompt is the last that was transmitted. */
+static void look_for_prompt(Pl011 *u, uint8 data)
+{
+	if ((u->file == NULL) || (u->prompt_length == 0U)) {
+		return;
+	}
+	memmove(&u->sent[0], &u->sent[1], u->prompt_length - 1U);
+	u->sent[u->prompt_length - 1U] = (char)data;
+	if (!u->typing && (memcmp(u->sent, u->prompt, u->prompt_length) == 0)) {
+		u->typing = TRUE;
+		u->next_character = now(u) + bit_clocks(u, BITS_PER_CHARACTER);
+	}
+}
+
+static void transmit(Pl011 *u, uint8 data)
+{
+	if (!transmitter_is_on(u)) {
+		return;
+	}
+	(void)u->target_ops->console_write(u->target, 0U, data);
+	u->ris |= INT_TX;
+	update_irq(u);
+	look_for_prompt(u, data);
+}
+
+static void empty_fifo(Pl011 *u)
+{
+	u->head = 0U;
+	u->count = 0U;
+	u->ris &= ~(INT_RX | INT_RT);
+	u->timeout_armed = FALSE;
+}
+
+static uint32 flags(const Pl011 *u)
+{
+	uint32 value = FR_TXFE;
+
+	if (u->count == 0U) {
+		value |= FR_RXFE;
+	}
+	if (u->count == fifo_depth(u)) {
+		value |= FR_RXFF;
+	}
+	return value;
+}
+
+static uint32 read_register(Pl011 *u, uint32 offset)
+{
+	if (offset >= PL011_CELL_ID) {
+		return (CELL_ID >> ((offset - PL011_CELL_ID) * 2U)) & 0xFFU;
+	}
+	if (offset >= PL011_PERIPH_ID) {
+		return (u->periph_id >> ((offset - PL011_PERIPH_ID) * 2U)) & 0xFFU;
+	}
+	switch (offset) {
+	case PL011_DR:
+		return read_character(u);
+	case PL011_RSR:
+		return u->rsr;
+	case PL011_FR:
+		return flags(u);
+	case PL011_ILPR:
+		return u->ilpr;
+	case PL011_IBRD:
+		return u->ibrd;
+	case PL011_FBRD:
+		return u->fbrd;
+	case PL011_LCR_H:
+		return u->lcr_h;
+	case PL011_CR:
+		return u->cr;
+	case PL011_IFLS:
+		return u->ifls;
+	case PL011_IMSC:
+		return u->imsc;
+	case PL011_RIS:
+		return u->ris;
+	case PL011_MIS:
+		return u->ris & u->imsc;
+	case PL011_DMACR:
+		return u->dmacr;
+	default:
+		return 0U;
+	}
+}
+
+static void write_register(Pl011 *u, uint32 offset, uint32 value)
+{
+	switch (offset) {
+	case PL011_DR:
+		transmit(u, (uint8)value);
+		break;
+	case PL011_RSR:
+		u->rsr = 0U;
+		break;
+	case PL011_ILPR:
+		u->ilpr = value & 0xFFU;
+		break;
+	case PL011_IBRD:
+		u->ibrd = value & 0xFFFFU;
+		break;
+	case PL011_FBRD:
+		u->fbrd = value & 0x3FU;
+		break;
+	case PL011_LCR_H:
+		if (((u->lcr_h ^ value) & LCR_H_FEN) != 0U) {
+			empty_fifo(u);
+		}
+		u->lcr_h = value & 0xFFU;
+		break;
+	case PL011_CR:
+		u->cr = value & 0xFF87U;
+		break;
+	case PL011_IFLS:
+		u->ifls = value & 0x3FU;
+		break;
+	case PL011_IMSC:
+		u->imsc = value & INT_ALL;
+		break;
+	case PL011_ICR:
+		u->ris &= ~value;
+		break;
+	case PL011_DMACR:
+		u->dmacr = value & 7U;
+		break;
+	default:
+		break;
+	}
+	update_irq(u);
+}
+
+/* An access is within one register of 32 bits. */
+static std_bool access_is_valid(const Pl011 *u, uint64 address, uint32 size)
+{
+	return ((size == 1U) || (size == 2U) || (size == 4U)) && (address >= u->base) &&
+	       ((address - u->base + size) <= PL011_SIZE) && (((address & 3U) + size) <= 4U);
+}
+
+static sint32 pl011_read(void *instance, uint64 address, uint32 size, uint64 *result)
+{
+	Pl011 *u = instance;
+	uint32 offset = (uint32)(address - u->base);
+	uint64 mask = (1ULL << (size * 8U)) - 1U;
+
+	if ((result == NULL) || !access_is_valid(u, address, size)) {
+		return -1;
+	}
+	*result = ((uint64)read_register(u, offset & ~3U) >> ((offset & 3U) * 8U)) & mask;
+	if ((offset & ~3U) == PL011_DR) {
+		u->target_ops->end_batch(u->target);	/* there is room for the next character */
+	}
+	return 0;
+}
+
+static sint32 pl011_write(void *instance, uint64 address, uint32 size, uint64 data)
+{
+	Pl011 *u = instance;
+	uint32 offset = (uint32)(address - u->base);
+	uint64 mask = (1ULL << (size * 8U)) - 1U;
+
+	if (!access_is_valid(u, address, size)) {
+		return -1;
+	}
+	write_register(u, offset & ~3U, (uint32)((data & mask) << ((offset & 3U) * 8U)));
+	u->target_ops->end_batch(u->target);	/* the next event may be another one now */
+	return 0;
+}
+
+static const AthrillDeviceMmioOps pl011_mmio = {
+	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
+	sizeof(AthrillDeviceMmioOps), pl011_read, pl011_write
+};
+
+/* The next character of the file, when its time has come and there is room */
+static void type_from_file(Pl011 *u, uint64 clock)
+{
+	int c;
+
+	if (!u->typing || !receiver_is_on(u) || (u->count == fifo_depth(u)) || (clock < u->next_character)) {
+		return;
+	}
+	c = fgetc(u->file);
+	if (c == EOF) {
+		(void)fclose(u->file);
+		u->file = NULL;
+		u->typing = FALSE;
+		return;
+	}
+	(void)receive(u, (uint8)c);
+	u->next_character = clock + bit_clocks(u, BITS_PER_CHARACTER);
+	if ((c == '\n') && (u->prompt_length != 0U)) {
+		u->typing = FALSE;
+	}
+}
+
+static uint64 until(uint64 clock, uint64 event)
+{
+	return (event > clock) ? (event - clock) : 1U;
+}
+
+static sint32 pl011_tick(void *instance, uint64 clock, AthrillDeviceTickResult *result)
+{
+	Pl011 *u = instance;
+	uint64 interval = ATHRILL_DEVICE_NO_EVENT;
+
+	type_from_file(u, clock);
+	if (u->timeout_armed && (clock >= u->timeout_clock)) {
+		u->timeout_armed = FALSE;
+		u->ris |= INT_RT;
+		update_irq(u);
+	}
+	if (u->timeout_armed) {
+		interval = until(clock, u->timeout_clock);
+	}
+	if (u->typing && receiver_is_on(u) && (u->count < fifo_depth(u)) && (until(clock, u->next_character) < interval)) {
+		interval = until(clock, u->next_character);
+	}
+	result->next_event_interval = interval;
+	return 0;
+}
+
+static sint32 pl011_create(const AthrillDeviceCreateArgs *args, void **instance)
+{
+	const AthrillDeviceNode *node = args->node;
+	const AthrillDeviceTargetOps *ops = args->target_ops;
+	Pl011 *u;
+	uint64 size;
+
+	if ((ops == NULL) || (ops->time_now == NULL) || (ops->time_frequency_hz == NULL) || (ops->irq_set == NULL) ||
+	    (ops->console_write == NULL) || (ops->end_batch == NULL) ||
+	    (node->ops->struct_size < sizeof(AthrillDeviceNodeOps)) || (node->ops->get_reg == NULL)) {
+		return -1;
+	}
+	u = calloc(1U, sizeof(*u));
+	if (u == NULL) {
+		return -1;
+	}
+	u->target_ops = ops;
+	u->target = args->target;
+	if ((node->ops->get_reg(node->context, 0U, &u->base, &size) != 0) || (size < 0x200U)) {
+		fprintf(stderr, "PL011 %s: needs a reg of at least 0x200 bytes\n", node->path);
+		free(u);
+		return -1;
+	}
+	if ((node->ops->get_u32 == NULL) ||
+	    (node->ops->get_u32(node->context, "arm,primecell-periphid", 0U, &u->periph_id) != 0)) {
+		u->periph_id = PERIPH_ID_RESET;
+	}
+	u->fifo_size = (((u->periph_id >> 20U) & 0xFU) < 3U) ? 16U : 32U;
+	*instance = u;
+	return 0;
+}
+
+static void pl011_destroy(void *instance)
+{
+	Pl011 *u = instance;
+
+	if (u->file != NULL) {
+		(void)fclose(u->file);
+	}
+	free(u);
+}
+
+static sint32 pl011_connect(void *instance, const AthrillDeviceConnectArgs *args)
+{
+	Pl011 *u = instance;
+
+	if (args->resources->get_interrupt(args->context, NULL, 0U, &u->irq) != 0) {
+		return -1;
+	}
+	if ((args->resources->struct_size >= sizeof(AthrillDeviceResourceOps)) &&
+	    (args->resources->console_listen != NULL)) {
+		(void)args->resources->console_listen(args->context, 0U, receive, u);
+	}
+	return 0;
+}
+
+static const char *host_text(const Pl011 *u, const char *key)
+{
+	const char *text = NULL;
+
+	if ((u->target_ops->host_value == NULL) || (u->target_ops->host_value(u->target, key, &text) != 0)) {
+		return NULL;
+	}
+	return text;
+}
+
+static sint32 hex_digit(char c)
+{
+	if ((c >= '0') && (c <= '9')) {
+		return c - '0';
+	}
+	if ((c >= 'A') && (c <= 'F')) {
+		return (c - 'A') + 10;
+	}
+	return -1;
+}
+
+/* The prompt with its %XX decoded; -1 when it is empty, too long or has a wrong code. */
+static sint32 set_prompt(Pl011 *u, const char *text)
+{
+	uint32 length = 0U;
+
+	while (*text != '\0') {
+		char c = *text;
+
+		if (length == PROMPT_MAX) {
+			return -1;
+		}
+		if (c == '%') {
+			sint32 high = hex_digit(text[1]);
+			sint32 low = (high < 0) ? -1 : hex_digit(text[2]);
+
+			if (low < 0) {
+				return -1;
+			}
+			c = (char)((high * 16) + low);
+			text += 2;
+		}
+		u->prompt[length] = c;
+		length++;
+		text++;
+	}
+	u->prompt_length = length;
+	return (length == 0U) ? -1 : 0;
+}
+
+/* The input file from its start; -1 when it cannot be used */
+static sint32 open_file(Pl011 *u)
+{
+	const char *path = host_text(u, "DEVICE_CONFIG_PL011_RX_FILE");
+	const char *prompt = host_text(u, "DEVICE_CONFIG_PL011_RX_PROMPT");
+
+	if (u->file != NULL) {
+		(void)fclose(u->file);
+		u->file = NULL;
+	}
+	u->prompt_length = 0U;
+	if (path == NULL) {
+		return 0;
+	}
+	if ((prompt != NULL) && (set_prompt(u, prompt) != 0)) {
+		fprintf(stderr, "PL011: DEVICE_CONFIG_PL011_RX_PROMPT needs 1 to %u characters, with %%XX for others\n", PROMPT_MAX);
+		return -1;
+	}
+	u->file = fopen(path, "rb");
+	if (u->file == NULL) {
+		fprintf(stderr, "PL011: cannot open DEVICE_CONFIG_PL011_RX_FILE %s\n", path);
+		return -1;
+	}
+	return 0;
+}
+
+static sint32 pl011_reset(void *instance)
+{
+	Pl011 *u = instance;
+
+	u->ilpr = 0U;
+	u->ibrd = 0U;
+	u->fbrd = 0U;
+	u->lcr_h = 0U;
+	u->cr = CR_RESET;
+	u->ifls = IFLS_RESET;
+	u->imsc = 0U;
+	u->ris = 0U;
+	u->dmacr = 0U;
+	u->rsr = 0U;
+	u->overrun = FALSE;
+	empty_fifo(u);
+	memset(u->sent, 0, sizeof(u->sent));
+	if (open_file(u) != 0) {
+		return -1;
+	}
+	u->typing = ((u->file != NULL) && (u->prompt_length == 0U)) ? TRUE : FALSE;
+	u->next_character = 0U;
+	u->irq_level = FALSE;
+	(void)u->target_ops->irq_set(u->target, u->irq, FALSE);
+	return 0;
+}
+
+const AthrillDeviceModelOps athrill_device_pl011_uart_model = {
+	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
+	sizeof(AthrillDeviceModelOps), "pl011-uart", "1", NULL,
+	pl011_create, pl011_destroy, &pl011_mmio, NULL, NULL, NULL,
+	pl011_connect, pl011_reset, pl011_tick
+};
