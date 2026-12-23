@@ -40,6 +40,29 @@ input from the debugger's console, or from a file:
 
 The input depends on the virtual clock only, so every run gets it at the same time.
 
+## Network card
+
+`virtio,mmio` is a network card that Linux and others have a driver for: VIRTIO 1.2's
+device 1, without offloads. Its cable is a TCP connection:
+
+| Key | Meaning |
+| --- | --- |
+| `DEVICE_CONFIG_ETHERNET_TCP_PORT` | Decimal port from 1 through 65535. Athrill listens on `127.0.0.1` and accepts one client at a time; the link is up while one is connected. Without the key the link is always down. |
+
+Each Ethernet frame has its size in front, 4 bytes with the highest first, as with
+QEMU's `-netdev socket`. `tools/ethernet_tap.py` connects a Linux machine, such as a
+container, to it: it makes a network interface there, and the two are in one network,
+with multicast. In Docker Desktop, with a program in the container:
+
+```text
+docker run --rm --cap-add NET_ADMIN --device /dev/net/tun -v "$PWD/tools:/t:ro" <image> \
+  python3 /t/ethernet_tap.py host.docker.internal:7700 192.168.77.1/24 <command>
+```
+
+Set `DEBUG_FUNC_REAL_TIME 1` when the other end works in real time: without it, Athrill's
+clock runs ahead of the other end's and timeouts come too early. When a frame arrives
+depends on the host, so runs with a client are not the same as each other.
+
 ## STM32 UART host links
 
 Configure a UART link in `device_config.txt`. Use the STM32 UART or USART
