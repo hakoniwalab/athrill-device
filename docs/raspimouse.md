@@ -2,12 +2,12 @@
 
 `athrill,raspimouse-body` is the body of RT Corporation's Raspberry Pi Mouse:
 the drivers of its two stepper motors, and a physics simulation in which they
-turn the wheels. It is a model plugin (docs/adding-a-board.md, "Supply a model
+turn the wheels and its distance sensors see the walls. It is a model plugin (docs/adding-a-board.md, "Supply a model
 plugin") in `board/raspimouse/src`:
 
 | File | What |
 |---|---|
-| `raspimouse_body.c` | the model: pulses, direction and power to the wheels' speeds, and the time |
+| `raspimouse_body.c` | the model: pulses, direction and power to the wheels' speeds, distances to voltages, and the time |
 | `raspimouse_world.h` | what it needs of a world |
 | `raspimouse_world_robot_runtime.c` | the world in the [Hakoniwa Robot Runtime](https://github.com/hakoniwalab/hakoniwa-robot-runtime) (MuJoCo), by its embedded C API |
 
@@ -29,13 +29,23 @@ cmake --build build --target athrill_raspimouse
 ## Devicetree
 
 ```dts
-body {
+body: body {
 	compatible = "athrill,raspimouse-body";
 	step-gpios = <&gpio 12 0>, <&gpio 13 0>;	/* left, right */
 	dir-gpios = <&gpio 16 0>, <&gpio 6 0>;
 	enable-gpios = <&gpio 5 0>;
 	athrill,forward-levels = <0 1>;
 	athrill,steps-per-turn = <400>;
+	/* optional: the distance sensors' voltages */
+	athrill,reflection-distance-micrometer = <10000 600000>;
+	athrill,reflection-microvolt = <3300000 0>;
+};
+
+light-sensors {
+	compatible = "athrill,raspimouse-light-sensors";
+	led-gpios = <&gpio 4 0>, <&gpio 17 0>, <&gpio 27 0>, <&gpio 22 0>;	/* left, left front, right front, right */
+	athrill,ambient-microvolt = <0 0 0 0>;
+	value-source = <&body>;
 };
 ```
 
@@ -50,7 +60,9 @@ body {
 | `DEVICE_CONFIG_RASPIMOUSE_TRACE_FILE` | optional: a CSV file with a line for each step of the world |
 
 The manifest needs two velocity actuators, `left_wheel` and `right_wheel`, whose
-positive speed is forward. The trace has the place of the body
+positive speed is forward. With a table of reflections it also needs four range
+sensors: `ls`, `lf`, `rf` and `rs` (left, left front, right front, right).
+The trace has the distances that they see, in m, `inf` for nothing, and the place of the body
 `body_state/base_footprint` if the manifest has it, and 0 if not.
 
 ## The motors
@@ -64,5 +76,19 @@ mouse could be turned by hand.
 The world gets speeds, not angles: how closely its wheels follow is up to the
 model's actuators.
 
-The distance sensors do not see this world yet: their voltages are those of the
-Devicetree (`athrill,raspimouse-light-sensors`).
+## The distance sensors
+
+The mouse has no sensor that gives a distance: an LED lights, and the voltage of a
+phototransistor goes up with the light that an obstacle sends back. The world
+gives the distance, and the table of the `body` node the voltage that this light
+adds: `athrill,reflection-distance-micrometer`, going up, and as many
+`athrill,reflection-microvolt`, at most 64. Between two distances it is on a
+straight line, and before the first and behind the last one it stays the same.
+At each conversion the world is first brought up to the present time; how
+often a distance changes is up to the world's sensors.
+
+The table above is not measured. It is a straight line over the whole range of the
+A/D converter. A real sensor's voltage falls much faster at first than later, and
+depends on the wall's colour and angle. For values as on a real mouse put a
+measured table there. Without a table `athrill,raspimouse-light-sensors` needs
+fixed voltages of its own, `athrill,reflection-microvolt`.

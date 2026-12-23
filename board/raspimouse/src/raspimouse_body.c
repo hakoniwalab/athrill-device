@@ -9,6 +9,10 @@
  *   enable-gpios = <&gpio 5 0>                high: the motors have power
  *   athrill,forward-levels = <0 1>            the direction's level for forward
  *   athrill,steps-per-turn = <400>
+ *   athrill,reflection-distance-micrometer    optional: the voltages that the
+ *   athrill,reflection-microvolt              light of the distance sensors'
+ *                                             LEDs gives when an obstacle sends
+ *                                             it back from these distances
  *
  * Each edge is one step. A motor takes for it as long as the last two edges lay
  * apart, so edges at a constant rate give a constant speed, but 10 ms at most:
@@ -20,16 +24,24 @@
  * have turned in that time. Edges and the world's steps are taken in the order
  * of their times, whichever this model hears of first.
  *
+ * With the table of the reflections the node offers four analog inputs, those of
+ * raspimouse_world.h, for athrill,raspimouse-light-sensors. Between two distances
+ * of the table the voltage is on a straight line; before the first and behind the
+ * last one it stays the same.
+ *
  * Copyright 2026 Hakoniwa Laboratory
  * SPDX-License-Identifier: MIT
  */
 #include "raspimouse_world.h"
 
+#include <math.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 
 #define TWO_PI 6.283185307179586
 #define SLOWEST_STEPS_HZ 100U
+#define REFLECTIONS_MAX 64U
 
 typedef struct {
 	struct Body *body;
@@ -44,6 +56,11 @@ typedef struct {
 	double turned;			/* rad since the world's last step */
 } Motor;
 
+typedef struct {
+	double distance;		/* m */
+	double microvolts;
+} Reflection;
+
 typedef struct Body {
 	const AthrillDeviceTargetOps *target_ops;
 	void *target;
@@ -56,6 +73,8 @@ typedef struct Body {
 	std_bool enabled;
 	std_bool failed;
 	Motor motors[RASPIMOUSE_WHEELS];
+	uint32 reflection_count;
+	Reflection reflections[REFLECTIONS_MAX];
 } Body;
 
 static void turn_until(Motor *m, uint64 now)
@@ -148,6 +167,81 @@ static void enable_changed(void *instance, std_bool level)
 	}
 }
 
+static double reflection(const Body *b, double distance)
+{
+	const Reflection *table = b->reflections;
+	uint32 i;
+
+	if (distance <= table[0].distance) {
+		return table[0].microvolts;
+	}
+	for (i = 1U; i < b->reflection_count; i++) {
+		if (distance <= table[i].distance) {
+			double part = (distance - table[i - 1U].distance) / (table[i].distance - table[i - 1U].distance);
+
+			return table[i - 1U].microvolts + (part * (table[i].microvolts - table[i - 1U].microvolts));
+		}
+	}
+	return table[b->reflection_count - 1U].microvolts;
+}
+
+static sint32 analog_input(void *instance, uint32 channel, uint32 *microvolts)
+{
+	Body *b = instance;
+	double distance = 0.0;
+
+	if (channel >= RASPIMOUSE_SENSORS) {
+		return -1;
+	}
+	world_until(b, b->target_ops->time_now(b->target));
+	if (b->failed || (raspimouse_world_distance(b->world, channel, &distance) != 0)) {
+		return -1;
+	}
+	*microvolts = (uint32)floor(reflection(b, distance) + 0.5);
+	return 0;
+}
+
+static const AthrillDeviceAnalogInputOps analog_ops = {
+	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
+	sizeof(AthrillDeviceAnalogInputOps), analog_input
+};
+
+/* The distances have to go up. */
+static sint32 read_reflections(Body *b)
+{
+	const AthrillDeviceNode *node = b->node;
+	uint32 distance = 0U;
+	uint32 microvolts = 0U;
+	uint32 i;
+
+	for (i = 0U; node->ops->get_u32(node->context, "athrill,reflection-distance-micrometer", i, &distance) == 0; i++) {
+		if ((i == REFLECTIONS_MAX) ||
+		    (node->ops->get_u32(node->context, "athrill,reflection-microvolt", i, &microvolts) != 0)) {
+			return -1;
+		}
+		b->reflections[i].distance = (double)distance * 1e-6;
+		b->reflections[i].microvolts = (double)microvolts;
+		if ((i != 0U) && (b->reflections[i].distance <= b->reflections[i - 1U].distance)) {
+			return -1;
+		}
+	}
+	b->reflection_count = i;
+	return (node->ops->get_u32(node->context, "athrill,reflection-microvolt", i, &microvolts) != 0) ? 0 : -1;
+}
+
+static std_bool world_has_sensors(Body *b)
+{
+	double distance;
+	uint32 i;
+
+	for (i = 0U; i < RASPIMOUSE_SENSORS; i++) {
+		if (raspimouse_world_distance(b->world, i, &distance) != 0) {
+			return FALSE;
+		}
+	}
+	return TRUE;
+}
+
 static sint32 read_properties(Body *b)
 {
 	const AthrillDeviceNode *node = b->node;
@@ -209,6 +303,12 @@ static sint32 body_create(const AthrillDeviceCreateArgs *args, void **instance)
 		body_destroy(b);
 		return -1;
 	}
+	if (read_reflections(b) != 0) {
+		fprintf(stderr, "%s: athrill,reflection-distance-micrometer has to go up, with as many athrill,reflection-microvolt, at most %u\n",
+			args->node->path, REFLECTIONS_MAX);
+		body_destroy(b);
+		return -1;
+	}
 	b->world = raspimouse_world_open(ops, args->target);
 	if (b->world == NULL) {
 		body_destroy(b);
@@ -216,6 +316,11 @@ static sint32 body_create(const AthrillDeviceCreateArgs *args, void **instance)
 	}
 	if (find_world_clocks(b) != 0) {
 		fprintf(stderr, "%s: the world's step of %u us is not a whole number of clocks\n", args->node->path, raspimouse_world_step_usec(b->world));
+		body_destroy(b);
+		return -1;
+	}
+	if ((b->reflection_count != 0U) && !world_has_sensors(b)) {
+		fprintf(stderr, "%s: the world does not have the %u distance sensors\n", args->node->path, RASPIMOUSE_SENSORS);
 		body_destroy(b);
 		return -1;
 	}
@@ -248,6 +353,13 @@ static sint32 body_connect(void *instance, const AthrillDeviceConnectArgs *args)
 	}
 	if (watch(args, "enable-gpios", 0U, enable_changed, b) != 0) {
 		fprintf(stderr, "%s: needs enable-gpios\n", b->node->path);
+		return -1;
+	}
+	if (b->reflection_count == 0U) {
+		return 0;
+	}
+	if ((args->resources->struct_size < (offsetof(AthrillDeviceResourceOps, analog_input_provide) + sizeof(args->resources->analog_input_provide))) ||
+	    (args->resources->analog_input_provide(args->context, &analog_ops, b) != 0)) {
 		return -1;
 	}
 	return 0;

@@ -23,6 +23,10 @@ static uint32 vref = 3300000U;
 /* 0xABC, 0x800, the last one below 1, and the reference itself */
 static uint32 ambient[4] = { 2213965U, 1650000U, 805U, 3300000U };
 static uint32 reflection[4] = { 100000U, 825000U, 1U, 5000000U };
+static std_bool has_source;
+static uint32 source_microvolts;
+static uint32 source_channel;
+static sint32 source_result;
 
 static sint32 get_u32(void *c, const char *name, uint32 index, uint32 *value)
 {
@@ -35,7 +39,11 @@ static sint32 get_u32(void *c, const char *name, uint32 index, uint32 *value)
 		*value = ambient[index];
 		return 0;
 	}
-	if ((strcmp(name, "athrill,reflection-microvolt") == 0) && (index < 4U)) {
+	if ((strcmp(name, "value-source") == 0) && has_source) {
+		*value = 7U;
+		return 0;
+	}
+	if ((strcmp(name, "athrill,reflection-microvolt") == 0) && !has_source && (index < 4U)) {
 		*value = reflection[index];
 		return 0;
 	}
@@ -66,10 +74,26 @@ static sint32 analog_input_provide(void *c, const AthrillDeviceAnalogInputOps *o
 	offered_instance = instance;
 	return 0;
 }
+static sint32 source_input(void *instance, uint32 channel, uint32 *microvolts)
+{
+	TEST_CHECK(instance == &source_microvolts);
+	source_channel = channel;
+	*microvolts = source_microvolts;
+	return source_result;
+}
+static const AthrillDeviceAnalogInputOps source_ops = {
+	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR, sizeof(AthrillDeviceAnalogInputOps), source_input
+};
+static std_bool source_exists;
+/* `c` is NULL for the converter and not for the sensors */
 static sint32 get_analog_input(void *c, const char *property, const AthrillDeviceAnalogInputOps **ops, void **instance)
 {
-	(void)c;
 	TEST_CHECK(strcmp(property, "value-source") == 0);
+	if (c != NULL) {
+		*ops = &source_ops;
+		*instance = &source_microvolts;
+		return source_exists ? 0 : -1;
+	}
 	if (offered == NULL) {
 		return -1;
 	}
@@ -174,6 +198,35 @@ static void test_leds(void)
 	TEST_CHECK(mouse_reads(2U) == 0U);
 }
 
+/* The reflections come from another node, at the time of each conversion. */
+static void test_source(const AthrillDeviceCreateArgs *create, AthrillDeviceConnectArgs *connect)
+{
+	const AthrillDeviceAnalogInputOps *inputs;
+	void *inputs_instance;
+	uint32 microvolts = 0U;
+
+	has_source = TRUE;
+	light->destroy(light_dev);
+	TEST_CHECK(light->create(create, &light_dev) == 0);
+	connect->context = &source_exists;
+	TEST_CHECK(light->connect(light_dev, connect) != 0);	/* the node has no analog inputs */
+	source_exists = TRUE;
+	TEST_CHECK(light->connect(light_dev, connect) == 0);
+	inputs = offered;
+	inputs_instance = offered_instance;
+	TEST_CHECK(inputs->analog_input(inputs_instance, 1U, &microvolts) == 0 && microvolts == 1650000U);
+	led(1U, TRUE);
+	source_microvolts = 1000U;
+	TEST_CHECK(inputs->analog_input(inputs_instance, 1U, &microvolts) == 0 && microvolts == 1651000U && source_channel == 1U);
+	source_microvolts = 2000U;
+	TEST_CHECK(inputs->analog_input(inputs_instance, 1U, &microvolts) == 0 && microvolts == 1652000U);
+	source_result = -1;
+	TEST_CHECK(inputs->analog_input(inputs_instance, 1U, &microvolts) != 0);
+	led(1U, FALSE);
+	TEST_CHECK(inputs->analog_input(inputs_instance, 1U, &microvolts) == 0 && microvolts == 1650000U);
+	source_result = 0;
+}
+
 int main(void)
 {
 	static AthrillDeviceNode node;
@@ -214,6 +267,7 @@ int main(void)
 	test_conversion();
 	test_differential();
 	test_leds();
+	test_source(&create, &connect);
 	adc->destroy(adc_dev);
 	light->destroy(light_dev);
 	printf("test_raspimouse_sensors: PASS\n");
