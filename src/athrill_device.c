@@ -107,6 +107,9 @@ struct NodeRecord {
 	/* ABI 1.22: the sample periods a value source takes */
 	const AthrillDeviceSamplePeriodOps *sample_period_ops;
 	void *sample_period_instance;
+	/* ABI 1.26: the voltages a value source offers */
+	const AthrillDeviceAnalogInputOps *analog_input_ops;
+	void *analog_input_instance;
 	std_bool uart_bound;
 };
 
@@ -487,6 +490,9 @@ static const char *const shakti_uart_compatibles[] = { "openhwgroup,shakti-uart-
 /* Armv8-A (Raspberry Pi 4) */
 static const char *const pl011_uart_compatibles[] = { "arm,pl011" };
 static const char *const bcm2835_gpio_compatibles[] = { "brcm,bcm2711-gpio", "brcm,bcm2835-gpio" };
+static const char *const bcm2835_spi_compatibles[] = { "brcm,bcm2835-spi" };
+static const char *const mcp3204_compatibles[] = { "microchip,mcp3204" };
+static const char *const raspimouse_light_sensors_compatibles[] = { "athrill,raspimouse-light-sensors" };
 static const char *const icm20689_compatibles[] = { "invensense,icm20689" };
 static const char *const adis16470_compatibles[] = { "adi,adis16470" };
 static const char *const fm25v02_compatibles[] = { "infineon,fm25xxx", "ramtron,fm25v02a" };
@@ -541,6 +547,9 @@ static const AthrillDeviceModelRegistration builtin_models[] = {
 	{ shakti_uart_compatibles, 1U, &athrill_device_shakti_uart_model },
 	{ pl011_uart_compatibles, 1U, &athrill_device_pl011_uart_model },
 	{ bcm2835_gpio_compatibles, 2U, &athrill_device_bcm2835_gpio_model },
+	{ bcm2835_spi_compatibles, 1U, &athrill_device_bcm2835_spi_model },
+	{ mcp3204_compatibles, 1U, &athrill_device_mcp3204_model },
+	{ raspimouse_light_sensors_compatibles, 1U, &athrill_device_raspimouse_light_sensors_model },
 	{ adis16470_compatibles, 1U, &athrill_device_adis16470_model },
 	{ icm20689_compatibles, 1U, &athrill_device_icm20689_model },
 	{ fm25v02_compatibles, 2U, &athrill_device_fm25v02_model },
@@ -2074,6 +2083,49 @@ static sint32 resource_get_sample_period(void *context, const char *property,
 	return 0;
 }
 
+/* ABI 1.26: a value source offers voltages (once, from connect). */
+static sint32 resource_analog_input_provide(void *context,
+	const AthrillDeviceAnalogInputOps *ops, void *instance)
+{
+	NodeRecord *node = context;
+	if (ops == NULL || node->analog_input_ops != NULL ||
+	    !abi_header_ok(ops->abi_major, ops->abi_minor, ops->struct_size,
+	                   sizeof(AthrillDeviceAnalogInputOps)) ||
+	    ops->analog_input == NULL) {
+		return -1;
+	}
+	node->analog_input_ops = ops;
+	node->analog_input_instance = instance;
+	return 0;
+}
+
+/* ABI 1.26: for an A/D converter, the voltages of the node its property names. */
+static sint32 resource_get_analog_input(void *context, const char *property,
+	const AthrillDeviceAnalogInputOps **ops, void **instance)
+{
+	NodeRecord *node = context;
+	const fdt32_t *cell;
+	NodeRecord *provider;
+	int length;
+	int provider_index;
+	if (property == NULL || ops == NULL || instance == NULL) {
+		return -1;
+	}
+	cell = fdt_getprop(node->runtime->dtb, node->offset, property, &length);
+	if (cell == NULL || length != 4 ||
+	    (provider_index = node_index_by_phandle(node->runtime,
+		fdt32_to_cpu(*cell))) < 0) {
+		return -1;
+	}
+	provider = &node->runtime->nodes[provider_index];
+	if (!provider->enabled || provider->analog_input_ops == NULL) {
+		return -1;
+	}
+	*ops = provider->analog_input_ops;
+	*instance = provider->analog_input_instance;
+	return 0;
+}
+
 /* [ADV-UART-002] expose only enabled children bound to this controller */
 static sint32 resource_get_uart_child(void *context, uint32 index,
 	AthrillDeviceUartEndpoint *endpoint)
@@ -2153,7 +2205,8 @@ static const AthrillDeviceResourceOps resource_ops = {
 	resource_gpio_read, resource_gpio_subscribe, resource_console_listen,
 	resource_request_tick, resource_esc_fault_provide, resource_get_esc_fault,
 	resource_motor_status_provide, resource_get_motor_status,
-	resource_sample_period_provide, resource_get_sample_period
+	resource_sample_period_provide, resource_get_sample_period,
+	resource_analog_input_provide, resource_get_analog_input
 };
 
 static int add_spec_dependencies(AthrillDeviceRuntime *runtime, NodeRecord *node,
@@ -2239,6 +2292,7 @@ static int is_spi_controller(const NodeRecord *node)
 	return node_has_compatible(node, "st,stm32h7-spi") ||
 		node_has_compatible(node, "st,stm32-spi-fifo") ||
 		node_has_compatible(node, "st,stm32-spi") ||
+		node_has_compatible(node, "brcm,bcm2835-spi") ||
 		node_has_compatible(node, "athrill,test-spi-controller");
 }
 

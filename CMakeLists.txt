@@ -45,6 +45,9 @@ add_library(athrill_device STATIC
   src/models/stm32_iwdg.c
   src/models/pl011_uart.c
   src/models/bcm2835_gpio.c
+  src/models/bcm2835_spi.c
+  src/models/mcp3204.c
+  src/models/raspimouse_light_sensors.c
   src/models/shakti_uart.c
   src/models/shakti_uart_tcp.c
   src/models/bench_sensor.c
@@ -398,6 +401,16 @@ if(BUILD_TESTING)
   target_include_directories(test_bcm2835_gpio PRIVATE src/models)
   target_link_libraries(test_bcm2835_gpio PRIVATE athrill_device)
   add_test(NAME bcm2835-gpio COMMAND test_bcm2835_gpio)
+  add_executable(test_bcm2835_spi tests/test_bcm2835_spi.c)
+  target_compile_definitions(test_bcm2835_spi PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_include_directories(test_bcm2835_spi PRIVATE src/models)
+  target_link_libraries(test_bcm2835_spi PRIVATE athrill_device)
+  add_test(NAME bcm2835-spi COMMAND test_bcm2835_spi)
+  add_executable(test_raspimouse_sensors tests/test_raspimouse_sensors.c)
+  target_compile_definitions(test_raspimouse_sensors PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_include_directories(test_raspimouse_sensors PRIVATE src/models)
+  target_link_libraries(test_raspimouse_sensors PRIVATE athrill_device)
+  add_test(NAME raspimouse-sensors COMMAND test_raspimouse_sensors)
 
   add_executable(test_shakti_uart tests/test_shakti_uart.c)
   target_compile_definitions(test_shakti_uart PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
