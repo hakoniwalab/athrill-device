@@ -7,7 +7,11 @@
  * There are: the function of each pin (GPFSEL), its output (GPSET, GPCLR) and
  * its level (GPLEV). The level of an output is what was set, that of an input
  * what a model or the host drives onto the line, low before that. A pin with
- * an alternate function reads as an input: its peripheral does not drive it.
+ * an alternate function reads as an input, unless the node says which signal
+ * its peripheral gives there; the pin is then an output with that level:
+ *   athrill,alternate-gpios = <&pwm 0 0>...   lines of other models
+ *   athrill,alternate-pins = <pin function>... the pin and the function (as in
+ *                                              GPFSEL) of each of them
  *
  * There are not: event detection and with it the interrupts (GPEDS reads 0; a
  * message tells when firmware enables an event), and an effect of the pull-up
@@ -37,6 +41,7 @@
 #define PINS_PER_FSEL 10U
 #define FSEL_OUTPUT 1U
 #define PULL_REGISTERS 4U
+#define SIGNALS_MAX 16U
 #define BANKS 2U
 #define PINS_PER_BANK 32U
 #define PINS_MAX 58U
@@ -55,6 +60,14 @@ typedef struct {
 	uint32 pin;
 } Pin;
 
+/* What a peripheral gives to a pin with an alternate function */
+typedef struct {
+	struct Bcm2835Gpio *gpio;
+	uint32 pin;
+	uint32 function;
+	std_bool level;
+} Signal;
+
 typedef struct Bcm2835Gpio {
 	const AthrillDeviceNode *node;
 	const AthrillDeviceResourceOps *resources;
@@ -71,7 +84,35 @@ typedef struct Bcm2835Gpio {
 	uint32 pud[3];			/* GPPUD, GPPUDCLK0, GPPUDCLK1 */
 	uint32 pull[PULL_REGISTERS];
 	std_bool told_events;
+	uint32 signal_count;
+	Signal signals[SIGNALS_MAX];
 } Bcm2835Gpio;
+
+static uint32 pin_function(const Bcm2835Gpio *g, uint32 pin)
+{
+	return (g->fsel[pin / PINS_PER_FSEL] >> (3U * (pin % PINS_PER_FSEL))) & 7U;
+}
+
+/* The signals that are on their pins of a bank now, as pins and as levels */
+static uint32 signal_pins(const Bcm2835Gpio *g, uint32 bank, uint32 *levels)
+{
+	uint32 pins = 0U;
+	uint32 i;
+
+	*levels = 0U;
+	for (i = 0U; i < g->signal_count; i++) {
+		const Signal *signal = &g->signals[i];
+		uint32 bit = 1U << (signal->pin % PINS_PER_BANK);
+
+		if (((signal->pin / PINS_PER_BANK) == bank) && (pin_function(g, signal->pin) == signal->function)) {
+			pins |= bit;
+			if (signal->level) {
+				*levels |= bit;
+			}
+		}
+	}
+	return pins;
+}
 
 /* The pins of a bank whose function is output */
 static uint32 output_pins(const Bcm2835Gpio *g, uint32 bank)
@@ -80,9 +121,7 @@ static uint32 output_pins(const Bcm2835Gpio *g, uint32 bank)
 	uint32 pin;
 
 	for (pin = bank * PINS_PER_BANK; (pin < g->pin_count) && (pin < ((bank + 1U) * PINS_PER_BANK)); pin++) {
-		uint32 function = (g->fsel[pin / PINS_PER_FSEL] >> (3U * (pin % PINS_PER_FSEL))) & 7U;
-
-		if (function == FSEL_OUTPUT) {
+		if (pin_function(g, pin) == FSEL_OUTPUT) {
 			outputs |= 1U << (pin % PINS_PER_BANK);
 		}
 	}
@@ -93,7 +132,10 @@ static uint32 output_pins(const Bcm2835Gpio *g, uint32 bank)
 static sint32 publish(Bcm2835Gpio *g, uint32 bank)
 {
 	AthrillDeviceGpioLine lines[PINS_PER_BANK];
-	uint32 outputs = output_pins(g, bank);
+	uint32 signal_levels;
+	uint32 signals = signal_pins(g, bank, &signal_levels);
+	uint32 outputs = output_pins(g, bank) | signals;
+	uint32 output_levels = (g->set[bank] & ~signals) | signal_levels;
 	uint32 levels = 0U;
 	uint32 count = 0U;
 	uint32 bit;
@@ -103,7 +145,7 @@ static sint32 publish(Bcm2835Gpio *g, uint32 bank)
 			continue;
 		}
 		lines[count] = g->lines[(bank * PINS_PER_BANK) + bit];
-		levels |= ((g->set[bank] >> bit) & 1U) << count;
+		levels |= ((output_levels >> bit) & 1U) << count;
 		count++;
 	}
 	if (count == 0U) {
@@ -116,6 +158,8 @@ static uint32 register_read(const Bcm2835Gpio *g, uint32 offset)
 {
 	uint32 bank;
 	uint32 outputs;
+	uint32 signals;
+	uint32 signal_levels;
 
 	if (offset < (GPFSEL0 + (4U * FSEL_REGISTERS))) {
 		return g->fsel[offset / 4U];
@@ -123,7 +167,8 @@ static uint32 register_read(const Bcm2835Gpio *g, uint32 offset)
 	if ((offset == GPLEV0) || (offset == (GPLEV0 + 4U))) {
 		bank = (offset - GPLEV0) / 4U;
 		outputs = output_pins(g, bank);
-		return (g->set[bank] & outputs) | (g->driven[bank] & ~outputs);
+		signals = signal_pins(g, bank, &signal_levels);
+		return (g->set[bank] & outputs) | signal_levels | (g->driven[bank] & ~(outputs | signals));
 	}
 	if ((offset >= GPREN0) && (offset <= GPAFEN1)) {
 		return g->events[(offset - GPREN0) / 4U];
@@ -233,6 +278,44 @@ static void line_driven(void *context, std_bool level)
 	}
 }
 
+/* A peripheral changed its signal: the pin follows if it has that function. */
+static void signal_changed(void *context, std_bool level)
+{
+	Signal *signal = context;
+	Bcm2835Gpio *g = signal->gpio;
+
+	signal->level = level;
+	if (pin_function(g, signal->pin) == signal->function) {
+		(void)g->resources->publish_gpio_outputs(g->resource_context, &g->lines[signal->pin], 1U, level ? 1U : 0U);
+	}
+}
+
+/* The node's signals of other models; none without the properties */
+static sint32 connect_signals(Bcm2835Gpio *g)
+{
+	const AthrillDeviceNodeOps *ops = g->node->ops;
+	uint32 pin;
+	uint32 i;
+
+	for (i = 0U; (ops->get_u32 != NULL) &&
+	     (ops->get_u32(g->node->context, "athrill,alternate-pins", 2U * i, &pin) == 0); i++) {
+		AthrillDeviceGpioLine line;
+		Signal *signal = &g->signals[i % SIGNALS_MAX];
+
+		if ((i >= SIGNALS_MAX) || (pin >= g->pin_count) ||
+		    (ops->get_u32(g->node->context, "athrill,alternate-pins", (2U * i) + 1U, &signal->function) != 0) ||
+		    (g->resources->get_gpio(g->resource_context, "athrill,alternate-gpios", i, &line) != 0) ||
+		    (g->resources->watch_gpio(g->resource_context, line, signal_changed, signal) != 0)) {
+			fprintf(stderr, "%s: athrill,alternate-pins and athrill,alternate-gpios do not fit together\n", g->node->path);
+			return -1;
+		}
+		signal->gpio = g;
+		signal->pin = pin;
+		g->signal_count = i + 1U;
+	}
+	return 0;
+}
+
 static sint32 gpio_create(const AthrillDeviceCreateArgs *args, void **instance)
 {
 	const AthrillDeviceNode *node = args->node;
@@ -286,7 +369,7 @@ static sint32 gpio_connect(void *instance, const AthrillDeviceConnectArgs *args)
 			return -1;
 		}
 	}
-	return 0;
+	return connect_signals(g);
 }
 
 /* The levels that others drive stay: they may have come before. */
