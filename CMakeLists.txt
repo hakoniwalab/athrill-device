@@ -47,6 +47,7 @@ add_library(athrill_device STATIC
   src/models/bcm2835_gpio.c
   src/models/bcm2835_spi.c
   src/models/bcm2835_i2c.c
+  src/models/bcm2835_pwm.c
   src/models/raspimouse_pulse_counter.c
   src/models/mcp3204.c
   src/models/raspimouse_light_sensors.c
@@ -413,6 +414,11 @@ if(BUILD_TESTING)
   target_include_directories(test_bcm2835_i2c PRIVATE src/models)
   target_link_libraries(test_bcm2835_i2c PRIVATE athrill_device)
   add_test(NAME bcm2835-i2c COMMAND test_bcm2835_i2c)
+  add_executable(test_bcm2835_pwm tests/test_bcm2835_pwm.c)
+  target_compile_definitions(test_bcm2835_pwm PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_include_directories(test_bcm2835_pwm PRIVATE src/models)
+  target_link_libraries(test_bcm2835_pwm PRIVATE athrill_device)
+  add_test(NAME bcm2835-pwm COMMAND test_bcm2835_pwm)
   add_executable(test_raspimouse_sensors tests/test_raspimouse_sensors.c)
   target_compile_definitions(test_raspimouse_sensors PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
   target_include_directories(test_raspimouse_sensors PRIVATE src/models)

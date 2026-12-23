@@ -25,6 +25,12 @@ static uint32 subscribed;
 static AthrillDeviceGpioEdge edges[64];
 static void *edge_instances[64];
 static sint32 published[64];		/* -1: never an output */
+static const uint32 *alternate_pins;	/* a pin and a function for each signal */
+static uint32 alternate_cells;
+static uint32 signal_lines;		/* how many athrill,alternate-gpios there are */
+static AthrillDeviceGpioEdge signal_edges[4];
+static void *signal_instances[4];
+static uint32 publications;
 static const AthrillDeviceModelOps *m = &athrill_device_bcm2835_gpio_model;
 static void *dev;
 
@@ -35,9 +41,19 @@ static sint32 get_reg(void *c, uint32 index, uint64 *address, uint64 *size)
 	*size = window;
 	return 0;
 }
+static sint32 get_u32(void *c, const char *name, uint32 index, uint32 *value)
+{
+	(void)c;
+	TEST_CHECK(strcmp(name, "athrill,alternate-pins") == 0);
+	if (index >= alternate_cells) {
+		return -1;
+	}
+	*value = alternate_pins[index];
+	return 0;
+}
 static const AthrillDeviceNodeOps node_ops = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR, sizeof(AthrillDeviceNodeOps),
-	NULL, NULL, NULL, NULL, get_reg
+	NULL, get_u32, NULL, NULL, get_reg
 };
 static sint32 gpio_resolve(void *c, const AthrillDeviceSpecifier *spec, AthrillDeviceGpioLine *line)
 {
@@ -54,11 +70,26 @@ static sint32 gpio_subscribe(void *c, AthrillDeviceGpioLine line, AthrillDeviceG
 	subscribed++;
 	return 0;
 }
+static sint32 get_gpio(void *c, const char *property, uint32 index, AthrillDeviceGpioLine *line)
+{
+	(void)c;
+	TEST_CHECK(strcmp(property, "athrill,alternate-gpios") == 0);
+	line->value = 200U + index;
+	return (index < signal_lines) ? 0 : -1;
+}
+static sint32 watch_gpio(void *c, AthrillDeviceGpioLine line, AthrillDeviceGpioEdge callback, void *instance)
+{
+	(void)c;
+	signal_edges[line.value - 200U] = callback;
+	signal_instances[line.value - 200U] = instance;
+	return 0;
+}
 static sint32 publish_gpio_outputs(void *c, const AthrillDeviceGpioLine *lines, uint32 count, uint32 levels)
 {
 	uint32 i;
 	(void)c;
 	TEST_CHECK(count >= 1U && count <= 32U);
+	publications++;
 	for (i = 0U; i < count; i++) {
 		published[lines[i].value - 100U] = (sint32)((levels >> i) & 1U);
 	}
@@ -80,7 +111,7 @@ static void drive(uint32 pin, std_bool level)
 	edges[pin](edge_instances[pin], level);
 }
 
-static void make(const char *compatible)
+static void make(const char *compatible, sint32 connected)
 {
 	static AthrillDeviceNode node;
 	static AthrillDeviceResourceOps resources;
@@ -98,11 +129,13 @@ static void make(const char *compatible)
 	resources.gpio_resolve = gpio_resolve;
 	resources.gpio_subscribe = gpio_subscribe;
 	resources.publish_gpio_outputs = publish_gpio_outputs;
+	resources.get_gpio = get_gpio;
+	resources.watch_gpio = watch_gpio;
 	memset(&connect, 0, sizeof(connect));
 	connect.resources = &resources;
 	subscribed = 0U;
 	memset(published, 0xFF, sizeof(published));
-	TEST_CHECK(m->connect(dev, &connect) == 0);
+	TEST_CHECK(m->connect(dev, &connect) == connected);
 	TEST_CHECK(m->reset(dev) == 0);
 }
 
@@ -206,9 +239,66 @@ static void test_other_registers(void)
 	TEST_CHECK(m->mmio->write(dev, BASE + 2U, 4U, 0U) != 0);
 }
 
+static void give(uint32 index, std_bool level)
+{
+	signal_edges[index](signal_instances[index], level);
+}
+
+/* Three signals: one for pin 12 and one for 13 as ALT0 (4 in GPFSEL), one for 19 as ALT5 (2) */
+static void test_signals(void)
+{
+	static const uint32 pins[] = { 12U, 4U, 13U, 4U, 19U, 2U };
+	static const uint32 wrong_pin[] = { 58U, 4U };
+	uint32 before;
+
+	alternate_pins = pins;
+	alternate_cells = 6U;
+	signal_lines = 3U;
+	make("brcm,bcm2711-gpio", 0);
+	/* not on its pin yet */
+	give(0U, TRUE);
+	TEST_CHECK(published[12] == -1 && rd(GPLEV(0U)) == 0U);
+	drive(13U, TRUE);
+	TEST_CHECK(rd(GPLEV(0U)) == (1U << 13));
+	wr(GPSET(0U), 1U << 13);		/* has no effect on a signal */
+	wr(GPFSEL(1U), (4U << 6) | (4U << 9));
+	TEST_CHECK(published[12] == 1 && published[13] == 0);
+	TEST_CHECK(rd(GPLEV(0U)) == (1U << 12));
+	give(1U, TRUE);
+	TEST_CHECK(published[13] == 1 && rd(GPLEV(0U)) == (3U << 12));
+	give(0U, FALSE);
+	TEST_CHECK(published[12] == 0 && rd(GPLEV(0U)) == (1U << 13));
+	/* 19 with another function than its signal's */
+	before = publications;
+	give(2U, TRUE);
+	TEST_CHECK(publications == before && published[19] == -1);
+	wr(GPFSEL(1U), (4U << 6) | (4U << 9) | (4U << 27));
+	TEST_CHECK(published[19] == -1);
+	wr(GPFSEL(1U), (4U << 6) | (4U << 9) | (2U << 27));
+	TEST_CHECK(published[19] == 1 && rd(GPLEV(0U)) == ((1U << 13) | (1U << 19)));
+	/* an output again: what was set */
+	wr(GPFSEL(1U), (1U << 6) | (1U << 9));
+	TEST_CHECK(published[12] == 0 && published[13] == 1);
+	give(1U, FALSE);
+	TEST_CHECK(published[13] == 1);
+	m->destroy(dev);
+
+	alternate_cells = 5U;			/* a pin without its function */
+	make("brcm,bcm2711-gpio", -1);
+	m->destroy(dev);
+	alternate_cells = 6U;
+	signal_lines = 2U;			/* a pin without its line */
+	make("brcm,bcm2711-gpio", -1);
+	m->destroy(dev);
+	alternate_pins = wrong_pin;
+	alternate_cells = 2U;
+	make("brcm,bcm2711-gpio", -1);
+	m->destroy(dev);
+}
+
 int main(void)
 {
-	make("brcm,bcm2711-gpio");
+	make("brcm,bcm2711-gpio", 0);
 	TEST_CHECK(subscribed == 58U);
 	test_reset_values();
 	test_outputs();
@@ -218,7 +308,7 @@ int main(void)
 	m->destroy(dev);
 
 	window = 0xA0U;
-	make("brcm,bcm2835-gpio");
+	make("brcm,bcm2835-gpio", 0);
 	TEST_CHECK(subscribed == 54U);
 	wr(GPPUD, 2U);
 	TEST_CHECK(rd(GPPUD) == 2U);
@@ -227,6 +317,9 @@ int main(void)
 	TEST_CHECK(rd(GPLEV(1U)) == (1U << 21));
 	TEST_CHECK(published[53] == 1 && published[54] == -1);
 	m->destroy(dev);
+
+	window = 0xF4U;
+	test_signals();
 	printf("test_bcm2835_gpio: PASS\n");
 	return 0;
 }

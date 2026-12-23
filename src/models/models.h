@@ -60,6 +60,7 @@ extern const AthrillDeviceModelOps athrill_device_shakti_uart_model;
 extern const AthrillDeviceModelOps athrill_device_pl011_uart_model;
 extern const AthrillDeviceModelOps athrill_device_bcm2835_gpio_model;
 extern const AthrillDeviceModelOps athrill_device_bcm2835_spi_model;
+extern const AthrillDeviceModelOps athrill_device_bcm2835_pwm_model;
 extern const AthrillDeviceModelOps athrill_device_bcm2835_i2c_model;
 extern const AthrillDeviceModelOps athrill_device_raspimouse_pulse_counter_model;
 extern const AthrillDeviceModelOps athrill_device_mcp3204_model;
