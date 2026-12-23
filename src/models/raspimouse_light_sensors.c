@@ -7,9 +7,9 @@
  *
  *   led-gpios                     the LED of each input
  *   athrill,ambient-microvolt     each input's voltage with the LED off
- *   athrill,reflection-microvolt  what the LED adds
- *
- * The voltages are fixed: there is no world with obstacles yet.
+ *   athrill,reflection-microvolt  what the LED adds, always the same; or
+ *   value-source                  the node whose analog inputs 0 to 3 give it,
+ *                                 at each time, as obstacles come and go
  *
  * Copyright 2026 Hakoniwa Laboratory
  * SPDX-License-Identifier: MIT
@@ -31,21 +31,30 @@ typedef struct {
 typedef struct {
 	const AthrillDeviceNode *node;
 	LightSensor sensors[SENSORS];
+	std_bool has_source;
+	const AthrillDeviceAnalogInputOps *source;
+	void *source_instance;
 } LightSensors;
 
 static sint32 analog_input(void *instance, uint32 channel, uint32 *microvolts)
 {
 	const LightSensors *l = instance;
 	const LightSensor *sensor;
+	uint32 reflection;
 
 	if (channel >= SENSORS) {
 		return -1;
 	}
 	sensor = &l->sensors[channel];
 	*microvolts = sensor->ambient;
-	if (sensor->led) {
-		*microvolts += sensor->reflection;
+	if (!sensor->led) {
+		return 0;
 	}
+	reflection = sensor->reflection;
+	if (l->has_source && (l->source->analog_input(l->source_instance, channel, &reflection) != 0)) {
+		return -1;
+	}
+	*microvolts += reflection;
 	return 0;
 }
 
@@ -65,15 +74,18 @@ static sint32 light_create(const AthrillDeviceCreateArgs *args, void **instance)
 {
 	const AthrillDeviceNode *node = args->node;
 	LightSensors *l = calloc(1U, sizeof(*l));
+	uint32 source;
 	uint32 i;
 
 	if (l == NULL) {
 		return -1;
 	}
 	l->node = node;
+	l->has_source = (node->ops->get_u32(node->context, "value-source", 0U, &source) == 0) ? TRUE : FALSE;
 	for (i = 0U; i < SENSORS; i++) {
 		if ((node->ops->get_u32(node->context, "athrill,ambient-microvolt", i, &l->sensors[i].ambient) != 0) ||
-		    (node->ops->get_u32(node->context, "athrill,reflection-microvolt", i, &l->sensors[i].reflection) != 0)) {
+		    (!l->has_source &&
+		     (node->ops->get_u32(node->context, "athrill,reflection-microvolt", i, &l->sensors[i].reflection) != 0))) {
 			fprintf(stderr, "%s: needs the voltages of %u sensors\n", node->path, SENSORS);
 			free(l);
 			return -1;
@@ -91,6 +103,11 @@ static sint32 light_connect(void *instance, const AthrillDeviceConnectArgs *args
 
 	if ((resources->struct_size < (offsetof(AthrillDeviceResourceOps, get_analog_input) + sizeof(resources->get_analog_input))) ||
 	    (resources->analog_input_provide(args->context, &analog_ops, l) != 0)) {
+		return -1;
+	}
+	if (l->has_source &&
+	    (resources->get_analog_input(args->context, "value-source", &l->source, &l->source_instance) != 0)) {
+		fprintf(stderr, "%s: the value-source has no analog inputs\n", l->node->path);
 		return -1;
 	}
 	for (i = 0U; i < SENSORS; i++) {

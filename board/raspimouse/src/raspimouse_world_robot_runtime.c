@@ -4,8 +4,9 @@
  * runs the physics (MuJoCo) in Athrill's process, in the caller's thread.
  *
  * The manifest has two velocity actuators, left_wheel and right_wheel, whose
- * positive speed is forward. For the trace it may have the state of a body
- * body_state/base_footprint. Host values:
+ * positive speed is forward. It may have four range sensors: ls, lf, rf and rs
+ * (left, left front, right front, right). For the trace it may have the state of
+ * a body body_state/base_footprint. Host values:
  *   DEVICE_CONFIG_RASPIMOUSE_MANIFEST         the manifest's path
  *   DEVICE_CONFIG_RASPIMOUSE_SENSOR_LIBRARY   optional: a library that brings the
  *   DEVICE_CONFIG_RASPIMOUSE_SENSOR_FUNCTION  sensor implementations which the
@@ -26,11 +27,13 @@
 #include <stdlib.h>
 
 static const char *const wheel_names[RASPIMOUSE_WHEELS] = { "left_wheel", "right_wheel" };
+static const char *const sensor_names[RASPIMOUSE_SENSORS] = { "ls", "lf", "rf", "rs" };
 
 struct RaspimouseWorld {
 	HakoRobotRuntime *runtime;
 	const HakoRobotRuntimeTypedIo *commands[RASPIMOUSE_WHEELS];
 	const HakoRobotRuntimeTypedIo *wheels[RASPIMOUSE_WHEELS];
+	const HakoRobotRuntimeTypedIo *sensors[RASPIMOUSE_SENSORS];	/* NULL: the manifest has no such sensor */
 	const HakoRobotRuntimeTypedIo *body;	/* NULL: the manifest has none */
 	uint32 step_usec;
 	FILE *trace;
@@ -99,6 +102,16 @@ static sint32 bind_wheels(RaspimouseWorld *world)
 	return 0;
 }
 
+static void bind_sensors(RaspimouseWorld *world)
+{
+	uint32 i;
+
+	for (i = 0U; i < RASPIMOUSE_SENSORS; i++) {
+		(void)bind(world, HAKO_ROBOT_RUNTIME_IO_SENSOR, sensor_names[i], HAKO_ROBOT_RUNTIME_IO_READ,
+			HAKO_ROBOT_RUNTIME_TYPE_RANGE_V1, sizeof(HakoRobotRuntimeRangeV1), &world->sensors[i]);
+	}
+}
+
 static sint32 open_trace(RaspimouseWorld *world, const char *path)
 {
 	if (path == NULL) {
@@ -111,7 +124,8 @@ static sint32 open_trace(RaspimouseWorld *world, const char *path)
 		fprintf(stderr, "ERROR: DEVICE_CONFIG_RASPIMOUSE_TRACE_FILE: cannot write %s\n", path);
 		return -1;
 	}
-	fprintf(world->trace, "time_usec,left_command_rad_s,right_command_rad_s,left_wheel_rad,right_wheel_rad,x_m,y_m,yaw_rad\n");
+	fprintf(world->trace, "time_usec,left_command_rad_s,right_command_rad_s,left_wheel_rad,right_wheel_rad,x_m,y_m,yaw_rad,"
+		"left_m,left_front_m,right_front_m,right_m\n");
 	return 0;
 }
 
@@ -145,6 +159,7 @@ RaspimouseWorld *raspimouse_world_open(const AthrillDeviceTargetOps *target_ops,
 		return NULL;
 	}
 	world->step_usec = (uint32)step;
+	bind_sensors(world);
 	if ((bind_wheels(world) != 0) ||
 	    (open_trace(world, host_value(target_ops, target, "DEVICE_CONFIG_RASPIMOUSE_TRACE_FILE")) != 0)) {
 		raspimouse_world_close(world);
@@ -172,6 +187,26 @@ sint32 raspimouse_world_reset(RaspimouseWorld *world)
 	return (hako_robot_runtime_reset(world->runtime, 0U) == HAKO_ROBOT_RUNTIME_OK) ? 0 : runtime_failed("reset");
 }
 
+sint32 raspimouse_world_distance(RaspimouseWorld *world, uint32 sensor, double *distance)
+{
+	HakoRobotRuntimeRangeV1 range;
+	int32_t result;
+
+	if (world->sensors[sensor] == NULL) {
+		return -1;
+	}
+	result = hako_robot_runtime_read_typed(world->runtime, world->sensors[sensor], &range, sizeof(range));
+	if (result == HAKO_ROBOT_RUNTIME_NOT_READY) {
+		*distance = INFINITY;		/* before its first sample */
+		return 0;
+	}
+	if (result != HAKO_ROBOT_RUNTIME_OK) {
+		return runtime_failed(sensor_names[sensor]);
+	}
+	*distance = range.range_m;
+	return 0;
+}
+
 static double yaw(const HakoRobotRuntimeBodyStateV1 *body)
 {
 	const double *q = body->orientation_xyzw;
@@ -194,9 +229,18 @@ static sint32 write_trace(RaspimouseWorld *world, const double speeds[RASPIMOUSE
 	    (hako_robot_runtime_read_typed(world->runtime, world->body, &body, sizeof(body)) != HAKO_ROBOT_RUNTIME_OK)) {
 		return runtime_failed("body_state");
 	}
-	fprintf(world->trace, "%llu,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g\n", (unsigned long long)wheels[0].sample_time_usec,
+	fprintf(world->trace, "%llu,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g", (unsigned long long)wheels[0].sample_time_usec,
 		speeds[RASPIMOUSE_LEFT], speeds[RASPIMOUSE_RIGHT], wheels[RASPIMOUSE_LEFT].position_rad, wheels[RASPIMOUSE_RIGHT].position_rad,
 		body.position_m[0], body.position_m[1], yaw(&body));
+	for (i = 0U; i < RASPIMOUSE_SENSORS; i++) {
+		double distance = INFINITY;
+
+		if ((world->sensors[i] != NULL) && (raspimouse_world_distance(world, i, &distance) != 0)) {
+			return -1;
+		}
+		fprintf(world->trace, ",%.17g", distance);
+	}
+	fprintf(world->trace, "\n");
 	return 0;
 }
 

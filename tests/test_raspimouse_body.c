@@ -24,6 +24,8 @@ struct RaspimouseWorld {
 	uint32 resets;
 	sint32 result;
 	double speeds[STEPS_MAX][RASPIMOUSE_WHEELS];
+	uint32 sensors;
+	double distances[RASPIMOUSE_SENSORS];
 };
 
 static RaspimouseWorld world;
@@ -37,6 +39,12 @@ static uint32 steps_per_turn = 400U;
 static uint32 forward_levels[] = { 0U, 1U };
 static uint32 level_count = 2U;
 static const char *missing = "";
+static uint32 table_distances[80];
+static uint32 table_microvolts[80];
+static uint32 distance_count;
+static uint32 microvolt_count;
+static const AthrillDeviceAnalogInputOps *offered;
+static void *offered_instance;
 static AthrillDeviceGpioEdge edges[5];
 static void *owners[5];
 
@@ -71,6 +79,17 @@ sint32 raspimouse_world_step(RaspimouseWorld *w, const double speeds[RASPIMOUSE_
 	return w->result;
 }
 
+/* The distances get 1 m longer with each step. */
+sint32 raspimouse_world_distance(RaspimouseWorld *w, uint32 sensor, double *distance)
+{
+	TEST_CHECK(sensor < RASPIMOUSE_SENSORS);
+	if (sensor >= w->sensors) {
+		return -1;
+	}
+	*distance = w->distances[sensor] + (double)w->steps;
+	return 0;
+}
+
 static uint64 time_now(void *t)
 {
 	(void)t;
@@ -94,6 +113,14 @@ static sint32 get_u32(void *c, const char *name, uint32 index, uint32 *value)
 	if (strcmp(name, "athrill,steps-per-turn") == 0) {
 		*value = steps_per_turn;
 		return (index == 0U) ? 0 : -1;
+	}
+	if (strcmp(name, "athrill,reflection-distance-micrometer") == 0) {
+		*value = (index < distance_count) ? table_distances[index] : 0U;
+		return (index < distance_count) ? 0 : -1;
+	}
+	if (strcmp(name, "athrill,reflection-microvolt") == 0) {
+		*value = (index < microvolt_count) ? table_microvolts[index] : 0U;
+		return (index < microvolt_count) ? 0 : -1;
 	}
 	TEST_CHECK(strcmp(name, "athrill,forward-levels") == 0);
 	if (index >= level_count) {
@@ -123,6 +150,14 @@ static sint32 watch_gpio(void *c, AthrillDeviceGpioLine line, AthrillDeviceGpioE
 	(void)c;
 	edges[line.value] = callback;
 	owners[line.value] = instance;
+	return 0;
+}
+
+static sint32 analog_input_provide(void *c, const AthrillDeviceAnalogInputOps *ops, void *instance)
+{
+	(void)c;
+	offered = ops;
+	offered_instance = instance;
 	return 0;
 }
 
@@ -382,6 +417,81 @@ static void test_failures(void)
 	m->destroy(dev);
 }
 
+static uint32 volts(uint32 channel)
+{
+	uint32 microvolts = 0U;
+
+	TEST_CHECK(offered->analog_input(offered_instance, channel, &microvolts) == 0);
+	return microvolts;
+}
+
+static void test_reflections(void)
+{
+	uint32 microvolts;
+	uint32 i;
+
+	TEST_CHECK(offered == NULL);		/* no table, no inputs */
+	table_distances[0] = 100000U;
+	table_distances[1] = 200000U;
+	table_distances[2] = 600000U;
+	table_microvolts[0] = 3000000U;
+	table_microvolts[1] = 1000000U;
+	table_microvolts[2] = 200000U;
+	distance_count = 3U;
+	microvolt_count = 3U;
+	world.sensors = 3U;
+	TEST_CHECK(create() == -1);		/* a sensor is missing */
+	world.sensors = 4U;
+	microvolt_count = 2U;
+	TEST_CHECK(create() == -1);
+	microvolt_count = 4U;
+	TEST_CHECK(create() == -1);
+	microvolt_count = 3U;
+	table_distances[1] = 100000U;
+	TEST_CHECK(create() == -1);
+	table_distances[1] = 200000U;
+	missing = "";
+	TEST_CHECK(create() == 0);
+	resources.struct_size = 8U;		/* a runtime without analog inputs */
+	TEST_CHECK(connect() == -1);
+	resources.struct_size = sizeof(resources);
+	TEST_CHECK(connect() == 0 && offered != NULL);
+	restart();
+	world.distances[RASPIMOUSE_SENSOR_LEFT] = 0.15;
+	world.distances[RASPIMOUSE_SENSOR_LEFT_FRONT] = 0.5;
+	world.distances[RASPIMOUSE_SENSOR_RIGHT_FRONT] = 0.05;
+	world.distances[RASPIMOUSE_SENSOR_RIGHT] = INFINITY;
+	TEST_CHECK(volts(0U) == 2000000U);
+	TEST_CHECK(volts(1U) == 400000U);
+	TEST_CHECK(volts(2U) == 3000000U);
+	TEST_CHECK(volts(3U) == 200000U);
+	TEST_CHECK(offered->analog_input(offered_instance, 4U, &microvolts) == -1);
+	world.distances[0] = 0.1500000125;	/* 1999999.75 uV */
+	TEST_CHECK(volts(0U) == 2000000U);
+	/* The world is brought up to the time of the conversion first. */
+	world.distances[0] = -0.85;
+	now += MS - 1U;
+	TEST_CHECK(volts(0U) == 3000000U && world.steps == 0U);
+	now += 1U;
+	TEST_CHECK(volts(0U) == 2000000U && world.steps == 1U);
+	world.result = -1;
+	now += MS;
+	TEST_CHECK(offered->analog_input(offered_instance, 0U, &microvolts) == -1);
+	world.result = 0;
+	m->destroy(dev);
+
+	for (i = 0U; i < 80U; i++) {
+		table_distances[i] = i + 1U;
+	}
+	distance_count = 64U;
+	microvolt_count = 64U;
+	TEST_CHECK(create() == 0);
+	m->destroy(dev);
+	distance_count = 65U;
+	microvolt_count = 65U;
+	TEST_CHECK(create() == -1);
+}
+
 int main(void)
 {
 	const AthrillDevicePlugin *plugin = &athrill_device_plugin_v1;
@@ -397,6 +507,7 @@ int main(void)
 	resources.struct_size = sizeof(resources);
 	resources.get_gpio = get_gpio;
 	resources.watch_gpio = watch_gpio;
+	resources.analog_input_provide = analog_input_provide;
 	node.path = "/body";
 	node.ops = &node_ops;
 	world.step_usec = 1000U;
@@ -409,6 +520,7 @@ int main(void)
 	test_acceleration();
 	test_pause_and_reset();
 	test_failures();
+	test_reflections();
 	TEST_CHECK(world.resets != 0U);
 	printf("raspimouse body: ok\n");
 	return 0;
