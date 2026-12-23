@@ -44,6 +44,8 @@ add_library(athrill_device STATIC
   src/models/wdt_timer.c
   src/models/stm32_iwdg.c
   src/models/pl011_uart.c
+  src/models/ethernet_link.c
+  src/models/virtio_net.c
   src/models/bcm2835_gpio.c
   src/models/bcm2835_spi.c
   src/models/bcm2835_i2c.c
@@ -418,6 +420,11 @@ if(BUILD_TESTING)
   target_include_directories(test_pl011_uart PRIVATE src/models)
   target_link_libraries(test_pl011_uart PRIVATE athrill_device)
   add_test(NAME pl011-uart COMMAND test_pl011_uart)
+  add_executable(test_virtio_net tests/test_virtio_net.c)
+  target_compile_definitions(test_virtio_net PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_include_directories(test_virtio_net PRIVATE src/models src/net)
+  target_link_libraries(test_virtio_net PRIVATE athrill_device)
+  add_test(NAME virtio-net COMMAND test_virtio_net)
   add_executable(test_bcm2835_gpio tests/test_bcm2835_gpio.c)
   target_compile_definitions(test_bcm2835_gpio PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
   target_include_directories(test_bcm2835_gpio PRIVATE src/models)
