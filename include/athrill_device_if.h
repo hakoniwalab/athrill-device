@@ -29,7 +29,7 @@ typedef int std_bool; /* same size as Athrill std_types.h */
 #endif
 
 #define ATHRILL_DEVICE_ABI_MAJOR       1U
-#define ATHRILL_DEVICE_ABI_MINOR       25U
+#define ATHRILL_DEVICE_ABI_MINOR       26U
 #define ATHRILL_DEVICE_NO_EVENT        ((uint64)-1)
 #define ATHRILL_DEVICE_MAX_SPEC_CELLS  8U
 #define ATHRILL_DEVICE_PLUGIN_MAGIC    0x41544450U /* "ATDP" */
@@ -351,6 +351,18 @@ typedef struct AthrillDeviceSamplePeriodOps {
 } AthrillDeviceSamplePeriodOps;
 
 /*
+ * Added in ABI 1.26: the voltages on the inputs of an A/D converter, given by
+ * what is wired to them. -1 for an input that has nothing on it. Integers, so
+ * that a conversion is the same on every host.
+ */
+typedef struct AthrillDeviceAnalogInputOps {
+	uint32 abi_major;
+	uint32 abi_minor;
+	uint32 struct_size;
+	sint32 (*analog_input)(void *instance, uint32 channel, uint32 *microvolts);
+} AthrillDeviceAnalogInputOps;
+
+/*
  * Required interface: what athrill-device needs from the host. The target
  * implements it and the models call it; models never call the target or
  * the Athrill core directly.
@@ -638,6 +650,17 @@ typedef struct AthrillDeviceResourceOps {
 	sint32 (*get_sample_period)(void *context, const char *property,
 	                            const AthrillDeviceSamplePeriodOps **ops,
 	                            void **instance);
+	/* Added in ABI 1.26; analog inputs (AthrillDeviceAnalogInputOps).
+	 * analog_input_provide: a value source offers voltages; called from
+	 * connect. get_analog_input: for an A/D converter, the voltages of the
+	 * node its phandle property names (its value-source); -1 when that node
+	 * offers none. Check struct_size before calling. */
+	sint32 (*analog_input_provide)(void *context,
+	                               const AthrillDeviceAnalogInputOps *ops,
+	                               void *instance);
+	sint32 (*get_analog_input)(void *context, const char *property,
+	                           const AthrillDeviceAnalogInputOps **ops,
+	                           void **instance);
 } AthrillDeviceResourceOps;
 
 typedef struct {
