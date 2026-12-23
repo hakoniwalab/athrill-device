@@ -163,6 +163,25 @@ target_link_libraries(athrill_hakoniwa_sensor PRIVATE Threads::Threads)
 set_target_properties(athrill_hakoniwa_sensor PROPERTIES
   PREFIX "" OUTPUT_NAME "athrill_hakoniwa_sensor")
 
+# The Raspberry Pi Mouse's body in the Hakoniwa Robot Runtime (MuJoCo), a plugin.
+# Needs an installed Robot Runtime: give its prefix in CMAKE_PREFIX_PATH.
+option(ATHRILL_DEVICE_WITH_ROBOT_RUNTIME "Build the plugins that use the Hakoniwa Robot Runtime" OFF)
+if(ATHRILL_DEVICE_WITH_ROBOT_RUNTIME)
+  enable_language(CXX)
+  find_package(hakoniwa_robot_runtime CONFIG REQUIRED)
+  add_library(athrill_raspimouse MODULE
+    board/raspimouse/src/raspimouse_body.c
+    board/raspimouse/src/raspimouse_world_robot_runtime.c)
+  target_include_directories(athrill_raspimouse PRIVATE include board/raspimouse/src)
+  target_compile_definitions(athrill_raspimouse PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_link_libraries(athrill_raspimouse PRIVATE hakoniwa::robot_runtime ${CMAKE_DL_LIBS})
+  if(NOT WIN32)
+    target_link_libraries(athrill_raspimouse PRIVATE m)
+  endif()
+  set_target_properties(athrill_raspimouse PROPERTIES
+    PREFIX "" OUTPUT_NAME "athrill_raspimouse" C_VISIBILITY_PRESET hidden)
+endif()
+
 if(BUILD_TESTING)
   enable_language(CXX)
   add_executable(test_hako_aircraft_round tests/test_hako_aircraft_round.cpp)
@@ -424,6 +443,13 @@ if(BUILD_TESTING)
   target_include_directories(test_raspimouse_sensors PRIVATE src/models)
   target_link_libraries(test_raspimouse_sensors PRIVATE athrill_device)
   add_test(NAME raspimouse-sensors COMMAND test_raspimouse_sensors)
+  add_executable(test_raspimouse_body tests/test_raspimouse_body.c board/raspimouse/src/raspimouse_body.c)
+  target_compile_definitions(test_raspimouse_body PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_include_directories(test_raspimouse_body PRIVATE include board/raspimouse/src)
+  if(NOT WIN32)
+    target_link_libraries(test_raspimouse_body PRIVATE m)
+  endif()
+  add_test(NAME raspimouse-body COMMAND test_raspimouse_body)
 
   add_executable(test_shakti_uart tests/test_shakti_uart.c)
   target_compile_definitions(test_shakti_uart PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
