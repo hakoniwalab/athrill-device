@@ -43,6 +43,7 @@ add_library(athrill_device STATIC
   src/models/riscv_mtimer.c
   src/models/wdt_timer.c
   src/models/stm32_iwdg.c
+  src/models/pl011_uart.c
   src/models/shakti_uart.c
   src/models/shakti_uart_tcp.c
   src/models/bench_sensor.c
@@ -386,6 +387,12 @@ if(BUILD_TESTING)
   target_include_directories(test_iwdg PRIVATE src/models)
   target_link_libraries(test_iwdg PRIVATE athrill_device)
   add_test(NAME iwdg COMMAND test_iwdg)
+  add_executable(test_pl011_uart tests/test_pl011_uart.c)
+  target_compile_definitions(test_pl011_uart PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_include_directories(test_pl011_uart PRIVATE src/models)
+  target_link_libraries(test_pl011_uart PRIVATE athrill_device)
+  add_test(NAME pl011-uart COMMAND test_pl011_uart)
+
   add_executable(test_shakti_uart tests/test_shakti_uart.c)
   target_compile_definitions(test_shakti_uart PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
   target_include_directories(test_shakti_uart PRIVATE src/models)

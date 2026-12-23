@@ -28,6 +28,18 @@ advance at that virtual clock. The base `pixhawk4.dtb` keeps the node disabled a
 such edges, so SIH and bench runs need no plugin. Host-only link, channel,
 airframe, and trace settings remain in `device_config.txt`.
 
+## PL011 input
+
+The PL011 (`arm,pl011`, the console of the Armv8-A target's boards) takes its
+input from the debugger's console, or from a file:
+
+| Key | Meaning |
+| --- | --- |
+| `DEVICE_CONFIG_PL011_RX_FILE` | A file whose characters arrive at 115200 baud while the receiver is on. |
+| `DEVICE_CONFIG_PL011_RX_PROMPT` | Optional. Each line of the file starts only when this text (1 to 64 characters) is the last the UART has transmitted: the prompt of a shell. Write a space as `%20`, and `%`, `#`, `,` and `:` as `%25`, `%23`, `%2C` and `%3A`. |
+
+The input depends on the virtual clock only, so every run gets it at the same time.
+
 ## STM32 UART host links
 
 Configure a UART link in `device_config.txt`. Use the STM32 UART or USART
