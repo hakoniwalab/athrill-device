@@ -139,6 +139,9 @@ defaults to `HAKO_DRONE_ROOT`.
 
 ### In-process device on Windows (MSVC)
 
+> Hakoniwa Drone no longer provides Windows binaries (`win.zip`), so this section works only if you already have
+> that archive. On Windows, use the Linux steps in Ubuntu 24.04 on WSL2.
+
 - Use the v5.2.0 `win.zip` republished on 2026-12-13 or a later release with the in-process C++ exports.
   Unpack it into the matching `hakoniwa-drone-core` checkout so `win/` contains `hako_service_c.dll`,
   its import library `hako_service_c.lib`, and `mujoco.dll`.
