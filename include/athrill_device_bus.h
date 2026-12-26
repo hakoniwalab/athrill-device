@@ -11,7 +11,7 @@
 #include "athrill_sim_time.h"
 
 /*
- * athrill-device-bus: what the devices of different machines send to each other. Not built yet.
+ * athrill-device-bus: what the devices of different machines send to each other. Serial lines so far.
  * The rules (DB-..) are in docs/device-bus.md, the design is docs/design/device-bus-interface.md.
  *
  * The buses live once in the process, in a module that athrill3 loads. A machine reaches them through
@@ -20,8 +20,9 @@
  *
  * athrill3 has a copy of this file. The ABI number tells when the two differ.
  *
- * Threads: a machine calls the Ops for its own ports only, from its own thread. work() runs while all machines
- * wait at a boundary. So neither side needs a lock.
+ * Threads: a machine calls the Ops for its own ports only, from its own thread. With a common time work() runs while
+ * all machines wait at a boundary, so neither side needs a lock. Without one (window_ns 0) work() is never called, the
+ * machines run on while a port is used, and the bus itself locks.
  */
 #ifdef __cplusplus
 extern "C" {
@@ -55,6 +56,7 @@ typedef struct {
 	uint8_t remote;
 	uint8_t fd;
 	uint8_t bit_rate_switch;
+	uint8_t single_shot;		/* a request that loses the arbitration is over (DB-43) */
 	uint32_t length;		/* of a remote frame, which has no data */
 } AthrillDeviceBusCan;
 
@@ -72,7 +74,8 @@ typedef enum {
 	ATHRILL_DEVICE_BUS_STARTED = 2,		/* CAN only */
 	ATHRILL_DEVICE_BUS_SENT = 3,		/* time: its end */
 	ATHRILL_DEVICE_BUS_NOT_ACKNOWLEDGED = 4,	/* CAN only; time: its end */
-	ATHRILL_DEVICE_BUS_CANCELLED = 5
+	ATHRILL_DEVICE_BUS_CANCELLED = 5,
+	ATHRILL_DEVICE_BUS_ARBITRATION_LOST = 6	/* CAN only; time: the start of the frame that won */
 } AthrillDeviceBusEventKind;
 
 typedef struct {
@@ -103,8 +106,9 @@ typedef struct {
 	/* The speed from the configuration, for a device without one of its own. Bits per second. */
 	uint64_t (*bits_per_second)(const AthrillDeviceBusPort *port);
 	/*
-	 * Books a frame, which is copied. It may start at from, before or after now, but not before the last boundary:
-	 * then it is the boundary, and counted (DB-27). length_ns, over 0, is how long it occupies the line.
+	 * Books a frame, which is copied. from counts for the order of time, not now (DB-04): it may be before or after
+	 * now, but not before the last boundary or the port's last reset. Then it is the later of the two, and counted
+	 * (DB-27). length_ns, over 0, is how long it occupies the line.
 	 * Returns the number of the request, which the port never uses again.
 	 */
 	uint64_t (*submit)(AthrillDeviceBusPort *port, AthrillSimTime now, AthrillSimTime from, uint64_t length_ns,
@@ -112,7 +116,10 @@ typedef struct {
 	/* Answered by CANCELLED, or by the frame's end if it had started. */
 	void (*cancel)(AthrillDeviceBusPort *port, AthrillSimTime now, uint64_t request);
 	void (*set_state)(AthrillDeviceBusPort *port, AthrillSimTime now, uint32_t state);
-	/* The device is as after power-on. No event of an earlier request comes after it. */
+	/*
+	 * The device is as after power-on. From this call on, not from the next boundary, next_event() and take() give no
+	 * send event of an earlier request, also not one that was in the queue already (DB-03).
+	 */
 	void (*reset)(AthrillDeviceBusPort *port, AthrillSimTime now);
 	/* The machine has ended. */
 	void (*close)(AthrillDeviceBusPort *port, AthrillSimTime now);

@@ -1,7 +1,7 @@
 # athrill-device-bus: a communication bus with virtual time
 
-Status: specification. Nothing of it is built yet; the C interface is
-[designed](design/device-bus-interface.md). Issue: hakoniwalab/athrill-device#227.
+Status: the bus itself is built for serial lines, but no device or target uses it yet. The C interface is described in
+[its design](design/device-bus-interface.md). Issue: hakoniwalab/athrill-device#227.
 
 ## What it is
 
@@ -45,13 +45,17 @@ The device books. The bus decides when a frame starts and ends, as on a CAN bus 
 | Cancel | device to bus | time; which request |
 | Port state | device to bus | time; reset, end of the machine, can receive, can acknowledge (CAN), later the link state |
 | Receive | bus to device | start, end and arrival time; the sending port; the frame |
-| Send event | bus to the sender | time; started, sent, nobody acknowledged, or cancelled; which request |
+| Send event | bus to the sender | time; started, sent, nobody acknowledged, arbitration lost, or cancelled; which request |
 
 - **DB-01** Everything a device tells the bus has a virtual time, also a cancel, a reset and the end of a machine. The
   bus applies it at that time, not when the host's thread came to it.
 - **DB-02** All that a port tells has one sequence number, from 0.
 - **DB-03** A reset starts a new life of a port. The bus drops the send events of requests of an older life, so that
   they cannot change the registers. A sequence number is never used again, also not after a reset.
+  This holds from the moment of the reset, not from the next boundary, and also for events that are in the queue.
+- **DB-04** For a request, the time that counts for the order is the one from which it may be sent, not the one at which
+  the device told it. For everything else it is the time at which it was told. Example: at 18 us a device tells that a
+  frame could start at 12 us, and a port changed its state at 15 us. The frame starts first, with the state of 12 us.
 
 A device calculates the length from the speed in its registers. A device without such a register (`virtio_net`) takes
 the speed of the bus from the configuration.
@@ -95,7 +99,7 @@ The cycle appears only here. At each boundary `kT` the bus works once:
 - **DB-25** The cycle is not a unit of time. Start, end and arrival are kept in nanoseconds and are not rounded to it.
 - **DB-26** A frame that crosses a boundary occupies the line in the next cycle too.
 - **DB-27** A device may tell after a boundary that a frame could have started before it. The bus does not go back: the
-  boundary is the time of the request then, and it is counted.
+  boundary is the time of the request then, and it is counted. The same holds for a time before the port's last reset.
 
 Example: cycle 10 us, a request at 1 us, length 15 us, delay 0. The bus decides it at 10 us, and hands over a reception
 for 16 us. The receiver sees it at 16 us, not at 20 us.
@@ -108,7 +112,8 @@ become known only at the boundary. "Started" and "cancelled" are known at the bo
 
 When waiting is off (`--max-delay-usec 0`), or the other side cannot wait (TCP, UDP, real hardware):
 
-- **DB-30** What arrives is given at once. Neither time nor cycle is used; times are only for records.
+- **DB-30** What arrives is given at once. Neither time nor cycle is used; times are only for records. The sender still
+  gets its send events at its own time.
 - **DB-31** What is kept has a limit. Beyond it, frames are dropped and counted.
 
 DB-24 does not hold then. Which of the two a bus uses is decided at the start and does not change.
@@ -121,7 +126,7 @@ DB-24 does not hold then. Which of the two a bus uses is decided at the start an
 | A frame occupies | its direction | its port, in the direction of sending | the whole bus |
 | Goes to | the other port | the port of the destination MAC address; all for unknown, broadcast and multicast | all but the sender |
 | Content | 5 to 9 data bits, speed and format, break | MAC addresses to payload | ID, kind (standard, extended, remote, FD), data |
-| Send events | sent | sent | started, sent, nobody acknowledged |
+| Send events | sent | sent | started, sent, nobody acknowledged, arbitration lost |
 
 - **DB-40** serial: the sender's speed and format come with the character. What a difference does is up to the receiving
   device.
@@ -130,7 +135,9 @@ DB-24 does not hold then. Which of the two a bus uses is decided at the start an
 - **DB-42** can: the priority is that of the bits in the arbitration field, in the order on the line, and not of the ID
   as a number. With the same 11 bits, a standard frame goes before an extended one, and a data frame before a remote
   frame.
-- **DB-43** can: a request that lost stays, and competes again when the line is free.
+- **DB-43** can: a request that lost gets the event "arbitration lost" at the start of the frame that won. Then it stays,
+  and competes again when the line is free. A request marked as single shot does not: it is over. Controllers have such
+  a mode, for example NART of the bxCAN in the STM32.
 - **DB-44** can: a frame is "sent" if at least one other port can acknowledge when it starts. To be able to receive is
   not enough: a controller that only listens does not acknowledge. Otherwise the event is "nobody acknowledged", and the
   sending device decides whether to try again.

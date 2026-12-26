@@ -1,6 +1,6 @@
 # Design: the C interface of athrill-device-bus
 
-Status: proposal, not built yet. The rules (DB-..) are in [device-bus.md](../device-bus.md). Issue:
+Status: the bus is built for serial lines (`src/bus`). The rest is a proposal. The rules (DB-..) are in [device-bus.md](../device-bus.md). Issue:
 hakoniwalab/athrill-device#227.
 
 ## Overview
@@ -26,7 +26,9 @@ only gets the places at which the bus is called.
  next_event, take <------------------------  each machine from the queues of its own ports
 ```
 
-No lock is needed: a machine touches its own ports only, from its own thread, and `work()` runs while all of them wait.
+No lock is needed with a common time: a machine touches its own ports only, from its own thread, and `work()` runs while
+all of them wait. Without a common time (DB-30) the machines do not wait, and `work()` is not called: a sender puts its
+frame into the other port's queue itself, under a lock of the bus.
 
 ## The device model's side
 
@@ -72,18 +74,19 @@ register. The device runtime does the rest for all models:
 ## Decisions
 
 1. **A device does not see lives of a port (DB-03).** Numbers of requests are never used again, and the bus drops the
-   send events of an older life.
+   send events of an older life. It does so in `reset()`, not at the next boundary: otherwise a "sent" for 16 us,
+   decided at 10 us, would reach a device that was reset at 12 us.
 2. **A port outlives a reset.** The STM32 target builds all its devices anew at a system reset. A second `open` of the
    same device gives the same port.
 3. **`submit` has two times**: when the device tells it, and from when the frame may start. So a frame booked for later
-   can be cancelled before.
+   can be cancelled before. Only the second counts for the order of time (DB-04).
 4. **Told too late is counted (DB-27).** A device's tick may come after the boundary, for a frame that could have
    started before it.
 5. **Receptions and send events are in one queue for each port.** So their order (DB-23) is made in one place.
 
 ## Tried
 
-A small bus behind this interface, not part of this repository, ran on Athrill's conductor with `set_boundary` added.
+Before the bus was built, a small one behind this interface, not part of this repository, ran on Athrill's conductor with `set_boundary` added.
 The machines were threads with nothing but a clock.
 
 - The example of DB-22, a receiver that ends, priorities of CAN, frames across a boundary, cancel and reset.
@@ -91,8 +94,8 @@ The machines were threads with nothing but a clock.
 - Cycles of 5, 10, 20, 40 and 47 us, with a shortest frame of 47 us: the same arrivals and results. 1000 us: others.
 - ThreadSanitizer found nothing.
 
-Not tried: running without a common time (DB-30, DB-31), the receivers on Ethernet, the JSON file, real device models,
-and the speed.
+The tests of the bus in this repository are `tests/test_device_bus.cpp`, by the numbers of the rules. Not tried: the
+receivers on Ethernet, real device models, and the speed.
 
 ## Steps
 

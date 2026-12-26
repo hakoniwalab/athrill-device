@@ -1,0 +1,538 @@
+/*
+ * The bus between machines, by the numbers of the rules in docs/device-bus.md. Runs the case given as argument on the
+ * module, loaded as athrill3 does it.
+ * SPDX-License-Identifier: MIT
+ */
+#include <condition_variable>
+#include <cstdio>
+#include <cstring>
+#include <map>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include <dlfcn.h>
+
+#include "athrill_device_bus.h"
+#include "test_check.h"
+
+namespace {
+constexpr uint64_t US = 1000;
+constexpr uint64_t NEVER = UINT64_MAX;
+constexpr uint32_t RECEIVES = ATHRILL_DEVICE_BUS_CAN_RECEIVE;
+const AthrillDeviceBusModule *module;
+std::string scratch;			// the JSON file of this case
+
+AthrillDeviceBus *create(const std::string &json, uint32_t machines = 2, uint64_t window_us = 10)
+{
+	std::FILE *file = std::fopen(scratch.c_str(), "wb");
+
+	TEST_CHECK(file != nullptr);
+	std::fputs(json.c_str(), file);
+	std::fclose(file);
+	AthrillDeviceBus *bus = module->create(scratch.c_str(), machines, window_us * US);
+	std::remove(scratch.c_str());
+	return bus;
+}
+
+std::string serial(uint64_t cycle_us, uint64_t delay_us)
+{
+	return "{\"buses\": [{\"name\": \"line\", \"type\": \"serial\", \"cycle_us\": " + std::to_string(cycle_us) +
+		", \"delay_us\": " + std::to_string(delay_us) + "}]}";
+}
+
+struct Seen {
+	AthrillDeviceBusEvent event;
+	std::string data;
+};
+
+// One port, with times in us.
+struct Port {
+	AthrillDeviceBusPort *port;
+
+	Port(AthrillDeviceBus *bus, uint32_t machine, uint64_t address = 0x1000)
+		: port(module->ops->open(bus, machine, "line", address, ATHRILL_DEVICE_BUS_SERIAL))
+	{
+		TEST_CHECK(port != nullptr);
+	}
+	uint64_t submit(uint64_t now, uint64_t from, uint64_t length, const std::string &data = "x") const
+	{
+		AthrillDeviceBusFrame frame{};
+
+		frame.data = reinterpret_cast<const uint8_t *>(data.data());
+		frame.size = static_cast<uint32_t>(data.size());
+		frame.as.serial = {57600, 8, 0, 2, 0};
+		return module->ops->submit(port, {now * US}, {from * US}, length * US, &frame);
+	}
+	void state(uint64_t now, uint32_t value) const { module->ops->set_state(port, {now * US}, value); }
+	void cancel(uint64_t now, uint64_t request) const { module->ops->cancel(port, {now * US}, request); }
+	void reset(uint64_t now) const { module->ops->reset(port, {now * US}); }
+	void close(uint64_t now) const { module->ops->close(port, {now * US}); }
+	uint64_t next_ns() const { return module->ops->next_event(port).ns; }
+	bool nothing(uint64_t now) const
+	{
+		AthrillDeviceBusEvent event;
+		return module->ops->take(port, {now * US}, &event) == 0;
+	}
+	Seen take(uint64_t now) const
+	{
+		Seen seen{};
+
+		TEST_CHECK(module->ops->take(port, {now * US}, &seen.event) == 1);
+		if (seen.event.frame.data != nullptr) {
+			seen.data.assign(reinterpret_cast<const char *>(seen.event.frame.data), seen.event.frame.size);
+		}
+		return seen;
+	}
+};
+
+void expect(const Seen &seen, AthrillDeviceBusEventKind kind, uint64_t time_us, uint64_t request)
+{
+	TEST_CHECK(seen.event.kind == kind);
+	TEST_CHECK(seen.event.time.ns == time_us * US);
+	TEST_CHECK(seen.event.request == request);
+}
+
+// Two machines on a serial line, which both receive.
+struct Line {
+	AthrillDeviceBus *bus;
+	Port a;
+	Port b;
+
+	explicit Line(uint64_t cycle_us = 10, uint64_t delay_us = 0, uint64_t window_us = 10)
+		: bus(create(serial(cycle_us, delay_us), 2, window_us)), a(bus, 0), b(bus, 1)
+	{
+		TEST_CHECK(module->ready(bus) == 1);
+		a.state(0, RECEIVES);
+		b.state(0, RECEIVES);
+	}
+	Line(const Line &) = delete;
+	Line &operator=(const Line &) = delete;
+	~Line() { module->destroy(bus); }
+	void work(uint64_t boundary_us) const { module->work(bus, {boundary_us * US}); }
+};
+
+// A sent event of the time before a reset is not given after it, though it was in the queue already.
+void db_03()
+{
+	Line line;
+
+	line.a.submit(1, 1, 15);
+	line.work(10);
+	TEST_CHECK(line.a.next_ns() == 16 * US);
+	line.a.reset(12);
+	TEST_CHECK(line.a.next_ns() == NEVER);
+	TEST_CHECK(line.a.nothing(16));
+	const uint64_t again = line.a.submit(13, 13, 5);
+	TEST_CHECK(again == 1);
+	line.work(20);
+	expect(line.b.take(20), ATHRILL_DEVICE_BUS_RECEIVED, 16, 0);	// DB-15: what had started arrives
+	expect(line.a.take(21), ATHRILL_DEVICE_BUS_SENT, 21, again);
+	TEST_CHECK(line.a.nothing(100));
+
+	// one that starts and is reset in the same cycle
+	line.a.submit(21, 21, 3);
+	line.a.reset(22);
+	line.work(30);
+	TEST_CHECK(line.a.nothing(100));
+	expect(line.b.take(30), ATHRILL_DEVICE_BUS_RECEIVED, 21, again);
+	expect(line.b.take(30), ATHRILL_DEVICE_BUS_RECEIVED, 24, 2);
+}
+
+// A request counts from the time from which it may be sent, not from when it was told.
+void db_04()
+{
+	Line line;
+
+	line.work(10);
+	line.b.state(15, 0);
+	line.a.submit(18, 12, 2, "early");
+	line.a.submit(18, 16, 2, "late");
+	line.work(20);
+	TEST_CHECK(line.b.take(20).data == "early");
+	TEST_CHECK(line.b.nothing(100));
+}
+
+// Start, end and arrival; one frame after the other; both directions at once.
+void db_10()
+{
+	Line line(10, 7);
+
+	line.a.submit(0, 1, 3, "one");
+	line.a.submit(0, 2, 3, "two");
+	line.b.submit(0, 1, 3, "back");
+	line.work(10);
+	expect(line.b.take(10), ATHRILL_DEVICE_BUS_SENT, 4, 0);
+	const Seen one = line.b.take(11);
+	expect(one, ATHRILL_DEVICE_BUS_RECEIVED, 11, 0);
+	TEST_CHECK(one.data == "one" && one.event.sender == 0U);
+	TEST_CHECK(one.event.start.ns == 1 * US && one.event.end.ns == 4 * US);
+	TEST_CHECK(one.event.frame.as.serial.baud == 57600U && one.event.frame.as.serial.data_bits == 8U);
+	const Seen two = line.b.take(14);
+	expect(two, ATHRILL_DEVICE_BUS_RECEIVED, 14, 1);
+	TEST_CHECK(two.data == "two" && two.event.start.ns == 4 * US);
+	expect(line.a.take(11), ATHRILL_DEVICE_BUS_SENT, 4, 0);
+	expect(line.a.take(11), ATHRILL_DEVICE_BUS_SENT, 7, 1);
+	TEST_CHECK(line.a.take(11).data == "back");
+}
+
+// A cancel at t stops a frame that would start at t, but not one that started before.
+void db_13()
+{
+	Line line;
+	const uint64_t first = line.a.submit(0, 2, 3);
+	const uint64_t second = line.a.submit(0, 5, 3);
+
+	line.a.cancel(5, first);
+	line.a.cancel(5, second);
+	line.work(10);
+	expect(line.a.take(10), ATHRILL_DEVICE_BUS_SENT, 5, first);
+	expect(line.a.take(10), ATHRILL_DEVICE_BUS_CANCELLED, 5, second);
+	expect(line.b.take(10), ATHRILL_DEVICE_BUS_RECEIVED, 5, first);
+	TEST_CHECK(line.a.nothing(100) && line.b.nothing(100));
+}
+
+// The state at the start of a frame decides.
+void db_14()
+{
+	Line line;
+
+	line.a.submit(0, 1, 5, "seen");
+	line.b.state(2, 0);
+	line.a.submit(3, 6, 1, "not seen");
+	line.b.state(7, RECEIVES);
+	line.a.submit(7, 7, 1, "seen again");
+	line.work(10);
+	TEST_CHECK(line.b.take(10).data == "seen");
+	TEST_CHECK(line.b.take(10).data == "seen again");
+	TEST_CHECK(line.b.nothing(100));
+}
+
+// The end of a machine: its waiting requests go, and the other one runs on.
+void db_16()
+{
+	Line line;
+
+	line.a.submit(0, 1, 3, "started");
+	line.a.submit(0, 4, 3, "waiting");
+	line.a.close(4);
+	line.b.submit(3, 3, 1, "before");
+	line.b.submit(5, 5, 1, "to nobody");
+	line.work(10);
+	TEST_CHECK(line.b.take(4).data == "started");
+	expect(line.b.take(10), ATHRILL_DEVICE_BUS_SENT, 4, 0);
+	expect(line.b.take(10), ATHRILL_DEVICE_BUS_SENT, 6, 1);
+	TEST_CHECK(line.b.nothing(100));
+	TEST_CHECK(line.a.take(10).event.kind == ATHRILL_DEVICE_BUS_SENT);
+	TEST_CHECK(line.a.take(10).data == "before");
+	TEST_CHECK(line.a.nothing(100));
+}
+
+// What starts at the boundary or later waits for the next one, and can still be cancelled.
+void db_21()
+{
+	Line line;
+	const uint64_t request = line.a.submit(0, 10, 3);
+
+	line.work(10);
+	TEST_CHECK(line.a.next_ns() == NEVER && line.b.next_ns() == NEVER);
+	line.a.cancel(10, request);
+	line.work(20);
+	expect(line.a.take(20), ATHRILL_DEVICE_BUS_CANCELLED, 10, request);
+	TEST_CHECK(line.b.nothing(100));
+}
+
+// The example of the specification: seen at 16 us, neither before nor only at 20 us.
+void db_22()
+{
+	Line line;
+
+	line.a.submit(1, 1, 15);
+	line.work(10);
+	TEST_CHECK(line.b.next_ns() == 16 * US);
+	TEST_CHECK(line.b.nothing(15));
+	expect(line.b.take(16), ATHRILL_DEVICE_BUS_RECEIVED, 16, 0);
+}
+
+// Nanoseconds are not rounded, and a frame across a boundary keeps the line.
+void db_25()
+{
+	Line line;
+	AthrillDeviceBusFrame frame{};
+
+	frame.data = reinterpret_cast<const uint8_t *>("x");
+	frame.size = 1;
+	module->ops->submit(line.a.port, {0}, {9999}, 17361, &frame);
+	module->ops->submit(line.a.port, {0}, {10001}, 1, &frame);
+	line.work(10);
+	TEST_CHECK(line.b.next_ns() == 27360);
+	TEST_CHECK(line.b.take(28).event.end.ns == 27360);
+	line.work(20);
+	TEST_CHECK(line.b.next_ns() == NEVER);
+	line.work(30);
+	TEST_CHECK(line.b.next_ns() == 27361);
+}
+
+// Told too late: from the boundary, or from the reset.
+void db_27()
+{
+	Line line;
+
+	line.work(10);
+	line.a.submit(11, 9, 2);
+	line.work(20);
+	TEST_CHECK(line.b.take(20).event.start.ns == 10 * US);
+	line.a.reset(25);
+	line.a.submit(26, 24, 2);
+	line.work(30);
+	TEST_CHECK(line.b.take(30).event.start.ns == 25 * US);
+}
+
+// A cycle of several windows: the bus works at its own boundaries only.
+void cycle()
+{
+	Line line(20, 0, 10);
+
+	line.a.submit(0, 1, 3);
+	line.work(10);
+	TEST_CHECK(line.b.next_ns() == NEVER);
+	line.work(20);
+	expect(line.b.take(20), ATHRILL_DEVICE_BUS_RECEIVED, 4, 0);
+}
+
+// Without a common time: given at once, with a limit; the sender learns of the end at its own time.
+void db_30()
+{
+	Line line(10, 1000, 0);
+
+	line.a.submit(500, 500, 3, "first");
+	line.a.submit(500, 500, 3, "second");
+	TEST_CHECK(line.b.next_ns() == 0);
+	TEST_CHECK(line.b.take(1).data == "first");
+	TEST_CHECK(line.b.take(1).data == "second");
+	TEST_CHECK(line.a.nothing(502));
+	expect(line.a.take(503), ATHRILL_DEVICE_BUS_SENT, 503, 0);
+	expect(line.a.take(506), ATHRILL_DEVICE_BUS_SENT, 506, 1);
+	for (int i = 0; i < 70000; i++) {
+		line.a.submit(600, 600, 1);
+	}
+	size_t kept = 0;
+	while (!line.b.nothing(1)) {
+		kept++;
+	}
+	TEST_CHECK(kept == 65536U);
+}
+
+// Without a common time two threads use the bus at once: everything arrives, in order.
+void db_30_threads()
+{
+	Line line(10, 0, 0);
+	constexpr uint64_t number = 20000;
+	const auto machine = [](const Port &port) {
+		uint64_t received = 0;
+
+		for (uint64_t i = 0; i < number || received < number; i++) {
+			AthrillDeviceBusEvent event;
+
+			if (i < number) {
+				port.submit(i, i, 1);
+			}
+			while (module->ops->take(port.port, {i * US}, &event) != 0) {
+				if (event.kind == ATHRILL_DEVICE_BUS_RECEIVED) {
+					TEST_CHECK(event.request == received);
+					received++;
+				}
+			}
+			if (i % 64U == 0U) {
+				std::this_thread::yield();
+			}
+		}
+	};
+	std::thread other(machine, std::cref(line.b));
+	machine(line.a);
+	other.join();
+}
+
+// All threads wait here, and the last one lets the bus work, as the conductor does.
+class Meeting {
+public:
+	Meeting(AthrillDeviceBus *device_bus, unsigned machines) : bus(device_bus), number(machines) {}
+	void at(uint64_t boundary_us)
+	{
+		std::unique_lock<std::mutex> lock(mutex);
+		const uint64_t mine = round;
+
+		if (++waiting == number) {
+			module->work(bus, {boundary_us * US});
+			waiting = 0;
+			round++;
+			all.notify_all();
+			return;
+		}
+		all.wait(lock, [&] { return round != mine; });
+	}
+
+private:
+	AthrillDeviceBus *bus;
+	const unsigned number;
+	std::mutex mutex;
+	std::condition_variable all;
+	unsigned waiting = 0;
+	uint64_t round = 0;
+};
+
+// Both machines answer what they see; returns everything they saw, with the time at which they saw it.
+std::string talk(uint64_t cycle_us, uint64_t delay_us, unsigned shake)
+{
+	Line line(cycle_us, delay_us, cycle_us);
+	Meeting meeting(line.bus, 2);
+	std::string records[2];
+	const auto machine = [&](const Port &port, unsigned number) {
+		uint64_t from = 0;
+
+		for (uint64_t now = 0; now < 20000; now++) {
+			AthrillDeviceBusEvent event;
+
+			if (now != 0U && now % cycle_us == 0U) {
+				for (unsigned i = 0; i < (shake * (number + 1U) + now) % 5U; i++) {
+					std::this_thread::yield();
+				}
+				meeting.at(now);
+			}
+			if (now % (311U + 100U * number) == 0U) {
+				port.submit(now, now, 174, std::to_string(now));
+			}
+			while (module->ops->take(port.port, {now * US}, &event) != 0) {
+				records[number] += std::to_string(now) + " " + std::to_string(event.kind) + " " +
+					std::to_string(event.time.ns) + " " + std::to_string(event.request) + "\n";
+				if (event.kind == ATHRILL_DEVICE_BUS_RECEIVED && event.request % 3U == 0U) {
+					from = port.submit(now, now + 5U, 174, "answer");
+				}
+			}
+		}
+		records[number] += std::to_string(from) + "\n";
+	};
+	std::thread other(machine, std::cref(line.b), 1U);
+	machine(line.a, 0U);
+	other.join();
+	return records[0] + "--\n" + records[1];
+}
+
+// Every run is the same, also with no delay. A cycle up to the length of a frame (174 us) does not matter.
+void db_24()
+{
+	const std::string reference = talk(10, 0, 0);
+
+	TEST_CHECK(reference.size() > 2000U);
+	for (unsigned shake = 1; shake <= 10U; shake++) {
+		TEST_CHECK(talk(10, 0, shake) == reference);
+	}
+	TEST_CHECK(talk(50, 0, 3) == reference);
+	TEST_CHECK(talk(174, 0, 3) == reference);
+	const std::string slow = talk(1000, 0, 0);
+	TEST_CHECK(slow != reference);
+	for (unsigned shake = 1; shake <= 10U; shake++) {
+		TEST_CHECK(talk(1000, 0, shake) == slow);
+	}
+}
+
+// What does not fit is refused, and a device built anew gets its port again.
+void ports()
+{
+	AthrillDeviceBus *bus = create("{\"buses\": [{\"name\": \"line\", \"type\": \"serial\"}, "
+		"{\"name\": \"other\", \"type\": \"serial\"}]}", 3);
+	const auto open = [&](uint32_t machine, const char *name, uint64_t address, AthrillDeviceBusKind kind) {
+		return module->ops->open(bus, machine, name, address, kind);
+	};
+	AthrillDeviceBusPort *b = open(1, "line", 0x10, ATHRILL_DEVICE_BUS_SERIAL);
+	AthrillDeviceBusPort *a = open(0, "line", 0x10, ATHRILL_DEVICE_BUS_SERIAL);
+
+	TEST_CHECK(a != nullptr && b != nullptr && a != b);
+	TEST_CHECK(open(1, "line", 0x10, ATHRILL_DEVICE_BUS_SERIAL) == b);
+	TEST_CHECK(module->ready(bus) == 1);
+	TEST_CHECK(open(0, "line", 0x10, ATHRILL_DEVICE_BUS_SERIAL) == a);
+	TEST_CHECK(open(0, "other", 0x20, ATHRILL_DEVICE_BUS_SERIAL) == nullptr);	// the machines run
+	module->destroy(bus);
+
+	const struct {
+		uint32_t machine;
+		const char *name;
+		uint64_t address;
+		AthrillDeviceBusKind kind;
+	} wrong[] = {
+		{2, "line", 0x10, ATHRILL_DEVICE_BUS_SERIAL},		// a third port
+		{0, "other", 0x10, ATHRILL_DEVICE_BUS_SERIAL},		// on another bus already
+		{0, "none", 0x30, ATHRILL_DEVICE_BUS_SERIAL},
+		{0, "other", 0x30, ATHRILL_DEVICE_BUS_CAN},
+		{3, "other", 0x30, ATHRILL_DEVICE_BUS_SERIAL},		// no such machine
+	};
+	for (const auto &one : wrong) {
+		bus = create("{\"buses\": [{\"name\": \"line\", \"type\": \"serial\"}, "
+			"{\"name\": \"other\", \"type\": \"serial\"}]}", 3);
+		TEST_CHECK(open(0, "line", 0x10, ATHRILL_DEVICE_BUS_SERIAL) != nullptr);
+		TEST_CHECK(open(1, "line", 0x10, ATHRILL_DEVICE_BUS_SERIAL) != nullptr);
+		TEST_CHECK(open(one.machine, one.name, one.address, one.kind) == nullptr);
+		TEST_CHECK(module->ready(bus) == 0);
+		module->destroy(bus);
+	}
+}
+
+void config()
+{
+	const char *const wrong[] = {
+		"", "[]", "{\"buses\": 1}", "{\"buses\": [1]}", "{\"buses\": [", "{\"busses\": []}",
+		"{\"buses\": [], \"more\": 1}",
+		"{\"buses\": [{\"name\": \"a\"}]}",
+		"{\"buses\": [{\"type\": \"serial\"}]}",
+		"{\"buses\": [{\"name\": \"\", \"type\": \"serial\"}]}",
+		"{\"buses\": [{\"name\": \"a\", \"type\": \"spi\"}]}",
+		"{\"buses\": [{\"name\": \"a\", \"type\": \"can\"}]}",
+		"{\"buses\": [{\"name\": \"a\", \"type\": \"serial\", \"cycle\": 10}]}",
+		"{\"buses\": [{\"name\": \"a\", \"type\": \"serial\", \"cycle_us\": 0}]}",
+		"{\"buses\": [{\"name\": \"a\", \"type\": \"serial\", \"cycle_us\": 15}]}",	// the window is 10 us
+		"{\"buses\": [{\"name\": \"a\", \"type\": \"serial\", \"delay_us\": -1}]}",
+		"{\"buses\": [{\"name\": \"a\", \"type\": \"serial\", \"delay_us\": 1.5}]}",
+		"{\"buses\": [{\"name\": \"a\", \"type\": \"serial\", \"delay_us\": 99999999999999999999}]}",
+		"{\"buses\": [{\"name\": \"a\", \"type\": \"serial\", \"delay_us\": 1, \"delay_us\": 2}]}",
+		"{\"buses\": [{\"name\": \"a\", \"type\": \"serial\", \"speed_mbps\": 10}]}",
+		"{\"buses\": [{\"name\": \"a\", \"type\": \"serial\"}, {\"name\": \"a\", \"type\": \"serial\"}]}",
+	};
+
+	for (const char *json : wrong) {
+		if (create(json) != nullptr) {
+			std::fprintf(stderr, "accepted: %s\n", json);
+			TEST_CHECK(false);
+		}
+	}
+	TEST_CHECK(module->create("no-such-file.json", 2, 10 * US) == nullptr);
+	AthrillDeviceBus *empty = create("{\"buses\": []}");
+	TEST_CHECK(empty != nullptr);
+	module->destroy(empty);
+}
+}
+
+int main(int argc, char **argv)
+{
+	const std::map<std::string, void (*)()> cases = {
+		{"DB-03", db_03}, {"DB-04", db_04}, {"DB-10", db_10}, {"DB-13", db_13}, {"DB-14", db_14}, {"DB-16", db_16},
+		{"DB-21", db_21}, {"DB-22", db_22}, {"DB-24", db_24}, {"DB-25", db_25}, {"DB-27", db_27}, {"DB-30", db_30},
+		{"DB-30-threads", db_30_threads}, {"cycle", cycle}, {"ports", ports}, {"config", config},
+	};
+
+	TEST_CHECK(argc == 3);
+	void *library = dlopen(argv[1], RTLD_NOW);
+	if (library == nullptr) {
+		std::fprintf(stderr, "%s\n", dlerror());
+	}
+	TEST_CHECK(library != nullptr);
+	const auto get = reinterpret_cast<AthrillDeviceBusModuleFunction>(
+		dlsym(library, ATHRILL_DEVICE_BUS_MODULE_SYMBOL));
+	TEST_CHECK(get != nullptr);
+	module = get();
+	TEST_CHECK(module->magic == ATHRILL_DEVICE_BUS_MODULE_MAGIC && module->abi == ATHRILL_DEVICE_BUS_MODULE_ABI);
+	TEST_CHECK(cases.count(argv[2]) == 1U);
+	scratch = std::string("device-bus-") + argv[2] + ".json";
+	cases.at(argv[2])();
+	return 0;
+}
