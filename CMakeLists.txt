@@ -46,6 +46,8 @@ add_library(athrill_device STATIC
   src/models/stm32_iwdg.c
   src/models/pl011_uart.c
   src/models/ethernet_link.c
+  src/models/virtio_mmio.c
+  src/models/virtio_block.c
   src/models/virtio_net.c
   src/models/bcm2835_gpio.c
   src/models/bcm2835_spi.c
@@ -495,6 +497,12 @@ if(BUILD_TESTING)
   target_include_directories(test_virtio_net PRIVATE src/models src/net)
   target_link_libraries(test_virtio_net PRIVATE athrill_device)
   add_test(NAME virtio-net COMMAND test_virtio_net)
+
+  add_executable(test_virtio_block tests/test_virtio_block.c)
+  target_compile_definitions(test_virtio_block PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_include_directories(test_virtio_block PRIVATE src/models)
+  target_link_libraries(test_virtio_block PRIVATE athrill_device)
+  add_test(NAME virtio-block COMMAND test_virtio_block)
   add_executable(test_bcm2835_gpio tests/test_bcm2835_gpio.c)
   target_compile_definitions(test_bcm2835_gpio PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
   target_include_directories(test_bcm2835_gpio PRIVATE src/models)

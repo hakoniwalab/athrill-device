@@ -67,6 +67,22 @@ Set `DEBUG_FUNC_REAL_TIME 1` when the other end works in real time: without it, 
 clock runs ahead of the other end's and timeouts come too early. When a frame arrives
 depends on the host, so runs with a client are not the same as each other.
 
+## Virtual disk
+
+For a disk named `root` in the Devicetree, set the image path in `device_config.txt`.
+
+```text
+DEVICE_CONFIG_DISK_root /opt/athrill/root.img
+```
+
+The image must already exist and contain a positive whole number of 512-byte
+sectors. Writes go directly to the file and survive a reset. A writable disk
+needs exclusive access to the image. Several read-only disks can share it.
+
+Each queue notification completes all pending requests at the current virtual
+time. Host I/O can take time on the host. Athrill adds no virtual disk delay
+and schedules no disk events.
+
 ## STM32 UART host links
 
 Configure a UART link in `device_config.txt`. Use the STM32 UART or USART
