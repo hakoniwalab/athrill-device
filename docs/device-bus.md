@@ -1,6 +1,6 @@
 # athrill-device-bus: a communication bus with virtual time
 
-Status: built for serial lines, with the UARTs of the STM32 (`stm32_uart`) and of Arm (`pl011_uart`). The C interface is
+Status: built for serial lines (`stm32_uart`, `pl011_uart`) and Ethernet (`virtio_net`). The C interface is
 described in [its design](design/device-bus-interface.md). Issue: hakoniwalab/athrill-device#227.
 
 ## What it is
@@ -144,13 +144,16 @@ DB-24 does not hold then. Which of the two a bus uses is decided at the start an
 |---|---|---|---|
 | Ports | 2 | 2 or more | 2 or more |
 | A frame occupies | its direction | its port, in the direction of sending | the whole bus |
-| Goes to | the other port | the port of the destination MAC address; all for unknown, broadcast and multicast | all but the sender |
+| Goes to | the other port | the destination port, or all others for unknown or group addresses | all but the sender |
 | Content | 5 to 9 data bits, speed and format, break | MAC addresses to payload | ID, kind (standard, extended, remote, FD), data |
 | Send events | sent | sent | started, sent, nobody acknowledged, arbitration lost |
 
 - **DB-40** serial: the sender's speed and format come with the character. What a difference does is up to the receiving
   device. The UART models lose the character when the speeds differ by more than 3 %, or the data bits or the parity
   differ, and give a warning with both settings.
+- Ethernet: at each start the bus learns the source MAC address unless it is a group address. The last sender wins.
+  A reset or the end of a machine clears its addresses. A frame shorter than 14 bytes takes its time on the line and
+  gets "sent", but the bus counts it and passes it to no port.
 - **DB-41** can: when the line becomes free, the request with the highest priority among those waiting at that moment is
   sent. Sorting all requests of a cycle would be wrong.
 - **DB-42** can: the priority is that of the bits in the arbitration field, in the order on the line, and not of the ID
@@ -239,7 +242,11 @@ device books its frame with the length:
 | `stm32_uart` | Built. Books a character at the start of its frame in the shift register. No child in the Devicetree, no TCP or UDP link |
 | `pl011_uart` | Built. Books a character when it is written. Neither console nor input file. Needs the `clock-frequency` of its clock |
 | `shakti_uart` | Later |
-| `virtio_net` | Later |
+| `virtio_net` | Built. The link is up from the start. A notify books a frame at bus speed. The TCP port is ignored |
+
+The time on Ethernet includes 8 bytes of preamble, at least 60 bytes for the frame, 4 for the check sequence and 12
+for the gap. The receiver gets the frame as the driver gave it. At arrival the driver must be ready and have a free
+buffer. The device counts lost frames, including those over 1518 bytes, and warns once.
 
 A character that arrives while the receiver has no room is lost, as on the chip, and the overrun flag is set. The
 `stm32_uart` holds one character, and 16 with the FIFO of the H7; the `pl011_uart` holds its FIFO. So software that
@@ -256,7 +263,7 @@ Lines to other programs (TCP, UDP), consoles and log files are not changed.
 ## Steps
 
 1. serial: `stm32_uart` and `pl011_uart` (done), then `shakti_uart`
-2. ethernet: `virtio_net`, two Linux machines
+2. ethernet: `virtio_net` (done)
 3. can: needs a CAN device model first
 
 ## Tests

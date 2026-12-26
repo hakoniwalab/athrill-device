@@ -1,7 +1,7 @@
 /*
  * The UART models on athrill-device-bus: a USART of an STM32 at 216 MHz and a PL011 of an Armv8-A at 100 MHz, each in a
  * device runtime of its own, on the bus module as athrill3 loads it. Expected clocks are worked out from the registers
- * and docs/device-bus.md, not from running the models. Runs the case given as argument.
+ * and docs/device-bus.md, not from running the models. The same machines also test virtio_net on Ethernet.
  * SPDX-License-Identifier: MIT
  */
 #include <algorithm>
@@ -26,6 +26,7 @@ constexpr uint64_t STM32_HZ = 216000000;
 constexpr uint64_t ARM_HZ = 100000000;
 constexpr uint64_t USART2 = 0x40004400;
 constexpr uint64_t PL011 = 0x09010000;
+constexpr uint64_t NETWORK = 0x0A003E00;
 
 // STM32: 54 MHz / 59 = 915254 baud, 10 bits are 2360 clocks. PL011: 24 MHz / 16 / (1 + 40 / 64) = 923076 baud, 10 bits
 // are 1083 clocks. A real pair set to 921600 baud differs in the same way.
@@ -102,6 +103,7 @@ struct Board {
 	bool other_device = false;		// athrill,bus on a device that has no port
 	std::map<std::string, std::string> host;	// the configuration of the host
 	bool h7 = false;
+	bool ethernet = false;
 };
 
 std::string tree_of(const Board &board)
@@ -118,6 +120,18 @@ std::string tree_of(const Board &board)
 	tree.cells("#interrupt-cells", {1});
 	tree.cells("phandle", {1});
 	tree.end();
+	if (board.ethernet) {
+		tree.begin("ethernet");
+		tree.words("compatible", "virtio,mmio");
+		tree.cells("reg", {NETWORK, 0x200});
+		tree.cells("interrupts", {5});
+		if (!board.bus.empty()) {
+			tree.words("athrill,bus", board.bus);
+		}
+		tree.end();
+		tree.end();
+		return tree.blob();
+	}
 	tree.begin("clock");
 	tree.words("compatible", "fixed-clock");
 	tree.cells("#clock-cells", {0});
@@ -244,6 +258,8 @@ public:
 	bool reads = true;
 	std::vector<Seen> seen;
 	std::string console;
+	std::vector<uint8_t> memory;
+	std::vector<uint64_t> irq_clocks;
 	uint64_t interrupts = 0;
 	AthrillDeviceRuntime *runtime = nullptr;
 	AthrillDeviceBuildOptions options{};
@@ -261,13 +277,22 @@ public:
 private:
 	static const AthrillDeviceTargetOps ops;
 
-	uint64_t base() const { return board.stm32 ? USART2 : PL011; }
+	uint64_t base() const
+	{
+		if (board.ethernet) {
+			return NETWORK;
+		}
+		return board.stm32 ? USART2 : PL011;
+	}
 	void program()
 	{
 		const auto action = plan.find(now);
 
 		if (action != plan.end()) {
 			action->second();
+		}
+		if (board.ethernet) {
+			return;
 		}
 		if (reads && (board.stm32 ? (read(0x1C) & 0x20U) != 0U : (read(0x18) & 0x10U) == 0U)) {
 			seen.push_back({now, static_cast<char>(read(board.stm32 ? 0x24 : 0x00))});
@@ -309,8 +334,25 @@ const AthrillDeviceTargetOps Machine::ops = [] {
 		line->value = 5;
 		return 0;
 	};
-	table.irq_set = [](void *target, AthrillDeviceIrqLine, std_bool) -> sint32 {
+	table.irq_set = [](void *target, AthrillDeviceIrqLine, std_bool level) -> sint32 {
 		of(target).interrupts++;
+		if (of(target).board.ethernet && level) {
+			of(target).irq_clocks.push_back(of(target).now);
+		}
+		return 0;
+	};
+	table.memory_read = [](void *target, uint64 address, void *data, uint32 size) -> sint32 {
+		auto &memory = of(target).memory;
+
+		TEST_CHECK(address + size <= memory.size());
+		std::memcpy(data, &memory[address], size);
+		return 0;
+	};
+	table.memory_write = [](void *target, uint64 address, const void *data, uint32 size) -> sint32 {
+		auto &memory = of(target).memory;
+
+		TEST_CHECK(address + size <= memory.size());
+		std::memcpy(&memory[address], data, size);
 		return 0;
 	};
 	table.irq_is_active = [](void *, AthrillDeviceIrqLine) -> std_bool { return FALSE; };
@@ -704,6 +746,250 @@ void test_alone()
 	TEST_CHECK(arm.console == "console" && stm32.to_send.empty());
 }
 
+// A driver with two split queues of four buffers each.
+struct Network : Machine {
+	Network(AthrillDeviceBus *bus, uint32_t number, uint64_t frequency, bool named = true)
+		: Machine({false}, bus, number)
+	{
+		board.ethernet = true;
+		board.bus = named ? "lan" : "";
+		hz = frequency;
+		memory.resize(0x5000);
+	}
+
+	void put(uint32_t at, uint32_t value)
+	{
+		for (unsigned i = 0; i < 4; i++) {
+			memory[at + i] = static_cast<uint8_t>(value >> (8U * i));
+		}
+	}
+	uint32_t get(uint32_t at) const
+	{
+		uint32_t value = 0;
+
+		for (unsigned i = 0; i < 4; i++) {
+			value |= static_cast<uint32_t>(memory[at + i]) << (8U * i);
+		}
+		return value;
+	}
+	void start()
+	{
+		write(0x70, 0);
+		std::fill(memory.begin(), memory.end(), 0);
+		write(0x70, 1);
+		write(0x70, 3);
+		write(0x24, 1);
+		write(0x20, 1);			// version 1
+		write(0x70, 11);
+		for (uint32_t q = 0; q < 2; q++) {
+			write(0x30, q);
+			write(0x38, 4);
+			write(0x80, 0x100 + 0x300 * q);
+			write(0x90, 0x200 + 0x300 * q);
+			write(0xA0, 0x300 + 0x300 * q);
+			write(0x44, 1);
+		}
+		write(0x70, 15);		// driver ready
+	}
+	void offer(uint32_t q, uint32_t index, uint32_t size)
+	{
+		const uint32_t desc = 0x100 + 0x300 * q + 16 * index;
+		const uint32_t available = 0x200 + 0x300 * q;
+		const uint32_t buffer = 0x1000 + 0x800 * (4 * q + index);
+
+		put(desc, buffer);
+		put(desc + 8, size);
+		put(desc + 12, q == 0 ? 2 : 0);		// writable for receive
+		put(available + 4 + 2 * index, index);
+		put(available + 2, index + 1);
+	}
+	void send(uint32_t index, const std::string &frame)
+	{
+		offer(1, index, 12 + static_cast<uint32_t>(frame.size()));
+		std::memcpy(&memory[0x300C + 0x800 * index], frame.data(), frame.size());
+	}
+	void notify()
+	{
+		write(0x50, 1);
+		TEST_CHECK(memory[0x602] == memory[0x502]);	// all back at once
+		write(0x64, 1);
+		irq_clocks.clear();
+	}
+	void check(uint32_t index, const std::string &frame)
+	{
+		const uint32_t buffer = 0x1000 + 0x800 * index;
+
+		TEST_CHECK(memory[0x302] > index && get(0x304 + 8 * index) == index);
+		TEST_CHECK(get(0x308 + 8 * index) == 12 + frame.size());
+		TEST_CHECK(get(buffer) == 0 && get(buffer + 4) == 0 && get(buffer + 8) == 0x10000);
+		TEST_CHECK(std::memcmp(&memory[buffer + 12], frame.data(), frame.size()) == 0);
+		write(0x64, 1);
+	}
+	uint64_t tick()
+	{
+		AthrillDeviceTickResult result{};
+
+		TEST_CHECK(athrill_device_tick(runtime, now, &result) == 0);
+		return result.next_event_interval;
+	}
+};
+
+AthrillDeviceBus *lan()
+{
+	const std::string path = scratch + ".json";
+	std::FILE *file = std::fopen(path.c_str(), "wb");
+
+	TEST_CHECK(file != nullptr);
+	std::fputs("{\"buses\":[{\"name\":\"lan\",\"type\":\"ethernet\",\"cycle_us\":1,\"delay_us\":1,"
+		"\"speed_mbps\":100}]}", file);
+	std::fclose(file);
+	AthrillDeviceBus *bus = module->create(path.c_str(), 2, US);
+	std::remove(path.c_str());
+	TEST_CHECK(bus != nullptr);
+	return bus;
+}
+
+// DB-10, DB-11, DB-22, DB-24, DB-29: two drivers, one notify for two frames, and one frame the other way.
+void exchange(Order order)
+{
+	AthrillDeviceBus *bus = lan();
+	Network a(bus, 0, 100000000);
+	Network b(bus, 1, 24000000);
+	const std::string first = "BBBBBBDDDDDD12";
+	const std::string second = first + std::string(86, 'x');
+	const std::string reply = "DDDDDDBBBBBB12" + std::string(47, 'y');
+
+	a.board.host["DEVICE_CONFIG_ETHERNET_TCP_PORT"] = "invalid";	// ignored even before parsing
+	TEST_CHECK(a.build() && b.build() && module->ready(bus) == 1);
+	for (Network *net : {&a, &b}) {
+		TEST_CHECK(net->read(0x104) >> 16U == 1U && net->tick() == ATHRILL_DEVICE_NO_EVENT);
+		net->start();
+		net->offer(0, 0, 1530);
+	}
+	b.offer(0, 1, 1530);
+	a.send(0, first);
+	a.send(1, second);
+	b.send(0, reply);
+	a.plan[10] = [&] { a.notify(); };
+	b.plan[3] = [&] { b.notify(); };
+	// A at 100 ns. (8 + 60 + 4 + 12) * 8 = 672 bits, then (8 + 100 + 4 + 12) * 8 = 992 bits.
+	// At 100 Mbit/s these take 6720 and 9920 ns. With 1000 ns delay: 7820 and 17740 ns.
+	// At 24 MHz these are clocks 187.68 and 425.76, seen at 188 and 426.
+	b.plan[188] = [&] { b.check(0, first); };
+	b.plan[426] = [&] { b.check(1, second); };
+	// B at clock 3. (8 + 61 + 4 + 12) * 8 = 680 bits, 6800 ns, 163.2 clocks rounded up to 164.
+	// Clock 167 starts at 6958 ns. With 1000 ns delay: 7958 ns, clock 795.8 of 100 MHz, seen at 796.
+	a.plan[796] = [&] { a.check(0, reply); };
+	for (uint64_t boundary = US; boundary <= 18 * US; boundary += US) {
+		if (order == Order::threads) {
+			std::thread other([&] { b.run_to(boundary); });
+
+			a.run_to(boundary);
+			other.join();
+		}
+		else {
+			(order == Order::arm_first ? b : a).run_to(boundary);
+			(order == Order::arm_first ? a : b).run_to(boundary);
+		}
+		module->work(bus, {boundary});
+	}
+	TEST_CHECK(a.irq_clocks == std::vector<uint64_t>{796});
+	TEST_CHECK(b.irq_clocks == std::vector<uint64_t>({188, 426}));
+	TEST_CHECK(a.tick() == ATHRILL_DEVICE_NO_EVENT && b.tick() == ATHRILL_DEVICE_NO_EVENT);
+	module->destroy(bus);
+}
+
+void test_ethernet()
+{
+	exchange(Order::stm32_first);
+	exchange(Order::arm_first);
+	exchange(Order::threads);
+}
+
+// DB-14, DB-17: the port listens when the driver is ready. Only a buffer at arrival can take the frame.
+void test_ethernet_loss()
+{
+	AthrillDeviceBus *bus = lan();
+	Network net(bus, 0, ARM_HZ);
+	auto *port = module->ops->open(bus, 1, "lan", 0x1000, ATHRILL_DEVICE_BUS_ETHERNET);
+	const std::string data = "BBBBBBDDDDDD12";
+	const auto send = [&](uint64_t us, const std::string &bytes) {
+		AthrillDeviceBusFrame frame{};
+		const AthrillSimTime start{us * US};
+
+		frame.data = reinterpret_cast<const uint8_t *>(bytes.data());
+		frame.size = static_cast<uint32_t>(bytes.size());
+		module->ops->submit(port, start, start, US, &frame);
+		module->work(bus, {start.ns + US});
+		net.now = (us + 1) * 100;
+	};
+
+	TEST_CHECK(port != nullptr && net.build() && module->ready(bus) == 1);
+	send(0, data);					// before DRIVER_OK
+	TEST_CHECK(net.tick() == ATHRILL_DEVICE_NO_EVENT);
+	net.start();
+	send(1, data);
+	TEST_CHECK(net.tick() == 100);
+	net.now = 300;
+	TEST_CHECK(net.tick() == ATHRILL_DEVICE_NO_EVENT);	// no buffer
+	net.offer(0, 0, 1530);
+	send(3, data + std::string(1505, 'x'));
+	TEST_CHECK(net.tick() == 100);
+	net.now = 500;
+	TEST_CHECK(net.tick() == ATHRILL_DEVICE_NO_EVENT && net.memory[0x302] == 0);
+	send(5, data);
+	net.write(0x70, 0);				// reset between start and arrival
+	TEST_CHECK(net.tick() == 100);
+	net.now = 700;
+	TEST_CHECK(net.tick() == ATHRILL_DEVICE_NO_EVENT);
+	send(7, data);
+	TEST_CHECK(net.tick() == ATHRILL_DEVICE_NO_EVENT);
+	net.start();
+	net.offer(0, 0, 1530);
+	send(8, data);
+	net.now = 1000;
+	TEST_CHECK(net.tick() == ATHRILL_DEVICE_NO_EVENT);
+	net.check(0, data);
+	// The sender passes all 1519 bytes on. The receiver decides what fits.
+	const std::string large = "DDDDDDBBBBBB12" + std::string(1505, 'x');
+	AthrillDeviceBusEvent event{};
+
+	module->ops->set_state(port, {10 * US}, ATHRILL_DEVICE_BUS_CAN_RECEIVE);
+	net.send(0, large);
+	net.notify();
+	module->work(bus, {11 * US});
+	while (module->ops->take(port, {200 * US}, &event) != 0 && event.kind == ATHRILL_DEVICE_BUS_SENT) {
+	}
+	TEST_CHECK(event.kind == ATHRILL_DEVICE_BUS_RECEIVED && event.frame.size == large.size());
+	TEST_CHECK(std::memcmp(event.frame.data, large.data(), large.size()) == 0);
+	net.now = 1100;
+	net.offer(1, 1, 11);				// a wrong buffer sets NEEDS_RESET
+	net.write(0x50, 1);
+	TEST_CHECK((net.read(0x70) & 64U) != 0U);
+	send(11, data);
+	// Only SENT at clock 13344: (1519 + 24) * 8 = 12344 bits, 12344 clocks after clock 1000.
+	TEST_CHECK(net.tick() == 13344 - 1200);
+	TEST_CHECK(athrill_device_reset(net.runtime) == 0 && (net.read(0x104) >> 16U) == 1U);
+	module->destroy(bus);
+}
+
+// The same node runs alone, and a node without athrill,bus stays alone even with a bus configured.
+void test_ethernet_alone()
+{
+	AthrillDeviceBus *bus = lan();
+	Network alone(nullptr, 0, ARM_HZ);
+	Network unnamed(bus, 0, ARM_HZ, false);
+
+	for (Network *net : {&alone, &unnamed}) {
+		TEST_CHECK(net->build() && (net->read(0x104) >> 16U) == 0U);
+		net->start();
+		net->send(0, "BBBBBBCCCCCC12");
+		net->notify();
+		TEST_CHECK(net->tick() == ATHRILL_DEVICE_NO_EVENT);
+	}
+	module->destroy(bus);
+}
+
 void test_refused()
 {
 	const auto refused = [](const Board &board) {
@@ -746,6 +1032,8 @@ int main(int argc, char *argv[])
 		{"console", test_console},
 		{"reset", test_reset}, {"end", test_end}, {"without-time", test_without_time}, {"alone", test_alone},
 		{"refused", test_refused},
+		{"ethernet", test_ethernet}, {"ethernet-loss", test_ethernet_loss},
+		{"ethernet-alone", test_ethernet_alone},
 	};
 
 	TEST_CHECK(argc == 3 && cases.count(argv[2]) == 1U);

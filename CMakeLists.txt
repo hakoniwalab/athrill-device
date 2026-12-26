@@ -228,7 +228,7 @@ if(BUILD_TESTING)
     add_dependencies(test_device_bus athrill_device_bus)
     # The numbers are those of the rules in docs/device-bus.md.
     foreach(_case IN ITEMS DB-03 DB-04 DB-10 DB-13 DB-14 DB-16 DB-21 DB-22 DB-24 DB-25 DB-27 DB-28 DB-29
-        DB-30 DB-30-threads cycle ports config)
+        DB-30 DB-30-threads DB-24-ethernet DB-17-ethernet cycle ports config)
       add_test(NAME device-bus-${_case} COMMAND test_device_bus $<TARGET_FILE:athrill_device_bus> ${_case})
       set_tests_properties(device-bus-${_case} PROPERTIES TIMEOUT 60)
     endforeach()
@@ -247,6 +247,15 @@ if(BUILD_TESTING)
       # Every frame has to be told before the boundary (DB-27), and every rule of the bus holds for the models too.
       set_tests_properties(device-bus-uart-${_case} PROPERTIES TIMEOUT 60 FAIL_REGULAR_EXPRESSION "told late [1-9]")
     endforeach()
+    foreach(_case IN ITEMS ethernet ethernet-loss ethernet-alone)
+      add_test(NAME device-bus-${_case} COMMAND test_device_bus_uart $<TARGET_FILE:athrill_device_bus> ${_case})
+      set_tests_properties(device-bus-${_case} PROPERTIES TIMEOUT 60 FAIL_REGULAR_EXPRESSION "told late [1-9]")
+    endforeach()
+    set_tests_properties(device-bus-DB-17-ethernet PROPERTIES
+      PASS_REGULAR_EXPRESSION "other not receiving 1, .*too short 1")
+    set_tests_properties(device-bus-ethernet-loss PROPERTIES
+      PASS_REGULAR_EXPRESSION "WARNING: .*lost a frame.*lost 3 frames on the bus"
+      FAIL_REGULAR_EXPRESSION "told late [1-9];WARNING: .*lost a frame.*WARNING: .*lost a frame")
   endif()
   find_package(Python3 REQUIRED COMPONENTS Interpreter)
   if(WIN32)

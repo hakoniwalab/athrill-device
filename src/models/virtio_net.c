@@ -15,6 +15,11 @@
  * when they come from outside depends on the host's time. So runs with a client
  * are not the same as each other, and runs without one are.
  *
+ * On an Ethernet bus (athrill,bus) the link is always up and the TCP port
+ * is ignored. A notify books the frame at the speed of the bus. The time
+ * includes the preamble, padding, check sequence and gap. At arrival the
+ * driver must be ready and have a buffer free, or the frame is lost.
+ *
  * Left out: checksums and segmentation by the device, merged buffers, indirect
  * descriptors, the control queue. The driver sees that they are not offered.
  *
@@ -25,6 +30,7 @@
 #include "models.h"
 #include "athrill_clock_rate.h"
 
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -113,7 +119,11 @@ typedef struct {
 	uint64 base;
 	AthrillDeviceIrqLine irq;
 	std_bool irq_level;
-	EthernetLink *link;		/* NULL: no cable */
+	EthernetLink *link;		/* TCP only */
+	const AthrillDeviceResourceOps *resources;	/* on a bus only */
+	void *context;
+	uint64 bits_per_second;
+	uint64 lost;
 	std_bool link_up;		/* as the driver knows it */
 	uint8 mac[MAC_SIZE];
 	uint32 device_features_sel;
@@ -126,7 +136,7 @@ typedef struct {
 	uint64 next_poll;
 	uint64 poll_clocks;
 	Queue queues[QUEUES];
-	uint8 packet[PACKET_MAX];
+	uint8 packet[PACKET_MAX + 1U];	/* one more: a frame that is too long stays so */
 } VirtioNet;
 
 static void update_irq(VirtioNet *n)
@@ -145,17 +155,27 @@ static void interrupt(VirtioNet *n, uint32 reason)
 	update_irq(n);
 }
 
+static std_bool is_working(const VirtioNet *n)
+{
+	return ((n->status & (STATUS_DRIVER_OK | STATUS_NEEDS_RESET)) == STATUS_DRIVER_OK) ? TRUE : FALSE;
+}
+
+static void set_status(VirtioNet *n, uint32 status)
+{
+	std_bool was_working = is_working(n);
+
+	n->status = status;
+	if ((n->resources != NULL) && (is_working(n) != was_working)) {
+		n->resources->bus_set_state(n->context, is_working(n) ? ATHRILL_DEVICE_BUS_CAN_RECEIVE : 0U);
+	}
+}
+
 /* The driver has done what it must not: nothing goes on until it resets the device. */
 static void need_reset(VirtioNet *n, const char *reason)
 {
 	fprintf(stderr, "%s: %s, needs a reset\n", n->node->path, reason);
-	n->status |= STATUS_NEEDS_RESET;
+	set_status(n, n->status | STATUS_NEEDS_RESET);
 	interrupt(n, INT_CONFIG_CHANGE);
-}
-
-static std_bool is_working(const VirtioNet *n)
-{
-	return ((n->status & (STATUS_DRIVER_OK | STATUS_NEEDS_RESET)) == STATUS_DRIVER_OK) ? TRUE : FALSE;
 }
 
 static sint32 read_memory(const VirtioNet *n, uint64 address, uint8 *data, uint32 size)
@@ -271,6 +291,20 @@ static sint32 copy_buffer(VirtioNet *n, const Queue *q, uint16 head, std_bool wr
 	return -1;		/* a circle */
 }
 
+/* Only the time on the line includes padding, preamble, check sequence and gap. */
+static void bus_submit(VirtioNet *n, uint32 size)
+{
+	AthrillDeviceBusFrame frame = {0};
+	AthrillClockRate rate = { n->target_ops->time_frequency_hz(n->target) };
+	uint64 bytes = 8U + ((size < 60U) ? 60U : size) + 4U + 12U;
+	uint64 clocks = athrill_clocks_of_counts_up(rate, bytes * 8U, n->bits_per_second);
+
+	frame.data = &n->packet[HEADER_SIZE];
+	frame.size = size;
+	(void)n->resources->bus_submit(n->context, n->target_ops->time_now(n->target),
+		(clocks != 0U) ? clocks : 1U, &frame);
+}
+
 static void transmit(VirtioNet *n)
 {
 	Queue *q = &n->queues[TRANSMIT];
@@ -283,15 +317,34 @@ static void transmit(VirtioNet *n)
 		if (found == 0) {
 			return;
 		}
-		size = (found < 0) ? -1 : copy_buffer(n, q, head, FALSE, PACKET_MAX);
+		size = (found < 0) ? -1 : copy_buffer(n, q, head, FALSE,
+			(n->resources != NULL) ? sizeof(n->packet) : PACKET_MAX);
 		if ((size < (sint32)HEADER_SIZE) || (return_buffer(n, q, head, 0U) != 0)) {
 			need_reset(n, "a wrong buffer to transmit");
 			return;
 		}
-		if (n->link != NULL) {
+		if (n->resources != NULL) {
+			bus_submit(n, (uint32)size - HEADER_SIZE);
+		}
+		else if (n->link != NULL) {
 			ethernet_link_send(n->link, &n->packet[HEADER_SIZE], (uint32)size - HEADER_SIZE);
 		}
 	}
+}
+
+/* Give the driver the frame in n->packet with its header. */
+static sint32 deliver(VirtioNet *n, uint16 head, uint32 size)
+{
+	Queue *q = &n->queues[RECEIVE];
+
+	size += HEADER_SIZE;
+	memset(n->packet, 0, HEADER_SIZE);
+	n->packet[HEADER_NUM_BUFFERS] = 1U;
+	if ((copy_buffer(n, q, head, TRUE, size) < 0) || (return_buffer(n, q, head, size) != 0)) {
+		need_reset(n, "a wrong buffer to receive");
+		return -1;
+	}
+	return 0;
 }
 
 static void receive(VirtioNet *n)
@@ -310,15 +363,47 @@ static void receive(VirtioNet *n)
 		if ((found > 0) && (size == 0U)) {
 			return;
 		}
-		size += HEADER_SIZE;
-		memset(n->packet, 0, HEADER_SIZE);
-		n->packet[HEADER_NUM_BUFFERS] = 1U;
-		if ((found < 0) || (copy_buffer(n, q, head, TRUE, size) < 0) || (return_buffer(n, q, head, size) != 0)) {
+		if (found < 0) {
 			need_reset(n, "a wrong buffer to receive");
+			return;
+		}
+		if (deliver(n, head, size) != 0) {
 			return;
 		}
 	}
 }
+
+/* The driver may have reset since the frame started. A frame cannot wait for a buffer here. */
+static void bus_received(void *instance, uint64 clock, const AthrillDeviceBusFrame *frame)
+{
+	VirtioNet *n = instance;
+	Queue *q = &n->queues[RECEIVE];
+	uint16 head;
+	sint32 found = 0;
+
+	(void)clock;
+	if (is_working(n) && q->ready && (frame->size <= ETHERNET_FRAME_MAX)) {
+		found = next_buffer(n, q, &head);
+	}
+	if (found == 0) {
+		if (n->lost == 0U) {
+			fprintf(stderr, "WARNING: %s: lost a frame (driver not ready, no buffer or too large)\n",
+				n->node->path);
+		}
+		n->lost++;
+		return;
+	}
+	if (found < 0) {
+		need_reset(n, "a wrong buffer to receive");
+		return;
+	}
+	memcpy(&n->packet[HEADER_SIZE], frame->data, frame->size);
+	(void)deliver(n, head, frame->size);
+}
+
+static const AthrillDeviceBusListenerOps bus_listener = {
+	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR, sizeof(AthrillDeviceBusListenerOps), bus_received, NULL
+};
 
 /* Frames that come while nobody listens are lost. */
 static void drop_frames(VirtioNet *n)
@@ -349,7 +434,7 @@ static void reset_device(VirtioNet *n)
 	n->driver_features = 0U;
 	n->queue_sel = 0U;
 	n->interrupts = 0U;
-	n->status = 0U;
+	set_status(n, 0U);
 	update_irq(n);
 }
 
@@ -363,7 +448,7 @@ static void write_status(VirtioNet *n, uint32 value)
 	if (((n->driver_features & ~FEATURES) != 0U) || ((n->driver_features & FEATURE_VERSION_1) == 0U)) {
 		value &= ~STATUS_FEATURES_OK;
 	}
-	n->status = (value & 0xFFU) | (n->status & STATUS_NEEDS_RESET);
+	set_status(n, (value & 0xFFU) | (n->status & STATUS_NEEDS_RESET));
 }
 
 static uint32 read_register(const VirtioNet *n, uint32 offset)
@@ -602,6 +687,9 @@ static void virtio_net_destroy(void *instance)
 {
 	VirtioNet *n = instance;
 
+	if (n->lost != 0U) {
+		fprintf(stderr, "INFO: %s: lost %llu frames on the bus\n", n->node->path, (unsigned long long)n->lost);
+	}
 	ethernet_link_close(n->link);
 	free(n);
 }
@@ -617,6 +705,10 @@ static sint32 plug_in(VirtioNet *n)
 	    (n->target_ops->host_value(n->target, "DEVICE_CONFIG_ETHERNET_TCP_PORT", &text) != 0)) {
 		return 0;
 	}
+	if (n->resources != NULL) {
+		fprintf(stderr, "WARNING: %s: ignoring DEVICE_CONFIG_ETHERNET_TCP_PORT on a bus\n", n->node->path);
+		return 0;
+	}
 	port = strtoul(text, &end, 10);
 	if ((end == text) || (*end != '\0') || (port == 0U) || (port > 65535U)) {
 		fprintf(stderr, "%s: DEVICE_CONFIG_ETHERNET_TCP_PORT is not a port\n", n->node->path);
@@ -629,9 +721,30 @@ static sint32 plug_in(VirtioNet *n)
 static sint32 virtio_net_connect(void *instance, const AthrillDeviceConnectArgs *args)
 {
 	VirtioNet *n = instance;
+	const AthrillDeviceResourceOps *ops = args->resources;
 
-	if (args->resources->get_interrupt(args->context, NULL, 0U, &n->irq) != 0) {
+	if (ops->get_interrupt(args->context, NULL, 0U, &n->irq) != 0) {
 		return -1;
+	}
+	if ((ops->struct_size >= offsetof(AthrillDeviceResourceOps, bus_bits_per_second) +
+	     sizeof(ops->bus_bits_per_second)) && (ops->bus_connect != NULL)) {
+		sint32 connected = ops->bus_connect(args->context, ATHRILL_DEVICE_BUS_ETHERNET, &bus_listener, n);
+
+		if (connected < 0) {
+			return -1;
+		}
+		if (connected == 1) {
+			if ((ops->bus_bits_per_second == NULL) || (n->target_ops->time_now == NULL)) {
+				return -1;
+			}
+			n->bits_per_second = ops->bus_bits_per_second(args->context);
+			if (n->bits_per_second == 0U) {
+				return -1;
+			}
+			n->resources = ops;
+			n->context = args->context;
+			n->link_up = TRUE;
+		}
 	}
 	return plug_in(n);
 }
@@ -643,7 +756,7 @@ static sint32 virtio_net_reset(void *instance)
 	reset_device(n);
 	n->irq_level = FALSE;
 	(void)n->target_ops->irq_set(n->target, n->irq, FALSE);
-	n->link_up = FALSE;
+	n->link_up = (n->resources != NULL) ? TRUE : FALSE;
 	n->generation = 0U;
 	n->next_poll = 0U;
 	return 0;

@@ -30,6 +30,7 @@ void athrill_bus_ports_free(BusPorts *ports);
 /* index: for submit and set_state. -1: the bus said why, or there is no memory. */
 sint32 athrill_bus_ports_open(BusPorts *ports, const char *bus_name, uint64 address, AthrillDeviceBusKind kind,
 	const AthrillDeviceBusListenerOps *listener, void *instance, uint32 *index);
+uint64 athrill_bus_ports_bits_per_second(const BusPorts *ports, uint32 index);
 uint64 athrill_bus_ports_submit(BusPorts *ports, uint32 index, uint64 now, uint64 from, uint64 length,
 	const AthrillDeviceBusFrame *frame);
 void athrill_bus_ports_set_state(BusPorts *ports, uint32 index, uint64 now, uint32 state);

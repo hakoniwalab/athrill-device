@@ -2232,6 +2232,14 @@ static void resource_bus_set_state(void *context, uint32 state)
 		runtime->target_ops->time_now(runtime->target), state);
 }
 
+/* ABI 1.29: the speed of the node's bus. */
+static uint64 resource_bus_bits_per_second(void *context)
+{
+	NodeRecord *node = context;
+
+	return athrill_bus_ports_bits_per_second(&node->runtime->bus_ports, node->bus_port);
+}
+
 /* ABI 1.27: the rate of a clock that has a clock-frequency. */
 static sint32 resource_get_fixed_clock(void *context, uint32 index, uint64 *frequency_hz)
 {
@@ -2329,7 +2337,7 @@ static const AthrillDeviceResourceOps resource_ops = {
 	resource_analog_input_provide, resource_get_analog_input,
 	resource_bus_connect, resource_bus_submit, resource_bus_set_state,
 	resource_get_fixed_clock, resource_range_scan_provide,
-	resource_get_range_scan
+	resource_get_range_scan, resource_bus_bits_per_second
 };
 
 static int add_spec_dependencies(AthrillDeviceRuntime *runtime, NodeRecord *node,
