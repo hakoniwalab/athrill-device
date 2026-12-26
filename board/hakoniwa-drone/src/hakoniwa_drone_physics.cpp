@@ -16,6 +16,18 @@
 #include <filesystem>
 #include <vector>
 
+#ifndef _WIN32
+/* MuJoCo's world of an aircraft, as aircraft.hpp of Hakoniwa Drone declares it. Here it is only handed on, so MuJoCo's
+ * headers, which the Drone release does not bring, are not needed. */
+struct mjModel_;
+struct mjData_;
+extern "C" int mj_version(void);
+namespace hako::aircraft::mujoco {
+extern mjModel_ *getMuJoCoModel(int index);
+extern mjData_ *getMuJoCoData(int index);
+}
+#endif
+
 namespace {
 
 using namespace hako::sensor_device;
@@ -102,7 +114,7 @@ public:
 	{
 		try {
 			aircraft_->run(input_);
-			return true;
+			return ray_world_ == nullptr || ray_world_->begin_step(error);
 		}
 		catch (const std::exception& e) {
 			error = e.what();
@@ -155,10 +167,63 @@ public:
 		return true;
 	}
 
+	/*
+	 * This physics casts no ray itself: it hands MuJoCo's world to the rays that the LiDAR's implementation brings
+	 * (hakoniwa-sensor-adapter, RayCastPhysics::kMujoco).
+	 */
+	std::unique_ptr<sa::IRayCaster> create_ray_caster(BodyId, const sa::host::MountPose& mount,
+		const sa::RayCasterProvider *provider, std::string& error) override
+	{
+		if (provider == nullptr || provider->create_world == nullptr) {
+			error = "the implementation of this LiDAR brings no rays, which a LiDAR in Hakoniwa Drone's world needs";
+			return nullptr;
+		}
+		if (ray_provider_ != nullptr && ray_provider_ != provider) {
+			error = "all LiDARs of Hakoniwa Drone's world must be of one implementation";
+			return nullptr;
+		}
+		if (ray_world_ == nullptr && !handOverWorld(*provider, error)) {
+			return nullptr;
+		}
+		hako::config::MuJoCoParameters model;
+		config_.getConfig(0U).getCompDroneDynamicsMuJoCoParameters(model);
+		const sa::Quaternion& q = mount.orientation_body_to_sensor;
+		sa::RayCasterMount at;
+		at.body = model.modelName;
+		at.position_m = {mount.position_body_m.x, mount.position_body_m.y, mount.position_body_m.z};
+		at.orientation_wxyz = {q.w, -q.x, -q.y, -q.z};		/* the sensor's axes in the body's */
+		return ray_world_->create_caster(at, error);
+	}
+
 private:
+	bool handOverWorld(const sa::RayCasterProvider& provider, std::string& error)
+	{
+#ifdef _WIN32
+		(void)provider;
+		error = "Hakoniwa Drone's world is not handed to a LiDAR on Windows yet";
+		return false;
+#else
+		sa::RayCastWorldSetup setup;
+		setup.physics = sa::RayCastPhysics::kMujoco;
+		setup.physics_version = static_cast<std::uint32_t>(mj_version());
+		setup.model = hako::aircraft::mujoco::getMuJoCoModel(0);
+		setup.data = hako::aircraft::mujoco::getMuJoCoData(0);
+		setup.threads = 1U;		/* the machines have the others */
+		if (setup.model == nullptr || setup.data == nullptr) {
+			error = "only an airframe with MuJoCo's physics has a world for a LiDAR";
+			return false;
+		}
+		ray_world_ = provider.create_world(setup, error);
+		ray_provider_ = &provider;
+		return ray_world_ != nullptr;
+#endif
+	}
+
 	DroneConfigManager config_;
 	std::shared_ptr<IAirCraftContainer> container_;
 	std::shared_ptr<IAirCraft> aircraft_;
+	const sa::RayCasterProvider *ray_provider_{nullptr};
+	std::unique_ptr<sa::IRayCastWorld> ray_world_;	/* goes before the aircraft, whose world it reads */
 	hako::aircraft::AircraftInputType input_{};
 	sa::host::World environment_{};
 	std::uint64_t step_ns_{0U};
