@@ -40,12 +40,18 @@ static char port_text[16];
 static const char *port;
 static const uint8 *mac;
 static uint32 mac_size;
+static std_bool always_up;
 static uint64 reg_size = 0x200U;
 static NetSocket client;
 
 static sint32 get_property(void *c, const char *name, const void **data, uint32 *size)
 {
 	(void)c;
+	if (always_up && (strcmp(name, "athrill,link-always-up") == 0)) {
+		*data = NULL;
+		*size = 0U;
+		return 0;
+	}
 	if ((mac == NULL) || (strcmp(name, "local-mac-address") != 0)) {
 		return -1;
 	}
@@ -537,6 +543,35 @@ static void test_without_cable(void)
 	m->destroy(dev);
 }
 
+/* The link is up before a client comes and after it has left, and the driver is not told. */
+static void test_always_up(void)
+{
+	uint32 generation;
+	uint32 i;
+
+	always_up = TRUE;
+	TEST_CHECK(create() == 0 && connect_model() == 0 && m->reset(dev) == 0);
+	TEST_CHECK((rd(0x104U) >> 16U) == 1U);
+	start();
+	generation = rd(0x0FCU);
+	poll();
+	client_connect();
+	client_send(60U, 9U);
+	descriptor(0U, 1U, BUFFERS, 1526U, WRITE, 0U);
+	offer(0U, 1U);
+	wait_used(0U, 1U);
+	TEST_CHECK(rd(0x060U) == 1U && memory[BUFFERS - MEMORY + 12U] == 9U);
+	wr(0x064U, 1U);
+	net_close(&client);
+	for (i = 0U; i < 50U; i++) {
+		net_sleep_us(1000U);
+		poll();
+	}
+	TEST_CHECK((rd(0x104U) >> 16U) == 1U && rd(0x0FCU) == generation && rd(0x060U) == 0U);
+	m->destroy(dev);
+	always_up = FALSE;
+}
+
 static void test_settings(void)
 {
 	static const uint8 own[6] = { 0x02U, 0x11U, 0x22U, 0x33U, 0x44U, 0x55U };
@@ -601,6 +636,7 @@ int main(void)
 	TEST_CHECK(m->reset(dev) == 0 && rd(0x070U) == 0U);
 	net_close(&client);
 	m->destroy(dev);
+	test_always_up();
 	test_without_cable();
 	test_settings();
 	printf("test_virtio_net: PASS\n");

@@ -53,6 +53,10 @@ device 1, without offloads. Its cable is a TCP connection:
 | --- | --- |
 | `DEVICE_CONFIG_ETHERNET_TCP_PORT` | Decimal port from 1 through 65535. Athrill listens on `127.0.0.1` and accepts one client at a time; the link is up while one is connected. Without the key the link is always down. |
 
+With the empty property `athrill,link-always-up` in the card's Devicetree node the
+link is always up, with or without a client. ROS 2 needs it when a client is to join
+later: its DDS uses only the cards whose link was up when the node began.
+
 Each Ethernet frame has its size in front, 4 bytes with the highest first, as with
 QEMU's `-netdev socket`. `tools/ethernet_tap.py` connects a Linux machine, such as a
 container, to it: it makes a network interface there, and the two are in one network,

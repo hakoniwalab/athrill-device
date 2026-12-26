@@ -5,10 +5,13 @@
  *
  *   reg, interrupts
  *   local-mac-address = [02 00 00 00 00 01]   optional, this is the default
+ *   athrill,link-always-up                    optional, see below
  *
  * Queue 0 receives and queue 1 transmits. The cable is a TCP connection
  * (ethernet_link.h) on DEVICE_CONFIG_ETHERNET_TCP_PORT. The link is up while a
- * client is connected; without the key it is always down.
+ * client is connected; without the key it is always down. With the property it is
+ * always up, as with a switch at the other end: DDS (ROS 2) uses only the cards
+ * whose link was up when it began, and could not be joined later.
  *
  * A frame is sent when the driver notifies the queue. Received ones are taken
  * from the link every 100 us of the virtual clock, as long as there are buffers;
@@ -59,6 +62,7 @@ typedef struct {
 	void *context;
 	uint64 bits_per_second;
 	uint64 lost;
+	std_bool always_up;
 	std_bool link_up;		/* as the driver knows it */
 	uint8 mac[MAC_SIZE];
 	uint64 next_poll;
@@ -232,7 +236,7 @@ static void drop_frames(VirtioNet *n)
 
 static void watch_link(VirtioNet *n)
 {
-	std_bool up = ethernet_link_is_up(n->link);
+	std_bool up = (n->always_up || ethernet_link_is_up(n->link)) ? TRUE : FALSE;
 
 	if (up == n->link_up) {
 		return;
@@ -319,6 +323,7 @@ static sint32 virtio_net_create(const AthrillDeviceCreateArgs *args, void **inst
 		}
 		memcpy(n->mac, mac, MAC_SIZE);
 	}
+	n->always_up = (node->ops->get_property(node->context, "athrill,link-always-up", &mac, &mac_size) == 0) ? TRUE : FALSE;
 	rate.hz = ops->time_frequency_hz(args->target);
 	n->poll_clocks = athrill_clocks_of_counts(rate, 1U, POLLS_A_SECOND);
 	if (n->poll_clocks == 0U) {
@@ -399,7 +404,7 @@ static sint32 virtio_net_reset(void *instance)
 	VirtioNet *n = instance;
 
 	virtio_mmio_reset(&n->mmio);
-	n->link_up = (n->resources != NULL) ? TRUE : FALSE;
+	n->link_up = ((n->resources != NULL) || n->always_up) ? TRUE : FALSE;
 	n->next_poll = 0U;
 	return 0;
 }
