@@ -24,6 +24,7 @@
  * SPDX-License-Identifier: MIT
  */
 #include "models.h"
+#include "athrill_clock_rate.h"
 
 #include <stddef.h>
 #include <stdio.h>
@@ -133,9 +134,11 @@ static std_bool is_constant(const Channel *c)
 /* The target's clock when so many clocks of the period under way are over */
 static uint64 time_of(const Bcm2835Pwm *p, const Channel *c, uint32 clocks)
 {
-	uint64 parts = c->start_fraction + ((uint64)clocks * p->target_ops->time_frequency_hz(p->target));
+	AthrillClockRate rate = { p->target_ops->time_frequency_hz(p->target) };
+	uint64_t rest = c->start_fraction;
+	uint64 whole = athrill_clocks_of_counts_rest(rate, clocks, p->clock_hz, &rest);
 
-	return c->start + ((parts + p->clock_hz - 1U) / p->clock_hz);
+	return c->start + whole + ((rest != 0U) ? 1U : 0U);
 }
 
 /* A period starts, with the values as they are now. */
@@ -149,10 +152,11 @@ static void begin_period(Channel *c)
 /* The next period starts where this one ends. */
 static void next_period(const Bcm2835Pwm *p, Channel *c)
 {
-	uint64 parts = c->start_fraction + ((uint64)c->period * p->target_ops->time_frequency_hz(p->target));
+	AthrillClockRate rate = { p->target_ops->time_frequency_hz(p->target) };
+	uint64_t rest = c->start_fraction;
 
-	c->start += parts / p->clock_hz;
-	c->start_fraction = parts % p->clock_hz;
+	c->start += athrill_clocks_of_counts_rest(rate, c->period, p->clock_hz, &rest);
+	c->start_fraction = rest;
 	begin_period(c);
 }
 

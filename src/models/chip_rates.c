@@ -14,6 +14,7 @@
  * SPDX-License-Identifier: MIT
  */
 #include "chip_rates.h"
+#include "athrill_clock_rate.h"
 
 #define DATA_HIGH_BW 0x80U
 
@@ -137,7 +138,9 @@ uint64 chip_bmm150_rate_mhz(uint8 op_mode)
 
 uint64 chip_rate_clocks(uint64 frequency_hz, uint64 rate_mhz)
 {
-	return rate_mhz == 0U ? 0U : (frequency_hz * 1000U) / rate_mhz;
+	AthrillClockRate rate = { frequency_hz };
+
+	return rate_mhz == 0U ? 0U : athrill_clocks_of_counts(rate, 1000U, rate_mhz);
 }
 
 uint64 chip_rate_period_ns(uint64 rate_mhz)

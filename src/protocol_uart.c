@@ -1,4 +1,5 @@
 /* Copyright 2026 Hakoniwa Laboratory; SPDX-License-Identifier: MIT */
+#include "athrill_clock_rate.h"
 #include "athrill_protocol_uart.h"
 
 #include <stdint.h>
@@ -18,7 +19,6 @@ static sint32 calculate_frame_ticks(const AthrillUartTiming *timing,
 	uint64 *ticks)
 {
 	uint64 frame_bits;
-	uint64 clocks;
 	if (timing == NULL || ticks == NULL || timing->clock_hz == 0U ||
 	    timing->baud == 0U || timing->data_bits < 5U ||
 	    timing->data_bits > 9U || timing->stop_bits == 0U ||
@@ -30,11 +30,7 @@ static sint32 calculate_frame_ticks(const AthrillUartTiming *timing,
 	if (timing->clock_hz > UINT64_MAX / frame_bits) {
 		return -1;
 	}
-	clocks = timing->clock_hz * frame_bits;
-	*ticks = clocks / timing->baud;
-	if (clocks % timing->baud != 0U) {
-		(*ticks)++;
-	}
+	*ticks = athrill_clocks_of_counts_up((AthrillClockRate){ timing->clock_hz }, frame_bits, timing->baud);
 	return *ticks == 0U ? -1 : 0;
 }
 

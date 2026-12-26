@@ -20,6 +20,7 @@
  * SPDX-License-Identifier: MIT
  */
 #include "models.h"
+#include "athrill_clock_rate.h"
 
 #include <stddef.h>
 #include <stdio.h>
@@ -85,17 +86,17 @@ static const AthrillDeviceEscFaultOps schedule_ops = {
 	sizeof(AthrillDeviceEscFaultOps), schedule_command, schedule_telemetry
 };
 
-static void add_stop(EscFaultSchedule *f, uint32 motor, uint64 time_ms, uint64 frequency)
+static void add_stop(EscFaultSchedule *f, uint32 motor, uint64 time_ms, AthrillClockRate rate)
 {
 	if (f->count < MAX_STOPS) {
 		f->stops[f->count].motor = motor;
-		f->stops[f->count].time = time_ms * (frequency / 1000U);
+		f->stops[f->count].time = athrill_clock_at_units_up(rate, time_ms, ATHRILL_MSEC_PER_SECOND);
 		f->count++;
 	}
 }
 
 /* "motor@time-ms[+motor@time-ms...]"; -1 when malformed */
-static sint32 parse_host(EscFaultSchedule *f, const char *text, uint64 frequency)
+static sint32 parse_host(EscFaultSchedule *f, const char *text, AthrillClockRate rate)
 {
 	const char *p = text;
 
@@ -112,7 +113,7 @@ static sint32 parse_host(EscFaultSchedule *f, const char *text, uint64 frequency
 		if (end == p) {
 			return -1;
 		}
-		add_stop(f, (uint32)motor, (uint64)time_ms, frequency);
+		add_stop(f, (uint32)motor, (uint64)time_ms, rate);
 		p = end;
 		if (*p == '+') {
 			p++;
@@ -127,18 +128,18 @@ static sint32 schedule_create(const AthrillDeviceCreateArgs *args, void **instan
 {
 	EscFaultSchedule *f = calloc(1U, sizeof(*f));
 	const char *text = NULL;
-	uint64 frequency;
+	AthrillClockRate rate;
 	uint32 i;
 
 	if ((f == NULL) || (args->target_ops->time_frequency_hz == NULL) ||
-	    ((frequency = args->target_ops->time_frequency_hz(args->target)) < 1000U)) {
+	    ((rate.hz = args->target_ops->time_frequency_hz(args->target)) < 1000U)) {
 		free(f);
 		return -1;
 	}
 	if ((args->target_ops->host_value != NULL) &&
 	    (args->target_ops->host_value(args->target, "DEVICE_CONFIG_ESC_MOTOR_STOP", &text) == 0) &&
 	    (text != NULL)) {
-		if (parse_host(f, text, frequency) != 0) {
+		if (parse_host(f, text, rate) != 0) {
 			free(f);
 			return -1;
 		}
@@ -152,7 +153,7 @@ static sint32 schedule_create(const AthrillDeviceCreateArgs *args, void **instan
 				&time_ms) != 0)) {
 				break;
 			}
-			add_stop(f, motor, time_ms, frequency);
+			add_stop(f, motor, time_ms, rate);
 		}
 	}
 	*instance = f;

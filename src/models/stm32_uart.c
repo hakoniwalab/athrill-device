@@ -43,6 +43,7 @@
  * SPDX-License-Identifier: MIT
  */
 #include "models.h"
+#include "athrill_clock_rate.h"
 #include "athrill_protocol_uart.h"
 #include "serial_line.h"
 #include "stm32_uart_link.h"
@@ -143,7 +144,7 @@ struct Uart {
 	AthrillDeviceUartLinks *links;
 	UartTcp *tcp;
 	UartUdp *udp;
-	uint64 udp_quiet_min;	/* 1 ms of guest time (DEVICE_CPU_FREQ) */
+	uint64 udp_quiet_min;	/* 1 ms of guest time */
 	AthrillChannel *channel;
 	AthrillUartProtocol *protocol;
 	/* the console (DEVICE_CONFIG_STM32_CONSOLE_UART, 3 by default) */
@@ -354,7 +355,9 @@ static AthrillDeviceBusSerial line_settings(const Uart *u)
 	uint64 clocks = two_bit_clocks(u) * u->divider;
 
 	if (clocks != 0U) {
-		line.baud = (uint32)((2U * u->target_ops->time_frequency_hz(u->target)) / clocks);
+		AthrillClockRate rate = { u->target_ops->time_frequency_hz(u->target) };
+
+		line.baud = (uint32)athrill_clock_counts_hz(rate, 2U, clocks);
 	}
 	line.parity = ((cr1 & CR1_PCE) == 0U) ? 0U : (((cr1 & CR1_PS) != 0U) ? 1U : 2U);
 	line.data_bits = (uint8)(word_bits(u) - ((line.parity != 0U) ? 1U : 0U));
@@ -800,7 +803,7 @@ static std_bool peer_line_matches(const Uart *u)
 	uint32 cr1 = reg(u, USART_CR1);
 	uint32 cr2 = reg(u, USART_CR2);
 	uint32 brr = reg(u, USART_BRR) & 0xFFFFU;
-	uint64 cpu_hz;
+	AthrillClockRate rate;
 	uint64 want2;	/* CPU clocks of two bits at the peer's baud, x divider */
 	uint64 got2;
 	uint32 data, parity, stop;
@@ -809,11 +812,11 @@ static std_bool peer_line_matches(const Uart *u)
 		return TRUE;
 	}
 	if (u->target_ops->time_frequency_hz == NULL ||
-	    (cpu_hz = u->target_ops->time_frequency_hz(u->target)) == 0U || brr == 0U) {
+	    (rate.hz = u->target_ops->time_frequency_hz(u->target)) == 0U || brr == 0U) {
 		return FALSE;
 	}
 	got2 = two_bit_clocks(u) * u->divider;
-	want2 = (2U * cpu_hz) / u->peer_baud;
+	want2 = athrill_clocks_of_counts(rate, 2U, u->peer_baud);
 	if (got2 * 100U < want2 * 97U || got2 * 100U > want2 * 103U) {
 		return FALSE;
 	}
@@ -1043,8 +1046,12 @@ static sint32 uart_reset(void *instance)
 	const char *rx_path, *tx_path;
 	uint32 console = host_number(u, "DEVICE_CONFIG_STM32_CONSOLE_UART", 3U);
 	uint32 rx_delay_ms = host_number(u, "DEVICE_CONFIG_STM32_UART_RX_DELAY_MS", 0U);
-	uint32 mhz = host_number(u, "DEVICE_CPU_FREQ", 216U);
-	u->udp_quiet_min = (uint64)mhz * 1000U;
+	AthrillClockRate rate = { 0U };
+
+	if (u->target_ops->time_frequency_hz != NULL) {
+		rate.hz = u->target_ops->time_frequency_hz(u->target);
+	}
+	u->udp_quiet_min = athrill_clock_at_units_up(rate, 1U, ATHRILL_MSEC_PER_SECOND);
 	channel_disconnect(u);
 	close_files(u);
 	memset(u->regs, 0, sizeof(u->regs));
@@ -1084,7 +1091,8 @@ static sint32 uart_reset(void *instance)
 		if (!u->on_bus && u->resources != NULL && u->resources->console_listen != NULL) {
 			(void)u->resources->console_listen(u->context, 0U, console_receive, u);
 		}
-		u->rx_file_start = u->on_bus ? 0U : (uint64)rx_delay_ms * mhz * 1000U;
+		u->rx_file_start = u->on_bus ? 0U :
+			athrill_clock_at_units_up(rate, rx_delay_ms, ATHRILL_MSEC_PER_SECOND);
 		u->rx_next = u->rx_file_start;
 		rx_path = host_text(u, "DEVICE_CONFIG_STM32_UART_RX_FILE");
 		tx_path = host_text(u, "DEVICE_CONFIG_STM32_UART_TX_FILE");

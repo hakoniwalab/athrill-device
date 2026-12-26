@@ -49,6 +49,7 @@
  * SPDX-License-Identifier: MIT
  */
 #include "models.h"
+#include "athrill_clock_rate.h"
 
 #include <stddef.h>
 #include <stdio.h>
@@ -96,7 +97,7 @@ typedef struct DshotEsc {
 	void *fault_instance;
 	Motor motors[MAX_MOTORS];
 	uint32 motor_count;
-	uint64 frequency;	/* target clocks per second */
+	AthrillClockRate rate;
 	uint64 timeout_clocks;
 	float32 commands[MAX_MOTORS];
 	FILE *trace;
@@ -120,8 +121,8 @@ static std_bool rate_ok(const DshotEsc *esc, uint64 period_clocks)
 	uint32 i;
 
 	for (i = 0U; i < sizeof(kbits) / sizeof(kbits[0]); i++) {
-		/* nominal clocks = frequency / (kbits x 1000); within 15 % */
-		uint64 nominal_x1000 = esc->frequency / kbits[i];
+		/* Clocks for a thousand bits, within 15 % */
+		uint64 nominal_x1000 = athrill_clocks_of_counts(esc->rate, 1000U, kbits[i] * 1000U);
 		uint64 period_x1000 = period_clocks * 1000U;
 
 		if ((period_x1000 * 100U >= nominal_x1000 * 85U) &&
@@ -209,7 +210,7 @@ static void integrate(DshotEsc *esc, Motor *m, uint64 time)
 {
 	if (time > m->consumption_time) {
 		AthrillDeviceEscTelemetry now;
-		float32 seconds = (float32)(time - m->consumption_time) / (float32)esc->frequency;
+		float32 seconds = athrill_clock_seconds(esc->rate, time - m->consumption_time);
 
 		motor_now(esc, m, &now);
 		m->consumption_mah += now.current_a * seconds / 3.6F;
@@ -425,7 +426,7 @@ static sint32 esc_create(const AthrillDeviceCreateArgs *args, void **instance)
 	uint32 timeout_us = DEFAULT_TIMEOUT_US;
 
 	if (esc == NULL || args->target_ops->time_frequency_hz == NULL ||
-	    (esc->frequency = args->target_ops->time_frequency_hz(args->target)) < 1000000U) {
+	    (esc->rate.hz = args->target_ops->time_frequency_hz(args->target)) < 1000000U) {
 		free(esc);
 		return -1;
 	}
@@ -468,7 +469,7 @@ static sint32 esc_create(const AthrillDeviceCreateArgs *args, void **instance)
 		}
 		esc->pole_pairs = (float32)poles / 2.0F;
 	}
-	esc->timeout_clocks = (uint64)timeout_us * (esc->frequency / 1000000U);
+	esc->timeout_clocks = athrill_clock_at_usec_up(esc->rate, timeout_us);
 	if (args->target_ops->host_value != NULL &&
 	    args->target_ops->host_value(args->target, "DEVICE_CONFIG_DSHOT_ESC_FILE",
 		&trace_path) == 0) {

@@ -27,6 +27,7 @@
  * SPDX-License-Identifier: MIT
  */
 #include "models.h"
+#include "athrill_clock_rate.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -51,7 +52,7 @@ typedef struct {
 	void *target;
 	uint64 reg_base;
 	uint64 reg_size;
-	uint64 cpu_hz;
+	AthrillClockRate rate;
 	uint64 lsi_hz;
 	uint32 pr;		/* prescaler PR[2:0] */
 	uint32 rlr;		/* reload value RL[11:0] */
@@ -78,7 +79,7 @@ static uint64 divider_of(uint32 pr)
 static void reload(Iwdg *w, uint64 now)
 {
 	uint64 ticks = (uint64)(w->rlr + 1U) * divider_of(w->pr);	/* LSI counts */
-	uint64 clocks = ticks * w->cpu_hz / w->lsi_hz;
+	uint64 clocks = athrill_clocks_of_counts(w->rate, ticks, w->lsi_hz);
 
 	if (clocks == 0U) {
 		clocks = 1U;
@@ -229,8 +230,8 @@ static sint32 iwdg_reset(void *instance)
 {
 	Iwdg *w = instance;
 
-	w->cpu_hz = w->target_ops->time_frequency_hz(w->target);
-	if (w->cpu_hz == 0U) {
+	w->rate.hz = w->target_ops->time_frequency_hz(w->target);
+	if (w->rate.hz == 0U) {
 		return -1;
 	}
 	w->pr = 0U;

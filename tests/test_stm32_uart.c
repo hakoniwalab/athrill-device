@@ -3,7 +3,7 @@
  * athrill-target-stm32's test_stm32_uart.c: its checks unchanged, the former
  * global UART API provided on top of one model instance per USART (below).
  * The RX file start is now configured as milliseconds (DEVICE_CONFIG_STM32_
- * UART_RX_DELAY_MS) times DEVICE_CPU_FREQ: the delayed-start checks use
+ * UART_RX_DELAY_MS) of the target's clock: the delayed-start checks use
  * starts that are whole milliseconds at 1 MHz (38000 and 19000 clocks,
  * at least two and one frames as before).
  * Register and flag expectations come from RM0410 Rev 5 sections 34.5.2
@@ -130,8 +130,6 @@ static sint32 host_value(void *t, const char *key, const char **value)
 		(void)snprintf(text, 64, "%u", shim_tx_instant ? 1U : 0U);
 	} else if (strcmp(key, "DEVICE_CONFIG_STM32_UART_RX_DELAY_MS") == 0) {
 		(void)snprintf(text, 64, "%u", (unsigned)(shim_rx_start / 1000U));
-	} else if (strcmp(key, "DEVICE_CPU_FREQ") == 0) {
-		(void)snprintf(text, 64, "1");	/* rx delay clocks = ms * 1 MHz * 1000 */
 	} else if (strcmp(key, "DEVICE_CONFIG_STM32_UART_RX_FILE") == 0 && shim_rx_file != NULL) {
 		*value = shim_rx_file;
 		return 0;
@@ -213,7 +211,8 @@ static sint32 uart_listen(void *c, sint32 (*receive)(void *, uint8), void *insta
 	}
 	return 0;
 }
-static uint64 time_frequency_hz(void *t) { (void)t; return 480000000U; }
+/* 1 MHz while a reception file starts late: a delay of 1 ms is 1000 clocks */
+static uint64 time_frequency_hz(void *t) { (void)t; return (shim_rx_start != 0U) ? 1000000U : 480000000U; }
 
 static void shim_create(uint32 u)
 {

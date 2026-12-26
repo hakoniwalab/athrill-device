@@ -1,5 +1,6 @@
 /* Copyright 2026 Hakoniwa Laboratory; SPDX-License-Identifier: MIT */
 #include "athrill_device_if.h"
+#include "athrill_clock_rate.h"
 #include "hako_sensor_device.h"
 #include "hako_sensor_registers_model.h"
 #include "hako_sensor_instance_model.h"
@@ -60,7 +61,7 @@ typedef struct HakoSensorModel {
 	FILE *trace;
 	std_bool bench;
 	uint64 noise_state;
-	uint64 clocks_per_usec;
+	AthrillClockRate rate;
 	HakoSensorHistory history;
 	HakoSensorHistory instance_history[HAKO_SENSOR_INSTANCE_MAX];
 #ifndef ATHRILL_HAKONIWA_PASSIVE
@@ -402,7 +403,7 @@ static void trace_flight(HakoSensorModel *model, uint64 time_usec)
 #ifdef HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION_NAME
 static uint64 extension_deadline(HakoSensorModel *model, uint64 now, uint64 sample_clock)
 {
-	uint64 clock = model->extension_next_usec * model->clocks_per_usec;
+	uint64 clock = athrill_clock_at_usec_up(model->rate, model->extension_next_usec);
 	return clock > now && clock < sample_clock ? clock : sample_clock;
 }
 #endif
@@ -410,13 +411,16 @@ static uint64 extension_deadline(HakoSensorModel *model, uint64 now, uint64 samp
 static sint32 linked_tick(HakoSensorModel *model, uint64 now,
 	AthrillDeviceTickResult *result)
 {
+	/* Keep the unsigned product when the time relative to the first sample wraps. */
+	const uint64 clocks_per_usec = athrill_clock_at_usec_up(model->rate, 1U);
+
 	for (;;) {
 		uint64 async_period = hako_sensor_link_async_sample_period_usec(model->link);
 		uint64 next;
 		if (!model->has_pending && model->has_time_offset &&
 		    async_period != 0U) {
 			next = (model->last_time_usec + async_period -
-				model->time_offset_usec) * model->clocks_per_usec;
+				model->time_offset_usec) * clocks_per_usec;
 			if (now < next) {
 #ifdef HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION_NAME
 				next = extension_deadline(model, now, next);
@@ -430,11 +434,10 @@ static sint32 linked_tick(HakoSensorModel *model, uint64 now,
 		}
 		if (!model->has_time_offset) {
 			model->time_offset_usec = model->pending_sensor.time_usec -
-				(now / model->clocks_per_usec);
+				athrill_clock_to_usec(model->rate, now);
 			model->has_time_offset = TRUE;
 		}
-		next = (model->pending_sensor.time_usec - model->time_offset_usec) *
-			model->clocks_per_usec;
+		next = (model->pending_sensor.time_usec - model->time_offset_usec) * clocks_per_usec;
 		if (now < next) {
 #ifdef HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION_NAME
 			next = extension_deadline(model, now, next);
@@ -487,7 +490,7 @@ static sint32 linked_tick(HakoSensorModel *model, uint64 now,
 			model->time_offset_usec, &model->extension_next_usec)) {
 			return -1;
 		}
-		if (model->extension_next_usec > UINT64_MAX / model->clocks_per_usec) {
+		if (model->extension_next_usec > UINT64_MAX / clocks_per_usec) {
 			model->extension_next_usec = 0U;
 		}
 #endif
@@ -546,13 +549,10 @@ static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 	}
 	model->target_ops = args->target_ops;
 	model->target = args->target;
-	{
-		uint64 frequency = args->target_ops->time_frequency_hz(args->target);
-		if (frequency < 1000000U || frequency % 1000000U != 0U) {
-			free(model);
-			return -1;
-		}
-		model->clocks_per_usec = frequency / 1000000U;
+	model->rate.hz = args->target_ops->time_frequency_hz(args->target);
+	if (!athrill_clock_is_whole_mhz(model->rate)) {
+		free(model);
+		return -1;
 	}
 	model->bench = host_u32(model, "DEVICE_CONFIG_STM32_SENSOR_BENCH",
 		0U) != 0U;
@@ -895,8 +895,7 @@ static sint32 gps_sample(void *instance, AthrillDeviceGpsSample *sample)
 	}
 	if (model->bench) {
 		memset(sample, 0, sizeof(*sample));
-		sample->time_usec = model->target_ops->time_now(model->target) /
-			model->clocks_per_usec + 1U;
+		sample->time_usec = athrill_clock_to_usec(model->rate, model->target_ops->time_now(model->target)) + 1U;
 		sample->latitude_deg_e7 = BENCH_LAT;
 		sample->longitude_deg_e7 = BENCH_LON;
 		sample->altitude_mm = BENCH_ALT;

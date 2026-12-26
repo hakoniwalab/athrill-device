@@ -1,5 +1,6 @@
 /* Copyright 2026 Hakoniwa Laboratory; SPDX-License-Identifier: MIT */
 #include "models.h"
+#include "athrill_clock_rate.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -16,7 +17,7 @@ typedef struct {
 	AthrillDeviceValueSource sink;
 	AthrillDevicePwmChannel outputs[MAX_OUTPUTS];
 	uint32 output_count;
-	uint64 clocks_per_us;
+	AthrillClockRate rate;
 	uint64 pulses[MAX_OUTPUTS];
 	float32 commands[MAX_OUTPUTS];
 	FILE *trace;
@@ -40,17 +41,15 @@ static sint32 actuator_create(const AthrillDeviceCreateArgs *args,
 	void **instance)
 {
 	PwmActuator *actuator = calloc(1U, sizeof(*actuator));
-	uint64 frequency;
 	const char *trace_path;
 	if (actuator == NULL || args->target_ops->time_frequency_hz == NULL ||
-	    (frequency = args->target_ops->time_frequency_hz(args->target)) < 1000000U) {
+	    (actuator->rate.hz = args->target_ops->time_frequency_hz(args->target)) < 1000000U) {
 		free(actuator);
 		return -1;
 	}
 	actuator->target_ops = args->target_ops;
 	actuator->target = args->target;
 	actuator->node = args->node;
-	actuator->clocks_per_us = frequency / 1000000U;
 	if (args->target_ops->host_value != NULL &&
 	    args->target_ops->host_value(args->target,
 		"DEVICE_CONFIG_STM32_ACTUATOR_FILE", &trace_path) == 0) {
@@ -125,7 +124,7 @@ static sint32 actuator_tick(void *instance, uint64 now,
 			return -1;
 		}
 		if (sample.enabled && sample.period_clocks != 0U) {
-			pulse = sample.high_clocks / actuator->clocks_per_us;
+			pulse = athrill_clock_to_usec(actuator->rate, sample.high_clocks);
 		}
 		command = motor_command(pulse);
 		if (pulse != actuator->pulses[index]) {

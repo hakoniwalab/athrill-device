@@ -369,6 +369,10 @@ if(BUILD_TESTING)
   add_test(NAME runtime-isolation COMMAND test_runtime_isolation)
   set_tests_properties(runtime-isolation PROPERTIES TIMEOUT 120)
 
+  add_executable(test_clock_rate tests/test_clock_rate.c)
+  target_include_directories(test_clock_rate PRIVATE include)
+  add_test(NAME clock-rate COMMAND test_clock_rate)
+
   add_executable(test_runtime_rebuild tests/test_runtime_rebuild.c)
   target_compile_definitions(test_runtime_rebuild PRIVATE
     ATHRILL_DEVICE_STANDALONE_TYPES TEST_DTB_DIR="${TEST_DTB_DIR}")

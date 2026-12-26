@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 #include "models.h"
+#include "athrill_clock_rate.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -46,7 +47,7 @@ typedef struct {
 	AthrillDeviceNodeId node;
 	const AthrillDeviceNode *node_description;
 	AthrillDeviceValueSource source;
-	uint64 cpu_hz;
+	AthrillClockRate rate;
 	uint8 frame[FRAME_MAX];
 	uint32 frame_len;
 	uint32 pvt_rate;
@@ -233,7 +234,7 @@ static sint32 receive_byte(void *instance, uint8 data)
 static void time_of(const UbloxM8 *gps, uint64 clock, uint8 *pvt,
 	uint32 *itow)
 {
-	uint64 milliseconds = (clock * 1000U) / gps->cpu_hz;
+	uint64 milliseconds = athrill_clock_to_msec(gps->rate, clock);
 	uint64 day_ms = milliseconds % 86400000U;
 	uint32 day = (uint32)(milliseconds / 86400000U);
 	*itow = (uint32)(((((uint64)START_WEEKDAY + day) % 7U) * 86400000U +
@@ -310,7 +311,7 @@ static sint32 reset(void *instance)
 	AthrillDeviceNodeId node = gps->node;
 	const AthrillDeviceNode *node_description = gps->node_description;
 	AthrillDeviceValueSource source = gps->source;
-	uint64 cpu_hz = gps->cpu_hz;
+	AthrillClockRate rate = gps->rate;
 	const AthrillDeviceResourceOps *resources = gps->resources;
 	void *resource_context = gps->resource_context;
 	memset(gps, 0, sizeof(*gps));
@@ -321,7 +322,7 @@ static sint32 reset(void *instance)
 	gps->node = node;
 	gps->node_description = node_description;
 	gps->source = source;
-	gps->cpu_hz = cpu_hz;
+	gps->rate = rate;
 	gps->measurement_period_ms = 1000U;
 	return 0;
 }
@@ -337,7 +338,7 @@ static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 	gps->node = args->node->id;
 	gps->node_description = args->node;
 	if (args->target_ops->time_frequency_hz == NULL ||
-	    (gps->cpu_hz = args->target_ops->time_frequency_hz(args->target)) == 0U) {
+	    (gps->rate.hz = args->target_ops->time_frequency_hz(args->target)) == 0U) {
 		free(gps);
 		return -1;
 	}
@@ -369,7 +370,7 @@ static sint32 tick(void *instance, uint64 now,
 		gps->next_clock = 0U;
 		return 0;
 	}
-	period = (gps->cpu_hz / 1000U) * gps->measurement_period_ms;
+	period = athrill_clocks_of_counts(gps->rate, gps->measurement_period_ms, ATHRILL_MSEC_PER_SECOND);
 	if (gps->next_clock == 0U) {
 		gps->next_clock = now + period;
 	}

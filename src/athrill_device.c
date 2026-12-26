@@ -2158,7 +2158,7 @@ static sint32 resource_bus_connect(void *context, AthrillDeviceBusKind kind,
 		return -1;
 	}
 	if (listener == NULL || listener->received == NULL || node->window_count == 0U || node->bus_connected ||
-	    ports->frequency_hz == 0U) {
+	    ports->rate.hz == 0U) {
 		error_line("bus", node->path, "athrill,bus", "model-does-not-fit");
 		return -1;
 	}
