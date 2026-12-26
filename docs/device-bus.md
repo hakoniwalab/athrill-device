@@ -1,20 +1,14 @@
 # athrill-device-bus: a communication bus with virtual time
 
-Status: specification. Nothing of it is built yet; the C interface comes next. Issue: hakoniwalab/athrill-device#227.
+Status: specification. Nothing of it is built yet; the C interface is
+[designed](design/device-bus-interface.md). Issue: hakoniwalab/athrill-device#227.
 
 ## What it is
 
 **athrill-device-bus is a communication bus with virtual time. It carries what devices of different machines send to
 each other, in one form for every kind of line.**
 
-```text
- machine A                                             machine B
- CPU - registers - device --+                       +-- device - registers - CPU
-                            +-- athrill-device-bus --+
- machine C                  |  collects and delivers |   machine D
- CPU - registers - device --+     once per cycle     +-- device - registers - CPU
-                 ------- athrill-conductor (keeps the clocks together) -------
-```
+![Two machines, the bus and the conductor](images/device-bus.svg)
 
 | Part | Does |
 |---|---|
@@ -56,8 +50,8 @@ The device books. The bus decides when a frame starts and ends, as on a CAN bus 
 - **DB-01** Everything a device tells the bus has a virtual time, also a cancel, a reset and the end of a machine. The
   bus applies it at that time, not when the host's thread came to it.
 - **DB-02** All that a port tells has one sequence number, from 0.
-- **DB-03** A port counts its lives: a reset starts a new one. A request is named by port, life and sequence number, and
-  a send event of an older life must not change the registers.
+- **DB-03** A reset starts a new life of a port. The bus drops the send events of requests of an older life, so that
+  they cannot change the registers. A sequence number is never used again, also not after a reset.
 
 A device calculates the length from the speed in its registers. A device without such a register (`virtio_net`) takes
 the speed of the bus from the configuration.
@@ -100,6 +94,8 @@ The cycle appears only here. At each boundary `kT` the bus works once:
   not depend on the speed of threads or on the host.
 - **DB-25** The cycle is not a unit of time. Start, end and arrival are kept in nanoseconds and are not rounded to it.
 - **DB-26** A frame that crosses a boundary occupies the line in the next cycle too.
+- **DB-27** A device may tell after a boundary that a frame could have started before it. The bus does not go back: the
+  boundary is the time of the request then, and it is counted.
 
 Example: cycle 10 us, a request at 1 us, length 15 us, delay 0. The bus decides it at 10 us, and hands over a reception
 for 16 us. The receiver sees it at 16 us, not at 20 us.
