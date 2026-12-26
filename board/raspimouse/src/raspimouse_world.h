@@ -28,8 +28,6 @@ typedef struct RaspimouseWorld RaspimouseWorld;
 RaspimouseWorld *raspimouse_world_open(const AthrillDeviceTargetOps *target_ops, void *target);
 void raspimouse_world_close(RaspimouseWorld *world);
 uint32 raspimouse_world_step_usec(const RaspimouseWorld *world);
-/* Back to the start, at time 0; 0 when it worked */
-sint32 raspimouse_world_reset(RaspimouseWorld *world);
 /* One step with these speeds of the wheels in rad/s, positive forward; 0 when it worked */
 sint32 raspimouse_world_step(RaspimouseWorld *world, const double speeds[RASPIMOUSE_WHEELS]);
 /* What a sensor sees, in m, INFINITY for nothing; 0 when the world has this sensor */

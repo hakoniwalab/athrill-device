@@ -39,6 +39,11 @@ typedef struct {
 	/* in process with the sensor host: the sensor instances' configuration (a JSON file,
 	 * HAKO_SENSOR_DEVICE_SENSORS), or NULL */
 	const char *sensors_config_path;
+	/* Robot Runtime (board/robot-runtime): the body whose pose hako_sensor_link_read_pose gives, and
+	 * a library with sensor implementations and its function that registers them; or NULL */
+	const char *pose_body;
+	const char *sensor_library_path;
+	const char *sensor_library_function;
 #ifdef HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION_NAME
 	const char *(*host_value)(void *context, const char *key);
 	void *host_context;
@@ -172,6 +177,23 @@ typedef struct {
  */
 bool hako_sensor_link_has_range_scan(const char *name);
 int hako_sensor_link_read_range_scan(const char *name, uint64_t sequence, HakoRangeScan *scan, float *ranges, uint32_t capacity);
+
+/*
+ * A robot without a flight controller has actuators and distance sensors with names of
+ * their own, in physical units. Only the Robot Runtime's link has these functions.
+ */
+/* The length of a step of the physics. */
+uint32_t hako_sensor_link_step_usec(HakoSensorLink *handle);
+/* The velocity actuator of this name; false when there is none. */
+bool hako_sensor_link_find_wheel(HakoSensorLink *handle, const char *name, uint32_t *index);
+/* Its speed in rad/s from now on, as hako_sensor_link_write_actuator. */
+bool hako_sensor_link_write_wheel(HakoSensorLink *handle, uint32_t index, double speed);
+/* The angle in rad that it has turned, with the last step. */
+bool hako_sensor_link_read_wheel(HakoSensorLink *handle, uint32_t index, double *angle);
+/* The distance sensor of this name; false when there is none. */
+bool hako_sensor_link_find_range(HakoSensorLink *handle, const char *name, uint32_t *index);
+/* Its last distance in m; infinity for nothing, also before its first sample. */
+bool hako_sensor_link_read_range(HakoSensorLink *handle, uint32_t index, double *distance);
 
 void hako_sensor_link_cleanup(HakoSensorLink *handle);
 

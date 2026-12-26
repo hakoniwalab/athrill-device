@@ -3,18 +3,34 @@
 `athrill,raspimouse-body` is the body of RT Corporation's Raspberry Pi Mouse:
 the drivers of its two stepper motors, and a physics simulation in which they
 turn the wheels and its distance sensors see the walls. It is a model plugin (docs/adding-a-board.md, "Supply a model
-plugin") in `board/raspimouse/src`:
+plugin"):
 
 | File | What |
 |---|---|
-| `raspimouse_body.c` | the model: pulses, direction and power to the wheels' speeds, distances to voltages, and the time |
-| `raspimouse_world.h` | what it needs of a world |
-| `raspimouse_world_robot_runtime.c` | the world in the [Hakoniwa Robot Runtime](https://github.com/hakoniwalab/hakoniwa-robot-runtime) (MuJoCo), by its embedded C API |
+| `board/raspimouse/src/raspimouse_body.c` | the model: pulses, direction and power to the wheels' speeds, distances to voltages, and the time |
+| `board/raspimouse/src/raspimouse_world.c` | the mouse's wheels and sensors by their names in the world, and the trace |
+| `board/robot-runtime/src/hako_sensor_device_link_robot_runtime.c` | the world in the [Hakoniwa Robot Runtime](https://github.com/hakoniwalab/hakoniwa-robot-runtime) (MuJoCo), by its embedded C API |
+
+The last one knows nothing of the mouse. It is behind the same interface, `board/common/src/hako_sensor_device_link.h`,
+as Gazebo and the Hakoniwa Drone.
 
 The physics runs in Athrill's process and thread, by function calls. The world
 makes a step whenever its time is over in the simulated time (1 ms with the usual
 models), with the angle that the motors have turned in that time. So a run gives
-the same result every time.
+the same result every time. A reset of the machine leaves the mouse where it is.
+
+## With other machines in the process
+
+An Athrill that runs several machines in one process (`--machine`) can have a mouse in each, in a world of its own.
+With `--physics` athrill3 lets the worlds make their steps, while all machines wait at the end of a cycle:
+
+```bash
+athrill3 --physics build/athrill_raspimouse.so --machine ... --machine ...
+```
+
+Give the same path as in `DEVICE_CONFIG_DEVICE_PLUGIN_<n>`. With a cycle that is no longer than a step of the world
+(1 ms) the mouse moves the same to the bit as without `--physics`. With a longer one the wheels still turn as the
+pulses say, but the distances are those of the cycle's start.
 
 ## Build
 

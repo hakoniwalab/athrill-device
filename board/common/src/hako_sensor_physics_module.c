@@ -27,8 +27,8 @@ static int open_physics(uint64_t cycle_ns)
 static int ready(void)
 {
 	if (hako_sensor_device_take_on(0U, 0U) == 0U) {
-		fprintf(stderr, "ERROR: --physics: no machine has a vehicle in this library's world: it needs a "
-			"hakoniwa,sensor-device with HAKO_AIRCRAFT_CONFIG_PATH, and the same path of the library\n");
+		fprintf(stderr, "ERROR: --physics: no machine has a vehicle in this library's world: one needs its "
+			"device (such as hakoniwa,sensor-device with HAKO_AIRCRAFT_CONFIG_PATH), from the same path of the library\n");
 		return 0;
 	}
 	return 1;
