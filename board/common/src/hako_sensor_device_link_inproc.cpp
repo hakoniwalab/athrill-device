@@ -558,9 +558,8 @@ static void retire(InProcessLink& state)
 	notifyRound(world);
 }
 
-bool readWorkerSample(
-	InProcessLink& state, uint64_t last_time_usec,
-	HakoSensorSample *sensor, HakoGpsSample *gps, bool *has_gps)
+/* Waits for the sample that the worker makes. */
+bool waitForWorkerSample(InProcessLink& state)
 {
 	auto& world = *state.world;
 	spinBriefly(state.spin_usec, [&state] {
@@ -588,7 +587,15 @@ bool readWorkerSample(
 			world.condition.wait(lock);
 		}
 	}
-	if (state.finished || state.failure) {
+	return !state.finished && !state.failure;
+}
+
+bool readWorkerSample(
+	InProcessLink& state, uint64_t last_time_usec,
+	HakoSensorSample *sensor, HakoGpsSample *gps, bool *has_gps)
+{
+	std::lock_guard<std::mutex> lock(state.world->mutex);
+	if (state.finished || state.failure || !state.worker_sample_ready) {
 		return false;
 	}
 
@@ -867,9 +874,17 @@ extern "C" bool hako_sensor_link_initialize(const HakoSensorLinkConfig *config, 
 				(unsigned long long)state.physics_step_usec, (unsigned long long)requested_step);
 			return false;
 		}
+		if (config->conductor_steps && world.aircraft.size() > 1) {
+			std::fputs("ERROR: hako_sensor_device: --physics takes a world with one vehicle so far\n", stderr);
+			lock.unlock();
+			if (world.users == 0) {
+				owner.reset();
+			}
+			return false;
+		}
 		world.round.attach(config->aircraft_index);
 		state.spin_usec = config->worker_spin_usec;
-		state.worker_enabled = config->aircraft_worker;
+		state.worker_enabled = config->aircraft_worker && !config->conductor_steps;
 		state.stop_requested = config->stop_requested;
 		state.stop_context = config->stop_context;
 		if (!world.worker.joinable() && (world.aircraft.size() > 1 || state.worker_enabled)) {
@@ -905,6 +920,22 @@ extern "C" bool hako_sensor_link_poll_events(HakoSensorLink *handle)
 	return link != nullptr;
 }
 
+extern "C" bool hako_sensor_link_advance(HakoSensorLink *handle, uint64_t last_time_usec)
+{
+	auto *link = static_cast<InProcessLink *>(handle);
+	if (!link) {
+		return false;
+	}
+	if (link->world->worker.joinable()) {
+		return waitForWorkerSample(*link);
+	}
+	if (link->failure == nullptr) {		/* final, as with the worker */
+		link->worker_after_usec = last_time_usec;
+		link->failure = stepUntilSensor(*link->world);
+	}
+	return link->failure == nullptr;
+}
+
 extern "C" bool hako_sensor_link_read(HakoSensorLink *handle,
 	uint64_t last_time_usec, HakoSensorSample *sensor, HakoGpsSample *gps, bool *has_gps)
 {
@@ -916,11 +947,6 @@ extern "C" bool hako_sensor_link_read(HakoSensorLink *handle,
 		return readWorkerSample(*link, last_time_usec, sensor, gps, has_gps);
 	}
 	if (link->failure != nullptr) {
-		return false;	/* final, as with the worker */
-	}
-	link->worker_after_usec = last_time_usec;
-	if (const char *const failure = stepUntilSensor(*link->world)) {
-		link->failure = failure;
 		return false;
 	}
 	link->read_motors = captureMotors(*link);
@@ -1015,16 +1041,6 @@ extern "C" bool hako_sensor_link_write_actuator(HakoSensorLink *handle, const Ha
 	}
 	link->actuator = *actuator;
 	link->has_actuator = true;
-	if (!link->mavlink_service->deliverActuator(link->actuator)) {
-		return false;
-	}
-#ifdef HAKO_SENSOR_DEVICE_SENSOR_HOST
-	/* the command stepped the aircraft: the sensor host takes this step too (#204) */
-	if (!captureTruth(*link)) {
-		link->failure = "the sensor host could not capture the vehicle's true motion";	/* final */
-		return false;
-	}
-#endif
 	return true;
 }
 
@@ -1124,4 +1140,16 @@ extern "C" void hako_sensor_link_cleanup(HakoSensorLink *handle)
 	if (--owner->users == 0) {
 		owner.reset();
 	}
+}
+
+/* No LiDAR in this world yet */
+extern "C" bool hako_sensor_link_has_range_scan(const char *)
+{
+	return false;
+}
+
+extern "C" int hako_sensor_link_read_range_scan(const char *, uint64_t, HakoRangeScan *,
+	float *, uint32_t)
+{
+	return -1;
 }

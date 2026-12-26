@@ -348,6 +348,7 @@ if(BUILD_TESTING)
       "${TEST_DTB_DIR}/esc-fault-missing.dtb"
       "${TEST_DTB_DIR}/esc-fault-not-fault.dtb"
       "${TEST_DTB_DIR}/dma-request.dtb"
+      "${TEST_DTB_DIR}/range-scan.dtb"
       "${TEST_DTB_DIR}/disabled-provider.dtb"
       "${TEST_DTB_DIR}/duplicate-phandle.dtb"
       "${TEST_DTB_DIR}/duplicate-spi.dtb"
@@ -543,6 +544,21 @@ if(BUILD_TESTING)
       include board/common/src board/common/include tests)
     add_test(NAME hako-sensor-link-state COMMAND test_hako_sensor_link_state)
     set_tests_properties(hako-sensor-link-state PROPERTIES TIMEOUT 30)
+    # athrill3 --physics: the conductor takes a small world on, the device hands out its samples
+    add_executable(test_hako_sensor_physics tests/test_hako_sensor_physics.c
+      board/common/src/hako_sensor_device_model.c
+      board/common/src/hako_sensor_physics_module.c
+      board/common/src/hako_sensor_history.c
+      board/common/src/hako_sensor_registers_model.c
+      board/common/src/hako_sensor_instance_model.c
+      board/common/src/hako_sensor_device.c)
+    target_link_libraries(test_hako_sensor_physics PRIVATE Threads::Threads)
+    target_compile_definitions(test_hako_sensor_physics PRIVATE
+      ATHRILL_DEVICE_STANDALONE_TYPES HAKO_SENSOR_DEVICE_INPROC)
+    target_include_directories(test_hako_sensor_physics PRIVATE
+      include board/common/src board/common/include tests)
+    add_test(NAME hako-sensor-physics COMMAND test_hako_sensor_physics)
+    set_tests_properties(hako-sensor-physics PROPERTIES TIMEOUT 30)
   endif()
   add_executable(test_hako_sensor_history tests/test_hako_sensor_history.c
     board/common/src/hako_sensor_history.c)
@@ -934,6 +950,18 @@ if(BUILD_TESTING)
   add_dependencies(test_dma_request generate-test-dtbs)
   add_test(NAME dma-request-lines
     COMMAND test_dma_request $<TARGET_FILE:test_plugin_dma>)
+
+  add_library(test_plugin_range_scan MODULE tests/test_plugin_range_scan.c)
+  target_compile_definitions(test_plugin_range_scan PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_include_directories(test_plugin_range_scan PRIVATE include)
+  set_target_properties(test_plugin_range_scan PROPERTIES PREFIX "")
+  add_executable(test_range_scan tests/test_range_scan.c)
+  target_compile_definitions(test_range_scan PRIVATE
+    ATHRILL_DEVICE_STANDALONE_TYPES TEST_DTB_DIR="${TEST_DTB_DIR}")
+  target_link_libraries(test_range_scan PRIVATE athrill_device)
+  add_dependencies(test_range_scan generate-test-dtbs)
+  add_test(NAME range-scan
+    COMMAND test_range_scan $<TARGET_FILE:test_plugin_range_scan>)
 
   add_test(NAME device-tree-framework
     COMMAND test_device_tree $<TARGET_FILE:test_plugin_good> $<TARGET_FILE:test_plugin_bad>

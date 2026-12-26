@@ -154,6 +154,26 @@ accelerometer and gyro) has one instance. The motors stay on the sensor device.
 The run loads the plugin for the instances too: next to `DEVICE_CONFIG_DEVICE_PLUGIN_0` for
 `hakoniwa%2Csensor-device`, a `DEVICE_CONFIG_DEVICE_PLUGIN_1` for `hakoniwa%2Csensor-instance` with the same library.
 
+### A LiDAR of the world
+
+The world may have a LiDAR (today only [Gazebo's](../board/gazebo/README.md#a-2d-lidar)). A `hakoniwa,sensor-instance`
+node with its name offers its scans, and the model of a LiDAR takes them with `value-source`, as a chip does:
+
+```dts
+lidar: lidar {
+	compatible = "hakoniwa,sensor-instance";
+};
+```
+
+The node may be in any machine of the process, also in one without a `hakoniwa,sensor-device`. That machine then loads
+the same plugin library for `hakoniwa%2Csensor-instance`, and comes after the machine with the vehicle on the command
+line. A name that the world does not have stops the start-up.
+
+A model gets the scans with `get_range_scan` (ABI 1.28, `include/athrill_device_if.h`). A scan has a number and the
+world's time, and is `LidarScan` of hakoniwa-sensor-adapter in fields and units. The last 16 scans are kept. For runs
+that repeat, a model delivers a scan at a fixed time after the scan's own, longer than the machines may be apart
+(`--max-delay-usec`), rather than when it finds the scan.
+
 ### Wiring consistency
 
 The runtime checks the sensor-host wiring before the firmware starts:

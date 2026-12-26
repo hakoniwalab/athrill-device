@@ -553,6 +553,19 @@ def main() -> None:
                                         6, 0, 38, 0)),
                           ("dma-names", strings("tx", "tx", "tx", "rx"))]),
         ]),
+        # ABI 1.28 scans (tests/test_range_scan.c): the first reader names
+        # a source that comes later, the second a node without scans.
+        "range-scan.dtb": board([
+            device("device@1000", 0x1000, 0x100,
+                   compatible="vendor,range-reader",
+                   extra=[("value-source", be32(9)), ("phandle", be32(8))]),
+            device("device@2000", 0x2000, 0x100,
+                   compatible="vendor,range-reader",
+                   extra=[("value-source", be32(8))]),
+            device("device@3000", 0x3000, 0x100,
+                   compatible="vendor,range-source",
+                   extra=[("phandle", be32(9))]),
+        ]),
         "plugin.dtb": board([clock("clock", 1),
                              device("device@1000", 0x1000, 0x100, 1,
                                     "vendor,plugin")]),

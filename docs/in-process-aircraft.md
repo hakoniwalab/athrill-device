@@ -46,7 +46,8 @@ The sensor device already reaches Hakoniwa through one small interface, `board/c
 | --- | --- | --- |
 | `hako_sensor_link_initialize` | registers a Hakoniwa polling asset | loads the airframe configuration and creates the aircraft |
 | `hako_sensor_link_poll_events` | START / STOP / RESET from Hakoniwa | always running |
-| `hako_sensor_link_read` | reads `hil_sensor` / `hil_gps` PDUs | returns the aircraft's next sample; waits if the worker has not published it yet |
+| `hako_sensor_link_advance` | nothing: another asset steps the aircraft | steps the aircraft to its next sample, or waits until the worker has done so |
+| `hako_sensor_link_read` | reads `hil_sensor` / `hil_gps` PDUs | returns the sample that `hako_sensor_link_advance` left |
 | `hako_sensor_link_write_actuator` | writes the `hil_actuator` PDU | hands the actuator to the aircraft worker |
 | `hako_sensor_link_notify_time` | reports the asset time to Hakoniwa | nothing |
 | `hako_sensor_link_cleanup` | leaves Hakoniwa | destroys the aircraft |
@@ -103,15 +104,18 @@ licence: free for non-commercial use, see the `hakoniwa-drone-core` release.
   aircraft while it advances to `t + sensor_period`; the Athrill thread advances the firmware over the same virtual
   interval. The device's clock callback schedules its next read for that boundary instead of fetching it eagerly.
 - The worker publishes the completed sensor/GPS snapshot under a mutex and signals a condition variable. At the
-  boundary, `hako_sensor_link_read` returns immediately if it is ready or waits on that condition variable. There is
+  boundary, `hako_sensor_link_advance` returns immediately if it is ready or waits on that condition variable. There is
   no polling and no control delay. With `HAKO_AIRCRAFT_WORKER_SPIN_USEC` both sides first spin on an atomic copy of
   their condition for that long, since waking a sleeping thread costs more than a physics step.
 - Only the worker calls the aircraft service while a step is pending. The device reads the snapshot after the worker
   has relinquished it and queues the next actuator only after consuming it, so one thread owns the aircraft at a
   time.
-- `HAKO_AIRCRAFT_WORKER=0` preserves the original serial path: the actuator write advances the first physics step
-  and the following read advances the remaining steps before the firmware continues. This is the equivalence and
-  benchmark reference.
+- `HAKO_AIRCRAFT_WORKER=0` keeps the serial path: the actuator write only stores the command, and the next
+  `hako_sensor_link_advance` makes all the physics steps up to the next sample before the firmware continues. This
+  is the equivalence and benchmark reference.
+- With `athrill3 --physics` ([athrill_physics.h](../include/athrill_physics.h)) the conductor steps the aircraft while
+  all machines wait, and there is no worker. With a cycle that is no longer than the time between two steps of the
+  aircraft all values are the same as with the worker. So far this is for a world with one aircraft.
 - Cleanup requests the worker to stop, joins it, then stops the services and destroys the aircraft. The initial
   sample is prepared by the worker before the first device read.
 - The asset-time notification has no receiver and does nothing.

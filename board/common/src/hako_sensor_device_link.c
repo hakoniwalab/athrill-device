@@ -84,6 +84,14 @@ static const void *read_pdu(uint32_t channel, char *buffer, size_t size)
 	return buffer + ((const HakoPduMetaDataType *)buffer)->base_off;
 }
 
+/* The aircraft's asset takes the physics on. */
+bool hako_sensor_link_advance(HakoSensorLink *handle, uint64_t last_time_usec)
+{
+	(void)handle;
+	(void)last_time_usec;
+	return true;
+}
+
 bool hako_sensor_link_read(HakoSensorLink *handle, uint64_t last_time_usec, HakoSensorSample *sensor, HakoGpsSample *gps, bool *has_gps)
 {
 	(void)handle;
@@ -199,4 +207,22 @@ bool hako_sensor_link_read_pose(HakoSensorLink *handle, HakoVehiclePoseSample *p
 	(void)handle;
 	(void)pose;
 	return false;
+}
+
+/* No LiDAR in this world yet */
+bool hako_sensor_link_has_range_scan(const char *name)
+{
+	(void)name;
+	return false;
+}
+
+int hako_sensor_link_read_range_scan(const char *name, uint64_t sequence, HakoRangeScan *scan,
+	float *ranges, uint32_t capacity)
+{
+	(void)name;
+	(void)sequence;
+	(void)scan;
+	(void)ranges;
+	(void)capacity;
+	return -1;
 }

@@ -111,6 +111,8 @@ struct NodeRecord {
 	/* ABI 1.26: the voltages a value source offers */
 	const AthrillDeviceAnalogInputOps *analog_input_ops;
 	void *analog_input_instance;
+	const AthrillDeviceRangeScanOps *range_scan_ops;
+	void *range_scan_instance;
 	std_bool uart_bound;
 	/* ABI 1.27: its port in the runtime's bus_ports */
 	std_bool bus_connected;
@@ -2139,6 +2141,49 @@ static sint32 resource_get_analog_input(void *context, const char *property,
 	return 0;
 }
 
+/* ABI 1.28: a value source offers the scans of a LiDAR (once, from connect). */
+static sint32 resource_range_scan_provide(void *context,
+	const AthrillDeviceRangeScanOps *ops, void *instance)
+{
+	NodeRecord *node = context;
+	if (ops == NULL || node->range_scan_ops != NULL ||
+	    !abi_header_ok(ops->abi_major, ops->abi_minor, ops->struct_size,
+	                   sizeof(AthrillDeviceRangeScanOps)) ||
+	    ops->range_scan == NULL) {
+		return -1;
+	}
+	node->range_scan_ops = ops;
+	node->range_scan_instance = instance;
+	return 0;
+}
+
+/* ABI 1.28: for the model of a LiDAR, the scans of the node its property names. */
+static sint32 resource_get_range_scan(void *context, const char *property,
+	const AthrillDeviceRangeScanOps **ops, void **instance)
+{
+	NodeRecord *node = context;
+	const fdt32_t *cell;
+	NodeRecord *provider;
+	int length;
+	int provider_index;
+	if (property == NULL || ops == NULL || instance == NULL) {
+		return -1;
+	}
+	cell = fdt_getprop(node->runtime->dtb, node->offset, property, &length);
+	if (cell == NULL || length != 4 ||
+	    (provider_index = node_index_by_phandle(node->runtime,
+		fdt32_to_cpu(*cell))) < 0) {
+		return -1;
+	}
+	provider = &node->runtime->nodes[provider_index];
+	if (!provider->enabled || provider->range_scan_ops == NULL) {
+		return -1;
+	}
+	*ops = provider->range_scan_ops;
+	*instance = provider->range_scan_instance;
+	return 0;
+}
+
 /* [ADV-UART-002] expose only enabled children bound to this controller */
 /* ABI 1.27: the node's port on the bus that its athrill,bus names. */
 static sint32 resource_bus_connect(void *context, AthrillDeviceBusKind kind,
@@ -2283,7 +2328,8 @@ static const AthrillDeviceResourceOps resource_ops = {
 	resource_sample_period_provide, resource_get_sample_period,
 	resource_analog_input_provide, resource_get_analog_input,
 	resource_bus_connect, resource_bus_submit, resource_bus_set_state,
-	resource_get_fixed_clock
+	resource_get_fixed_clock, resource_range_scan_provide,
+	resource_get_range_scan
 };
 
 static int add_spec_dependencies(AthrillDeviceRuntime *runtime, NodeRecord *node,

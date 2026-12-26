@@ -31,7 +31,7 @@ typedef int std_bool; /* same size as Athrill std_types.h */
 #include "athrill_device_bus.h"
 
 #define ATHRILL_DEVICE_ABI_MAJOR       1U
-#define ATHRILL_DEVICE_ABI_MINOR       27U
+#define ATHRILL_DEVICE_ABI_MINOR       28U
 #define ATHRILL_DEVICE_NO_EVENT        ((uint64)-1)
 #define ATHRILL_DEVICE_MAX_SPEC_CELLS  8U
 #define ATHRILL_DEVICE_PLUGIN_MAGIC    0x41544450U /* "ATDP" */
@@ -365,6 +365,38 @@ typedef struct AthrillDeviceAnalogInputOps {
 } AthrillDeviceAnalogInputOps;
 
 /*
+ * Added in ABI 1.28: one scan of a LiDAR, with the fields and units of LidarScan
+ * in hakoniwa-sensor-adapter: metres and radians in the sensor's axes, x forward,
+ * y left, z up. A 2D LiDAR has a vertical_count of 1.
+ */
+typedef struct {
+	uint64 sequence;	/* 0 for the first scan, then one more for each */
+	uint64 sample_time_ns;	/* in the world's time */
+	uint32 horizontal_count;
+	uint32 vertical_count;
+	float32 angle_min;	/* about the z axis, 0 is forward, positive to the left */
+	float32 angle_increment;
+	float32 vertical_angle_min;	/* the lowest row, positive up */
+	float32 vertical_angle_increment;
+	float32 range_min;
+	float32 range_max;
+} AthrillDeviceRangeScan;
+
+/*
+ * The scan with this number: 1 when it was copied, 0 when it is not there yet, and
+ * -1 when it is gone or ranges has no room for vertical_count * horizontal_count
+ * distances. They are in rows, the lowest first, with infinity for nothing within
+ * the range. The world may belong to another machine of the process.
+ */
+typedef struct AthrillDeviceRangeScanOps {
+	uint32 abi_major;
+	uint32 abi_minor;
+	uint32 struct_size;
+	sint32 (*range_scan)(void *instance, uint64 sequence, AthrillDeviceRangeScan *scan,
+	                     float32 *ranges, uint32 capacity);
+} AthrillDeviceRangeScanOps;
+
+/*
  * Required interface: what athrill-device needs from the host. The target
  * implements it and the models call it; models never call the target or
  * the Athrill core directly.
@@ -695,6 +727,17 @@ typedef struct AthrillDeviceResourceOps {
 	/* Added in ABI 1.27: the clock-frequency of the index-th clock in the
 	 * node's clocks; -1 when that clock has none. */
 	sint32 (*get_fixed_clock)(void *context, uint32 index, uint64 *frequency_hz);
+	/* Added in ABI 1.28; scans of a LiDAR (AthrillDeviceRangeScanOps).
+	 * range_scan_provide: a value source offers scans; called from connect.
+	 * get_range_scan: for the model of a LiDAR, the scans of the node its
+	 * phandle property names (its value-source); -1 when that node offers
+	 * none. Check struct_size before calling. */
+	sint32 (*range_scan_provide)(void *context,
+	                             const AthrillDeviceRangeScanOps *ops,
+	                             void *instance);
+	sint32 (*get_range_scan)(void *context, const char *property,
+	                         const AthrillDeviceRangeScanOps **ops,
+	                         void **instance);
 } AthrillDeviceResourceOps;
 
 typedef struct {

@@ -31,6 +31,8 @@ typedef struct {
 	/* in process: the physics step [us] set over the airframe's own (0: the airframe's),
 	 * HAKO_AIRCRAFT_PHYSICS_STEP_USEC; it also replaces the MuJoCo model's timestep */
 	uint64_t physics_step_usec;
+	/* in process: athrill3's conductor takes the physics on (--physics), one thread at a time */
+	bool conductor_steps;
 	/* in process with the sensor host (HAKO_SENSOR_DEVICE_SENSOR_HOST): a file the
 	 * truth check is written to (HAKO_SENSOR_DEVICE_TRUTH_LOG), or NULL */
 	const char *truth_log_path;
@@ -74,8 +76,17 @@ bool hako_sensor_link_parse_index(const char *text, uint32_t *index);
 bool hako_sensor_link_poll_events(HakoSensorLink *handle);
 
 /*
- * Reads hil_sensor (and hil_gps); true when hil_sensor holds a sample newer
- * than last_time_usec. has_gps tells whether hil_gps changed as well.
+ * Takes the physics on, with the last actuator, until it has a sample newer than
+ * last_time_usec that was not read yet, and returns true. Nothing happens when there
+ * is one already. False: hako_sensor_link_state tells whether one can still come.
+ * This is the only function that takes the physics on. Over Hakoniwa another asset
+ * does that: then it only returns true, and hako_sensor_link_read may give no sample.
+ */
+bool hako_sensor_link_advance(HakoSensorLink *handle, uint64_t last_time_usec);
+
+/*
+ * Reads the sample that hako_sensor_link_advance left, hil_sensor (and hil_gps); true
+ * when it is newer than last_time_usec. has_gps tells whether hil_gps changed as well.
  */
 bool hako_sensor_link_read(HakoSensorLink *handle, uint64_t last_time_usec, HakoSensorSample *sensor, HakoGpsSample *gps, bool *has_gps);
 
@@ -93,6 +104,7 @@ typedef enum {
  */
 HakoSensorLinkState hako_sensor_link_state(HakoSensorLink *handle, const char **reason);
 
+/* The command from now on: the next hako_sensor_link_advance uses it. */
 bool hako_sensor_link_write_actuator(HakoSensorLink *handle, const HakoActuatorSample *actuator);
 
 #ifdef HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION_NAME
@@ -138,6 +150,28 @@ bool hako_sensor_link_read_instance(HakoSensorLink *handle, uint32_t index, Hako
  * checks it against the instance's adapter before the next physics step and reports the
  * result (docs/sensor-host.md, Chip rates). False when there is no such instance. */
 bool hako_sensor_link_instance_sample_period(HakoSensorLink *handle, uint32_t index, uint32_t kind, uint64_t period_ns);
+
+/* One scan of a LiDAR in the world: AthrillDeviceRangeScan (athrill_device_if.h). */
+typedef struct {
+	uint64_t sequence;
+	uint64_t sample_time_ns;
+	uint32_t horizontal_count;
+	uint32_t vertical_count;
+	float angle_min;
+	float angle_increment;
+	float vertical_angle_min;
+	float vertical_angle_increment;
+	float range_min;
+	float range_max;
+} HakoRangeScan;
+
+/*
+ * The world's LiDAR of this name. Every machine of the process may read it, not only
+ * the one with the vehicle, so there is no handle, and any thread may call these.
+ * read_range_scan gives 1, 0 or -1 as AthrillDeviceRangeScanOps says.
+ */
+bool hako_sensor_link_has_range_scan(const char *name);
+int hako_sensor_link_read_range_scan(const char *name, uint64_t sequence, HakoRangeScan *scan, float *ranges, uint32_t capacity);
 
 void hako_sensor_link_cleanup(HakoSensorLink *handle);
 

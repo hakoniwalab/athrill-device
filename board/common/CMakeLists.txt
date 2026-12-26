@@ -266,6 +266,7 @@ if(HAKO_SENSOR_DEVICE_BUILD_INPROC)
 
   add_library(hako_sensor_device_inproc SHARED
     src/hako_sensor_device_model.c
+    src/hako_sensor_physics_module.c
     src/hako_sensor_history.c
     src/hako_sensor_registers_model.c
     src/hako_sensor_instance_model.c
@@ -292,6 +293,7 @@ if(HAKO_SENSOR_DEVICE_BUILD_INPROC)
     # in-process plugin stays as it is.
     add_library(hako_sensor_device_inproc_motor SHARED
       src/hako_sensor_device_model.c
+      src/hako_sensor_physics_module.c
       src/hako_sensor_history.c
       src/hako_sensor_registers_model.c
       src/hako_sensor_instance_model.c
@@ -328,6 +330,7 @@ if(HAKO_SENSOR_DEVICE_BUILD_INPROC)
   add_executable(hako_sensor_aircraft_extension_test
     test/hako_sensor_aircraft_extension_test.cpp
     src/hako_sensor_device_model.c
+    src/hako_sensor_physics_module.c
     src/hako_sensor_history.c
     src/hako_sensor_registers_model.c
     src/hako_sensor_instance_model.c
@@ -373,6 +376,7 @@ if(HAKO_SENSOR_DEVICE_BUILD_GAZEBO)
   find_path(HAKO_NLOHMANN_JSON_INCLUDE_DIR nlohmann/json.hpp REQUIRED)
   add_library(hako_sensor_device_gz SHARED
     src/hako_sensor_device_model.c
+    src/hako_sensor_physics_module.c
     src/hako_sensor_history.c
     src/hako_sensor_registers_model.c
     src/hako_sensor_instance_model.c
@@ -397,6 +401,7 @@ if(HAKO_SENSOR_DEVICE_BUILD_GAZEBO)
   target_compile_definitions(hako_sensor_device_gz PRIVATE
     HAKO_SENSOR_DEVICE_INPROC HAKO_SENSOR_DEVICE_SENSOR_HOST HAKO_SENSOR_DEVICE_MOTOR_STATUS
     ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_compile_definitions(hako_sensor_device_gz PRIVATE HAKO_SENSOR_DEVICE_GAZEBO)
   target_link_libraries(hako_sensor_device_gz PRIVATE hakoniwa-core::shakoc)
   if(HAKONIWA_SENSOR_ADAPTER_AIRSIM_DIR)
     target_sources(hako_sensor_device_gz PRIVATE
@@ -432,4 +437,14 @@ if(HAKO_SENSOR_DEVICE_BUILD_GAZEBO)
   configure_hako_dual_abi_target(hako_sensor_device_gz)
   set_target_properties(hako_sensor_device_gz PROPERTIES
     C_VISIBILITY_PRESET hidden CXX_VISIBILITY_PRESET hidden)
+  # Load the plugin as Athrill does (board/gazebo/README.md, "Test the device").
+  if(NOT WIN32)
+    foreach(test hako_sensor_gz_machine_test hako_sensor_gz_lidar_test)
+      add_executable(${test} ../gazebo/test/${test}.cpp)
+      target_include_directories(${test} PRIVATE "${CMAKE_CURRENT_LIST_DIR}/../../include")
+      target_compile_definitions(${test} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+      target_compile_features(${test} PRIVATE cxx_std_17)
+      target_link_libraries(${test} PRIVATE ${CMAKE_DL_LIBS})
+    endforeach()
+  endif()
 endif()

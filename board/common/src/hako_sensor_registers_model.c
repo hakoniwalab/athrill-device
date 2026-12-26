@@ -331,8 +331,9 @@ static std_bool wait_for_sample(HakoSensorRegisters *m)
 			(void)usleep(1000);
 			continue;
 		}
-		if (hako_sensor_link_read(m->link, m->last_time_usec, &m->pending_sensor, &m->pending_gps,
-			&m->pending_has_gps)) {
+		if (hako_sensor_link_advance(m->link, m->last_time_usec) &&
+			hako_sensor_link_read(m->link, m->last_time_usec, &m->pending_sensor, &m->pending_gps,
+				&m->pending_has_gps)) {
 			m->has_pending = TRUE;
 		}
 		else {
