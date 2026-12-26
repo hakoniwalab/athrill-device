@@ -144,7 +144,7 @@ struct Uart {
 	AthrillDeviceUartLinks *links;
 	UartTcp *tcp;
 	UartUdp *udp;
-	uint64 udp_quiet_min;	/* 1 ms of guest time (DEVICE_CPU_FREQ) */
+	uint64 udp_quiet_min;	/* 1 ms of guest time */
 	AthrillChannel *channel;
 	AthrillUartProtocol *protocol;
 	/* the console (DEVICE_CONFIG_STM32_CONSOLE_UART, 3 by default) */
@@ -1046,9 +1046,11 @@ static sint32 uart_reset(void *instance)
 	const char *rx_path, *tx_path;
 	uint32 console = host_number(u, "DEVICE_CONFIG_STM32_CONSOLE_UART", 3U);
 	uint32 rx_delay_ms = host_number(u, "DEVICE_CONFIG_STM32_UART_RX_DELAY_MS", 0U);
-	uint32 mhz = host_number(u, "DEVICE_CPU_FREQ", 216U);
-	AthrillClockRate rate = { mhz * ATHRILL_USEC_PER_SECOND };
+	AthrillClockRate rate = { 0U };
 
+	if (u->target_ops->time_frequency_hz != NULL) {
+		rate.hz = u->target_ops->time_frequency_hz(u->target);
+	}
 	u->udp_quiet_min = athrill_clock_at_units_up(rate, 1U, ATHRILL_MSEC_PER_SECOND);
 	channel_disconnect(u);
 	close_files(u);
