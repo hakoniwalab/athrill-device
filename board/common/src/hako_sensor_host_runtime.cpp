@@ -46,6 +46,7 @@ struct SensorHostRuntimeState {
 	};
 	host::ImplementationLoader implementations;	/* the adapters' implementations, by name */
 	std::vector<SensorInstance> sensors;
+	std::vector<SensorHostLidar> lidars;
 	host::World world{};
 	uint64_t physics_step_usec{0};
 	uint64_t host_step_count{0};	/* physics steps the adapters have taken */
@@ -160,6 +161,9 @@ void toFrd(const hakoniwa::sensor_adapter::Vector3& flu, double scale, float out
 	out[2] = static_cast<float>(-flu.z * scale);
 }
 
+#ifdef HAKO_SENSOR_DEVICE_WITH_REFERENCE
+HAKO_SENSOR_ADAPTER_DECLARE_IMPLEMENTATION(reference);
+#endif
 #ifdef HAKO_SENSOR_DEVICE_WITH_AIRSIM
 HAKO_SENSOR_ADAPTER_DECLARE_IMPLEMENTATION(airsim);
 #endif
@@ -175,6 +179,9 @@ HAKO_SENSOR_DEVICE_IMPLEMENTATION_LIST
 bool registerImplementations(const std::string& path, host::ImplementationLoader& loader)
 {
 	std::vector<const hakoniwa::sensor_adapter::SensorAdapterImplementation *> built;
+#ifdef HAKO_SENSOR_DEVICE_WITH_REFERENCE
+	built.push_back(HAKO_SENSOR_ADAPTER_IMPLEMENTATION_ENTRY(reference)());
+#endif
 #ifdef HAKO_SENSOR_DEVICE_WITH_AIRSIM
 	built.push_back(HAKO_SENSOR_ADAPTER_IMPLEMENTATION_ENTRY(airsim)());
 #endif
@@ -219,7 +226,7 @@ SensorHostRuntime::~SensorHostRuntime() = default;
 
 /* The sensor instances (docs/sensor-host.md, Configuration). The mount is written as
  * Hakoniwa Drone's (positionM in body FRD, orientationDeg); absent, at the origin. */
-bool SensorHostRuntime::loadConfiguration(const std::string& path)
+bool SensorHostRuntime::loadConfiguration(const std::string& path, bool with_lidars)
 {
 	auto& state = *state_;
 	std::ifstream file(path);
@@ -244,17 +251,23 @@ bool SensorHostRuntime::loadConfiguration(const std::string& path)
 		sensor.implementation = entry.at("implementation").get<std::string>();
 		const std::filesystem::path config = entry.at("config").get<std::string>();
 		sensor.config_path = (config.is_absolute() ? config : base / config).lexically_normal().string();
-		if (sensor.type != "imu" && sensor.type != "mag" && sensor.type != "baro" && sensor.type != "gps") {
+		const bool is_lidar = sensor.type == "lidar";
+		if (is_lidar && !with_lidars) {
 			std::cerr << "ERROR: hako_sensor_device: " << path << ": " << sensor.name
-				<< ": type must be imu, mag, baro or gps" << std::endl;
+				<< ": this library has no LiDAR (docs/physics-interface.md)" << std::endl;
 			return false;
 		}
-		for (const auto& other : state.sensors) {
-			if (other.name == sensor.name) {
-				std::cerr << "ERROR: hako_sensor_device: " << path << ": " << sensor.name
-					<< " is there twice" << std::endl;
-				return false;
-			}
+		if (!is_lidar && sensor.type != "imu" && sensor.type != "mag" && sensor.type != "baro" && sensor.type != "gps") {
+			std::cerr << "ERROR: hako_sensor_device: " << path << ": " << sensor.name
+				<< ": type must be imu, mag, baro, gps or lidar" << std::endl;
+			return false;
+		}
+		const auto is_same = [&sensor](const auto& other) { return other.name == sensor.name; };
+		if (std::any_of(state.sensors.begin(), state.sensors.end(), is_same)
+			|| std::any_of(state.lidars.begin(), state.lidars.end(), is_same)) {
+			std::cerr << "ERROR: hako_sensor_device: " << path << ": " << sensor.name
+				<< " is there twice" << std::endl;
+			return false;
 		}
 		hakoniwa::sensor_adapter::Vector3 position{};
 		double roll = 0.0, pitch = 0.0, yaw = 0.0;
@@ -281,6 +294,11 @@ bool SensorHostRuntime::loadConfiguration(const std::string& path)
 			<< sensor.implementation << ", " << sensor.config_path << ") mounted at FRD ["
 			<< position.x << ", " << position.y << ", " << position.z << "] m, roll " << roll
 			<< " pitch " << pitch << " yaw " << yaw << " deg" << std::endl;
+		if (is_lidar) {
+			state.lidars.push_back({sensor.name, sensor.implementation, sensor.config_path,
+				entry.value("body", std::string("vehicle")), sensor.mount, seedFromName(sensor.name)});
+			continue;
+		}
 		state.sensors.push_back(std::move(sensor));
 	}
 	if (state.sensors.size() > 16U) {	/* HAKO_SENSOR_INSTANCE_MAX of the device model */
@@ -288,6 +306,18 @@ bool SensorHostRuntime::loadConfiguration(const std::string& path)
 		return false;
 	}
 	return true;
+}
+
+const std::vector<SensorHostLidar>& SensorHostRuntime::lidars() const
+{
+	return state_->lidars;
+}
+
+const hakoniwa::sensor_adapter::SensorAdapterImplementation *SensorHostRuntime::implementation(const std::string& name,
+	std::string& error)
+{
+	const auto *found = state_->implementations.find(name, error);
+	return found == nullptr ? nullptr : found->adapters;
 }
 
 /* The world of the airframe and every instance's adapter, with its sensor log when its
@@ -516,4 +546,5 @@ void SensorHostRuntime::cleanup()
 	state_->read_values.clear();
 	state_->prepared_values.clear();
 	state_->sensors.clear();
+	state_->lidars.clear();
 }

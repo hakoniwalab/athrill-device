@@ -12,6 +12,7 @@
 #define HAKO_PHYSICS_HPP
 
 #include "hakoniwa/sensor_adapter/host/sensor_host.hpp"
+#include "hakoniwa/sensor_adapter/range_image_sensor_adapter.hpp"
 
 #include <cstdint>
 #include <memory>
@@ -38,8 +39,8 @@ public:
 	/* Gravity, the magnetic field, and the origin of latitude and longitude */
 	virtual const hakoniwa::sensor_adapter::host::World& environment() const = 0;
 
-	/* False when there is none of this name. */
-	virtual bool find_body(const std::string& name, BodyId& id) const = 0;
+	/* False when there is none of this name. The motion of a body that was found is told from then on. */
+	virtual bool find_body(const std::string& name, BodyId& id) = 0;
 	virtual bool find_motor(const std::string& name, MotorId& id) const = 0;
 
 	/* The command from now on, 0 to 1: the next step uses it. */
@@ -51,13 +52,30 @@ public:
 	virtual void body_motion(BodyId id, hakoniwa::sensor_adapter::host::RigidBodyMotion& motion) const = 0;
 	virtual bool vibration(BodyId id, hakoniwa::sensor_adapter::host::ImuVibration& vibration) const = 0;
 	virtual bool motor_state(MotorId id, MotorState& state) const = 0;
+
+	/*
+	 * Casts rays from a sensor on a body, into the world as the last step left it, and gives the true distances.
+	 * A cast does not move anything and takes no time. The physics must outlive the caster.
+	 */
+	virtual std::unique_ptr<hakoniwa::sensor_adapter::IRayCaster> create_ray_caster(BodyId,
+		const hakoniwa::sensor_adapter::host::MountPose&, std::string& error)
+	{
+		error = "this physics casts no rays";
+		return nullptr;
+	}
+};
+
+struct PhysicsSetup {
+	std::string config_path;
+	std::uint64_t step_ns{0U};	/* 0: the step of the configuration */
+	bool casts_rays{false};		/* there will be ray casters: a world may have to be made for them */
 };
 
 /* The one physics of a plugin, which defines hako_physics_implementation. */
 struct PhysicsImplementation {
 	const char *name;
-	/* step_ns 0: the step of the configuration. nullptr on a failure, and error tells why. */
-	std::unique_ptr<IPhysics> (*create)(const std::string& config_path, std::uint64_t step_ns, std::string& error);
+	/* nullptr on a failure, and error tells why. */
+	std::unique_ptr<IPhysics> (*create)(const PhysicsSetup& setup, std::string& error);
 };
 
 const PhysicsImplementation& hako_physics_implementation();

@@ -1,6 +1,6 @@
 /*
  * The link to a physics (hako_sensor_device_link_physics.cpp), with a made-up physics and an IMU that repeats the
- * truth: ADV-PHYSICS-001 to 003.
+ * truth, or the reference LiDAR of hakoniwa-sensor-adapter: ADV-PHYSICS-001 to 004.
  */
 #include "hako_physics.hpp"
 #include "hako_sensor_device_link.h"
@@ -30,13 +30,16 @@ struct {
 	bool has_vehicle{true};
 	unsigned fail_at{0U};
 	unsigned steps{0U};
+	bool casts_rays{true};
 } made_up;
+
+constexpr double WALL = 10.0;
 
 class MadeUpPhysics final : public IPhysics {
 public:
 	std::uint64_t step_ns() const override { return made_up.step_ns; }
 	const sa::host::World& environment() const override { return environment_; }
-	bool find_body(const std::string& name, BodyId& id) const override
+	bool find_body(const std::string& name, BodyId& id) override
 	{
 		id = 0U;
 		return made_up.has_vehicle && name == "vehicle";
@@ -68,6 +71,27 @@ public:
 		return true;
 	}
 	bool motor_state(MotorId, MotorState&) const override { return false; }
+	std::unique_ptr<sa::IRayCaster> create_ray_caster(BodyId body, const sa::host::MountPose& mount, std::string& error) override
+	{
+		/* every ray ends at a wall at x = WALL */
+		struct Caster final : sa::IRayCaster {
+			const double& x;
+			double mounted;
+			Caster(const double& vehicle_x, double at) : x(vehicle_x), mounted(at) {}
+			bool cast(const sa::Ray *, std::size_t count, double, sa::RayHit *hits, std::string&) override
+			{
+				for (std::size_t i = 0U; i < count; i++) {
+					hits[i].hit = true;
+					hits[i].distance = WALL - x - mounted;
+				}
+				return true;
+			}
+		};
+		if (!made_up.casts_rays) {
+			return IPhysics::create_ray_caster(body, mount, error);
+		}
+		return std::make_unique<Caster>(acceleration_, mount.position_body_m.x);
+	}
 
 private:
 	sa::host::World environment_{};
@@ -75,9 +99,9 @@ private:
 	double acceleration_{0.0};
 };
 
-std::unique_ptr<IPhysics> createPhysics(const std::string& path, std::uint64_t, std::string& error)
+std::unique_ptr<IPhysics> createPhysics(const PhysicsSetup& setup, std::string& error)
 {
-	if (path == "missing") {
+	if (setup.config_path == "missing") {
 		error = "missing: there is no such world";
 		return nullptr;
 	}
@@ -192,6 +216,60 @@ void checkFailure()
 	hako_sensor_link_cleanup(link);
 }
 
+const char *writeLidar(const char *body)
+{
+	static const char *file = "physics-link-sensors.json";
+	std::ofstream("physics-link-lidar.json") << "{\"type\": \"lidar\", \"update_rate\": 500, \"scan_mode\": \"instant\","
+		" \"scan\": {\"horizontal\": {\"samples\": 3, \"min_angle\": -0.5, \"max_angle\": 0.5}},"
+		" \"range\": {\"min\": 0.1, \"max\": 30}}\n";
+	std::ofstream(file) << "{\"sensors\": [{\"name\": \"front\", \"type\": \"lidar\", \"implementation\": \"reference\","
+		" \"config\": \"physics-link-lidar.json\", \"body\": \"" << body << "\", \"mount\": {\"positionM\": [0.5, 0, 0]}}]}\n";
+	return file;
+}
+
+void checkLidar()
+{
+	HakoSensorLink *link = nullptr;
+	std::string errors;
+	HakoRangeScan scan{};
+	float ranges[3] = {};
+	const auto read = [&](std::uint64_t sequence, std::uint32_t capacity = 3U) {
+		return hako_sensor_link_read_range_scan("front", sequence, &scan, ranges, capacity);
+	};
+	check(!hako_sensor_link_has_range_scan("front"), "there is no LiDAR before the start");
+	check(start("world", writeLidar("vehicle"), &link, errors), "it starts: " + errors);
+	check(hako_sensor_link_has_range_scan("front") && !hako_sensor_link_has_range_scan("rear"), "it has its name");
+	check(read(0U) == 0, "no scan before the first step");
+	for (std::uint64_t step = 1U; step <= 40U; step++) {
+		HakoSensorSample sensor{};
+		HakoGpsSample gps{};
+		bool has_gps = false;
+		check(hako_sensor_link_advance(link, (step - 1U) * 1000U), "it advances");
+		check(hako_sensor_link_read(link, (step - 1U) * 1000U, &sensor, &gps, &has_gps), "there is a sample");
+		check(made_up.steps == step, "a scan makes no step");
+		const std::uint64_t scans = step / 2U;		/* a scan every second step */
+		check(read(scans) == 0, "no scan before its time");
+		if (step % 2U == 0U) {
+			const float distance = static_cast<float>(WALL - 0.5 - static_cast<double>(step));
+			check(read(scans - 1U) == 1 && scan.sequence == scans - 1U, "there is scan " + std::to_string(scans - 1U));
+			check(scan.sample_time_ns == step * 1000000U, "it has the time of the step's end");
+			check(scan.horizontal_count == 3U && scan.vertical_count == 1U, "it has the size of the configuration");
+			/* the wall is behind the sensor's shortest range from step 10 on */
+			check(ranges[2] == (distance > 0.1F ? distance : -INFINITY), "the distance is " + std::to_string(ranges[2]));
+		}
+	}
+	check(read(3U) == -1 && read(4U) == 1, "the last 16 scans are kept");
+	check(read(19U, 2U) == -1, "no scan without room for it");
+	hako_sensor_link_cleanup(link);
+	check(!hako_sensor_link_has_range_scan("front") && read(19U) == -1, "no LiDAR after the end");
+
+	check(!start("world", writeLidar("tail"), &link, errors)
+		&& errors.find("sensor front: the physics has no body \"tail\"") != std::string::npos, "no such body: " + errors);
+	made_up.casts_rays = false;
+	check(!start("world", writeLidar("vehicle"), &link, errors)
+		&& errors.find("sensor front: this physics casts no rays") != std::string::npos, "no rays: " + errors);
+}
+
 void checkRefused()
 {
 	const struct {
@@ -243,7 +321,8 @@ int main(int argc, char **argv)
 	case 1: checkOrder(); break;
 	case 2: checkFailure(); break;
 	case 3: checkRefused(); break;
-	default: std::fprintf(stderr, "usage: %s <1|2|3>\n", argv[0]); return 2;
+	case 4: checkLidar(); break;
+	default: std::fprintf(stderr, "usage: %s <1|2|3|4>\n", argv[0]); return 2;
 	}
 	return failures == 0 ? 0 : 1;
 }

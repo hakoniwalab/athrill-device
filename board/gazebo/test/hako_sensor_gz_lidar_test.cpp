@@ -1,6 +1,6 @@
 /*
  * The LiDAR of the Gazebo link, 2D and 3D, against distances worked out from the obstacles' places:
- *   hako_sensor_gz_lidar_test <libhako_sensor_device_gz> <PX4 gazebo models directory> <sensors.json> <work directory>
+ *   hako_sensor_gz_lidar_test <libhako_sensor_device_gz> <PX4 gazebo models directory> <work directory>
  * The vehicle stands on the ground, level and at the origin, with boxes around it; one of
  * them is turned. The expected distance of a ray is that to the nearest box or the ground.
  * SPDX-License-Identifier: MIT
@@ -87,19 +87,29 @@ bool is_about(double measured, double expected)
 	return std::isinf(measured) || std::isinf(expected) ? measured == expected : std::fabs(measured - expected) < 0.05;
 }
 
-bool write_configuration(const std::string& path, const std::string& models, const Sensor& sensor)
+/* The world and, next to it, the sensors with the LiDAR */
+bool write_configuration(const std::string& directory, const std::string& models, const Sensor& sensor)
 {
-	std::ofstream file(path);
-	file << "{\"resourcePath\": \"" << models << "\", \"obstacles\": [";
+	std::ofstream world(directory + "/gz-lidar-test.json");
+	world << "{\"resourcePath\": \"" << models << "\", \"rayStartM\": " << min_range << ", \"obstacles\": [";
 	for (size_t i = 0; i < boxes.size(); i++) {
 		const Box& b = boxes[i];
-		file << (i == 0 ? "" : ", ") << "{\"center\": [" << b.x << ", " << b.y << ", 1.5], \"size\": [" << b.size_x
+		world << (i == 0 ? "" : ", ") << "{\"center\": [" << b.x << ", " << b.y << ", 1.5], \"size\": [" << b.size_x
 			<< ", " << b.size_y << ", 3.0], \"yawDeg\": " << b.yaw_deg << "}";
 	}
-	file << "], \"lidar\": {\"position\": [" << sensor_x << ", " << sensor_y << ", 0.3], \"periodUsec\": 50000, \"samples\": "
-		<< sensor.samples << ", \"channels\": " << sensor.channels << ", \"minElevationDeg\": " << sensor.min_elevation_deg
-		<< ", \"maxElevationDeg\": " << sensor.max_elevation_deg << "}}\n";
-	return file.good();
+	world << "]}\n";
+	std::ofstream lidar(directory + "/gz-lidar-test-lidar.json");
+	lidar.precision(17);
+	lidar << "{\"type\": \"lidar\", \"update_rate\": 20, \"scan_mode\": \"instant\", \"scan\": {\"horizontal\": {\"samples\": "
+		<< sensor.samples << ", \"min_angle\": " << -135.0 * radian << ", \"max_angle\": " << 135.0 * radian
+		<< "}, \"vertical\": {\"samples\": " << sensor.channels << ", \"min_angle\": " << sensor.min_elevation_deg * radian
+		<< ", \"max_angle\": " << sensor.max_elevation_deg * radian << "}}, \"range\": {\"min\": " << min_range
+		<< ", \"max\": " << max_range << "}}\n";
+	/* the mount is in FRD */
+	std::ofstream sensors(directory + "/gz-lidar-test-sensors.json");
+	sensors << "{\"sensors\": [{\"name\": \"lidar\", \"type\": \"lidar\", \"implementation\": \"reference\", \"config\":"
+		" \"gz-lidar-test-lidar.json\", \"mount\": {\"positionM\": [" << sensor_x << ", " << -sensor_y << ", -0.3]}}]}\n";
+	return world.good() && lidar.good() && sensors.good();
 }
 
 /* The vehicle's height is not in the scan: the ground's own distances give the sensor's height. */
@@ -201,10 +211,10 @@ struct Reader {
 /* A vehicle with this LiDAR stands on the ground for a second. */
 void check_sensor(const AthrillDeviceModelOps& ops, const AthrillDeviceModelOps& instance_model, char *argv[], const Sensor& sensor)
 {
-	const std::string configuration = std::string(argv[4]) + "/gz-lidar-test.json";
+	const std::string directory = argv[3];
 	Settings settings{
-		{"HAKO_AIRCRAFT_CONFIG_PATH", configuration},
-		{"HAKO_SENSOR_DEVICE_SENSORS", argv[3]},
+		{"HAKO_AIRCRAFT_CONFIG_PATH", directory + "/gz-lidar-test.json"},
+		{"HAKO_SENSOR_DEVICE_SENSORS", directory + "/gz-lidar-test-sensors.json"},
 		{"HAKO_AIRCRAFT_PHYSICS_STEP_USEC", "500"},
 	};
 	const AthrillDeviceTargetOps target = targetOps();
@@ -220,7 +230,7 @@ void check_sensor(const AthrillDeviceModelOps& ops, const AthrillDeviceModelOps&
 		return reader.ops->range_scan(reader.source, sequence, &scan, ranges.data(), capacity);
 	};
 
-	check(write_configuration(configuration, argv[2], sensor), "writes the configuration");
+	check(write_configuration(directory, argv[2], sensor), "writes the configuration");
 	check(!early.connect("/world/lidar"), "there is no LiDAR without a vehicle");
 	check(ops.create(&args, &vehicle) == 0 && vehicle != nullptr, "creates the vehicle");
 	if (vehicle == nullptr) {
@@ -248,8 +258,8 @@ void check_sensor(const AthrillDeviceModelOps& ops, const AthrillDeviceModelOps&
 
 int main(int argc, char *argv[])
 {
-	if (argc != 5) {
-		std::fprintf(stderr, "usage: %s <libhako_sensor_device_gz> <models> <sensors.json> <work directory>\n", argv[0]);
+	if (argc != 4) {
+		std::fprintf(stderr, "usage: %s <libhako_sensor_device_gz> <models> <work directory>\n", argv[0]);
 		return 2;
 	}
 	void *library = dlopen(argv[1], RTLD_NOW | RTLD_LOCAL);
