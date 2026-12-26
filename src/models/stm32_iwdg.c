@@ -27,6 +27,7 @@
  * SPDX-License-Identifier: MIT
  */
 #include "models.h"
+#include "tick_request.h"
 #include "athrill_clock_rate.h"
 
 #include <stdio.h>
@@ -50,6 +51,8 @@
 typedef struct {
 	const AthrillDeviceTargetOps *target_ops;
 	void *target;
+	const AthrillDeviceResourceOps *resources;
+	void *resource_context;
 	uint64 reg_base;
 	uint64 reg_size;
 	AthrillClockRate rate;
@@ -121,6 +124,7 @@ static sint32 iwdg_write(void *instance, uint64 address, uint32 size, uint64 val
 	if (address < w->reg_base || address + size > w->reg_base + w->reg_size) {
 		return -1;
 	}
+	athrill_model_request_tick(w->resources, w->resource_context);	/* a key starts or reloads the countdown */
 	offset = address - w->reg_base;
 	switch (offset) {
 	case IWDG_KR:
@@ -221,8 +225,10 @@ static void iwdg_destroy(void *instance)
 
 static sint32 iwdg_connect(void *instance, const AthrillDeviceConnectArgs *args)
 {
-	(void)instance;
-	(void)args;
+	Iwdg *w = instance;
+
+	w->resources = args->resources;
+	w->resource_context = args->context;
 	return 0;
 }
 
@@ -248,6 +254,7 @@ static sint32 iwdg_tick(void *instance, uint64 now, AthrillDeviceTickResult *res
 {
 	Iwdg *w = instance;
 
+	result->contract = ATHRILL_DEVICE_TICK_DEADLINE;	/* only the underflow does anything */
 	if (w->enabled && !w->fired) {
 		if (now >= w->deadline) {
 			w->fired = TRUE;

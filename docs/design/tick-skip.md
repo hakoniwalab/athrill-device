@@ -189,3 +189,27 @@ Athrill STM32 on one Mac, nothing else running, 2 runs each (the spread was at m
 Tick skip alone, (2) to (3), is 11% for the PX4 bench and 18 to 23% for ArduCopter. With step 4, ArduCopter spin-halt gains 15% from tick skip, against 10% after step 3.
 
 athrill-device ctest: 664/664 with the build option ON and OFF.
+
+### Step 5 (the rest of the Pixhawk 4 board, and quiet rounds)
+
+A count over 24 virtual seconds of PX4 flying with its sensors showed 8.9 million rounds. Twelve models reported no contract, so each was called in every round: 114 million calls.
+
+These models now report a contract:
+
+| Model | Contract | Asks for a tick |
+|---|---|---|
+| MS5611, IST8310 | `NONE` | – |
+| ICM-20689, BMI055 | `DEADLINE`: the next data-ready pulse | on a register write from the SPI bus |
+| u-blox M8 | `DEADLINE`: the next measurement | after a UBX message, which may change a rate |
+| STM32 IWDG | `DEADLINE`: the underflow | on a register write |
+| STM32 I2C | `DEADLINE` without an event while no enabled flag is set; `EVERY` while one is | on every register access |
+| STM32F7 SDMMC | `DEADLINE`: the end of the transfer, while no enabled flag is set; `EVERY` while one is | on every register access |
+| Hakoniwa sensor device | `DEADLINE`: the time of the sample it holds; `EVERY` while it waits for one | – |
+
+The STM32H7 SDMMC and the chips of the other boards report nothing yet and stay `EVERY`.
+
+**Quiet rounds.** When every model reported a contract in a round and none asked for a tick since, the runtime keeps the earliest of their times. Until then a round returns at once, with the remaining interval, instead of passing over each model.
+
+The same flight then made 8.4 million calls. In 18% of the rounds nothing was looked at. Most of the others had a UART that was sending, which is still `EVERY`.
+
+**Test** (`tests/test_tick_skip_board.c`, `tick-skip-board`): the whole Pixhawk 4 board, twice, one ticking everything and one skipping. Both get the same 48 random scripts of 400 steps through the registers of the SPI, I2C, SDMMC, USART, IWDG, GPIO and EXTI blocks. Values read, interrupts with their times and every tick's result must be the same. Ten mutations (a model that does not ask, a high line reported as `DEADLINE`, a quiet round kept after a request or with an `EVERY` model) each make it fail. The Hakoniwa sensor device is not on that board: the flights below cover it.

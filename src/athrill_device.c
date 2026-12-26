@@ -191,6 +191,10 @@ struct AthrillDeviceRuntime {
 	uint32 *tick_active;
 	uint32 tick_active_count;
 	std_bool tick_active_valid;
+	/* every model reported a contract and none asked for a tick since: before tick_quiet_due (UINT64
+	 * max: no event at all) a round would skip all of them */
+	std_bool tick_quiet;
+	uint64 tick_quiet_due;
 #endif
 };
 
@@ -2282,6 +2286,7 @@ static void request_dependents(NodeRecord *node)
 
 	for (i = 0U; i < node->tick_dependent_count; i++) {
 		node->runtime->nodes[node->tick_dependents[i]].tick_requested = TRUE;
+		node->runtime->tick_quiet = FALSE;
 	}
 }
 
@@ -2313,6 +2318,7 @@ static void resource_request_tick(void *context)
 	NodeRecord *node = context;
 
 	node->tick_requested = TRUE;
+	node->runtime->tick_quiet = FALSE;
 	request_dependents(node);
 #else
 	(void)context;
@@ -3561,6 +3567,7 @@ sint32 athrill_device_reset(AthrillDeviceRuntime *runtime)
 	}
 #ifdef ATHRILL_DEVICE_TICK_SKIP
 	runtime->tick_active_valid = FALSE;
+	runtime->tick_quiet = FALSE;
 #endif
 	return 0;
 }
@@ -3615,6 +3622,7 @@ static sint32 tick_one(NodeRecord *node, uint64 now,
 		}
 	} else {
 		node->tick_contract = ATHRILL_DEVICE_TICK_EVERY;
+		node->runtime->tick_quiet = FALSE;
 	}
 #endif
 	if (one.next_event_interval < result->next_event_interval) {
@@ -3656,16 +3664,26 @@ static sint32 tick_models(AthrillDeviceRuntime *runtime, uint64 now, AthrillDevi
 	result->can_skip = TRUE;
 #ifdef ATHRILL_DEVICE_TICK_SKIP
 	if (runtime->tick_skip) {
+		if (runtime->tick_quiet && (now < runtime->tick_quiet_due)) {
+			if (runtime->tick_quiet_due != ATHRILL_DEVICE_NO_EVENT) {
+				result->next_event_interval = runtime->tick_quiet_due - now;
+			}
+			return 0;
+		}
 		if (!runtime->tick_active_valid) {
 			tick_active_build(runtime);
 		}
 		if (runtime->tick_active_valid) {
+			runtime->tick_quiet = TRUE;	/* until a model is EVERY or asks for a tick */
 			/* the same order without the NONE nodes, which tick_one() would pass over */
 			for (i = 0U; i < runtime->tick_active_count; i++) {
 				if (tick_one(&runtime->nodes[runtime->tick_active[i]], now, result) != 0) {
+					runtime->tick_quiet = FALSE;
 					return -1;
 				}
 			}
+			runtime->tick_quiet_due = (result->next_event_interval == ATHRILL_DEVICE_NO_EVENT) ?
+				ATHRILL_DEVICE_NO_EVENT : (now + result->next_event_interval);
 			return 0;
 		}
 	}
