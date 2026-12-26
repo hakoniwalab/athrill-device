@@ -32,12 +32,16 @@ jobs:
             # on; if libyaml-dev really can't be installed, the install fails the job.
             sudo apt-get update -qq -o Acquire::Retries=3 \
               || echo "::warning::apt-get update reported errors (see above); installing libyaml-dev anyway"
-            sudo apt-get install -y -qq -o Acquire::Retries=3 libyaml-dev pkg-config
+            sudo apt-get install -y -qq -o Acquire::Retries=3 libyaml-dev pkg-config nlohmann-json3-dev
           else
-            brew install libyaml pkg-config || true
+            brew install libyaml pkg-config nlohmann-json || true
           fi
+      - name: hakoniwa-sensor-adapter (the sensor host's test)
+        run: |
+          git clone -q https://github.com/hakoniwalab/hakoniwa-sensor-adapter.git build-deps/hakoniwa-sensor-adapter
+          git -C build-deps/hakoniwa-sensor-adapter checkout -q "$(awk '$1 == "hakoniwa-sensor-adapter" { print $2 }' board/gazebo/versions.txt)"
       - name: Configure
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=${{ matrix.build-type }} -DATHRILL_DEVICE_ENABLE_TICK_SKIP=${{ matrix.tick-skip }}
+        run: cmake -S . -B build -DHAKONIWA_SENSOR_ADAPTER_DIR="$PWD/build-deps/hakoniwa-sensor-adapter" -DCMAKE_BUILD_TYPE=${{ matrix.build-type }} -DATHRILL_DEVICE_ENABLE_TICK_SKIP=${{ matrix.tick-skip }}
       - name: Build
         run: cmake --build build --parallel
       - name: Test

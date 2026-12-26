@@ -587,6 +587,42 @@ if(BUILD_TESTING)
   add_test(NAME ADV-SENSOR-HOST-003.T3 COMMAND test_sensor_period_check)
   add_test(NAME ADV-SENSOR-HOST-003.T4 COMMAND test_sensor_period_check)
   add_test(NAME ADV-SENSOR-HOST-005.T1 COMMAND test_sensor_period_check)
+  # The sensor host's choice of implementations, with made-up ones. It needs hakoniwa-sensor-adapter
+  # (its loader) and nlohmann/json.
+  set(HAKONIWA_SENSOR_ADAPTER_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../hakoniwa-sensor-adapter"
+      CACHE PATH "hakoniwa-sensor-adapter source tree, for the sensor host's test")
+  find_path(HAKO_NLOHMANN_JSON_INCLUDE_DIR nlohmann/json.hpp PATHS /usr/local/hakoniwa/include)
+  if(HAKO_NLOHMANN_JSON_INCLUDE_DIR AND
+     EXISTS "${HAKONIWA_SENSOR_ADAPTER_DIR}/src/host/implementation_loader.cpp")
+    enable_language(CXX)
+    foreach(fake built_in one two)
+      if(fake STREQUAL "built_in")
+        add_library(fake_sensors_${fake} STATIC tests/fake_sensor_implementation.cpp)
+      else()
+        add_library(fake_sensors_${fake} MODULE tests/fake_sensor_implementation.cpp)
+      endif()
+      target_include_directories(fake_sensors_${fake} PRIVATE "${HAKONIWA_SENSOR_ADAPTER_DIR}/include")
+      target_compile_features(fake_sensors_${fake} PRIVATE cxx_std_17)
+      target_compile_definitions(fake_sensors_${fake} PRIVATE FAKE_${fake})
+    endforeach()
+    add_executable(test_sensor_host_implementations tests/test_sensor_host_implementations.cpp
+      board/common/src/hako_sensor_host_runtime.cpp board/common/src/hako_sensor_period_check.c
+      "${HAKONIWA_SENSOR_ADAPTER_DIR}/src/host/sensor_host.cpp"
+      "${HAKONIWA_SENSOR_ADAPTER_DIR}/src/host/sensor_log.cpp"
+      "${HAKONIWA_SENSOR_ADAPTER_DIR}/src/host/implementation_loader.cpp")
+    target_include_directories(test_sensor_host_implementations PRIVATE board/common/src board/common/include
+      "${HAKONIWA_SENSOR_ADAPTER_DIR}/include" "${HAKO_NLOHMANN_JSON_INCLUDE_DIR}")
+    target_compile_features(test_sensor_host_implementations PRIVATE cxx_std_17)
+    target_compile_definitions(test_sensor_host_implementations PRIVATE
+      "HAKO_SENSOR_DEVICE_IMPLEMENTATION_LIST=HAKO_SENSOR_DEVICE_IMPLEMENTATION(built_in)")
+    target_link_libraries(test_sensor_host_implementations PRIVATE fake_sensors_built_in ${CMAKE_DL_LIBS})
+    foreach(number 1 2 3)
+      add_test(NAME ADV-SENSOR-HOST-006.T${number} COMMAND test_sensor_host_implementations ${number}
+        $<TARGET_FILE:fake_sensors_one> $<TARGET_FILE:fake_sensors_two>)
+    endforeach()
+  else()
+    message(STATUS "ADV-SENSOR-HOST-006 is not tested: set HAKONIWA_SENSOR_ADAPTER_DIR and HAKO_NLOHMANN_JSON_INCLUDE_DIR")
+  endif()
   add_executable(test_board_register_blocks tests/test_board_register_blocks.c)
   target_compile_definitions(test_board_register_blocks PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES
     PIXHAWK4_DTB="${CMAKE_CURRENT_SOURCE_DIR}/boards/pixhawk4/pixhawk4.dtb"
