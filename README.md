@@ -134,6 +134,8 @@ cmake --build build-stm32-inproc -j
 This produces `libhako_sensor_device_inproc.dylib` beside the default library and copies its two runtime release
 dependencies beside it. Add `-DHAKO_SENSOR_DEVICE_BUILD_INPROC_MOTOR=ON` for
 `libhako_sensor_device_inproc_motor.dylib`, which also gives the aircraft's rotor state to the DShot ESCs.
+With `-DHAKO_SENSOR_DEVICE_SENSOR_HOST=ON` as well, `libhako_sensor_device_drone.dylib` is built too: Hakoniwa Drone's
+physics behind the common interface of [docs/physics-interface.md](docs/physics-interface.md).
 
 On all platforms, CMake searches for `nlohmann/json.hpp` in the Drone source tree and in standard include paths,
 including the Hakoniwa Core install on `CMAKE_PREFIX_PATH`. Set the `HAKO_NLOHMANN_JSON_INCLUDE_DIR` cache variable

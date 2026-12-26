@@ -229,7 +229,8 @@ if(HAKO_SENSOR_DEVICE_BUILD_INPROC)
       "${HAKO_DRONE_SOURCE_DIR}/thirdparty/glm"
       "${HAKO_PDU_REGISTRY_DIR}/pdu/types")
     target_compile_features(${target} PRIVATE cxx_std_17)
-    target_compile_definitions(${target} PRIVATE HAKO_ENABLE_SENSOR_MODEL_V2 HAKO_SENSOR_DEVICE_DRONE)
+    target_compile_definitions(${target} PRIVATE HAKO_ENABLE_SENSOR_MODEL_V2
+      $<IF:$<BOOL:$<TARGET_PROPERTY:HAKO_PHYSICS>>,HAKO_SENSOR_DEVICE_PHYSICS,HAKO_SENSOR_DEVICE_DRONE>)
     if(MSVC)
       target_compile_options(${target} PRIVATE /utf-8)
     endif()
@@ -320,6 +321,32 @@ if(HAKO_SENSOR_DEVICE_BUILD_INPROC)
     configure_hako_dual_abi_target(hako_sensor_device_inproc_motor "${HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION}")
     set_target_properties(hako_sensor_device_inproc_motor PROPERTIES
       C_VISIBILITY_PRESET hidden CXX_VISIBILITY_PRESET hidden)
+  endif()
+
+  if(HAKO_SENSOR_DEVICE_SENSOR_HOST AND HAKO_SENSOR_DEVICE_BUILD_INPROC_MOTOR)
+    # Hakoniwa Drone's physics behind the common interface (src/hako_physics.hpp); every value of a
+    # sensor comes from the sensor instances (docs/physics-interface.md).
+    add_library(hako_sensor_device_drone SHARED
+      src/hako_sensor_device_model.c
+      src/hako_sensor_physics_module.c
+      src/hako_sensor_history.c
+      src/hako_sensor_registers_model.c
+      src/hako_sensor_instance_model.c
+      src/hako_sensor_device_exdev.c
+      src/hako_sensor_period_check.c
+      src/hako_sensor_device_link_physics.cpp
+      ../hakoniwa-drone/src/hakoniwa_drone_physics.cpp
+      src/hako_sensor_device_publish.cpp
+      src/hako_sensor_rotor_fault.c)
+    set_target_properties(hako_sensor_device_drone PROPERTIES HAKO_PHYSICS ON
+      C_VISIBILITY_PRESET hidden CXX_VISIBILITY_PRESET hidden)
+    target_link_libraries(hako_sensor_device_drone PRIVATE hakoniwa-core::shakoc)
+    target_include_directories(hako_sensor_device_drone PRIVATE
+      "${CMAKE_CURRENT_LIST_DIR}/../../include" "${CMAKE_CURRENT_LIST_DIR}/include" src)
+    configure_hako_inproc_target(hako_sensor_device_drone)
+    target_compile_definitions(hako_sensor_device_drone PRIVATE
+      HAKO_SENSOR_DEVICE_INPROC HAKO_SENSOR_DEVICE_MOTOR_STATUS ATHRILL_DEVICE_STANDALONE_TYPES)
+    configure_hako_dual_abi_target(hako_sensor_device_drone)
   endif()
 
   add_executable(hako_sensor_inproc_test

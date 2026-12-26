@@ -476,6 +476,11 @@ bool SensorHostRuntime::find(const char *name, const char **type, uint32_t *inde
 	return false;
 }
 
+const char *SensorHostRuntime::type(uint32_t index) const
+{
+	return state_->sensors.at(index).type.c_str();
+}
+
 bool SensorHostRuntime::read(uint32_t index, HakoSensorSample *sensor, HakoGpsSample *gps,
 	bool *has_gps) const
 {

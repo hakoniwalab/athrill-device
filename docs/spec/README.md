@@ -11,6 +11,7 @@
 - [esc](items-esc.md)
 - [gpio](items-gpio.md)
 - [i2c](items-i2c.md)
+- [physics](items-physics.md)
 - [pwm](items-pwm.md)
 - [scenario](items-scenario.md)
 - [sd](items-sd.md)

@@ -28,6 +28,8 @@ public:
 	void prepare(uint64_t sample_time_usec);
 	void latch();
 	bool find(const char *name, const char **type, uint32_t *index) const;
+	/* The type of the instance that read takes */
+	const char *type(uint32_t index) const;
 	bool read(uint32_t index, HakoSensorSample *sensor, HakoGpsSample *gps,
 		bool *has_gps) const;
 	bool reportPeriod(uint32_t index, uint32_t kind, uint64_t period_ns);
