@@ -6,6 +6,7 @@
  * SPDX-License-Identifier: MIT
  */
 #include "raspimouse_world.h"
+#include "athrill_physics.h"
 #include "test_check.h"
 
 #include <math.h>
@@ -17,11 +18,11 @@
 #define STEPS_MAX 4096U
 
 extern const AthrillDevicePlugin athrill_device_plugin_v1;
+const AthrillPhysicsModule *athrill_physics_module(void);
 
 struct RaspimouseWorld {
 	uint32 step_usec;
 	uint32 steps;
-	uint32 resets;
 	sint32 result;
 	double speeds[STEPS_MAX][RASPIMOUSE_WHEELS];
 	uint32 sensors;
@@ -64,12 +65,6 @@ void raspimouse_world_close(RaspimouseWorld *w)
 uint32 raspimouse_world_step_usec(const RaspimouseWorld *w)
 {
 	return w->step_usec;
-}
-sint32 raspimouse_world_reset(RaspimouseWorld *w)
-{
-	w->steps = 0U;
-	w->resets++;
-	return 0;
 }
 sint32 raspimouse_world_step(RaspimouseWorld *w, const double speeds[RASPIMOUSE_WHEELS])
 {
@@ -227,6 +222,7 @@ static std_bool near(double a, double b)
 static void restart(void)
 {
 	TEST_CHECK(m->reset(dev) == 0);
+	world.steps = 0U;
 	set(DIR_L, FALSE);
 	set(DIR_R, TRUE);
 	set(ENABLE, TRUE);
@@ -356,7 +352,9 @@ static void test_pause_and_reset(void)
 	run(MS * 5U);
 	TEST_CHECK(near(angle(RASPIMOUSE_LEFT), 2.0 * STEP_ANGLE));
 	restart();
+	run(MS * 2U);
 	TEST_CHECK(m->reset(dev) == 0);
+	TEST_CHECK(world.steps == 2U);		/* the world does not start again */
 	edges_at(CLOCK_L, 3U, 100000U, TRUE);
 	run(MS * 12U);
 	TEST_CHECK(near(angle(RASPIMOUSE_LEFT), 0.0));
@@ -492,6 +490,62 @@ static void test_reflections(void)
 	TEST_CHECK(create() == -1);
 }
 
+/*
+ * athrill3 --physics: the world makes its steps when the conductor comes, with the
+ * angles that they would have had without it, however long the cycle is.
+ */
+static void test_conductor(uint32 cycle_ms)
+{
+	static double alone[64][RASPIMOUSE_WHEELS];
+	const AthrillPhysicsModule *physics = athrill_physics_module();
+	AthrillSimTime boundary = { 0U };
+	uint32 count;
+	uint32 i;
+
+	now = 0U;
+	restart();
+	edges_at(CLOCK_L, 30U, 70000U, TRUE);
+	run(MS * 3U);
+	count = world.steps;
+	TEST_CHECK(count == 24U);
+	memcpy(alone, world.speeds, count * sizeof(alone[0]));
+	m->destroy(dev);
+
+	TEST_CHECK(physics->open((uint64_t)cycle_ms * 1000000U) == 1);
+	TEST_CHECK(physics->ready() == 0);		/* no mouse yet */
+	TEST_CHECK(create() == 0 && connect() == 0);
+	TEST_CHECK(physics->ready() == 1);
+	now = 0U;
+	restart();
+	physics->work(boundary);
+	TEST_CHECK(world.steps == 0U);
+	for (i = 1U; i <= 24U; i++) {
+		uint64 end = (uint64)i * MS;
+
+		while (now < end) {			/* an edge each 0.7 ms, 30 of them */
+			uint64 edge = ((now / 70000U) + 1U) * 70000U;
+
+			if ((edge > end) || (edge > (30U * 70000U))) {
+				now = end;
+				break;
+			}
+			now = edge;
+			(void)tick();
+			set(CLOCK_L, TRUE);
+			set(CLOCK_L, FALSE);
+		}
+		TEST_CHECK(tick() == MS);
+		TEST_CHECK(world.steps == (((i - 1U) / cycle_ms) * cycle_ms));
+		if ((i % cycle_ms) == 0U) {
+			boundary.ns = (uint64_t)i * 1000000U;
+			physics->work(boundary);
+			TEST_CHECK(world.steps == i);
+		}
+	}
+	TEST_CHECK(memcmp(alone, world.speeds, count * sizeof(alone[0])) == 0);
+	physics->close();
+}
+
 int main(void)
 {
 	const AthrillDevicePlugin *plugin = &athrill_device_plugin_v1;
@@ -521,7 +575,12 @@ int main(void)
 	test_pause_and_reset();
 	test_failures();
 	test_reflections();
-	TEST_CHECK(world.resets != 0U);
+	distance_count = 0U;
+	microvolt_count = 0U;
+	TEST_CHECK(create() == 0 && connect() == 0);
+	test_conductor(1U);
+	test_conductor(4U);
+	m->destroy(dev);
 	printf("raspimouse body: ok\n");
 	return 0;
 }

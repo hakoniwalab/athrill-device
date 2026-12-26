@@ -22,7 +22,12 @@
  *
  * The world makes a step when its time is over, with the angle that the motors
  * have turned in that time. Edges and the world's steps are taken in the order
- * of their times, whichever this model hears of first.
+ * of their times, whichever this model hears of first. A reset of the machine
+ * leaves the mouse where it is in the world.
+ *
+ * With athrill3 --physics the conductor lets the world make its steps, while all
+ * machines wait. The angles of the steps that are over by then are kept until it
+ * comes, so no command is late; the distances are those of the last cycle's end.
  *
  * With the table of the reflections the node offers four analog inputs, those of
  * raspimouse_world.h, for athrill,raspimouse-light-sensors. Between two distances
@@ -34,11 +39,17 @@
  */
 #include "raspimouse_world.h"
 #include "athrill_clock_rate.h"
+#include "hako_sensor_physics_module.h"
 
 #include <math.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <pthread.h>
+#endif
 
 #define TWO_PI 6.283185307179586
 #define SLOWEST_STEPS_HZ 100U
@@ -62,11 +73,18 @@ typedef struct {
 	double microvolts;
 } Reflection;
 
+/* What the motors have done in a step of the world */
+typedef struct {
+	double speeds[RASPIMOUSE_WHEELS];
+} WorldStep;
+
 typedef struct Body {
+	struct Body *next;		/* in `bodies` */
 	const AthrillDeviceTargetOps *target_ops;
 	void *target;
 	const AthrillDeviceNode *node;
 	RaspimouseWorld *world;
+	AthrillClockRate rate;
 	uint64 world_clocks;		/* the length of the world's step */
 	uint64 next_world_step;
 	uint64 longest_step;		/* in clocks */
@@ -74,9 +92,24 @@ typedef struct Body {
 	std_bool enabled;
 	std_bool failed;
 	Motor motors[RASPIMOUSE_WHEELS];
+	WorldStep *due;			/* athrill3 --physics: the steps that the world has still to make */
+	uint32 due_count;
+	uint32 due_room;
 	uint32 reflection_count;
 	Reflection reflections[REFLECTIONS_MAX];
 } Body;
+
+/* All mice of the process, for the conductor. Machines may be made in threads of their own. */
+static Body *bodies;
+#ifdef _WIN32
+static SRWLOCK bodies_mutex = SRWLOCK_INIT;
+#define bodies_lock() AcquireSRWLockExclusive(&bodies_mutex)
+#define bodies_unlock() ReleaseSRWLockExclusive(&bodies_mutex)
+#else
+static pthread_mutex_t bodies_mutex = PTHREAD_MUTEX_INITIALIZER;
+#define bodies_lock() pthread_mutex_lock(&bodies_mutex)
+#define bodies_unlock() pthread_mutex_unlock(&bodies_mutex)
+#endif
 
 static void turn_until(Motor *m, uint64 now)
 {
@@ -88,24 +121,74 @@ static void turn_until(Motor *m, uint64 now)
 	m->turned_to = now;
 }
 
-/* The world makes the steps that are due. */
+static void make_step(Body *b, const WorldStep *step)
+{
+	if (!b->failed && (raspimouse_world_step(b->world, step->speeds) != 0)) {
+		b->failed = TRUE;
+	}
+}
+
+static void keep_step(Body *b, const WorldStep *step)
+{
+	if (b->due_count == b->due_room) {
+		WorldStep *due = realloc(b->due, (b->due_room + 16U) * sizeof(*due));
+
+		if (due == NULL) {
+			b->failed = TRUE;
+			return;
+		}
+		b->due = due;
+		b->due_room += 16U;
+	}
+	b->due[b->due_count] = *step;
+	b->due_count++;
+}
+
+/* The steps of the world that are over: it makes them now, or when the conductor comes. */
 static void world_until(Body *b, uint64 now)
 {
 	double seconds = (double)raspimouse_world_step_usec(b->world) * 1e-6;
-	double speeds[RASPIMOUSE_WHEELS];
+	WorldStep step;
 	uint32 i;
 
 	while (!b->failed && (b->next_world_step <= now)) {
 		for (i = 0U; i < RASPIMOUSE_WHEELS; i++) {
 			turn_until(&b->motors[i], b->next_world_step);
-			speeds[i] = b->motors[i].turned / seconds;
+			step.speeds[i] = b->motors[i].turned / seconds;
 			b->motors[i].turned = 0.0;
 		}
-		if (raspimouse_world_step(b->world, speeds) != 0) {
-			b->failed = TRUE;
+		if (hako_sensor_physics_cycle_usec() != 0U) {
+			keep_step(b, &step);
+		} else {
+			make_step(b, &step);
 		}
 		b->next_world_step += b->world_clocks;
 	}
+}
+
+/*
+ * The conductor's cycle begins; all machines wait. The end does not matter: the motors have not turned yet.
+ * This is the conductor's thread, in which the target's functions must not be called.
+ */
+uint32 hako_sensor_device_take_on(uint64 begin_usec, uint64 end_usec)
+{
+	uint32 count = 0U;
+	Body *b;
+
+	for (b = bodies; b != NULL; b = b->next) {
+		uint32 i;
+
+		count++;
+		if (begin_usec == end_usec) {
+			continue;
+		}
+		world_until(b, athrill_clock_at_usec_up(b->rate, begin_usec));
+		for (i = 0U; i < b->due_count; i++) {
+			make_step(b, &b->due[i]);
+		}
+		b->due_count = 0U;
+	}
+	return count;
 }
 
 static void motor_step(Motor *m, uint64 now)
@@ -267,19 +350,43 @@ static sint32 read_properties(Body *b)
 /* The world's steps have to end at a clock of the target. */
 static sint32 find_world_clocks(Body *b)
 {
-	AthrillClockRate rate = { b->target_ops->time_frequency_hz(b->target) };
 	uint64_t rest = 0U;
 
-	b->world_clocks = athrill_clocks_of_counts_rest(rate, raspimouse_world_step_usec(b->world),
+	b->rate.hz = b->target_ops->time_frequency_hz(b->target);
+	b->world_clocks = athrill_clocks_of_counts_rest(b->rate, raspimouse_world_step_usec(b->world),
 		ATHRILL_USEC_PER_SECOND, &rest);
-	b->longest_step = athrill_clocks_of_counts(rate, 1U, SLOWEST_STEPS_HZ);
+	b->longest_step = athrill_clocks_of_counts(b->rate, 1U, SLOWEST_STEPS_HZ);
 	return ((b->world_clocks != 0U) && (rest == 0U)) ? 0 : -1;
+}
+
+static void add_body(Body *b)
+{
+	bodies_lock();
+	b->next = bodies;
+	bodies = b;
+	bodies_unlock();
+}
+
+static void remove_body(const Body *b)
+{
+	Body **link = &bodies;
+
+	bodies_lock();
+	while ((*link != NULL) && (*link != b)) {
+		link = &(*link)->next;
+	}
+	if (*link != NULL) {
+		*link = b->next;
+	}
+	bodies_unlock();
 }
 
 static void body_destroy(void *instance)
 {
 	Body *b = instance;
 
+	remove_body(b);
+	free(b->due);
 	if (b->world != NULL) {
 		raspimouse_world_close(b->world);
 	}
@@ -327,6 +434,7 @@ static sint32 body_create(const AthrillDeviceCreateArgs *args, void **instance)
 		body_destroy(b);
 		return -1;
 	}
+	add_body(b);
 	*instance = b;
 	return 0;
 }
@@ -387,7 +495,7 @@ static sint32 body_reset(void *instance)
 		m->step_end = now;
 		m->turned = 0.0;
 	}
-	return raspimouse_world_reset(b->world);
+	return 0;
 }
 
 static sint32 body_tick(void *instance, uint64 now, AthrillDeviceTickResult *result)
@@ -416,6 +524,20 @@ static const char *const body_compatibles[] = { "athrill,raspimouse-body" };
 static const AthrillDeviceModelRegistration body_models[] = {
 	{ body_compatibles, 1U, &body_model }
 };
+
+#if defined(_WIN32)
+__declspec(dllexport)
+#elif defined(__GNUC__)
+__attribute__((visibility("default")))
+#endif
+const uint32 athrill_device_plugin_multi_instance_v1 = 1U;
+
+#if defined(_WIN32)
+__declspec(dllexport)
+#elif defined(__GNUC__)
+__attribute__((visibility("default")))
+#endif
+const uint32 athrill_device_plugin_process_state_v1 = 1U;
 
 #if defined(_WIN32)
 __declspec(dllexport)
