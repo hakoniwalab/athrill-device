@@ -523,6 +523,7 @@ static sint32 linked_tick(HakoSensorModel *model, uint64 now,
 				next = extension_deadline(model, now, next);
 #endif
 				result->next_event_interval = next - now;
+				result->contract = ATHRILL_DEVICE_TICK_DEADLINE;
 				return 0;
 			}
 		}
@@ -540,6 +541,8 @@ static sint32 linked_tick(HakoSensorModel *model, uint64 now,
 			next = extension_deadline(model, now, next);
 #endif
 			result->next_event_interval = next - now;
+			/* the sample is here already: nothing happens before its time */
+			result->contract = ATHRILL_DEVICE_TICK_DEADLINE;
 			return 0;
 		}
 		latch_sample(model, next);

@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 #include "models.h"
+#include "tick_request.h"
 #include "chip_rates.h"
 #include "imu_filter.h"
 #include "mount_rotation.h"
@@ -439,6 +440,7 @@ static void write_register(Bmi055 *chip, uint8 address, uint8 value)
 	std_bool was_on = fifo_on(chip);
 	uint8 fifo_config_0 = chip->kind == BMI055_ACCEL ?
 		REG_ACC_FIFO_CONFIG_0 : REG_GYR_FIFO_CONFIG_0;
+	athrill_model_request_tick(chip->gpio_resources, chip->gpio_context);
 	if (address == REG_SOFTRESET && value == SOFTRESET_VALUE) {
 		reset_registers(chip);
 		apply_rate(chip);
@@ -596,6 +598,8 @@ static sint32 tick(void *instance, uint64 now,
 	uint64 period;
 	result->next_event_interval = ATHRILL_DEVICE_NO_EVENT;
 	result->can_skip = TRUE;
+	/* only the next data-ready pulse does anything; a register write asks for a tick */
+	result->contract = ATHRILL_DEVICE_TICK_DEADLINE;
 	(void)chip->gpio_resources->gpio_drive(chip->gpio_context, chip->data_ready, TRUE);
 	if (!fifo_on(chip) || !interrupt_enabled(chip)) {
 		return 0;

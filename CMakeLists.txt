@@ -912,6 +912,12 @@ if(BUILD_TESTING)
   add_test(NAME stm32-uart-console-input COMMAND test_tick_skip console-input)
   add_test(NAME tick-skip-contract
     COMMAND test_tick_skip contract $<TARGET_FILE:test_tick_skip_plugin>)
+  add_executable(test_tick_skip_board tests/test_tick_skip_board.c)
+  target_compile_definitions(test_tick_skip_board PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES
+    PIXHAWK4_DTB="${CMAKE_CURRENT_SOURCE_DIR}/boards/pixhawk4/pixhawk4.dtb")
+  target_include_directories(test_tick_skip_board PRIVATE tests)
+  target_link_libraries(test_tick_skip_board PRIVATE athrill_device)
+  add_test(NAME tick-skip-board COMMAND test_tick_skip_board)
 
   add_library(test_esc_fault_plugin MODULE tests/test_esc_fault_plugin.c)
   target_compile_definitions(test_esc_fault_plugin PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)

@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 #include "models.h"
+#include "tick_request.h"
 #include "athrill_clock_rate.h"
 
 #include <stdlib.h>
@@ -226,6 +227,7 @@ static sint32 receive_byte(void *instance, uint8 data)
 	if (ck_a == gps->frame[length + 6U] &&
 	    ck_b == gps->frame[length + 7U]) {
 		handle(gps, gps->frame[2], gps->frame[3], &gps->frame[6], length);
+		athrill_model_request_tick(gps->resources, gps->resource_context);	/* a rate may have changed */
 	}
 	gps->frame_len = 0U;
 	return 0;
@@ -366,6 +368,7 @@ static sint32 tick(void *instance, uint64 now,
 	uint64 period;
 	result->next_event_interval = ATHRILL_DEVICE_NO_EVENT;
 	result->can_skip = TRUE;
+	result->contract = ATHRILL_DEVICE_TICK_DEADLINE;	/* only a measurement does anything */
 	if (gps->pvt_rate == 0U && gps->dop_rate == 0U) {
 		gps->next_clock = 0U;
 		return 0;

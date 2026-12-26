@@ -27,6 +27,7 @@
  * SPDX-License-Identifier: MIT
  */
 #include "models.h"
+#include "tick_request.h"
 #include "athrill_protocol_i2c.h"
 
 #include <stdio.h>
@@ -88,6 +89,8 @@ typedef struct {
 typedef struct {
 	const AthrillDeviceTargetOps *target_ops;
 	void *target;
+	const AthrillDeviceResourceOps *resources;
+	void *resource_context;
 	uint32 base;
 	AthrillDeviceIrqLine irq_event;
 	AthrillDeviceIrqLine irq_error;	/* connected, never raised: no bus errors */
@@ -331,6 +334,7 @@ static sint32 i2c_read(void *instance, uint64 address, uint32 size, uint64 *resu
 	 * register read ends the CPU batch so that the next instruction sees the
 	 * effect, on every board (the register's meaning decides, not the SoC). */
 	b->target_ops->end_batch(b->target);
+	athrill_model_request_tick(b->resources, b->resource_context);
 	offset = ((uint32)address - b->base) & ~3U;
 	shift = 8U * (((uint32)address - b->base) & 3U);
 	switch (offset) {
@@ -364,6 +368,7 @@ static sint32 i2c_write(void *instance, uint64 address, uint32 size, uint64 inpu
 	shift = 8U * (((uint32)address - b->base) & 3U);
 	mask = ((size >= 4U) ? 0xFFFFFFFFU : ((1U << (8U * size)) - 1U)) << shift;
 	value = ((uint32)input << shift) & mask;
+	athrill_model_request_tick(b->resources, b->resource_context);
 	switch (offset) {
 	case I2C_TXDR:
 		if (b->active && !b->reading && ((*reg(b, I2C_ISR) & ISR_TXIS) != 0U)) {
@@ -509,6 +514,8 @@ static sint32 i2c_connect(void *instance, const AthrillDeviceConnectArgs *args)
 {
 	Stm32I2c *b = instance;
 	uint32 address;
+	b->resources = args->resources;
+	b->resource_context = args->context;
 	if (b->target_ops->time_now == NULL || b->target_ops->irq_set == NULL ||
 	    b->target_ops->irq_is_active == NULL || b->target_ops->end_batch == NULL ||
 	    args->resources->get_interrupt(args->context, "event", 0U, &b->irq_event) != 0 ||
@@ -540,14 +547,18 @@ static sint32 i2c_reset(void *instance)
  * The event interrupt is a level: while an enabled flag stays set (two
  * events at once, TC after the last RXNE), it is made pending again once
  * its handler is no longer active, as the NVIC does at exception return.
+ * Without such a flag a tick does nothing until a register access, which asks
+ * for one (request_tick).
  */
 static sint32 i2c_tick(void *instance, uint64 time, AthrillDeviceTickResult *result)
 {
 	Stm32I2c *b = instance;
 	(void)time;
-	(void)result;
-	if (((*reg(b, I2C_ISR) & enabled_flags(b)) != 0U) &&
-	    !b->target_ops->irq_is_active(b->target, b->irq_event)) {
+	if ((*reg(b, I2C_ISR) & enabled_flags(b)) == 0U) {
+		result->contract = ATHRILL_DEVICE_TICK_DEADLINE;
+		return 0;
+	}
+	if (!b->target_ops->irq_is_active(b->target, b->irq_event)) {
 		(void)b->target_ops->irq_set(b->target, b->irq_event, TRUE);
 	}
 	return 0;
