@@ -26,6 +26,7 @@
  * SPDX-License-Identifier: MIT
  */
 #include "models.h"
+#include "athrill_clock_rate.h"
 #include "scenario.h"
 
 #include <stdio.h>
@@ -47,7 +48,7 @@ typedef struct {
 	const AthrillDeviceTargetOps *target_ops;
 	void *target;
 	const AthrillDeviceNode *node;
-	uint64 cpu_hz;
+	AthrillClockRate rate;
 	Scenario *scenario;
 	sint32 channel[CHANNELS];	/* scenario column, or NO_CHANNEL */
 	ScenarioCursor cursor[CHANNELS];
@@ -138,21 +139,11 @@ void athrill_crsf_frame(const uint32 values[CHANNELS], uint8 *frame)
 	frame[3U + PAYLOAD_LEN] = crc;
 }
 
-static uint64 time_us(const CrsfReceiver *r, uint64 clock)
-{
-	return (clock / r->cpu_hz) * 1000000U + ((clock % r->cpu_hz) * 1000000U) / r->cpu_hz;
-}
-
-static uint64 clock_of_us(const CrsfReceiver *r, uint64 us)
-{
-	return (us / 1000000U) * r->cpu_hz + ((us % 1000000U) * r->cpu_hz + 999999U) / 1000000U;
-}
-
 static void send_frame(CrsfReceiver *r, uint64 now)
 {
 	uint32 values[CHANNELS];
 	uint8 frame[FRAME_LEN];
-	uint64 us = time_us(r, now);
+	uint64 us = athrill_clock_to_usec(r->rate, now);
 	uint32 i;
 
 	for (i = 0U; i < CHANNELS; i++) {
@@ -241,7 +232,7 @@ static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 	r->target = args->target;
 	r->node = args->node;
 	if (args->target_ops->time_frequency_hz == NULL ||
-	    (r->cpu_hz = args->target_ops->time_frequency_hz(args->target)) == 0U) {
+	    (r->rate.hz = args->target_ops->time_frequency_hz(args->target)) == 0U) {
 		free(r);
 		return -1;
 	}
@@ -338,13 +329,13 @@ static sint32 receive_byte(void *instance, uint8 data)
 static sint32 tick(void *instance, uint64 now, AthrillDeviceTickResult *result)
 {
 	CrsfReceiver *r = instance;
-	uint64 period = clock_of_us(r, r->period_us);
+	uint64 period = athrill_clock_at_usec_up(r->rate, r->period_us);
 
 	result->can_skip = TRUE;
 	result->contract = ATHRILL_DEVICE_TICK_DEADLINE;	/* nothing happens before the reported event */
-	if (!scenario_started(r->scenario, time_us(r, now))) {
+	if (!scenario_started(r->scenario, athrill_clock_to_usec(r->rate, now))) {
 		/* silent until the first row */
-		result->next_event_interval = clock_of_us(r, scenario_first_us(r->scenario)) - now;
+		result->next_event_interval = athrill_clock_at_usec_up(r->rate, scenario_first_us(r->scenario)) - now;
 		return 0;
 	}
 	if (r->next_clock == 0U) {

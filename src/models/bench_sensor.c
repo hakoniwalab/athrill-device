@@ -27,6 +27,7 @@
  * SPDX-License-Identifier: MIT
  */
 #include "models.h"
+#include "athrill_clock_rate.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -41,7 +42,7 @@
 typedef struct {
 	const AthrillDeviceTargetOps *target_ops;
 	void *target;
-	uint64 cpu_mhz;
+	AthrillClockRate rate;
 	std_bool bench;
 	uint64 noise_state;
 } BenchSensor;
@@ -103,7 +104,7 @@ static sint32 gps_sample(void *instance, AthrillDeviceGpsSample *gps)
 		return -1;
 	}
 	memset(gps, 0, sizeof(*gps));
-	gps->time_usec = (b->target_ops->time_now(b->target) / b->cpu_mhz) + 1U;
+	gps->time_usec = athrill_clock_to_usec(b->rate, b->target_ops->time_now(b->target)) + 1U;
 	gps->latitude_deg_e7 = BENCH_LAT;
 	gps->longitude_deg_e7 = BENCH_LON;
 	gps->altitude_mm = BENCH_ALT;
@@ -152,9 +153,9 @@ static sint32 bench_reset(void *instance)
 	BenchSensor *b = instance;
 	const char *text = NULL;
 
-	b->cpu_mhz = b->target_ops->time_frequency_hz(b->target) / 1000000U;
-	if (b->cpu_mhz == 0U) {
-		b->cpu_mhz = 1U;
+	b->rate.hz = b->target_ops->time_frequency_hz(b->target);
+	if (b->rate.hz < ATHRILL_USEC_PER_SECOND) {
+		b->rate.hz = ATHRILL_USEC_PER_SECOND;
 	}
 	b->bench = (b->target_ops->host_value != NULL &&
 		b->target_ops->host_value(b->target, "DEVICE_CONFIG_STM32_SENSOR_BENCH", &text) == 0 &&

@@ -27,6 +27,7 @@
  * SPDX-License-Identifier: MIT
  */
 #include "models.h"
+#include "athrill_clock_rate.h"
 #include "scenario.h"
 
 #include <stdio.h>
@@ -64,7 +65,7 @@ static const char *const channel_names[CH_COUNT] = { "x", "y", "z", "yaw", "arm"
 #define REQUIRED_CHANNELS	4U
 
 typedef struct {
-	uint64 cpu_hz;
+	AthrillClockRate rate;
 	Scenario *scenario;
 	sint32 channel[CH_COUNT];
 	ScenarioCursor cursor[CH_COUNT];
@@ -197,16 +198,6 @@ uint32 athrill_mavlink_command_long(uint16 command, const float32 param[7], uint
 	return 33U;
 }
 
-static uint64 time_us(const MavlinkScenario *m, uint64 clock)
-{
-	return (clock / m->cpu_hz) * 1000000U + ((clock % m->cpu_hz) * 1000000U) / m->cpu_hz;
-}
-
-static uint64 clock_of_us(const MavlinkScenario *m, uint64 us)
-{
-	return (us / 1000000U) * m->cpu_hz + ((us % 1000000U) * m->cpu_hz + 999999U) / 1000000U;
-}
-
 static void send(MavlinkScenario *m, uint32 message_id, uint8 crc_extra, const uint8 *payload, uint32 length)
 {
 	uint8 frame[MAX_FRAME];
@@ -250,7 +241,7 @@ static double channel_value(MavlinkScenario *m, uint32 ch, uint64 us)
 /* [ADV-CHIP-MAVLINK-002] commands on a change since the previous setpoint frame, then the setpoint */
 static void send_setpoint(MavlinkScenario *m, uint64 now)
 {
-	uint64 us = time_us(m, now);
+	uint64 us = athrill_clock_to_usec(m->rate, now);
 	double v[CH_COUNT];
 	uint8 payload[53];
 	uint32 ch;
@@ -368,7 +359,7 @@ static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 		return -1;
 	}
 	if (args->target_ops->time_frequency_hz == NULL ||
-	    (m->cpu_hz = args->target_ops->time_frequency_hz(args->target)) == 0U ||
+	    (m->rate.hz = args->target_ops->time_frequency_hz(args->target)) == 0U ||
 	    configure(m, args->node) != 0) {
 		free(m);
 		return -1;
@@ -468,13 +459,13 @@ static uint64 next_due(uint64 next, uint64 now, uint64 period)
 static sint32 tick(void *instance, uint64 now, AthrillDeviceTickResult *result)
 {
 	MavlinkScenario *m = instance;
-	uint64 setpoint_period = clock_of_us(m, m->setpoint_us);
-	uint64 heartbeat_period = clock_of_us(m, m->heartbeat_us);
+	uint64 setpoint_period = athrill_clock_at_usec_up(m->rate, m->setpoint_us);
+	uint64 heartbeat_period = athrill_clock_at_usec_up(m->rate, m->heartbeat_us);
 
 	result->can_skip = TRUE;
 	result->contract = ATHRILL_DEVICE_TICK_DEADLINE;	/* nothing happens before the reported event */
-	if (!scenario_started(m->scenario, time_us(m, now))) {
-		result->next_event_interval = clock_of_us(m, scenario_first_us(m->scenario)) - now;
+	if (!scenario_started(m->scenario, athrill_clock_to_usec(m->rate, now))) {
+		result->next_event_interval = athrill_clock_at_usec_up(m->rate, scenario_first_us(m->scenario)) - now;
 		return 0;
 	}
 	if (m->next_setpoint == 0U) {
