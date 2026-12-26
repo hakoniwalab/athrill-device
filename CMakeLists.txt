@@ -238,7 +238,8 @@ if(BUILD_TESTING)
     endif()
     target_link_libraries(test_device_bus_uart PRIVATE athrill_device ${CMAKE_DL_LIBS})
     add_dependencies(test_device_bus_uart athrill_device_bus)
-    foreach(_case IN ITEMS one stream settings receiver reset end without-time alone refused)
+    foreach(_case IN ITEMS one stream settings receiver overrun overrun-interrupt
+        fifo console reset end without-time alone refused)
       add_test(NAME device-bus-uart-${_case}
         COMMAND test_device_bus_uart $<TARGET_FILE:athrill_device_bus> ${_case})
       # Every frame has to be told before the boundary (DB-27), and every rule of the bus holds for the models too.

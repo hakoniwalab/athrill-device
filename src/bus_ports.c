@@ -60,6 +60,7 @@ sint32 athrill_bus_ports_open(BusPorts *ports, const char *bus_name, uint64 addr
 	}
 	port->listener = listener;
 	port->instance = instance;
+	port->line_busy_until = 0U;
 	*index = ports->count;
 	ports->count++;
 	return 0;
@@ -99,16 +100,25 @@ void athrill_bus_ports_close(BusPorts *ports, uint64 now)
 	}
 }
 
+/*
+ * Without a common time a frame has no time of arrival (time 0): all that wait could be given at one clock, and overrun
+ * any receiver. They follow each other as on the line instead, each for its own length.
+ */
 void athrill_bus_ports_deliver(BusPorts *ports, uint64 now)
 {
 	uint32 i;
 
 	for (i = 0U; i < ports->count; i++) {
-		const BusPort *port = &ports->ports[i];
+		BusPort *port = &ports->ports[i];
 		AthrillDeviceBusEvent event;
 
-		while (ports->bus.ops->take(port->port, time_of(ports, now), &event) != 0) {
+		while ((now >= port->line_busy_until) && ports->bus.ops->take(port->port, time_of(ports, now), &event) != 0) {
 			if (event.kind == ATHRILL_DEVICE_BUS_RECEIVED) {
+				if (event.time.ns == 0U) {
+					const AthrillSimTime length = { event.end.ns - event.start.ns };
+
+					port->line_busy_until = now + first_clock_at(ports, length);
+				}
 				port->listener->received(port->instance, now, &event.frame);
 			}
 			else if (port->listener->send_event != NULL) {
@@ -131,6 +141,9 @@ uint64 athrill_bus_ports_next(const BusPorts *ports, uint64 now)
 			continue;
 		}
 		clock = first_clock_at(ports, time);
+		if (clock < ports->ports[i].line_busy_until) {
+			clock = ports->ports[i].line_busy_until;
+		}
 		if (clock <= now) {
 			return 1U;
 		}

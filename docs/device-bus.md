@@ -131,7 +131,8 @@ shortest frame. "Started" and "cancelled" are known at the boundary in any case.
 When waiting is off (`--max-delay-usec 0`), or the other side cannot wait (TCP, UDP, real hardware):
 
 - **DB-30** What arrives is given at once. Neither time nor cycle is used; times are only for records. The sender still
-  gets its send events at its own time.
+  gets its send events at its own time. The device runtime hands waiting frames to a model one after the other, each
+  for its length on the line, so that they do not overrun a receiver.
 - **DB-31** What is kept for a port has a limit, both what arrives and its send events. Beyond it, they are dropped and
   counted.
 
@@ -239,6 +240,13 @@ device books its frame with the length:
 | `pl011_uart` | Built. Books a character when it is written. Neither console nor input file. Needs the `clock-frequency` of its clock |
 | `shakti_uart` | Later |
 | `virtio_net` | Later |
+
+A character that arrives while the receiver has no room is lost, as on the chip, and the overrun flag is set. The
+`stm32_uart` holds one character, and 16 with the FIFO of the H7; the `pl011_uart` holds its FIFO. So software that
+reads too late shows here as on the board.
+
+A console UART on a bus keeps its output on the console. The input of the console, the input file and
+`DEVICE_CONFIG_STM32_UART_TX_INSTANT` are not used there.
 
 The transmit FIFO of the `pl011_uart` is always empty, on a bus too. Software that writes faster than the line is not
 held up: its characters wait on the bus, and arrive at the speed of the line.

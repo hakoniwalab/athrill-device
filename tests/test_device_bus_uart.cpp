@@ -100,7 +100,8 @@ struct Board {
 	std::string bus = "telem1";
 	std::string clock = "provider";		// of the PL011: provider, node or none
 	bool other_device = false;		// athrill,bus on a device that has no port
-	std::string tcp_port;
+	std::map<std::string, std::string> host;	// the configuration of the host
+	bool h7 = false;
 };
 
 std::string tree_of(const Board &board)
@@ -127,6 +128,9 @@ std::string tree_of(const Board &board)
 	tree.words("compatible", board.stm32 ? "st,stm32-usart" : "arm,pl011");
 	tree.cells("reg", {static_cast<uint32_t>(board.stm32 ? USART2 : PL011), board.stm32 ? 0x400U : 0x1000U});
 	tree.cells("interrupts", {5});
+	if (board.h7) {
+		tree.cells("athrill,stm32h7-uart", {});
+	}
 	if (!board.stm32 && board.clock == "provider") {
 		tree.cells("clocks", {2, 2});
 	}
@@ -240,6 +244,7 @@ public:
 	bool reads = true;
 	std::vector<Seen> seen;
 	std::string console;
+	uint64_t interrupts = 0;
 	AthrillDeviceRuntime *runtime = nullptr;
 	AthrillDeviceBuildOptions options{};
 
@@ -304,15 +309,20 @@ const AthrillDeviceTargetOps Machine::ops = [] {
 		line->value = 5;
 		return 0;
 	};
-	table.irq_set = [](void *, AthrillDeviceIrqLine, std_bool) -> sint32 { return 0; };
+	table.irq_set = [](void *target, AthrillDeviceIrqLine, std_bool) -> sint32 {
+		of(target).interrupts++;
+		return 0;
+	};
 	table.irq_is_active = [](void *, AthrillDeviceIrqLine) -> std_bool { return FALSE; };
 	table.time_now = [](void *target) -> uint64 { return of(target).now; };
 	table.time_frequency_hz = [](void *target) -> uint64 { return of(target).hz; };
 	table.host_value = [](void *target, const char *key, const char **value) -> sint32 {
-		if (std::strcmp(key, "DEVICE_CONFIG_STM32_UART2_TCP_PORT") != 0 || of(target).board.tcp_port.empty()) {
+		const auto found = of(target).board.host.find(key);
+
+		if (found == of(target).board.host.end()) {
 			return -1;
 		}
-		*value = of(target).board.tcp_port.c_str();
+		*value = found->second.c_str();
 		return 0;
 	};
 	table.console_write = [](void *target, uint32, uint8 data) -> sint32 {
@@ -348,8 +358,8 @@ struct Pair {
 	Machine arm;
 	uint64_t boundary = 0;
 
-	explicit Pair(uint64_t cycle = 1000, uint64_t delay = 1000)
-		: cycle_us(cycle), bus(create_bus(cycle, delay)), stm32({true}, bus, 0), arm({false}, bus, 1)
+	explicit Pair(uint64_t cycle = 1000, uint64_t delay = 1000, const Board &board = {true})
+		: cycle_us(cycle), bus(create_bus(cycle, delay)), stm32(board, bus, 0), arm({false}, bus, 1)
 	{
 		TEST_CHECK(stm32.build() && arm.build() && module->ready(bus) == 1);
 		stm32.configure();
@@ -448,7 +458,7 @@ void test_settings()
 	TEST_CHECK(pair.arm.text() == "readyes" && pair.stm32.text() == "too");
 }
 
-// What starts while the receiver is off is lost. A character in the receive register or FIFO waits for the program.
+// What starts while the receiver is off is lost, and so is what ends then. What was received waits for the program.
 void test_receiver()
 {
 	for (const bool to_arm : {true, false}) {
@@ -462,13 +472,151 @@ void test_receiver()
 		TEST_CHECK(to.seen.empty());
 		to.receiver(true);
 		to.reads = false;
-		from.to_send = "kept";
+		from.to_send = to_arm ? "kept" : "k";		// the FIFO of the PL011 holds 32, RDR of the F7 one
 		pair.run(6000);
 		TEST_CHECK(to.seen.empty());
 		to.reads = true;
 		pair.run(8000);
-		TEST_CHECK(to.text() == "kept");
+		TEST_CHECK(to.text() == (to_arm ? "kept" : "k"));
 	}
+	Pair pair;
+
+	pair.arm.to_send = "x";
+	pair.stm32.plan[218000] = [&] { pair.stm32.receiver(false); };		// it arrives at clock 218340
+	pair.stm32.plan[219000] = [&] { pair.stm32.receiver(true); };
+	pair.run(3000);
+	TEST_CHECK(pair.stm32.seen.empty());
+}
+
+constexpr uint32_t ORE = 0x08;
+constexpr uint32_t RXNE = 0x20;
+
+// The program of an STM32 that reads too late loses characters, as on the chip (RM0410 34.5.3).
+void test_overrun()
+{
+	// Characters written at clock 0 arrive at 1010830 ns and 1021660 ns: clocks 218340 and 220679 of 216 MHz.
+	for (const bool late : {false, true}) {
+		Pair pair;
+		Machine &stm32 = pair.stm32;
+		char first = 0;
+
+		stm32.reads = false;
+		pair.arm.to_send = "ab";
+		stm32.plan[late ? 220679 : 220678] = [&] { first = static_cast<char>(stm32.read(0x24)); };
+		pair.run(3000);
+		TEST_CHECK(first == 'a');
+		TEST_CHECK((stm32.read(0x1C) & (ORE | RXNE)) == (late ? ORE : RXNE));
+		TEST_CHECK(late || stm32.read(0x24) == 'b');
+	}
+	{
+		Pair pair;
+		Machine &stm32 = pair.stm32;
+
+		stm32.reads = false;
+		pair.arm.to_send = "abcd";
+		pair.run(3000);
+		TEST_CHECK((stm32.read(0x1C) & (ORE | RXNE)) == (ORE | RXNE));
+		TEST_CHECK(stm32.read(0x24) == 'a');				// the first is kept, the rest is lost
+		TEST_CHECK((stm32.read(0x1C) & (ORE | RXNE)) == ORE);
+		pair.arm.to_send = "e";					// with ORE still set, reception goes on
+		pair.run(6000);
+		TEST_CHECK((stm32.read(0x1C) & (ORE | RXNE)) == (ORE | RXNE) && stm32.read(0x24) == 'e');
+		stm32.write(0x20, ORE);
+		TEST_CHECK((stm32.read(0x1C) & ORE) == 0U);
+		stm32.write(0x08, 1U << 12);				// OVRDIS: the last one replaces
+		pair.arm.to_send = "fgh";
+		pair.run(9000);
+		TEST_CHECK((stm32.read(0x1C) & (ORE | RXNE)) == RXNE && stm32.read(0x24) == 'h');
+	}
+}
+
+// ORE interrupts with RXNEIE or EIE, until ORECF.
+void test_overrun_interrupt()
+{
+	for (const char *enabled : {"none", "EIE", "RXNEIE"}) {
+		const bool by_error = std::strcmp(enabled, "EIE") == 0;
+		const bool by_receive = std::strcmp(enabled, "RXNEIE") == 0;
+		Pair pair;
+		Machine &stm32 = pair.stm32;
+
+		stm32.reads = false;
+		stm32.write(0x00, by_receive ? 0x2D : 0x0D);
+		stm32.write(0x08, by_error ? 1 : 0);
+		pair.arm.to_send = "ab";
+		pair.run(3000);
+		TEST_CHECK(stm32.read(0x24) == 'a');			// RXNE is off, ORE is on
+		stm32.interrupts = 0;
+		pair.arm.to_send = "c";
+		pair.run(4000);						// it arrives in the next window
+		TEST_CHECK((stm32.interrupts != 0U) == (by_error || by_receive));
+		stm32.write(0x20, ORE);
+		stm32.interrupts = 0;
+		pair.run(5000);
+		TEST_CHECK((stm32.interrupts != 0U) == by_receive);	// for "c" in RDR
+		TEST_CHECK(stm32.read(0x24) == 'c');
+	}
+}
+
+// The H7 has a FIFO of 16 when the program enables it.
+void test_fifo()
+{
+	const std::string sent = "0123456789abcdefgh";
+
+	for (const bool fifo : {false, true}) {
+		Board board{true};
+
+		board.h7 = true;
+		Pair pair(1000, 1000, board);
+		Machine &stm32 = pair.stm32;
+
+		stm32.write(0x00, fifo ? 0x2000008D : 0x8D);
+		stm32.reads = false;
+		pair.arm.to_send = sent;
+		pair.run(3000);
+		TEST_CHECK((stm32.read(0x1C) & ORE) != 0U);
+		stm32.reads = true;
+		pair.run(4000);
+		TEST_CHECK(stm32.text() == sent.substr(0, fifo ? 16 : 1));
+		stm32.reads = false;
+		pair.arm.to_send = "xyz";
+		pair.run(7000);
+		stm32.write(0x18, 0x08);				// RXFRQ empties it
+		stm32.reads = true;
+		pair.run(8000);
+		TEST_CHECK(stm32.text() == sent.substr(0, fifo ? 16 : 1));
+	}
+}
+
+// The console UART on a bus: what is sent is on the console too, but nothing of the host's input or speed-up is used.
+void test_console()
+{
+	const std::string path = scratch + ".input";
+	std::FILE *file = std::fopen(path.c_str(), "wb");
+
+	TEST_CHECK(file != nullptr);
+	std::fputs("typed", file);
+	std::fclose(file);
+	Board board{true};
+	board.host = {{"DEVICE_CONFIG_STM32_CONSOLE_UART", "2"}, {"DEVICE_CONFIG_STM32_UART_RX_FILE", path},
+		{"DEVICE_CONFIG_STM32_UART_TX_INSTANT", "1"}, {"DEVICE_CONFIG_STM32_UART_RX_DELAY_MS", "2"}};
+	{
+		Machine alone(board, nullptr, 0);
+
+		TEST_CHECK(alone.build());
+		alone.configure();
+		alone.run_to(5000 * US);
+		TEST_CHECK(alone.text() == "typed");			// as before
+	}
+	Pair pair(1000, 1000, board);
+
+	(void)athrill_device_console_input(pair.stm32.runtime, 0, 'k');
+	pair.stm32.to_send = "AB";
+	pair.arm.to_send = "line";
+	pair.run(5000);
+	std::remove(path.c_str());
+	TEST_CHECK(pair.stm32.text() == "line" && pair.stm32.seen[0].clock == 218340U);	// no delay of the input file
+	TEST_CHECK(pair.arm.text() == "AB" && pair.stm32.console == "AB");
+	TEST_CHECK(pair.arm.seen[1].clock == pair.arm.first_clock_at(2U * STM32_FRAME * 1000U / 216U + 1000U * US));
 }
 
 // After a reset, and after its devices are built anew, a machine has the same port, and works when it is set up again.
@@ -534,6 +682,8 @@ void test_without_time()
 		arm.run_to(1000 * US);
 		stm32.run_to(6000 * US);
 		TEST_CHECK(arm.text() == "early" && stm32.text() == "answer");
+		// They do not come at one clock, but as fast as the line: nothing is overrun.
+		TEST_CHECK(stm32.seen[1].clock - stm32.seen[0].clock == 2340U);	// 10830 ns
 	}
 	module->destroy(bus);
 }
@@ -581,9 +731,9 @@ void test_refused()
 	board.other_device = true;
 	TEST_CHECK(refused(board));		// the model of that device has no port
 	board = Board{true};
-	board.tcp_port = "0";
+	board.host["DEVICE_CONFIG_STM32_UART2_TCP_PORT"] = "0";
 	TEST_CHECK(!refused(board));
-	board.tcp_port = "25999";
+	board.host["DEVICE_CONFIG_STM32_UART2_TCP_PORT"] = "25999";
 	TEST_CHECK(refused(board));		// one line, two other ends
 }
 }
@@ -592,6 +742,8 @@ int main(int argc, char *argv[])
 {
 	const std::map<std::string, void (*)()> cases{
 		{"one", test_one}, {"stream", test_stream}, {"settings", test_settings}, {"receiver", test_receiver},
+		{"overrun", test_overrun}, {"overrun-interrupt", test_overrun_interrupt}, {"fifo", test_fifo},
+		{"console", test_console},
 		{"reset", test_reset}, {"end", test_end}, {"without-time", test_without_time}, {"alone", test_alone},
 		{"refused", test_refused},
 	};

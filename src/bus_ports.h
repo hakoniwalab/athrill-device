@@ -13,6 +13,7 @@ typedef struct {
 	AthrillDeviceBusPort *port;
 	const AthrillDeviceBusListenerOps *listener;
 	void *instance;
+	uint64 line_busy_until;	/* without a common time: the clock before which no more characters can arrive */
 } BusPort;
 
 typedef struct {

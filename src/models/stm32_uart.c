@@ -26,7 +26,11 @@
  * (ABI 1.17 console_listen, channel 0).
  * A bus between machines (ABI 1.27, athrill,bus): a character is on the bus
  * from the start of its frame in the shift register, and is received at its
- * arrival, while the receiver is enabled and set as the sender.
+ * arrival, while the receiver is enabled and set as the sender. One that
+ * arrives while RDR is full (with FIFOEN of the H7: the FIFO of 16) is lost and
+ * sets ORE, or with OVRDIS replaces the one in RDR. The console UART on a bus
+ * keeps its output, but neither the console, nor DEVICE_CONFIG_STM32_UART_RX_FILE,
+ * nor DEVICE_CONFIG_STM32_UART_TX_INSTANT is used there.
  * DMA (step 4-5): the UART raises its "tx" request while CR3 DMAT is set,
  * the transmitter enabled and TDR empty (TXE), and its "rx" request while
  * CR3 DMAR is set and RDR full (RXNE) (RM0410 34.5.15), on its dmas tuples
@@ -75,23 +79,30 @@
 #define CR1_M0		(1U << 12)
 #define CR1_OVER8	(1U << 15)
 #define CR1_M1		(1U << 28)
+#define CR1_FIFOEN	(1U << 29)	/* H7 only */
 #define CR2_STOP_SHIFT	12U
 #define CR2_RXINV	(1U << 16)
 
+#define ISR_ORE		(1U << 3)
 #define ISR_RXNE	(1U << 5)
 #define ISR_TC		(1U << 6)
 #define ISR_TXE		(1U << 7)
 #define ISR_TEACK	(1U << 21)
 #define ISR_REACK	(1U << 22)
 
+#define CR3_EIE		(1U << 0)
 #define CR3_DMAR	(1U << 6)
 #define CR3_DMAT	(1U << 7)
+#define CR3_OVRDIS	(1U << 12)
 
 #define RQR_RXFRQ	(1U << 3)
+#define ICR_ORECF	(1U << 3)
 #define ICR_TCCF	(1U << 6)
 
 /* Input queue of each UART (the console's debugger input, a chip's answers). */
 #define INPUT_QUEUE_SIZE	1024U
+/* Characters the receiver of the H7 holds with FIFOEN; without it, and on the F7, RDR holds one. */
+#define RX_FIFO_SIZE	16U
 /* At the end of the input file, appended data is looked for this often (CPU clocks). */
 #define RX_FILE_POLL_CLOCKS	1000000U
 
@@ -104,6 +115,7 @@ struct Uart {
 	uint32 number;
 	uint32 base;
 	uint32 divider;		/* CPU clocks per USART kernel clock (PCLK) */
+	std_bool h7;
 	AthrillDeviceIrqLine irq;
 	uint32 regs[USART_REGS_SIZE / 4U];
 	/* transmitter */
@@ -159,6 +171,8 @@ struct Uart {
 	std_bool on_bus;
 	std_bool bus_receiving;	/* as last told to the bus */
 	std_bool bus_warned;
+	std_bool overrun;	/* ORE; without a bus, input waits instead */
+	std_bool overrun_warned;
 };
 
 /* USART1..UART8 by base; the kernel clock divider is the clock tree PX4 and
@@ -174,6 +188,8 @@ static const uint32 h7_dividers[8] = { 4U, 4U, 4U, 4U, 4U, 4U, 4U, 4U };
 
 
 static void write_tdr(Uart *u, uint8 data);
+static void advance_to(Uart *u, uint64 now);
+static std_bool listening(const Uart *u);
 static sint32 push_input(Uart *u, uint8 data);
 static void request_tick(const Uart *u);
 static sint32 console_receive(void *instance, uint8 data);
@@ -356,6 +372,27 @@ static void bus_submit(Uart *u, uint8 data, uint64 start)
 	(void)u->resources->bus_submit(u->context, start, frame_clocks(u), &frame);
 }
 
+/* Characters that can wait for the software */
+static uint32 receive_capacity(const Uart *u)
+{
+	return (u->h7 && ((reg(u, USART_CR1) & CR1_FIFOEN) != 0U)) ? RX_FIFO_SIZE : 1U;
+}
+
+/* A character has arrived, and the one before has not been read (RM0410 34.5.3, RM0433 48.5.6). */
+static void overrun(Uart *u, uint8 data)
+{
+	if ((reg(u, USART_CR3) & CR3_OVRDIS) != 0U) {
+		u->rdr = data;
+		return;
+	}
+	u->overrun = TRUE;
+	if (!u->overrun_warned) {
+		u->overrun_warned = TRUE;
+		fprintf(stderr, "WARNING: USART%u: characters are lost: the software has not read the one before (overrun)\n",
+			u->number);
+	}
+}
+
 /* A character from another machine, at its arrival */
 static void bus_received(void *instance, uint64 now, const AthrillDeviceBusFrame *frame)
 {
@@ -363,13 +400,22 @@ static void bus_received(void *instance, uint64 now, const AthrillDeviceBusFrame
 	const AthrillDeviceBusSerial line = line_settings(u);
 	char name[8];
 
-	(void)now;
+	advance_to(u, now);
+	if (!listening(u)) {
+		return;		/* switched off during the frame */
+	}
 	if (!serial_line_matches(&line, &frame->as.serial)) {
 		(void)snprintf(name, sizeof(name), "USART%u", u->number);
 		serial_line_warn(&u->bus_warned, name, &line, &frame->as.serial);
 		return;
 	}
+	if ((u->input_count + (u->rxne ? 1U : 0U)) >= receive_capacity(u)) {
+		overrun(u, frame->data[0]);
+		request_tick(u);
+		return;
+	}
 	(void)push_input(u, frame->data[0]);
+	advance_to(u, now);
 }
 
 static const AthrillDeviceBusListenerOps bus_listener = {
@@ -479,7 +525,6 @@ static void update_requests(Uart *u)
 static void advance_to(Uart *u, uint64 now)
 {
 	uint8 data;
-	std_bool from_bus;
 
 	if (now < u->now) {
 		return;
@@ -504,10 +549,9 @@ static void advance_to(Uart *u, uint64 now)
 	/* A DMA request stays asserted while RDR is full (a level: the stream
 	 * takes it when it is enabled later). */
 	update_requests(u);
-	/* the bus gives a character when it has arrived: it needs no time here */
-	from_bus = u->on_bus && (u->input_count != 0U);
-	if (listening(u) && !u->rxne && (now >= u->rx_next) && next_input(u, &data)) {
-		uint64 frame = from_bus ? 0U : frame_clocks(u);
+	/* on a bus, what waits has been received already: it needs no time and no receiver here */
+	if ((u->on_bus || listening(u)) && !u->rxne && (now >= u->rx_next) && next_input(u, &data)) {
+		uint64 frame = u->on_bus ? 0U : frame_clocks(u);
 		/* the character in RDR; with DMAR the stream reading RDR may take it at once */
 		u->rdr = data;
 		u->rxne = TRUE;
@@ -530,6 +574,9 @@ static uint32 isr_value(const Uart *u)
 	if (u->rxne) {
 		isr |= ISR_RXNE;
 	}
+	if (u->overrun) {
+		isr |= ISR_ORE;
+	}
 	if (u->tc) {
 		isr |= ISR_TC;
 	}
@@ -549,11 +596,16 @@ static uint32 interrupt_level(const Uart *u)
 {
 	uint32 cr1 = reg(u, USART_CR1);
 	uint32 isr = isr_value(u);
+	uint32 level;
 
 	if ((cr1 & CR1_UE) == 0U) {
 		return 0U;
 	}
-	return isr & cr1 & (CR1_RXNEIE | CR1_TCIE | CR1_TXEIE);
+	level = isr & cr1 & (CR1_RXNEIE | CR1_TCIE | CR1_TXEIE);
+	if (((cr1 & CR1_RXNEIE) != 0U) || ((reg(u, USART_CR3) & CR3_EIE) != 0U)) {
+		level |= isr & ISR_ORE;
+	}
+	return level;
 }
 
 static void raise_interrupt(Uart *u)
@@ -620,11 +672,17 @@ static void write_register(Uart *u, uint32 offset, uint32 value, uint32 mask)
 	case USART_RQR:
 		if ((value & mask & RQR_RXFRQ) != 0U) {
 			u->rxne = FALSE;
+			if (u->on_bus) {
+				u->input_count = 0U;	/* the FIFO */
+			}
 		}
 		return;
 	case USART_ICR:
 		if ((value & mask & ICR_TCCF) != 0U) {
 			u->tc = FALSE;
+		}
+		if ((value & mask & ICR_ORECF) != 0U) {
+			u->overrun = FALSE;
 		}
 		return;
 	case USART_ISR:
@@ -648,6 +706,10 @@ static void write_register(Uart *u, uint32 offset, uint32 value, uint32 mask)
 		u->shift_end = u->now;
 		u->tc = TRUE;
 		u->rxne = FALSE;
+		u->overrun = FALSE;
+		if (u->on_bus) {
+			u->input_count = 0U;
+		}
 	}
 	tell_bus_state(u);
 }
@@ -841,6 +903,7 @@ static sint32 uart_create(const AthrillDeviceCreateArgs *args, void **instance)
 	      args->node->ops->get_property(args->node->context, "athrill,stm32h7-uart",
 		&data, &size) == 0) ? TRUE : FALSE;
 	u->number = i + 1U;
+	u->h7 = h7;
 	u->divider = h7 ? h7_dividers[i] : f7_dividers[i];
 	if (args->node->ops->get_u32(args->node->context, "athrill,peer-line", 0U, &u->peer_baud) == 0) {
 		if (args->node->ops->get_u32(args->node->context, "athrill,peer-line", 1U, &u->peer_data_bits) != 0 ||
@@ -1006,24 +1069,26 @@ static sint32 uart_reset(void *instance)
 	u->console = (u->number == console) ? TRUE : FALSE;
 	u->bus_receiving = FALSE;	/* the runtime has reset the port */
 	u->bus_warned = FALSE;
-	u->tx_instant = u->console &&
+	u->overrun = FALSE;
+	u->overrun_warned = FALSE;
+	u->tx_instant = u->console && !u->on_bus &&
 		(host_number(u, "DEVICE_CONFIG_STM32_UART_TX_INSTANT", 0U) != 0U);
 	u->rx_file_poll = 0U;
 	u->console_read = NULL;
 	if (u->console) {
-		if (u->target_ops->abi_minor >= 25U &&
+		if (!u->on_bus && u->target_ops->abi_minor >= 25U &&
 		    u->target_ops->struct_size >= offsetof(AthrillDeviceTargetOps, console_read) + sizeof(u->console_read)) {
 			u->console_read = u->target_ops->console_read;
 		}
 		/* the console UART takes the host's console input (channel 0) */
-		if (u->resources != NULL && u->resources->console_listen != NULL) {
+		if (!u->on_bus && u->resources != NULL && u->resources->console_listen != NULL) {
 			(void)u->resources->console_listen(u->context, 0U, console_receive, u);
 		}
-		u->rx_file_start = (uint64)rx_delay_ms * mhz * 1000U;
+		u->rx_file_start = u->on_bus ? 0U : (uint64)rx_delay_ms * mhz * 1000U;
 		u->rx_next = u->rx_file_start;
 		rx_path = host_text(u, "DEVICE_CONFIG_STM32_UART_RX_FILE");
 		tx_path = host_text(u, "DEVICE_CONFIG_STM32_UART_TX_FILE");
-		if (rx_path != NULL) {
+		if (rx_path != NULL && !u->on_bus) {
 			u->rx_file = fopen(rx_path, "rb");
 			if (u->rx_file == NULL) {
 				printf("WARNING: can not open UART input file %s\n", rx_path);
