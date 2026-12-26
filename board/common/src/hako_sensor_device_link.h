@@ -149,6 +149,28 @@ bool hako_sensor_link_read_instance(HakoSensorLink *handle, uint32_t index, Hako
  * result (docs/sensor-host.md, Chip rates). False when there is no such instance. */
 bool hako_sensor_link_instance_sample_period(HakoSensorLink *handle, uint32_t index, uint32_t kind, uint64_t period_ns);
 
+/* One scan of a LiDAR in the world: AthrillDeviceRangeScan (athrill_device_if.h). */
+typedef struct {
+	uint64_t sequence;
+	uint64_t sample_time_ns;
+	uint32_t horizontal_count;
+	uint32_t vertical_count;
+	float angle_min;
+	float angle_increment;
+	float vertical_angle_min;
+	float vertical_angle_increment;
+	float range_min;
+	float range_max;
+} HakoRangeScan;
+
+/*
+ * The world's LiDAR of this name. Every machine of the process may read it, not only
+ * the one with the vehicle, so there is no handle, and any thread may call these.
+ * read_range_scan gives 1, 0 or -1 as AthrillDeviceRangeScanOps says.
+ */
+bool hako_sensor_link_has_range_scan(const char *name);
+int hako_sensor_link_read_range_scan(const char *name, uint64_t sequence, HakoRangeScan *scan, float *ranges, uint32_t capacity);
+
 void hako_sensor_link_cleanup(HakoSensorLink *handle);
 
 /* Stop participating in exchanges, retaining the last command in the world. */

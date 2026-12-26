@@ -390,7 +390,6 @@ if(HAKO_SENSOR_DEVICE_BUILD_GAZEBO)
     "${CMAKE_CURRENT_LIST_DIR}/../../include"
     "${CMAKE_CURRENT_LIST_DIR}/include"
     src
-    ../gazebo/include
     "${HAKO_NLOHMANN_JSON_INCLUDE_DIR}"
     "${HAKONIWA_SENSOR_ADAPTER_DIR}/include"
     "${HAKO_PDU_REGISTRY_DIR}/pdu/types")
@@ -438,7 +437,7 @@ if(HAKO_SENSOR_DEVICE_BUILD_GAZEBO)
   if(NOT WIN32)
     foreach(test hako_sensor_gz_machine_test hako_sensor_gz_lidar_test)
       add_executable(${test} ../gazebo/test/${test}.cpp)
-      target_include_directories(${test} PRIVATE "${CMAKE_CURRENT_LIST_DIR}/../../include" ../gazebo/include)
+      target_include_directories(${test} PRIVATE "${CMAKE_CURRENT_LIST_DIR}/../../include")
       target_compile_definitions(${test} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
       target_compile_features(${test} PRIVATE cxx_std_17)
       target_link_libraries(${test} PRIVATE ${CMAKE_DL_LIBS})

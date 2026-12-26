@@ -6,7 +6,6 @@
  * SPDX-License-Identifier: MIT
  */
 #include "gz_device_host.hpp"
-#include "hako_sensor_gz_lidar.h"
 
 #include <algorithm>
 #include <cmath>
@@ -104,22 +103,22 @@ bool write_configuration(const std::string& path, const std::string& models, con
 }
 
 /* The vehicle's height is not in the scan: the ground's own distances give the sensor's height. */
-double sensor_height(const HakoGzLidarScan& scan, const std::vector<float>& ranges)
+double sensor_height(const AthrillDeviceRangeScan& scan, const std::vector<float>& ranges)
 {
 	std::vector<double> heights;
-	if (scan.channels == 1U) {
+	if (scan.vertical_count == 1U) {
 		return 0.5;		/* no ray leaves the plane, so any height below the boxes' will do */
 	}
-	for (uint32_t i = 0; i < scan.samples; i++) {
+	for (uint32_t i = 0; i < scan.horizontal_count; i++) {
 		if (std::isfinite(ranges[i])) {
-			heights.push_back(static_cast<double>(ranges[i]) * -std::sin(static_cast<double>(scan.elevation_min_rad)));
+			heights.push_back(static_cast<double>(ranges[i]) * -std::sin(static_cast<double>(scan.vertical_angle_min)));
 		}
 	}
 	std::sort(heights.begin(), heights.end());
 	return heights.empty() ? 0.0 : heights[heights.size() / 2U];
 }
 
-void check_scan(const HakoGzLidarScan& scan, const std::vector<float>& ranges)
+void check_scan(const AthrillDeviceRangeScan& scan, const std::vector<float>& ranges)
 {
 	const double height = sensor_height(scan, ranges);
 	double largest = 0.0;
@@ -128,11 +127,11 @@ void check_scan(const HakoGzLidarScan& scan, const std::vector<float>& ranges)
 	int edges = 0;
 	int wrong = 0;
 	int close = 0;
-	for (uint32_t i = 0; i < scan.samples * scan.channels; i++) {
-		const double angle = static_cast<double>(scan.angle_min_rad)
-			+ static_cast<double>(scan.angle_step_rad) * (i % scan.samples);
-		const double elevation = static_cast<double>(scan.elevation_min_rad)
-			+ static_cast<double>(scan.elevation_step_rad) * (i / scan.samples);
+	for (uint32_t i = 0; i < scan.horizontal_count * scan.vertical_count; i++) {
+		const double angle = static_cast<double>(scan.angle_min)
+			+ static_cast<double>(scan.angle_increment) * (i % scan.horizontal_count);
+		const double elevation = static_cast<double>(scan.vertical_angle_min)
+			+ static_cast<double>(scan.vertical_angle_increment) * (i / scan.horizontal_count);
 		const double expected = expected_distance(height, angle, elevation);
 		const double measured = static_cast<double>(ranges[i]);
 		if (std::fabs(expected - max_range) < 0.5) {
@@ -140,8 +139,8 @@ void check_scan(const HakoGzLidarScan& scan, const std::vector<float>& ranges)
 		}
 		if (!is_about(measured, expected)) {
 			/* Bullet rounds the edges of a box, and a ray that grazes one may even end behind it */
-			const double near_by = 5.0 * static_cast<double>(scan.angle_step_rad);
-			const double rise = static_cast<double>(scan.elevation_step_rad) / 10.0;
+			const double near_by = 5.0 * static_cast<double>(scan.angle_increment);
+			const double rise = static_cast<double>(scan.vertical_angle_increment) / 10.0;
 			const bool grazes = !is_about(expected_distance(height, angle - near_by, elevation), expected)
 				|| !is_about(expected_distance(height, angle + near_by, elevation), expected)
 				|| !is_about(expected_distance(height, angle, elevation - rise), expected)
@@ -162,13 +161,45 @@ void check_scan(const HakoGzLidarScan& scan, const std::vector<float>& ranges)
 	std::printf("%d rays hit (%d right to 0.1 mm), %d met nothing, %d at an edge; largest difference %.6f m\n",
 		hits, close, misses, edges, largest);
 	/* Bullet's ray casting is iterative: a few rays end some millimetres early, and more on the ground's large boxes */
-	check(scan.channels > 1U || close * 100 >= hits * 99, "99 % of a 2D LiDAR's distances are right to 0.1 mm");
-	check(largest < (scan.channels > 1U ? 0.02 : 0.01), "every distance is right to 10 mm, on the ground to 20 mm");
+	check(scan.vertical_count > 1U || close * 100 >= hits * 99, "99 % of a 2D LiDAR's distances are right to 0.1 mm");
+	check(largest < (scan.vertical_count > 1U ? 0.02 : 0.01), "every distance is right to 10 mm, on the ground to 20 mm");
 	check(wrong == 0 && edges * 100 < hits, "no box is missed or seen where there is none");
 }
 
+/* Another machine of the process, with no more than a node for the LiDAR */
+struct Reader {
+	const AthrillDeviceRangeScanOps *ops{nullptr};
+	void *source{nullptr};
+	void *instance{nullptr};
+	const AthrillDeviceModelOps& model;
+
+	explicit Reader(const AthrillDeviceModelOps& instance_model) : model(instance_model) {}
+	~Reader()
+	{
+		if (instance != nullptr) {
+			model.destroy(instance);
+		}
+	}
+	bool connect(const char *path)
+	{
+		AthrillDeviceNode node{};
+		AthrillDeviceResourceOps resources{};
+		node.path = path;
+		resources.struct_size = sizeof(resources);
+		resources.range_scan_provide = [](void *context, const AthrillDeviceRangeScanOps *offered, void *offered_by) -> sint32 {
+			static_cast<Reader *>(context)->ops = offered;
+			static_cast<Reader *>(context)->source = offered_by;
+			return 0;
+		};
+		const AthrillDeviceTargetOps target = targetOps();
+		const AthrillDeviceCreateArgs create{&target, this, &node};
+		const AthrillDeviceConnectArgs args{&resources, this};
+		return model.create(&create, &instance) == 0 && model.connect(instance, &args) == 0 && ops != nullptr;
+	}
+};
+
 /* A vehicle with this LiDAR stands on the ground for a second. */
-void check_sensor(const AthrillDeviceModelOps& ops, HakoGzLidarReadScan read_scan, char *argv[], const Sensor& sensor)
+void check_sensor(const AthrillDeviceModelOps& ops, const AthrillDeviceModelOps& instance_model, char *argv[], const Sensor& sensor)
 {
 	const std::string configuration = std::string(argv[4]) + "/gz-lidar-test.json";
 	Settings settings{
@@ -180,14 +211,25 @@ void check_sensor(const AthrillDeviceModelOps& ops, HakoGzLidarReadScan read_sca
 	const AthrillDeviceCreateArgs args{&target, &settings, nullptr};
 	const uint32_t rays = sensor.samples * sensor.channels;
 	std::vector<float> ranges(rays);
-	HakoGzLidarScan scan{};
+	AthrillDeviceRangeScan scan{};
 	void *vehicle = nullptr;
-	const auto read = [&](uint64_t sequence, uint32_t capacity) { return read_scan(sequence, &scan, ranges.data(), capacity); };
+	Reader early(instance_model);
+	Reader other(instance_model);
+	Reader reader(instance_model);
+	const auto read = [&](uint64_t sequence, uint32_t capacity) {
+		return reader.ops->range_scan(reader.source, sequence, &scan, ranges.data(), capacity);
+	};
 
 	check(write_configuration(configuration, argv[2], sensor), "writes the configuration");
-	check(read(0U, rays) == -1, "there is no scan without a LiDAR");
+	check(!early.connect("/world/lidar"), "there is no LiDAR without a vehicle");
 	check(ops.create(&args, &vehicle) == 0 && vehicle != nullptr, "creates the vehicle");
 	if (vehicle == nullptr) {
+		return;
+	}
+	check(!other.connect("/world/sonar"), "another name is refused");
+	check(reader.connect("/world/lidar"), "another machine finds the LiDAR by its name");
+	if (reader.ops == nullptr) {
+		ops.destroy(vehicle);
 		return;
 	}
 	check(read(0U, rays) == 0, "the first scan is not there yet");
@@ -195,8 +237,8 @@ void check_sensor(const AthrillDeviceModelOps& ops, HakoGzLidarReadScan read_sca
 	check(read(0U, rays) == -1, "an old scan is gone");
 	check(read(20U, rays) == 0, "20 scans in a second");
 	check(read(19U, rays - 1U) == -1, "no scan without room for it");
-	check(read(19U, rays) == 1 && scan.sequence == 19U && scan.time_usec == 1000000U && scan.samples == sensor.samples
-		&& scan.channels == sensor.channels, "the last scan has its number, time and size");
+	check(read(19U, rays) == 1 && scan.sequence == 19U && scan.sample_time_ns == 1000000000U && scan.horizontal_count == sensor.samples
+		&& scan.vertical_count == sensor.channels, "the last scan has its number, time and size");
 	check_scan(scan, ranges);
 	ops.destroy(vehicle);
 	check(read(19U, rays) == -1, "no scan once the vehicle is gone");
@@ -216,13 +258,18 @@ int main(int argc, char *argv[])
 		return 2;
 	}
 	const auto *plugin = static_cast<const AthrillDevicePlugin *>(dlsym(library, "athrill_device_plugin_v1"));
-	const auto read_scan = reinterpret_cast<HakoGzLidarReadScan>(dlsym(library, HAKO_GZ_LIDAR_READ_SCAN_SYMBOL));
-	if (plugin == nullptr || read_scan == nullptr) {
+	const AthrillDeviceModelOps *instance_model = nullptr;
+	for (uint32 i = 0; plugin != nullptr && i < plugin->model_count; i++) {
+		if (std::string(plugin->models[i].compatibles[0]) == "hakoniwa,sensor-instance") {
+			instance_model = plugin->models[i].ops;
+		}
+	}
+	if (instance_model == nullptr) {
 		std::fprintf(stderr, "the plugin is missing\n");
 		return 2;
 	}
-	check_sensor(*plugin->models[0].ops, read_scan, argv, flat);
-	check_sensor(*plugin->models[0].ops, read_scan, argv, spatial);
+	check_sensor(*plugin->models[0].ops, *instance_model, argv, flat);
+	check_sensor(*plugin->models[0].ops, *instance_model, argv, spatial);
 
 	std::printf("%d failure(s)\n", failures);
 	return failures == 0 ? 0 : 1;

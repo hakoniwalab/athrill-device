@@ -208,3 +208,21 @@ bool hako_sensor_link_read_pose(HakoSensorLink *handle, HakoVehiclePoseSample *p
 	(void)pose;
 	return false;
 }
+
+/* No LiDAR in this world yet */
+bool hako_sensor_link_has_range_scan(const char *name)
+{
+	(void)name;
+	return false;
+}
+
+int hako_sensor_link_read_range_scan(const char *name, uint64_t sequence, HakoRangeScan *scan,
+	float *ranges, uint32_t capacity)
+{
+	(void)name;
+	(void)sequence;
+	(void)scan;
+	(void)ranges;
+	(void)capacity;
+	return -1;
+}

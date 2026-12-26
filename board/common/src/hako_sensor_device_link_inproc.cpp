@@ -1133,3 +1133,15 @@ extern "C" void hako_sensor_link_cleanup(HakoSensorLink *handle)
 		owner.reset();
 	}
 }
+
+/* No LiDAR in this world yet */
+extern "C" bool hako_sensor_link_has_range_scan(const char *)
+{
+	return false;
+}
+
+extern "C" int hako_sensor_link_read_range_scan(const char *, uint64_t, HakoRangeScan *,
+	float *, uint32_t)
+{
+	return -1;
+}

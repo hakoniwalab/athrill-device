@@ -10,6 +10,9 @@
  * sensor host (the passive reference plugin) it hands the sensor device's own values, so
  * that a board wired to instances can still be built and checked.
  *
+ * The node may also name a LiDAR of the world. It then offers its scans, and may be in
+ * any machine of the process: the vehicle can belong to another one, made before.
+ *
  * Copyright 2026 Hakoniwa Laboratory
  * SPDX-License-Identifier: MIT
  */
@@ -27,6 +30,7 @@ typedef struct {
 	const char *path;
 	const char *type;
 	uint32 index;
+	const char *name;
 } HakoSensorInstance;
 
 static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
@@ -95,6 +99,50 @@ static const AthrillDeviceSamplePeriodOps sample_period_ops = {
 	sizeof(AthrillDeviceSamplePeriodOps), sample_period
 };
 
+#ifndef ATHRILL_HAKONIWA_PASSIVE
+static sint32 range_scan(void *instance, uint64 sequence, AthrillDeviceRangeScan *scan,
+	float32 *ranges, uint32 capacity)
+{
+	const HakoSensorInstance *sensor = instance;
+	HakoRangeScan source;
+	const int result = hako_sensor_link_read_range_scan(sensor->name, sequence, &source, ranges, capacity);
+
+	if (result != 1) {
+		return result;
+	}
+	scan->sequence = source.sequence;
+	scan->sample_time_ns = source.sample_time_ns;
+	scan->horizontal_count = source.horizontal_count;
+	scan->vertical_count = source.vertical_count;
+	scan->angle_min = source.angle_min;
+	scan->angle_increment = source.angle_increment;
+	scan->vertical_angle_min = source.vertical_angle_min;
+	scan->vertical_angle_increment = source.vertical_angle_increment;
+	scan->range_min = source.range_min;
+	scan->range_max = source.range_max;
+	return 1;
+}
+
+static const AthrillDeviceRangeScanOps range_scan_ops = {
+	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
+	sizeof(AthrillDeviceRangeScanOps), range_scan
+};
+
+/* The value comes from the world, and not from the sensor device of this machine. */
+static sint32 connect_range_scan(HakoSensorInstance *sensor, const AthrillDeviceConnectArgs *args)
+{
+	const AthrillDeviceResourceOps *r = args->resources;
+
+	sensor->device = NULL;
+	if (r == NULL || r->struct_size < offsetof(AthrillDeviceResourceOps, range_scan_provide) +
+	    sizeof(r->range_scan_provide) || r->range_scan_provide == NULL) {
+		printf("ERROR: hako_sensor_device: %s is a LiDAR, which needs a newer Athrill\n", sensor->path);
+		return -1;
+	}
+	return r->range_scan_provide(args->context, &range_scan_ops, sensor);
+}
+#endif
+
 static sint32 connect_model(void *instance, const AthrillDeviceConnectArgs *args)
 {
 	const AthrillDeviceResourceOps *r = args->resources;
@@ -105,8 +153,17 @@ static sint32 connect_model(void *instance, const AthrillDeviceConnectArgs *args
 	sensor->type = "device";
 #else
 	const char *name = strrchr(sensor->path, '/');
-	name = name != NULL ? name + 1 : sensor->path;
-	if (!hako_sensor_link_sensor_instance(hako_sensor_device_model_link(sensor->device), name,
+
+	sensor->name = name != NULL ? name + 1 : sensor->path;
+	if (hako_sensor_link_has_range_scan(sensor->name)) {
+		return connect_range_scan(sensor, args);
+	}
+	if (sensor->device == NULL) {
+		printf("ERROR: hako_sensor_device: %s: no LiDAR of this name; the machine with the vehicle must come first\n",
+			sensor->path);
+		return -1;
+	}
+	if (!hako_sensor_link_sensor_instance(hako_sensor_device_model_link(sensor->device), sensor->name,
 		&sensor->type, &sensor->index)) {
 		printf("ERROR: hako_sensor_device: %s has no entry in HAKO_SENSOR_DEVICE_SENSORS\n", sensor->path);
 		return -1;

@@ -173,6 +173,23 @@ bool hako_sensor_link_instance_sample_period(HakoSensorLink *handle, uint32_t in
 	return false;
 }
 
+bool hako_sensor_link_has_range_scan(const char *name)
+{
+	(void)name;
+	return false;
+}
+
+int hako_sensor_link_read_range_scan(const char *name, uint64_t sequence, HakoRangeScan *scan,
+	float *ranges, uint32_t capacity)
+{
+	(void)name;
+	(void)sequence;
+	(void)scan;
+	(void)ranges;
+	(void)capacity;
+	return -1;
+}
+
 void hako_sensor_link_cleanup(HakoSensorLink *handle)
 {
 	(void)handle;

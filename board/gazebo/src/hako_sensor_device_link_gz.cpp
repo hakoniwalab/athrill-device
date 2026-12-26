@@ -7,7 +7,6 @@
  * SPDX-License-Identifier: MIT
  */
 #include "hako_sensor_device_link.h"
-#include "hako_sensor_gz_lidar.h"
 #include "hako_sensor_host_runtime.hpp"
 
 #include <gz/msgs/actuators.pb.h>
@@ -68,9 +67,14 @@ private:
 	struct sigaction terminate_{};
 };
 
+constexpr uint32_t LIDAR_MAX_SAMPLES = 4096U;	/* in a turn */
+constexpr uint32_t LIDAR_MAX_CHANNELS = 128U;
+constexpr uint32_t LIDAR_MAX_RAYS = 65536U;	/* samples times channels */
+
 /* A LiDAR on one of the vehicle's links. With one channel it is a 2D one: its rays are in the plane z = position z. */
 struct LidarConfig {
 	bool enabled{false};
+	std::string name{"lidar"};		/* of the hakoniwa,sensor-instance node that reads it */
 	std::string link_name;			/* default: the vehicle's linkName */
 	std::array<double, 3> position{};	/* of the sensor in the link's frame [m] */
 	uint32_t samples{1081U};
@@ -116,23 +120,29 @@ struct GzLinkConfig {
 /* The LiDAR's last scans, read by other machines' devices on their own threads. */
 class ScanHistory {
 public:
-	void open(bool enabled)
+	/* An empty name: no LiDAR */
+	void open(const std::string& name)
 	{
 		const std::lock_guard<std::mutex> lock(mutex_);
-		enabled_ = enabled;
+		name_ = name;
 		next_ = 0U;
 	}
-	void add(HakoGzLidarScan& scan, const std::vector<float>& ranges)
+	bool has(const char *name)
+	{
+		const std::lock_guard<std::mutex> lock(mutex_);
+		return isOpen(name);
+	}
+	void add(HakoRangeScan& scan, const std::vector<float>& ranges)
 	{
 		const std::lock_guard<std::mutex> lock(mutex_);
 		scan.sequence = next_;
 		scans_[next_ % scans_.size()] = {scan, ranges};
 		next_++;
 	}
-	int read(uint64_t sequence, HakoGzLidarScan *scan, float *ranges, uint32_t capacity)
+	int read(const char *name, uint64_t sequence, HakoRangeScan *scan, float *ranges, uint32_t capacity)
 	{
 		const std::lock_guard<std::mutex> lock(mutex_);
-		if (!enabled_ || scan == nullptr || ranges == nullptr || sequence + scans_.size() < next_) {
+		if (!isOpen(name) || scan == nullptr || ranges == nullptr || sequence + scans_.size() < next_) {
 			return -1;
 		}
 		if (sequence >= next_) {
@@ -148,15 +158,17 @@ public:
 	}
 
 private:
+	bool isOpen(const char *name) const { return name != nullptr && !name_.empty() && name_ == name; }
+
 	struct Entry {
-		HakoGzLidarScan scan{};
+		HakoRangeScan scan{};
 		std::vector<float> ranges;
 	};
 
 	std::mutex mutex_;
 	std::array<Entry, 16> scans_{};
 	uint64_t next_{0U};
-	bool enabled_{false};
+	std::string name_;
 };
 
 ScanHistory scan_history;
@@ -288,14 +300,14 @@ private:
 		}
 		ecm.CreateComponent(lidar_link_, gz::sim::components::RaycastData());
 		ranges_.resize(rays_.rays.size());
-		scan_.samples = lidar.samples;
-		scan_.channels = lidar.channels;
-		scan_.angle_min_rad = static_cast<float>(lidar.min_angle_rad);
-		scan_.angle_step_rad = static_cast<float>(step);
-		scan_.elevation_min_rad = static_cast<float>(lidar.min_elevation_rad);
-		scan_.elevation_step_rad = static_cast<float>(rise);
-		scan_.range_min_m = static_cast<float>(lidar.min_range_m);
-		scan_.range_max_m = static_cast<float>(lidar.max_range_m);
+		scan_.horizontal_count = lidar.samples;
+		scan_.vertical_count = lidar.channels;
+		scan_.angle_min = static_cast<float>(lidar.min_angle_rad);
+		scan_.angle_increment = static_cast<float>(step);
+		scan_.vertical_angle_min = static_cast<float>(lidar.min_elevation_rad);
+		scan_.vertical_angle_increment = static_cast<float>(rise);
+		scan_.range_min = static_cast<float>(lidar.min_range_m);
+		scan_.range_max = static_cast<float>(lidar.max_range_m);
 	}
 	/* Rays only for the step of a scan: Physics casts every ray it finds in every step. */
 	void setRays(gz::sim::EntityComponentManager& ecm)
@@ -324,7 +336,7 @@ private:
 			}
 			ranges_[i] = static_cast<float>(range);
 		}
-		scan_.time_usec = step_end_usec_;
+		scan_.sample_time_ns = step_end_usec_ * 1000U;
 		scan_history.add(scan_, ranges_);
 	}
 
@@ -337,7 +349,7 @@ private:
 	gz::sim::Entity lidar_link_{gz::sim::kNullEntity};
 	gz::sim::components::RaycastDataInfo rays_{};
 	std::mt19937 lidar_random_;
-	HakoGzLidarScan scan_{};
+	HakoRangeScan scan_{};
 	std::vector<float> ranges_;
 	uint64_t step_end_usec_{0U};
 	bool scanning_{false};
@@ -369,6 +381,7 @@ bool loadLidar(const nlohmann::json& j, GzLinkConfig& config)
 	constexpr double kRadian = 3.14159265358979323846 / 180.0;
 	LidarConfig& lidar = config.lidar;
 	lidar.enabled = true;
+	lidar.name = j.value("name", lidar.name);
 	lidar.link_name = j.value("linkName", config.link_name);
 	lidar.position = j.value("position", lidar.position);
 	lidar.samples = j.value("samples", lidar.samples);
@@ -381,11 +394,11 @@ bool loadLidar(const nlohmann::json& j, GzLinkConfig& config)
 	lidar.max_range_m = j.value("maxRangeM", lidar.max_range_m);
 	lidar.noise_m = j.value("noiseM", lidar.noise_m);
 	lidar.period_usec = j.value("periodUsec", lidar.period_usec);
-	const bool channels_are_right = lidar.channels >= 1U && lidar.channels <= HAKO_GZ_LIDAR_MAX_CHANNELS
-		&& lidar.samples * lidar.channels <= HAKO_GZ_LIDAR_MAX_RAYS && std::fabs(lidar.min_elevation_rad) < 90.0 * kRadian
+	const bool channels_are_right = lidar.channels >= 1U && lidar.channels <= LIDAR_MAX_CHANNELS
+		&& lidar.samples * lidar.channels <= LIDAR_MAX_RAYS && std::fabs(lidar.min_elevation_rad) < 90.0 * kRadian
 		&& std::fabs(lidar.max_elevation_rad) < 90.0 * kRadian
 		&& (lidar.channels == 1U || lidar.max_elevation_rad > lidar.min_elevation_rad);
-	if (!channels_are_right || lidar.samples < 2U || lidar.samples > HAKO_GZ_LIDAR_MAX_SAMPLES || lidar.max_angle_rad <= lidar.min_angle_rad
+	if (!channels_are_right || lidar.samples < 2U || lidar.samples > LIDAR_MAX_SAMPLES || lidar.max_angle_rad <= lidar.min_angle_rad
 		|| lidar.min_range_m < 0.0 || lidar.max_range_m <= lidar.min_range_m || lidar.noise_m < 0.0
 		|| lidar.period_usec == 0U) {
 		std::cerr << "ERROR: hako_sensor_device_gz: a value of the lidar is out of range" << std::endl;
@@ -690,7 +703,7 @@ extern "C" bool hako_sensor_link_initialize(const HakoSensorLinkConfig *config, 
 			<< ", rotor speed " << state->config.motor_min_rad_s << ".." << state->config.motor_max_rad_s
 			<< " rad/s" << (state->config.log_record_path.empty() ? std::string()
 				: ", Gazebo log to " + state->config.log_record_path) << std::endl;
-		scan_history.open(state->config.lidar.enabled);
+		scan_history.open(state->config.lidar.enabled ? state->config.lidar.name : std::string());
 		gz_link = std::move(state);
 		static bool exit_cleanup_registered = false;
 		if (!exit_cleanup_registered) {
@@ -829,7 +842,7 @@ extern "C" void hako_sensor_link_cleanup(HakoSensorLink *handle)
 		return;
 	}
 	gz_link->sensor_host.cleanup();
-	scan_history.open(false);
+	scan_history.open(std::string());
 	if (gz_link->state_log != nullptr && gz_link->state_log != stdout) {
 		std::fclose(gz_link->state_log);
 		gz_link->state_log = nullptr;
@@ -837,8 +850,12 @@ extern "C" void hako_sensor_link_cleanup(HakoSensorLink *handle)
 	gz_link.reset();
 }
 
-extern "C" __attribute__((visibility("default")))
-int hako_sensor_gz_lidar_read_scan_v1(uint64_t sequence, HakoGzLidarScan *scan, float *ranges, uint32_t capacity)
+extern "C" bool hako_sensor_link_has_range_scan(const char *name)
 {
-	return scan_history.read(sequence, scan, ranges, capacity);
+	return scan_history.has(name);
+}
+
+extern "C" int hako_sensor_link_read_range_scan(const char *name, uint64_t sequence, HakoRangeScan *scan, float *ranges, uint32_t capacity)
+{
+	return scan_history.read(name, sequence, scan, ranges, capacity);
 }
