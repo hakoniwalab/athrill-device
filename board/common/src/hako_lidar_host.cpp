@@ -152,11 +152,21 @@ bool LidarHost::open(SensorHostRuntime& sensors, IPhysics& physics, std::string&
 			error += why;
 			return false;
 		}
-		if (implementation->create_lidar == nullptr) {
+		if (implementation->adapters->create_lidar == nullptr) {
 			error += "implementation " + config.implementation + " has no lidar adapter";
 			return false;
 		}
-		lidar->caster = physics.create_ray_caster(lidar->body, lidar->mount, why);
+		const sa::RayCasterProvider *rays = implementation->ray_caster;
+		if (physics.rays_implementation() != nullptr) {
+			const auto *with_rays = sensors.implementation(physics.rays_implementation(), why);
+			if (with_rays == nullptr || with_rays->ray_caster == nullptr) {
+				error += std::string("the physics takes its rays from the implementation \"") + physics.rays_implementation()
+					+ "\": " + (with_rays == nullptr ? why : "it has none in this build");
+				return false;
+			}
+			rays = with_rays->ray_caster;
+		}
+		lidar->caster = physics.create_ray_caster(lidar->body, lidar->mount, rays, why);
 		if (!lidar->caster) {
 			error += why;
 			return false;
@@ -169,7 +179,7 @@ bool LidarHost::open(SensorHostRuntime& sensors, IPhysics& physics, std::string&
 		setup.has_random_seed = true;
 		setup.random_seed = config.seed;
 		setup.ray_caster = lidar->caster.get();
-		lidar->adapter = implementation->create_lidar(setup, why);
+		lidar->adapter = implementation->adapters->create_lidar(setup, why);
 		if (!lidar->adapter) {
 			error += why;
 			return false;

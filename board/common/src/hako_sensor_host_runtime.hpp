@@ -4,7 +4,7 @@
 #include "hako_sensor_device_link.h"
 
 #include "hakoniwa/sensor_adapter/host/sensor_host.hpp"
-#include "hakoniwa/sensor_adapter/sensor_adapter_implementation.hpp"
+#include "hakoniwa/sensor_adapter/host/implementation_loader.hpp"
 
 #include <cstdint>
 #include <memory>
@@ -35,7 +35,7 @@ public:
 	bool loadConfiguration(const std::string& path, bool with_lidars = false);
 	const std::vector<SensorHostLidar>& lidars() const;
 	/* The implementation of this name, opened if need be; nullptr with the reason in error */
-	const hakoniwa::sensor_adapter::SensorAdapterImplementation *implementation(const std::string& name,
+	const hakoniwa::sensor_adapter::host::LoadedImplementation *implementation(const std::string& name,
 		std::string& error);
 	bool initialize(uint64_t physics_step_usec,
 		const hakoniwa::sensor_adapter::host::World& world);

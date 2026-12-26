@@ -247,8 +247,14 @@ then writes the x500's pose to Hakoniwa's visual-state PDU for a Hakoniwa viewer
 
 ## A LiDAR
 
-The world can have boxes and LiDARs, 2D and 3D, that see them. The boxes are part of the world's configuration
-(`gz-x500.json.in`):
+The world can have boxes and LiDARs, 2D and 3D, that see them.
+
+**A LiDAR needs hakoniwa-sensor-adapter-gazebo**: it has the code that casts the rays into Gazebo's world, which this
+device hands over to it. Build the device with it as in [Gazebo's own sensor models](#gazebos-own-sensor-models)
+(`HAKONIWA_SENSOR_ADAPTER_GAZEBO_DIR`), or give its library `hakoniwa_gazebo_sensors`, built with gz-sim, as `gazebo` in the
+`implementations` of `sensors.json`. Without it, a world with a LiDAR does not start, and the message tells why.
+
+The boxes are part of the world's configuration (`gz-x500.json.in`):
 
 ```json
 "obstacles": [{"center": [6.1, 0, 2], "size": [0.2, 10, 4], "yawDeg": 0}],
@@ -275,7 +281,11 @@ axes, x forward, y right, z down, as for the chips. With PX4's model `model://x5
 `"positionM": [0, 0, -0.055]` are its own LiDAR.
 
 - **Distances are true ones.** `reference` adds no noise and casts all rays of a scan at one moment. Errors of a real
-  LiDAR come from another implementation of hakoniwa-sensor-adapter that has them, given in `implementations`.
+  LiDAR come from another implementation of hakoniwa-sensor-adapter that has them.
+- **Gazebo's own LiDAR** is `"implementation": "gazebo"`: gz-sensors' LiDAR without rendering, with its Gaussian noise.
+  Its configuration is a `<sensor type="lidar">` of SDFormat or the JSON form of it
+  ([hakoniwa-sensor-adapter-gazebo](https://github.com/hakoniwalab/hakoniwa-sensor-adapter-gazebo#lidar)). Its rays start
+  at its shortest range, so `"rayStartM": 0` is enough for it.
 - **The rays start `rayStartM` from the sensor** (default 0.1). Gazebo cannot leave the vehicle out of its rays, so set it
   to the shortest range of the LiDAR, or to what clears the vehicle.
 - Gazebo's rendering is not used: the physics engine casts the rays against the collision shapes. DART does that only
@@ -333,11 +343,14 @@ pixi run ../../build-gz/hako_sensor_gz_lidar_test "$PWD/../../build-gz/libhako_s
   "$HOME/athrill-gazebo/PX4-gazebo-models/models" /tmp
 ```
 
+For a device built without hakoniwa-sensor-adapter-gazebo, the path of its library `hakoniwa_gazebo_sensors` goes after
+the directory.
+
 ## Files
 
 | File | What it is |
 | --- | --- |
-| `src/gazebo_physics.cpp` | Gazebo behind the physics interface (gz-sim server, bridge system, rays) |
+| `src/gazebo_physics.cpp` | Gazebo behind the physics interface (gz-sim server, bridge system); it hands the world to the rays of hakoniwa-sensor-adapter-gazebo |
 | `test/` | the checks of the built device ([above](#test-the-device)) |
 | `probe/` | the same x500 stepped without Athrill: a check of RunOnce, the Actuators component and the ECM reads |
 | `examples/px4-x500/run.sh` | makes the light board, the SD card and `fram.bin`, then runs the flight |

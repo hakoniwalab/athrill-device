@@ -266,7 +266,7 @@ An instance's `implementation` names one built into the plugin (the table below)
 | --- | --- |
 | `reference` | the libraries of a [physics](physics-interface.md) (`hako_sensor_device_gz`, `hako_sensor_device_drone`): the reference implementation of hakoniwa-sensor-adapter. Its LiDAR gives true distances |
 | `airsim` | `HAKONIWA_SENSOR_ADAPTER_AIRSIM_DIR`: the hakoniwa-sensor-adapter-airsim tree (IMU, magnetometer, barometer, GPS; needs the Boost headers). Its `config/*-ideal.json` files measure without errors |
-| `gazebo` | `HAKONIWA_SENSOR_ADAPTER_GAZEBO_DIR`, only for the Gazebo link (`hako_sensor_device_gz`): the hakoniwa-sensor-adapter-gazebo tree, Gazebo's own sensor models (gz-sensors). See [board/gazebo](../board/gazebo/README.md#gazebos-own-sensor-models) |
+| `gazebo` | `HAKONIWA_SENSOR_ADAPTER_GAZEBO_DIR`, only for the Gazebo link (`hako_sensor_device_gz`): the hakoniwa-sensor-adapter-gazebo tree, Gazebo's own sensor models (gz-sensors) with its LiDAR, and the rays that every LiDAR in a Gazebo world needs. See [board/gazebo](../board/gazebo/README.md#gazebos-own-sensor-models) |
 | any other | `HAKO_SENSOR_DEVICE_IMPLEMENTATIONS`: the names of implementations built elsewhere (each defines `HAKO_SENSOR_ADAPTER_IMPLEMENTATION_ENTRY(name)`), with `HAKO_SENSOR_DEVICE_IMPLEMENTATION_LIBRARIES`: the static libraries that hold them, built position-independent with the same compiler |
 
 Each adapter gets the instance's name as its sensor name and a fixed random seed made from that name, so every chip
