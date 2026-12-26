@@ -1,0 +1,236 @@
+# athrill-device-bus: a communication bus with virtual time
+
+Status: specification. Nothing of it is built yet; the C interface comes next. Issue: hakoniwalab/athrill-device#227.
+
+## What it is
+
+**athrill-device-bus is a communication bus with virtual time. It carries what devices of different machines send to
+each other, in one form for every kind of line.**
+
+```text
+ machine A                                             machine B
+ CPU - registers - device --+                       +-- device - registers - CPU
+                            +-- athrill-device-bus --+
+ machine C                  |  collects and delivers |   machine D
+ CPU - registers - device --+     once per cycle     +-- device - registers - CPU
+                 ------- athrill-conductor (keeps the clocks together) -------
+```
+
+| Part | Does |
+|---|---|
+| Device | Registers, interrupts, FIFOs. It asks to send, and takes what arrives. It does not know who or how many the others are |
+| **Bus** | Decides the order, the priority, the receivers and the time of arrival |
+| Conductor | Keeps the clocks of all machines together |
+
+It is not the `bus.h` of Athrill's core, which is between a CPU and its memory.
+
+Not in it:
+
+- Lines inside a machine (SPI, I2C, a GPS on a UART). They stay parent and child in the Devicetree. SPI and I2C read the
+  answer while they send, so a bus that delivers once per cycle cannot carry them.
+- Congestion at the receiver of an Ethernet switch.
+- Waveforms, voltages, and what happens in the middle of a frame.
+
+## Words
+
+- **Port**: one device on a bus. Ports are numbered in the order of `--machine`, and inside a machine by the address of
+  the device.
+- **Frame**: one unit on the bus. For a serial line, one character.
+- **Cycle** `T`: how often the bus works. **Boundary**: T, 2T, 3T, ...
+- **Time**: nanoseconds since the start (`AthrillSimTime`). Clocks are not passed on, as machines have different
+  frequencies.
+
+## What is passed
+
+The device books. The bus decides when a frame starts and ends, as on a CAN bus only the arbitration can tell.
+
+| Operation | From, to | Content |
+|---|---|---|
+| Register port | device to bus, before the start | bus, machine, address of the device, kind |
+| Submit | device to bus | the time from which it may be sent; its length, the time it occupies the line; the frame |
+| Cancel | device to bus | time; which request |
+| Port state | device to bus | time; reset, end of the machine, can receive, can acknowledge (CAN), later the link state |
+| Receive | bus to device | start, end and arrival time; the sending port; the frame |
+| Send event | bus to the sender | time; started, sent, nobody acknowledged, or cancelled; which request |
+
+- **DB-01** Everything a device tells the bus has a virtual time, also a cancel, a reset and the end of a machine. The
+  bus applies it at that time, not when the host's thread came to it.
+- **DB-02** All that a port tells has one sequence number, from 0.
+- **DB-03** A port counts its lives: a reset starts a new one. A request is named by port, life and sequence number, and
+  a send event of an older life must not change the registers.
+
+A device calculates the length from the speed in its registers. A device without such a register (`virtio_net`) takes
+the speed of the bus from the configuration.
+
+## Rules of the line
+
+The cycle does not appear here.
+
+- **DB-10** A frame does not start before the time of its request, nor while another frame occupies the line.
+- **DB-11** end = start + length. arrival = end + delay.
+- **DB-12** Frames from one port to another arrive in the order in which they were sent.
+- **DB-13** What is told for a time `t` is applied before a frame starts at `t`. So a cancel at `t` still stops a frame
+  that would start at `t`, and all requests at `t` take part in the same arbitration.
+- **DB-14** Who receives and who acknowledges a frame is decided when it starts, from the state of the ports at that
+  time. What happens to them during the frame does not change it.
+- **DB-15** When a machine is reset or ends, its requests that have not started are cancelled. A frame that has started
+  arrives.
+- **DB-16** When a machine ends, its ports leave the bus at that virtual time. The others do not wait for it.
+- **DB-17** Nothing is dropped silently. What cannot be delivered is counted, by reason.
+
+## How the bus works
+
+The cycle appears only here. At each boundary `kT` the bus works once:
+
+1. All machines reach `kT` and wait, or have ended.
+2. The bus takes what was told for times before `kT` (what is for exactly `kT` waits for the next boundary), in the
+   order: time, port, sequence number.
+3. It applies the rules of the line and of the kind of bus, in the order of time.
+4. It puts the receptions and send events into the queues of the ports, also those that lie in the future.
+5. Only then the machines may go on.
+
+- **DB-20** The order of these steps is guaranteed: no machine passes `kT` before the bus has finished.
+- **DB-21** The bus only decides frames that start before `kT`. What waits for a later start stays open, as a request
+  with a higher priority may still come.
+- **DB-22** An event is handed over at the boundary at which it was decided, with its own time. The device takes that
+  time as its next deadline, and sees the event at the first clock that is not before it. If the time is already over at
+  the boundary, it sees it at the boundary.
+- **DB-23** Events for the same time are given in the order: time, sending port, sequence number.
+- **DB-24** Every run gives the same clocks and the same order, also when the delay is shorter than the cycle. It does
+  not depend on the speed of threads or on the host.
+- **DB-25** The cycle is not a unit of time. Start, end and arrival are kept in nanoseconds and are not rounded to it.
+- **DB-26** A frame that crosses a boundary occupies the line in the next cycle too.
+
+Example: cycle 10 us, a request at 1 us, length 15 us, delay 0. The bus decides it at 10 us, and hands over a reception
+for 16 us. The receiver sees it at 16 us, not at 20 us.
+
+With a cycle no longer than the shortest frame, arrivals and results have the times of the real line, frame by frame: a
+frame that starts in a cycle does not end before the boundary at which it is decided. With a longer cycle, a result may
+become known only at the boundary. "Started" and "cancelled" are known at the boundary in both cases.
+
+### Without a common time
+
+When waiting is off (`--max-delay-usec 0`), or the other side cannot wait (TCP, UDP, real hardware):
+
+- **DB-30** What arrives is given at once. Neither time nor cycle is used; times are only for records.
+- **DB-31** What is kept has a limit. Beyond it, frames are dropped and counted.
+
+DB-24 does not hold then. Which of the two a bus uses is decided at the start and does not change.
+
+## Kinds of bus
+
+| | serial | ethernet | can |
+|---|---|---|---|
+| Ports | 2 | 2 or more | 2 or more |
+| A frame occupies | its direction | its port, in the direction of sending | the whole bus |
+| Goes to | the other port | the port of the destination MAC address; all for unknown, broadcast and multicast | all but the sender |
+| Content | 5 to 9 data bits, speed and format, break | MAC addresses to payload | ID, kind (standard, extended, remote, FD), data |
+| Send events | sent | sent | started, sent, nobody acknowledged |
+
+- **DB-40** serial: the sender's speed and format come with the character. What a difference does is up to the receiving
+  device.
+- **DB-41** can: when the line becomes free, the request with the highest priority among those waiting at that moment is
+  sent. Sorting all requests of a cycle would be wrong.
+- **DB-42** can: the priority is that of the bits in the arbitration field, in the order on the line, and not of the ID
+  as a number. With the same 11 bits, a standard frame goes before an extended one, and a data frame before a remote
+  frame.
+- **DB-43** can: a request that lost stays, and competes again when the line is free.
+- **DB-44** can: a frame is "sent" if at least one other port can acknowledge when it starts. To be able to receive is
+  not enough: a controller that only listens does not acknowledge. Otherwise the event is "nobody acknowledged", and the
+  sending device decides whether to try again.
+- **DB-45** can: when two ports compete with the same arbitration field, the lower port goes first, and it is counted
+  and warned about. On a real bus this is an error of the design, and the frames would destroy each other unless they
+  are equal. This is not modelled.
+
+Later: CTS and RTS, the link state of Ethernet, the error states of CAN. They fit into "port state" and "send event".
+
+## One bus for all machines
+
+Each CPU module has a core of its own, and so its own copy of everything in it. Therefore:
+
+- The buses live once, in the host, beside the conductor.
+- A machine and a bus talk through queues only. The bus never calls a device, and no thread changes a device of another
+  machine.
+- A port is known in the whole process by its machine and the address of its device.
+
+## Configuration
+
+One JSON file defines the buses:
+
+```json
+{
+  "buses": [
+    { "name": "telem1", "type": "serial", "cycle_us": 1000, "delay_us": 1000 },
+    { "name": "can1",   "type": "can",    "cycle_us": 1000, "delay_us": 0 },
+    { "name": "lan",    "type": "ethernet", "cycle_us": 1000, "delay_us": 0, "speed_mbps": 1000 }
+  ]
+}
+```
+
+The defaults are 1000 for `cycle_us`, `delay_us` and `speed_mbps`. `speed_mbps` is for Ethernet only. The user chooses
+the cycle; the bus does not guess or adapt it. The conductor's window must divide every cycle, or the run does not
+start.
+
+The Devicetree of a machine has only the name:
+
+```dts
+&uart4 { athrill,bus = "telem1"; };
+```
+
+Devices with the same name are on the same bus. Without the JSON file nothing is connected, so the same Devicetree also
+runs alone.
+
+Several machines with the same Devicetree get other names at the start:
+
+```text
+--machine --bus telem1=drone1-telem1 ...
+--machine --bus telem1=drone2-telem1 ...
+```
+
+The run does not start with: a name that is not in the JSON, a device of another kind, a third port on a serial bus, or
+a new name for one that the Devicetree does not have. A bus with a single port gives a warning.
+
+### Choosing a cycle
+
+Start from the shortest period of the applications that use the bus, whatever its kind. Take a shorter one if they send
+more in a cycle than the device has mailboxes, answer from the receive interrupt, or need many round trips. A shorter
+cycle is slower to run.
+
+## Devices to change
+
+Without the JSON file every device works as today, and all reference records stay the same. With a port on a bus, a
+device books its frame with the length:
+
+| Device | When the data leaves today |
+|---|---|
+| `stm32_uart` | At the start of the frame. The end is calculated, and the receiver ignores it |
+| `pl011_uart` | At the register write, without a frame time |
+| `shakti_uart` | At the register write; the FIFO has a frame time |
+| `virtio_net` | When the driver notifies the queue |
+
+Lines to other programs (TCP, UDP), consoles and log files are not changed.
+
+## Lookahead
+
+How far machines may run without hearing from each other need not be asked of each device: the bus knows which line is
+occupied and until when, the length of the frames and the delay. So it can work out by itself the earliest time at which
+something can arrive, and the devices need no operation for it.
+
+The fixed cycle is enough for equal results. Lookahead would only save waits, so it comes last, as an option, and only
+if a measurement shows that it is worth it.
+
+## Steps
+
+1. serial: `stm32_uart`, `pl011_uart`, then `shakti_uart`
+2. ethernet: `virtio_net`, two Linux machines
+3. can: needs a CAN device model first
+4. Lookahead, if it is worth it
+
+## Tests
+
+- Without the JSON file, all tests and reference records are the same as before.
+- Each rule above has a test with its number.
+- Every run gives the same record: two machines on a serial bus, and `ping` and TCP between two Linux machines.
+- With shorter and shorter cycles the record approaches one answer, and does not change any more below the shortest
+  frame, as long as no software reacts to "started" or "cancelled". If it does, the cycle has leaked into the rules of
+  the line.
