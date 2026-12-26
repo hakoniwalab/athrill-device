@@ -37,6 +37,7 @@
  * everything is fixed by the data, not by wall-clock time.
  */
 #include "athrill_exdev.h"
+#include "athrill_clock_rate.h"
 #include "hako_sensor_device.h"
 #include "hako_sensor_device_link.h"
 
@@ -51,13 +52,12 @@
 #define usleep(us) (Sleep((DWORD)((us) / 1000U)), 0)
 #endif
 
-#define DEFAULT_CPU_MHZ 100U
 #define TEST_GPS_EVERY 25U
 
 static HakoSensorDevice device;
 static AthrillExDevOperationType *athrill;
 static uint32 irq = HAKO_SENSOR_DEVICE_PLIC_SOURCE;
-static uint32 cpu_mhz = DEFAULT_CPU_MHZ;
+static AthrillClockRate rate = { 100U * ATHRILL_USEC_PER_SECOND };
 static uint32 test_period_usec;
 static uint64 test_count;
 
@@ -348,6 +348,8 @@ static void wait_for_sample(void)
 static void hakoniwa_supply_clock(DeviceClockType *clock)
 {
 	HakoActuatorSample actuator;
+	/* Keep the unsigned product when the time relative to the first sample wraps. */
+	const uint64 cpu_mhz = athrill_clock_at_usec_up(rate, 1U);
 	uint64 async_period;
 	uint64 next;
 
@@ -370,7 +372,7 @@ static void hakoniwa_supply_clock(DeviceClockType *clock)
 		}
 		wait_for_sample();
 		if (!has_time_offset) {
-			time_offset_usec = pending_sensor.time_usec - (clock->clock / cpu_mhz);
+			time_offset_usec = pending_sensor.time_usec - athrill_clock_to_usec(rate, clock->clock);
 			has_time_offset = true;
 		}
 		next = (pending_sensor.time_usec - time_offset_usec) * cpu_mhz;
@@ -449,7 +451,7 @@ static void devinit(MpuAddressRegionType *region, AthrillExDevOperationType *ops
 		irq = value;
 	}
 	if (ops->param.get_devcfg_value("DEVICE_CPU_FREQ", &value) == STD_E_OK) {
-		cpu_mhz = value;
+		rate.hz = value * ATHRILL_USEC_PER_SECOND;
 	}
 	if (ops->param.get_devcfg_value("HAKO_SENSOR_DEVICE_TEST_PERIOD", &value) == STD_E_OK) {
 		if (!load_test_vehicle(ops)) {
@@ -531,10 +533,10 @@ static void supply_clock(DeviceClockType *clock)
 	if (test_period_usec == 0U) {
 		return;
 	}
-	period = (uint64)test_period_usec * cpu_mhz;
+	period = athrill_clock_at_usec_up(rate, test_period_usec);
 	next = (test_count + 1U) * period;
 	if (clock->clock >= next) {
-		test_feed(next / cpu_mhz);
+		test_feed(athrill_clock_to_usec(rate, next));
 		next += period;
 	}
 	if ((next - clock->clock) < clock->min_intr_interval) {

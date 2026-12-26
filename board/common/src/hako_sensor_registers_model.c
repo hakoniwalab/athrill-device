@@ -28,6 +28,7 @@
  * SPDX-License-Identifier: MIT
  */
 #include "athrill_device_if.h"
+#include "athrill_clock_rate.h"
 #include "hako_sensor_device.h"
 #include "hako_sensor_registers_model.h"
 
@@ -65,7 +66,7 @@ typedef struct {
 	uint64 base;
 	AthrillDeviceIrqLine irq;
 	HakoSensorDevice device;
-	uint64 cpu_mhz;
+	AthrillClockRate rate;
 	FILE *trace;
 	uint32 test_period_usec;
 	uint64 test_count;
@@ -355,6 +356,8 @@ static void limit(AthrillDeviceTickResult *result, uint64 interval)
 static sint32 hakoniwa_tick(HakoSensorRegisters *m, uint64 now, AthrillDeviceTickResult *result)
 {
 	HakoActuatorSample actuator;
+	/* Keep the unsigned product when the time relative to the first sample wraps. */
+	const uint64 cpu_mhz = athrill_clock_at_usec_up(m->rate, 1U);
 	uint64 async_period;
 	uint64 next;
 
@@ -363,7 +366,7 @@ static sint32 hakoniwa_tick(HakoSensorRegisters *m, uint64 now, AthrillDeviceTic
 		 * firmware advances to the next known sample boundary meanwhile. */
 		async_period = hako_sensor_link_async_sample_period_usec(m->link);
 		if (!m->has_pending && m->has_time_offset && (async_period != 0U)) {
-			next = (m->last_time_usec + async_period - m->time_offset_usec) * m->cpu_mhz;
+			next = (m->last_time_usec + async_period - m->time_offset_usec) * cpu_mhz;
 			if (now < next) {
 				limit(result, next - now);
 				return 0;
@@ -373,10 +376,10 @@ static sint32 hakoniwa_tick(HakoSensorRegisters *m, uint64 now, AthrillDeviceTic
 			return -1;	/* the target ends the run (a failed device tick) */
 		}
 		if (!m->has_time_offset) {
-			m->time_offset_usec = m->pending_sensor.time_usec - (now / m->cpu_mhz);
+			m->time_offset_usec = m->pending_sensor.time_usec - athrill_clock_to_usec(m->rate, now);
 			m->has_time_offset = TRUE;
 		}
-		next = (m->pending_sensor.time_usec - m->time_offset_usec) * m->cpu_mhz;
+		next = (m->pending_sensor.time_usec - m->time_offset_usec) * cpu_mhz;
 		if (now < next) {
 			limit(result, next - now);
 			return 0;
@@ -406,7 +409,7 @@ static sint32 registers_create(const AthrillDeviceCreateArgs *args, void **insta
 	const AthrillDeviceNode *node = args->node;
 	HakoSensorRegisters *m;
 	const char *text;
-	uint64 size, frequency;
+	uint64 size;
 
 	if (args->target_ops == NULL || args->target_ops->time_frequency_hz == NULL ||
 	    args->target_ops->irq_set == NULL ||
@@ -419,15 +422,14 @@ static sint32 registers_create(const AthrillDeviceCreateArgs *args, void **insta
 	}
 	m->target_ops = args->target_ops;
 	m->target = args->target;
-	frequency = args->target_ops->time_frequency_hz(args->target);
+	m->rate.hz = args->target_ops->time_frequency_hz(args->target);
 	if (node->ops->get_reg(node->context, 0U, &m->base, &size) != 0 ||
-	    size < HAKO_SENSOR_DEVICE_SIZE || frequency < 1000000U || frequency % 1000000U != 0U) {
+	    size < HAKO_SENSOR_DEVICE_SIZE || !athrill_clock_is_whole_mhz(m->rate)) {
 		fprintf(stderr, "hakoniwa sensor registers %s: needs a reg of 0x%x bytes and a whole CPU MHz\n",
 			node->path, HAKO_SENSOR_DEVICE_SIZE);
 		free(m);
 		return -1;
 	}
-	m->cpu_mhz = frequency / 1000000U;
 	hako_sensor_device_reset(&m->device);
 	text = host_value(m, "HAKO_SENSOR_DEVICE_TRACE_PATH");
 	if (text != NULL) {
@@ -591,10 +593,10 @@ static sint32 registers_tick(void *instance, uint64 now, AthrillDeviceTickResult
 	if (m->test_period_usec == 0U) {
 		return 0;
 	}
-	period = (uint64)m->test_period_usec * m->cpu_mhz;
+	period = athrill_clock_at_usec_up(m->rate, m->test_period_usec);
 	next = (m->test_count + 1U) * period;
 	if (now >= next) {
-		test_feed(m, next / m->cpu_mhz);
+		test_feed(m, athrill_clock_to_usec(m->rate, next));
 		next += period;
 	}
 	result->next_event_interval = next - now;

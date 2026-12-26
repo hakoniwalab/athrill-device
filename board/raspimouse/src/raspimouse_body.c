@@ -33,6 +33,7 @@
  * SPDX-License-Identifier: MIT
  */
 #include "raspimouse_world.h"
+#include "athrill_clock_rate.h"
 
 #include <math.h>
 #include <stddef.h>
@@ -266,11 +267,13 @@ static sint32 read_properties(Body *b)
 /* The world's steps have to end at a clock of the target. */
 static sint32 find_world_clocks(Body *b)
 {
-	uint64 parts = raspimouse_world_step_usec(b->world) * b->target_ops->time_frequency_hz(b->target);
+	AthrillClockRate rate = { b->target_ops->time_frequency_hz(b->target) };
+	uint64_t rest = 0U;
 
-	b->longest_step = b->target_ops->time_frequency_hz(b->target) / SLOWEST_STEPS_HZ;
-	b->world_clocks = parts / 1000000U;
-	return ((b->world_clocks != 0U) && ((parts % 1000000U) == 0U)) ? 0 : -1;
+	b->world_clocks = athrill_clocks_of_counts_rest(rate, raspimouse_world_step_usec(b->world),
+		ATHRILL_USEC_PER_SECOND, &rest);
+	b->longest_step = athrill_clocks_of_counts(rate, 1U, SLOWEST_STEPS_HZ);
+	return ((b->world_clocks != 0U) && (rest == 0U)) ? 0 : -1;
 }
 
 static void body_destroy(void *instance)
