@@ -17,6 +17,7 @@
  * SPDX-License-Identifier: MIT
  */
 #include "stm32_sdmmc_internal.h"
+#include "athrill_clock_rate.h"
 #include "athrill_protocol_sd.h"
 #include <stdlib.h>
 #include <string.h>
@@ -65,7 +66,7 @@ struct H7Sdmmc {
 	Stm32SdmmcHost host;
 	uint32 regs[REGS];
 	uint32 sta;
-	uint64 cpu_hz;
+	AthrillClockRate rate;
 	uint64 now;
 	AthrillSdProtocol *protocol;
 	AthrillSdDataDirection pending;
@@ -109,7 +110,7 @@ static uint64 transfer_clocks(const H7Sdmmc *sd, uint32 len)
 	uint64 card_hz = (div == 0U) ? KERNEL_HZ : (KERNEL_HZ / (2U * div));
 	uint64 cycles = ((uint64)len * 8U / widths[(clkcr >> CLKCR_WIDBUS_SHIFT) & 3U]) + COMMAND_BITS;
 
-	return ((cycles * sd->cpu_hz) / card_hz) + 1U;
+	return athrill_clocks_of_counts(sd->rate, cycles, card_hz) + 1U;
 }
 
 static void try_start(H7Sdmmc *sd)
@@ -289,7 +290,7 @@ void stm32h7_sdmmc_reset(H7Sdmmc *sd, const AthrillSdCardOps *card, void *card_i
 	athrill_sd_protocol_destroy(sd->protocol);
 	memset(sd, 0, sizeof(*sd));
 	sd->host = host;
-	sd->cpu_hz = host.target_ops->time_frequency_hz(host.target);
+	sd->rate.hz = host.target_ops->time_frequency_hz(host.target);
 	if (card != NULL) {
 		(void)athrill_sd_protocol_create(card, card_instance, &sd->protocol);
 	}

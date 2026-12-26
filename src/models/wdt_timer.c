@@ -14,6 +14,7 @@
  * SPDX-License-Identifier: MIT
  */
 #include "models.h"
+#include "athrill_clock_rate.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -27,7 +28,7 @@ typedef struct {
 	uint64 reg_base;
 	uint64 reg_size;
 	uint32 timeout_usec;
-	uint64 cpu_hz;
+	AthrillClockRate rate;
 	uint64 timeout_clocks;	/* the timeout expressed in CPU clocks */
 	uint64 deadline;	/* the virtual clock at which it fires */
 	std_bool enabled;
@@ -133,12 +134,12 @@ static sint32 wdt_reset(void *instance)
 {
 	TestWatchdog *w = instance;
 
-	w->cpu_hz = w->target_ops->time_frequency_hz(w->target);
-	if (w->cpu_hz == 0U) {
+	w->rate.hz = w->target_ops->time_frequency_hz(w->target);
+	if (w->rate.hz == 0U) {
 		return -1;
 	}
 	/* the timeout in CPU clocks; guard the multiply and never round to zero */
-	w->timeout_clocks = (uint64)w->timeout_usec * w->cpu_hz / 1000000ULL;
+	w->timeout_clocks = athrill_clocks_of_counts(w->rate, w->timeout_usec, ATHRILL_USEC_PER_SECOND);
 	if (w->timeout_clocks == 0U) {
 		w->timeout_clocks = 1U;
 	}

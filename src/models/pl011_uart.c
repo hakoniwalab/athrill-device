@@ -36,6 +36,7 @@
  * SPDX-License-Identifier: MIT
  */
 #include "models.h"
+#include "athrill_clock_rate.h"
 #include "serial_line.h"
 
 #include <stdio.h>
@@ -127,7 +128,9 @@ static uint64 now(const Pl011 *u)
 /* The clocks of a number of bits on the line */
 static uint64 bit_clocks(const Pl011 *u, uint32 bits)
 {
-	return (u->target_ops->time_frequency_hz(u->target) * bits) / BAUD;
+	AthrillClockRate rate = { u->target_ops->time_frequency_hz(u->target) };
+
+	return athrill_clocks_of_counts(rate, bits, BAUD);
 }
 
 /* The place the FIFO has: one character while it is off */
@@ -239,6 +242,7 @@ static AthrillDeviceBusSerial line_settings(const Pl011 *u)
 static void bus_submit(Pl011 *u, uint8 data)
 {
 	AthrillDeviceBusFrame frame = {0};
+	AthrillClockRate rate;
 	uint64 bits;
 	uint64 clocks;
 
@@ -252,8 +256,8 @@ static void bus_submit(Pl011 *u, uint8 data)
 	bits = 1U + frame.as.serial.data_bits + ((frame.as.serial.parity != 0U) ? 1U : 0U) +
 		(frame.as.serial.stop_half_bits / 2U);
 	/* a bit takes 16 * (ibrd + fbrd / 64) clocks of the UART */
-	clocks = (bits * (((uint64)u->ibrd * 64U) + u->fbrd) * u->target_ops->time_frequency_hz(u->target)) /
-		(4U * u->uart_clock_hz);
+	rate.hz = u->target_ops->time_frequency_hz(u->target);
+	clocks = athrill_clocks_of_counts(rate, bits * (((uint64)u->ibrd * 64U) + u->fbrd), 4U * u->uart_clock_hz);
 	(void)u->resources->bus_submit(u->context, now(u), clocks, &frame);
 }
 

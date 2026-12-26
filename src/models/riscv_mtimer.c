@@ -22,6 +22,7 @@
  * SPDX-License-Identifier: MIT
  */
 #include "models.h"
+#include "athrill_clock_rate.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -33,7 +34,7 @@ typedef struct {
 	uint64 mtime_base;
 	uint64 mtimecmp_base;
 	uint64 timer_hz;
-	uint64 cpu_hz;
+	AthrillClockRate rate;
 	AthrillDeviceIrqLine irq;
 	uint64 mtime;
 	uint64 mtimecmp;
@@ -44,15 +45,14 @@ typedef struct {
 /* Advance mtime to the given virtual clock. */
 static void advance_to(MachineTimer *t, uint64 clock)
 {
-	uint64 scaled;
+	uint64_t rest = t->remainder;
 
 	if (clock <= t->last_clock) {
 		return;
 	}
-	scaled = (clock - t->last_clock) * t->timer_hz + t->remainder;
+	t->mtime += athrill_counts_of_clocks_rest(t->rate, clock - t->last_clock, t->timer_hz, &rest);
 	t->last_clock = clock;
-	t->mtime += scaled / t->cpu_hz;
-	t->remainder = scaled % t->cpu_hz;
+	t->remainder = rest;
 }
 
 /* The 64-bit register an address falls in, and the address's byte in it. */
@@ -181,8 +181,8 @@ static sint32 timer_reset(void *instance)
 {
 	MachineTimer *t = instance;
 
-	t->cpu_hz = t->target_ops->time_frequency_hz(t->target);
-	if (t->cpu_hz == 0U) {
+	t->rate.hz = t->target_ops->time_frequency_hz(t->target);
+	if (t->rate.hz == 0U) {
 		return -1;
 	}
 	t->mtime = 0U;
@@ -195,16 +195,14 @@ static sint32 timer_reset(void *instance)
 static sint32 timer_tick(void *instance, uint64 now, AthrillDeviceTickResult *result)
 {
 	MachineTimer *t = instance;
-	uint64 ticks, until;
+	uint64 until;
 
 	advance_to(t, now);
 	/* the level every tick: the target re-evaluates a halted hart's wake-up */
 	(void)t->target_ops->irq_set(t->target, t->irq, t->mtime >= t->mtimecmp);
 	if (t->mtimecmp > t->mtime) {
-		ticks = t->mtimecmp - t->mtime;
-		if (ticks <= (~0ULL - t->remainder) / t->cpu_hz) {
-			until = ticks * t->cpu_hz - t->remainder;
-			until = (until + t->timer_hz - 1U) / t->timer_hz;
+		until = athrill_clocks_until_counts_up(t->rate, t->mtimecmp - t->mtime, t->timer_hz, t->remainder);
+		if (until != UINT64_MAX) {
 			result->next_event_interval = until != 0U ? until : 1U;
 		}
 	}

@@ -7,6 +7,7 @@
 #ifndef ATHRILL_BUS_PORTS_H
 #define ATHRILL_BUS_PORTS_H
 
+#include "athrill_clock_rate.h"
 #include "athrill_device_if.h"
 
 typedef struct {
@@ -18,7 +19,7 @@ typedef struct {
 
 typedef struct {
 	AthrillDeviceMachineBus bus;	/* ops is NULL without buses */
-	uint64 frequency_hz;		/* of the machine's clock */
+	AthrillClockRate rate;		/* of the machine's clock */
 	BusPort *ports;
 	uint32 count;
 } BusPorts;

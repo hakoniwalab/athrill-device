@@ -23,6 +23,7 @@
  */
 #include "ethernet_link.h"
 #include "models.h"
+#include "athrill_clock_rate.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -559,6 +560,7 @@ static sint32 virtio_net_create(const AthrillDeviceCreateArgs *args, void **inst
 	const void *mac;
 	uint32 mac_size;
 	uint64 size;
+	AthrillClockRate rate;
 	VirtioNet *n;
 
 	if ((ops == NULL) || (ops->time_frequency_hz == NULL) || (ops->irq_set == NULL) || (ops->end_batch == NULL) ||
@@ -587,7 +589,8 @@ static sint32 virtio_net_create(const AthrillDeviceCreateArgs *args, void **inst
 		}
 		memcpy(n->mac, mac, MAC_SIZE);
 	}
-	n->poll_clocks = ops->time_frequency_hz(args->target) / POLLS_A_SECOND;
+	rate.hz = ops->time_frequency_hz(args->target);
+	n->poll_clocks = athrill_clocks_of_counts(rate, 1U, POLLS_A_SECOND);
 	if (n->poll_clocks == 0U) {
 		n->poll_clocks = 1U;
 	}
