@@ -1,6 +1,7 @@
 # Design: the C interface of athrill-device-bus
 
-Status: the bus is built for serial lines (`src/bus`). The rest is a proposal. The rules (DB-..) are in [device-bus.md](../device-bus.md). Issue:
+Status: built for serial lines: the bus (`src/bus`), the device runtime (`src/bus_ports.c`), `stm32_uart` and
+`pl011_uart`. The rules (DB-..) are in [device-bus.md](../device-bus.md). Issue:
 hakoniwalab/athrill-device#227.
 
 ## Overview
@@ -32,7 +33,7 @@ frame into the other port's queue itself, under a lock of the bus.
 
 ## The device model's side
 
-Added at the end of the device resources in `athrill_device_if.h`, with the next ABI minor. Older models do not notice.
+Added at the end of the device resources in `athrill_device_if.h`, with ABI 1.27. Older models do not notice.
 
 ```c
 typedef struct {
@@ -48,12 +49,12 @@ typedef struct {
 /* From connect. 1: connected. 0: there is no bus, the model works as without one. -1: it does not fit. */
 sint32 (*bus_connect)(void *context, AthrillDeviceBusKind kind, const AthrillDeviceBusListenerOps *listener,
 	void *instance);
-uint64 (*bus_bits_per_second)(void *context);
 /* from: the clock at which the frame may start; length: clocks. Returns the number of the request. */
 uint64 (*bus_submit)(void *context, uint64 from, uint64 length, const AthrillDeviceBusFrame *frame);
-void (*bus_cancel)(void *context, uint64 request);
 void (*bus_set_state)(void *context, uint32 state);
 ```
+
+Cancelling a request and the speed from the configuration follow with the first model that needs them.
 
 A UART connects, submits a character when it goes into the shift register, and puts what it receives into its receive
 register. The device runtime does the rest for all models:
@@ -61,7 +62,11 @@ register. The device runtime does the rest for all models:
 - turns clocks into time and back (DB-22: the first clock that is not before the time)
 - reports the next event of a port as a deadline of the machine
 - tells the bus about a reset and the end of the machine
-- reads `athrill,bus`, applies `--bus` and opens the port
+- reads `athrill,bus` and opens the port; a device whose model has no port is an error
+- gives the length to the bus so that a frame which follows without a pause starts exactly at the end of the one before
+
+`athrill3` applies `--bus`. The target gives the runtime what `athrill_machine_device_bus()` returns, in the build
+options.
 
 ## In Athrill's core
 
@@ -69,7 +74,7 @@ register. The device runtime does the rest for all models:
 |---|---|
 | `athrill_time_module.h` | `set_boundary(conductor, work, context)`: called once when all machines have reached a boundary, before any may go on (DB-20) |
 | `athrill_cpu_module.h` | `set_device_bus(machine, ops, bus)`, before `start`, like `set_time_gate` |
-| `athrill3` | `--device-bus <json>`, and `--bus <name>=<other name>` for a machine |
+| `athrill3` | `--device-bus <library>`, `--bus-config <json>`, and `--bus <name>=<other name>` for a machine |
 
 ## Decisions
 
@@ -86,16 +91,16 @@ register. The device runtime does the rest for all models:
 
 ## Tried
 
-Before the bus was built, a small one behind this interface, not part of this repository, ran on Athrill's conductor with `set_boundary` added.
-The machines were threads with nothing but a clock.
+Before the bus was built, a small one behind this interface, not part of this repository, ran on Athrill's conductor
+with `set_boundary` added. The machines were threads with nothing but a clock.
 
 - The example of DB-22, a receiver that ends, priorities of CAN, frames across a boundary, cancel and reset.
 - 1099 events of four CAN ports, 30 more runs each with a cycle of 40 us and of 1000 us: every run gave the same record.
 - Cycles of 5, 10, 20, 40 and 47 us, with a shortest frame of 47 us: the same arrivals and results. 1000 us: others.
 - ThreadSanitizer found nothing.
 
-The tests of the bus in this repository are `tests/test_device_bus.cpp`, by the numbers of the rules. Not tried: the
-receivers on Ethernet, real device models, and the speed.
+The tests in this repository are `tests/test_device_bus.cpp`, by the numbers of the rules, and
+`tests/test_device_bus_uart.cpp`, two machines with their UARTs. Not tried: the receivers on Ethernet.
 
 ## Steps
 

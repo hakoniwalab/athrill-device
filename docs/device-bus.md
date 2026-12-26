@@ -1,7 +1,7 @@
 # athrill-device-bus: a communication bus with virtual time
 
-Status: the bus itself is built for serial lines, but no device or target uses it yet. The C interface is described in
-[its design](design/device-bus-interface.md). Issue: hakoniwalab/athrill-device#227.
+Status: built for serial lines, with the UARTs of the STM32 (`stm32_uart`) and of Arm (`pl011_uart`). The C interface is
+described in [its design](design/device-bus-interface.md). Issue: hakoniwalab/athrill-device#227.
 
 ## What it is
 
@@ -56,6 +56,9 @@ The device books. The bus decides when a frame starts and ends, as on a CAN bus 
 - **DB-04** For a request, the time that counts for the order is the one from which it may be sent, not the one at which
   the device told it. For everything else it is the time at which it was told. Example: at 18 us a device tells that a
   frame could start at 12 us, and a port changed its state at 15 us. The frame starts first, with the state of 12 us.
+  This is the order between ports, and between a frame and other things. On a serial line the requests of one port stay
+  in the order in which they were told, as the characters in a FIFO: a request for 5 us that is told after one for
+  100 us goes after it.
 
 A device calculates the length from the speed in its registers. A device without such a register (`virtio_net`) takes
 the speed of the bus from the configuration.
@@ -129,7 +132,8 @@ When waiting is off (`--max-delay-usec 0`), or the other side cannot wait (TCP, 
 
 - **DB-30** What arrives is given at once. Neither time nor cycle is used; times are only for records. The sender still
   gets its send events at its own time.
-- **DB-31** What is kept has a limit. Beyond it, frames are dropped and counted.
+- **DB-31** What is kept for a port has a limit, both what arrives and its send events. Beyond it, they are dropped and
+  counted.
 
 DB-24 does not hold then. Which of the two a bus uses is decided at the start and does not change.
 
@@ -144,7 +148,8 @@ DB-24 does not hold then. Which of the two a bus uses is decided at the start an
 | Send events | sent | sent | started, sent, nobody acknowledged, arbitration lost |
 
 - **DB-40** serial: the sender's speed and format come with the character. What a difference does is up to the receiving
-  device.
+  device. The UART models lose the character when the speeds differ by more than 3 %, or the data bits or the parity
+  differ, and give a warning with both settings.
 - **DB-41** can: when the line becomes free, the request with the highest priority among those waiting at that moment is
   sent. Sorting all requests of a cycle would be wrong.
 - **DB-42** can: the priority is that of the bits in the arbitration field, in the order on the line, and not of the ID
@@ -198,6 +203,13 @@ The Devicetree of a machine has only the name:
 Devices with the same name are on the same bus. Without the JSON file nothing is connected, so the same Devicetree also
 runs alone.
 
+Start `athrill3` with the library and the file. The library is built with this repository, as
+`athrill_device_bus.so`:
+
+```bash
+athrill3 --device-bus athrill_device_bus.so --bus-config buses.json --machine ... --machine ...
+```
+
 Several machines with the same Devicetree get other names at the start:
 
 ```text
@@ -216,23 +228,26 @@ cycle is slower to run.
 
 For a serial line, make the delay at least as long as the cycle (DB-29).
 
-## Devices to change
+## Devices
 
-Without the JSON file every device works as today, and all reference records stay the same. With a port on a bus, a
+Without the JSON file every device works as before, and all reference records stay the same. With a port on a bus, a
 device books its frame with the length:
 
-| Device | When the data leaves today |
+| Device | On a bus |
 |---|---|
-| `stm32_uart` | At the start of the frame. The end is calculated, and the receiver ignores it |
-| `pl011_uart` | At the register write, without a frame time |
-| `shakti_uart` | At the register write; the FIFO has a frame time |
-| `virtio_net` | When the driver notifies the queue |
+| `stm32_uart` | Built. Books a character at the start of its frame in the shift register. No child in the Devicetree, no TCP or UDP link |
+| `pl011_uart` | Built. Books a character when it is written. Neither console nor input file. Needs the `clock-frequency` of its clock |
+| `shakti_uart` | Later |
+| `virtio_net` | Later |
+
+The transmit FIFO of the `pl011_uart` is always empty, on a bus too. Software that writes faster than the line is not
+held up: its characters wait on the bus, and arrive at the speed of the line.
 
 Lines to other programs (TCP, UDP), consoles and log files are not changed.
 
 ## Steps
 
-1. serial: `stm32_uart`, `pl011_uart`, then `shakti_uart`
+1. serial: `stm32_uart` and `pl011_uart` (done), then `shakti_uart`
 2. ethernet: `virtio_net`, two Linux machines
 3. can: needs a CAN device model first
 

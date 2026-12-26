@@ -328,7 +328,8 @@ AthrillDeviceBus *create_bus(uint64_t cycle_us, uint64_t delay_us)
 	std::FILE *file = std::fopen(path.c_str(), "wb");
 
 	TEST_CHECK(file != nullptr);
-	std::fprintf(file, "{\"buses\": [{\"name\": \"telem1\", \"type\": \"serial\", \"cycle_us\": %llu, \"delay_us\": %llu}]}",
+	std::fprintf(file,
+		"{\"buses\": [{\"name\": \"telem1\", \"type\": \"serial\", \"cycle_us\": %llu, \"delay_us\": %llu}]}",
 		static_cast<unsigned long long>(cycle_us), static_cast<unsigned long long>(delay_us));
 	std::fclose(file);
 	AthrillDeviceBus *bus = module->create(path.c_str(), 2, cycle_us * US);
