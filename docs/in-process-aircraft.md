@@ -113,6 +113,9 @@ licence: free for non-commercial use, see the `hakoniwa-drone-core` release.
 - `HAKO_AIRCRAFT_WORKER=0` keeps the serial path: the actuator write only stores the command, and the next
   `hako_sensor_link_advance` makes all the physics steps up to the next sample before the firmware continues. This
   is the equivalence and benchmark reference.
+- With `athrill3 --physics` ([athrill_physics.h](../include/athrill_physics.h)) the conductor steps the aircraft while
+  all machines wait, and there is no worker. With a cycle that is no longer than the time between two steps of the
+  aircraft all values are the same as with the worker. So far this is for a world with one aircraft.
 - Cleanup requests the worker to stop, joins it, then stops the services and destroys the aircraft. The initial
   sample is prepared by the worker before the first device read.
 - The asset-time notification has no receiver and does nothing.

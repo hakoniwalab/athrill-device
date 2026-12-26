@@ -874,9 +874,17 @@ extern "C" bool hako_sensor_link_initialize(const HakoSensorLinkConfig *config, 
 				(unsigned long long)state.physics_step_usec, (unsigned long long)requested_step);
 			return false;
 		}
+		if (config->conductor_steps && world.aircraft.size() > 1) {
+			std::fputs("ERROR: hako_sensor_device: --physics takes a world with one vehicle so far\n", stderr);
+			lock.unlock();
+			if (world.users == 0) {
+				owner.reset();
+			}
+			return false;
+		}
 		world.round.attach(config->aircraft_index);
 		state.spin_usec = config->worker_spin_usec;
-		state.worker_enabled = config->aircraft_worker;
+		state.worker_enabled = config->aircraft_worker && !config->conductor_steps;
 		state.stop_requested = config->stop_requested;
 		state.stop_context = config->stop_context;
 		if (!world.worker.joinable() && (world.aircraft.size() > 1 || state.worker_enabled)) {

@@ -544,6 +544,21 @@ if(BUILD_TESTING)
       include board/common/src board/common/include tests)
     add_test(NAME hako-sensor-link-state COMMAND test_hako_sensor_link_state)
     set_tests_properties(hako-sensor-link-state PROPERTIES TIMEOUT 30)
+    # athrill3 --physics: the conductor takes a small world on, the device hands out its samples
+    add_executable(test_hako_sensor_physics tests/test_hako_sensor_physics.c
+      board/common/src/hako_sensor_device_model.c
+      board/common/src/hako_sensor_physics_module.c
+      board/common/src/hako_sensor_history.c
+      board/common/src/hako_sensor_registers_model.c
+      board/common/src/hako_sensor_instance_model.c
+      board/common/src/hako_sensor_device.c)
+    target_link_libraries(test_hako_sensor_physics PRIVATE Threads::Threads)
+    target_compile_definitions(test_hako_sensor_physics PRIVATE
+      ATHRILL_DEVICE_STANDALONE_TYPES HAKO_SENSOR_DEVICE_INPROC)
+    target_include_directories(test_hako_sensor_physics PRIVATE
+      include board/common/src board/common/include tests)
+    add_test(NAME hako-sensor-physics COMMAND test_hako_sensor_physics)
+    set_tests_properties(hako-sensor-physics PROPERTIES TIMEOUT 30)
   endif()
   add_executable(test_hako_sensor_history tests/test_hako_sensor_history.c
     board/common/src/hako_sensor_history.c)

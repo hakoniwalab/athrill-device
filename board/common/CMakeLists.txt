@@ -266,6 +266,7 @@ if(HAKO_SENSOR_DEVICE_BUILD_INPROC)
 
   add_library(hako_sensor_device_inproc SHARED
     src/hako_sensor_device_model.c
+    src/hako_sensor_physics_module.c
     src/hako_sensor_history.c
     src/hako_sensor_registers_model.c
     src/hako_sensor_instance_model.c
@@ -292,6 +293,7 @@ if(HAKO_SENSOR_DEVICE_BUILD_INPROC)
     # in-process plugin stays as it is.
     add_library(hako_sensor_device_inproc_motor SHARED
       src/hako_sensor_device_model.c
+      src/hako_sensor_physics_module.c
       src/hako_sensor_history.c
       src/hako_sensor_registers_model.c
       src/hako_sensor_instance_model.c
@@ -328,6 +330,7 @@ if(HAKO_SENSOR_DEVICE_BUILD_INPROC)
   add_executable(hako_sensor_aircraft_extension_test
     test/hako_sensor_aircraft_extension_test.cpp
     src/hako_sensor_device_model.c
+    src/hako_sensor_physics_module.c
     src/hako_sensor_history.c
     src/hako_sensor_registers_model.c
     src/hako_sensor_instance_model.c
@@ -373,6 +376,7 @@ if(HAKO_SENSOR_DEVICE_BUILD_GAZEBO)
   find_path(HAKO_NLOHMANN_JSON_INCLUDE_DIR nlohmann/json.hpp REQUIRED)
   add_library(hako_sensor_device_gz SHARED
     src/hako_sensor_device_model.c
+    src/hako_sensor_physics_module.c
     src/hako_sensor_history.c
     src/hako_sensor_registers_model.c
     src/hako_sensor_instance_model.c

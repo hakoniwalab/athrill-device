@@ -8,6 +8,9 @@
 
 #ifndef ATHRILL_HAKONIWA_PASSIVE
 #include "hako_sensor_device_link.h"
+#ifdef HAKO_SENSOR_DEVICE_INPROC
+#include "hako_sensor_physics_module.h"
+#endif
 #ifdef HAKO_SENSOR_DEVICE_MOTOR_STATUS
 #include "hako_sensor_device_publish.h"
 #include "hako_sensor_rotor_fault.h"
@@ -50,6 +53,21 @@ typedef struct {
 	bool has_gps;
 } HakoInstanceValue;
 
+#ifndef ATHRILL_HAKONIWA_PASSIVE
+/* All that comes with one sample of the link, before its time has come */
+typedef struct {
+	HakoSensorSample sensor;
+	HakoGpsSample gps;
+	bool has_gps;
+	HakoMotorStatusSample motors[HAKO_MOTOR_STATUS_MAX];	/* ABI 1.21 */
+	uint32 motor_count;
+	HakoInstanceValue instances[HAKO_SENSOR_INSTANCE_MAX];
+	uint32 instance_count;
+	HakoVehiclePoseSample pose;
+	std_bool has_pose;
+} HakoPendingSample;
+#endif
+
 typedef struct HakoSensorModel {
 	struct HakoSensorModel *next;
 	const AthrillDeviceTargetOps *target_ops;
@@ -68,31 +86,30 @@ typedef struct HakoSensorModel {
 	std_bool linked;
 	HakoSensorLink *link;
 	std_bool has_pending;
-	bool pending_has_gps;
 	std_bool has_time_offset;
-	HakoSensorSample pending_sensor;
-	HakoGpsSample pending_gps;
+	HakoPendingSample pending;
+#ifdef HAKO_SENSOR_DEVICE_INPROC
+	/* athrill3 --physics: the samples up to the end of the cycle, the oldest first */
+	HakoPendingSample *ahead;
+	uint32 ahead_count;
+	uint32 ahead_room;
+	uint64 ahead_last_usec;		/* of the last sample taken from the link */
+#endif
 	uint64 last_time_usec;
 	uint64 time_offset_usec;
 #ifdef HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION_NAME
 	uint64 extension_next_usec;
 #endif
-	/* ABI 1.21: the motors with the pending sample, and with the latched one */
-	HakoMotorStatusSample pending_motors[HAKO_MOTOR_STATUS_MAX];
-	uint32 pending_motor_count;
+	/* ABI 1.21: the motors with the latched sample */
 	HakoMotorStatusSample motors[HAKO_MOTOR_STATUS_MAX];
 	uint32 motor_count;
-	/* the sensor instances' values with the pending sample, and with the latched one */
-	HakoInstanceValue pending_instances[HAKO_SENSOR_INSTANCE_MAX];
-	uint32 pending_instance_count;
+	/* the sensor instances' values with the latched sample */
 	HakoInstanceValue instances[HAKO_SENSOR_INSTANCE_MAX];
 	uint32 instance_count;
 	std_bool instance_has_gps[HAKO_SENSOR_INSTANCE_MAX];
 	AthrillDeviceGpsSample instance_gps[HAKO_SENSOR_INSTANCE_MAX];
 #ifdef HAKO_SENSOR_DEVICE_MOTOR_STATUS
 	/* the visual state output when Athrill is the Hakoniwa asset */
-	HakoVehiclePoseSample pending_pose;
-	std_bool pending_has_pose;
 	HakoVisualStateOutput visual;
 	std_bool publish;
 	uint32 sequence;
@@ -264,6 +281,32 @@ static std_bool link_ended(HakoSensorModel *model)
 	return TRUE;
 }
 
+/* Takes the physics on to the link's next sample, and all of it; FALSE when there is none. */
+static std_bool read_sample(HakoSensorModel *model, uint64 last_time_usec, HakoPendingSample *sample)
+{
+	uint32 i;
+
+	if (!hako_sensor_link_advance(model->link, last_time_usec) ||
+	    !hako_sensor_link_read(model->link, last_time_usec, &sample->sensor, &sample->gps, &sample->has_gps)) {
+		return FALSE;
+	}
+	for (i = 0U; i < HAKO_MOTOR_STATUS_MAX; i++) {
+		if (!hako_sensor_link_read_motor_status(model->link, i, &sample->motors[i])) {
+			break;
+		}
+	}
+	sample->motor_count = i;
+	for (i = 0U; i < HAKO_SENSOR_INSTANCE_MAX; i++) {
+		HakoInstanceValue *value = &sample->instances[i];
+		if (!hako_sensor_link_read_instance(model->link, i, &value->sensor, &value->gps, &value->has_gps)) {
+			break;
+		}
+	}
+	sample->instance_count = i;
+	sample->has_pose = hako_sensor_link_read_pose(model->link, &sample->pose) ? TRUE : FALSE;
+	return TRUE;
+}
+
 /* TRUE with the next sample pending; FALSE when none can come (link_ended). */
 static std_bool wait_for_sample(HakoSensorModel *model)
 {
@@ -275,27 +318,7 @@ static std_bool wait_for_sample(HakoSensorModel *model)
 			(void)usleep(1000);
 			continue;
 		}
-		if (hako_sensor_link_advance(model->link, model->last_time_usec) &&
-			hako_sensor_link_read(model->link, model->last_time_usec,
-				&model->pending_sensor, &model->pending_gps,
-				&model->pending_has_gps)) {
-			uint32 i;
-			for (i = 0U; i < HAKO_MOTOR_STATUS_MAX; i++) {
-				if (!hako_sensor_link_read_motor_status(model->link, i, &model->pending_motors[i])) {
-					break;
-				}
-			}
-			model->pending_motor_count = i;
-			for (i = 0U; i < HAKO_SENSOR_INSTANCE_MAX; i++) {
-				HakoInstanceValue *value = &model->pending_instances[i];
-				if (!hako_sensor_link_read_instance(model->link, i, &value->sensor, &value->gps, &value->has_gps)) {
-					break;
-				}
-			}
-			model->pending_instance_count = i;
-#ifdef HAKO_SENSOR_DEVICE_MOTOR_STATUS
-			model->pending_has_pose = hako_sensor_link_read_pose(model->link, &model->pending_pose) ? TRUE : FALSE;
-#endif
+		if (read_sample(model, model->last_time_usec, &model->pending)) {
 			model->has_pending = TRUE;
 		} else {
 			if (link_ended(model)) {
@@ -306,6 +329,68 @@ static std_bool wait_for_sample(HakoSensorModel *model)
 	}
 	return TRUE;
 }
+
+#ifdef HAKO_SENSOR_DEVICE_INPROC
+/* The next sample that the conductor's physics left, as the pending one; FALSE when there is none yet. */
+static std_bool take_ahead(HakoSensorModel *model)
+{
+	if (model->ahead_count == 0U) {
+		return FALSE;
+	}
+	model->pending = model->ahead[0];
+	model->ahead_count--;
+	memmove(model->ahead, model->ahead + 1, model->ahead_count * sizeof(*model->ahead));
+	model->has_pending = TRUE;
+	return TRUE;
+}
+
+/* When a sample is due, in the time of the machine. */
+static uint64 due_usec(const HakoSensorModel *model, const HakoPendingSample *sample)
+{
+	return sample->sensor.time_usec - model->time_offset_usec;
+}
+
+/*
+ * Takes this vehicle's world on from begin to end, with its command as it is now. A step
+ * begins at the time of the sample before it, as when the device takes the world on itself.
+ * All machines wait.
+ */
+static void take_on(HakoSensorModel *model, uint64 begin_usec, uint64 end_usec)
+{
+	HakoPendingSample *sample;
+
+	/* The machine has reached begin: what it has not taken by now, it never will (it has ended). */
+	while (model->ahead_count > 0U && due_usec(model, &model->ahead[0]) < begin_usec) {
+		model->ahead_count--;
+		memmove(model->ahead, model->ahead + 1, model->ahead_count * sizeof(*model->ahead));
+	}
+	if (model->has_time_offset) {
+		(void)hako_sensor_link_write_actuator(model->link, &model->actuator);
+	}
+	while (!model->has_time_offset || model->ahead_last_usec - model->time_offset_usec < end_usec) {
+		if (model->ahead_count == model->ahead_room) {
+			sample = realloc(model->ahead, (model->ahead_room + 4U) * sizeof(*model->ahead));
+			if (sample == NULL) {
+				return;
+			}
+			model->ahead = sample;
+			model->ahead_room += 4U;
+		}
+		sample = &model->ahead[model->ahead_count];
+		if (!read_sample(model, model->ahead_last_usec, sample)) {
+			return;		/* failed: the tick that needs this sample tells why */
+		}
+		if (!model->has_time_offset) {
+			/* the state at the start, before any command */
+			model->time_offset_usec = sample->sensor.time_usec - begin_usec;
+			model->has_time_offset = TRUE;
+			(void)hako_sensor_link_write_actuator(model->link, &model->actuator);
+		}
+		model->ahead_last_usec = sample->sensor.time_usec;
+		model->ahead_count++;
+	}
+}
+#endif
 
 static void gps_from_hil(const HakoGpsSample *gps, AthrillDeviceGpsSample *out)
 {
@@ -339,12 +424,12 @@ static void sensor_from_hil(const HakoSensorSample *source,
 
 static void latch_sample(HakoSensorModel *model, uint64 time)
 {
-	const HakoSensorSample *source = &model->pending_sensor;
+	const HakoSensorSample *source = &model->pending.sensor;
 	uint32 i;
-	memcpy(model->motors, model->pending_motors, sizeof(model->motors));
-	model->motor_count = model->pending_motor_count;
-	memcpy(model->instances, model->pending_instances, sizeof(model->instances));
-	model->instance_count = model->pending_instance_count;
+	memcpy(model->motors, model->pending.motors, sizeof(model->motors));
+	model->motor_count = model->pending.motor_count;
+	memcpy(model->instances, model->pending.instances, sizeof(model->instances));
+	model->instance_count = model->pending.instance_count;
 	for (i = 0U; i < model->instance_count; i++) {
 		AthrillDeviceSensorSample instance_sample;
 		sensor_from_hil(&model->instances[i].sensor, &instance_sample);
@@ -357,8 +442,8 @@ static void latch_sample(HakoSensorModel *model, uint64 time)
 	}
 	sensor_from_hil(source, &model->sample);
 	hako_sensor_history_latch(&model->history, time, &model->sample);
-	if (model->pending_has_gps) {
-		gps_from_hil(&model->pending_gps, &model->gps);
+	if (model->pending.has_gps) {
+		gps_from_hil(&model->pending.gps, &model->gps);
 		model->has_gps = TRUE;
 	}
 }
@@ -375,8 +460,8 @@ static void trace_flight(HakoSensorModel *model, uint64 time_usec)
 {
 	uint32 i;
 	uint32 count;
-	const HakoVehiclePoseSample *pose = &model->pending_pose;
-	if (model->flight == NULL || !model->pending_has_pose) {
+	const HakoVehiclePoseSample *pose = &model->pending.pose;
+	if (model->flight == NULL || !model->pending.has_pose) {
 		return;
 	}
 	if (model->flight_started && time_usec < model->flight_next_usec) {
@@ -416,6 +501,17 @@ static sint32 linked_tick(HakoSensorModel *model, uint64 now,
 	const uint64 clocks_per_usec = athrill_clock_at_usec_up(model->rate, 1U);
 
 	for (;;) {
+#ifdef HAKO_SENSOR_DEVICE_INPROC
+		if (hako_sensor_physics_cycle_usec() != 0U && !model->has_pending && !take_ahead(model)) {
+			const uint64 cycle = hako_sensor_physics_cycle_usec() * clocks_per_usec;
+			if (link_ended(model)) {
+				return -1;
+			}
+			/* A vehicle made while the machines run starts with the next cycle. */
+			result->next_event_interval = cycle - now % cycle;
+			return 0;
+		}
+#endif
 		uint64 async_period = hako_sensor_link_async_sample_period_usec(model->link);
 		uint64 next;
 		if (!model->has_pending && model->has_time_offset &&
@@ -434,11 +530,11 @@ static sint32 linked_tick(HakoSensorModel *model, uint64 now,
 			return -1;	/* the target ends the run (a failed device tick) */
 		}
 		if (!model->has_time_offset) {
-			model->time_offset_usec = model->pending_sensor.time_usec -
+			model->time_offset_usec = model->pending.sensor.time_usec -
 				athrill_clock_to_usec(model->rate, now);
 			model->has_time_offset = TRUE;
 		}
-		next = (model->pending_sensor.time_usec - model->time_offset_usec) * clocks_per_usec;
+		next = (model->pending.sensor.time_usec - model->time_offset_usec) * clocks_per_usec;
 		if (now < next) {
 #ifdef HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION_NAME
 			next = extension_deadline(model, now, next);
@@ -447,21 +543,21 @@ static sint32 linked_tick(HakoSensorModel *model, uint64 now,
 			return 0;
 		}
 		latch_sample(model, next);
-		trace_sensor(model, &model->pending_sensor,
-			model->pending_sensor.time_usec - model->time_offset_usec);
-		if (model->pending_has_gps) {
-			trace_gps(model, &model->pending_gps,
-				model->pending_gps.time_usec - model->time_offset_usec);
+		trace_sensor(model, &model->pending.sensor,
+			model->pending.sensor.time_usec - model->time_offset_usec);
+		if (model->pending.has_gps) {
+			trace_gps(model, &model->pending.gps,
+				model->pending.gps.time_usec - model->time_offset_usec);
 		}
-		model->last_time_usec = model->pending_sensor.time_usec;
+		model->last_time_usec = model->pending.sensor.time_usec;
 #ifdef HAKO_SENSOR_DEVICE_MOTOR_STATUS
 		/* the vehicle as it is with this sample, the duty as the motors run */
-		if (model->publish && model->pending_has_pose) {
+		if (model->publish && model->pending.has_pose) {
 			uint32 count = (model->motor_count != 0U) ? model->motor_count : 4U;
 			if (count > HAKO_ACTUATOR_CHANNELS) {
 				count = HAKO_ACTUATOR_CHANNELS;
 			}
-			(void)hako_sensor_publish_visual_state(&model->visual, &model->pending_pose,
+			(void)hako_sensor_publish_visual_state(&model->visual, &model->pending.pose,
 				model->actuator.controls, count, model->sequence++);
 		}
 		if (model->fault_file != NULL) {
@@ -495,6 +591,11 @@ static sint32 linked_tick(HakoSensorModel *model, uint64 now,
 			model->extension_next_usec = 0U;
 		}
 #endif
+#ifdef HAKO_SENSOR_DEVICE_INPROC
+		if (hako_sensor_physics_cycle_usec() != 0U) {
+			continue;	/* the next cycle takes the command */
+		}
+#endif
 		(void)hako_sensor_link_write_actuator(model->link, &model->actuator);
 		hako_sensor_link_notify_time(model->link, model->last_time_usec -
 			model->time_offset_usec);
@@ -523,6 +624,25 @@ void *hako_sensor_device_for_target(void *target)
 	devices_unlock();
 	return model;
 }
+
+#if defined(HAKO_SENSOR_DEVICE_INPROC) && !defined(ATHRILL_HAKONIWA_PASSIVE)
+/* All machines wait: no device is made or removed meanwhile. */
+uint32 hako_sensor_device_take_on(uint64 begin_usec, uint64 end_usec)
+{
+	HakoSensorModel *model;
+	uint32 count = 0U;
+
+	for (model = devices; model != NULL; model = model->next) {
+		if (model->linked) {
+			count++;
+			if (begin_usec < end_usec) {
+				take_on(model, begin_usec, end_usec);
+			}
+		}
+	}
+	return count;
+}
+#endif
 
 #ifndef ATHRILL_HAKONIWA_PASSIVE
 HakoSensorLink *hako_sensor_device_model_link(void *instance)
@@ -625,6 +745,7 @@ static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 #endif
 			link.aircraft_worker = host_u32(model,
 				"HAKO_AIRCRAFT_WORKER", 1U) != 0U;
+			link.conductor_steps = hako_sensor_physics_cycle_usec() != 0U;
 			link.worker_spin_usec = host_u32(model, "HAKO_AIRCRAFT_WORKER_SPIN_USEC", 0U);
 			{
 				const char *step = host_value(model, "HAKO_AIRCRAFT_PHYSICS_STEP_USEC");
@@ -729,6 +850,9 @@ static void destroy(void *instance)
 	if (model->linked) {
 		hako_sensor_link_cleanup(model->link);
 	}
+#ifdef HAKO_SENSOR_DEVICE_INPROC
+	free(model->ahead);
+#endif
 #endif
 	if (model->trace != NULL) {
 		(void)fclose(model->trace);
@@ -752,15 +876,20 @@ static sint32 reset(void *instance)
 	memset(&model->history, 0, sizeof(model->history));
 	memset(model->instance_history, 0, sizeof(model->instance_history));
 #ifndef ATHRILL_HAKONIWA_PASSIVE
-	model->has_pending = FALSE;
-	model->pending_has_gps = FALSE;
-	model->has_time_offset = FALSE;
-	model->last_time_usec = 0U;
-	model->time_offset_usec = 0U;
+#ifdef HAKO_SENSOR_DEVICE_INPROC
+	if (hako_sensor_physics_cycle_usec() == 0U)	/* the conductor's world and its time go on */
+#endif
+	{
+		model->has_pending = FALSE;
+		model->pending.has_gps = FALSE;
+		model->has_time_offset = FALSE;
+		model->last_time_usec = 0U;
+		model->time_offset_usec = 0U;
+	}
 #ifdef HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION_NAME
 	model->extension_next_usec = 0U;
 #endif
-	model->pending_motor_count = 0U;
+	model->pending.motor_count = 0U;
 	model->motor_count = 0U;
 #ifdef HAKO_SENSOR_DEVICE_MOTOR_STATUS
 	model->flight_started = FALSE;

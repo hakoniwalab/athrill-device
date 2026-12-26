@@ -276,6 +276,21 @@ example a Pixhawk next to a machine of another kind. The process has one Gazebo 
 machine that asks for one is refused with an error, and so is `HAKO_SENSOR_DEVICE_PUBLISH_ASSET`: Hakoniwa's output
 needs a process that is one Hakoniwa asset. Ctrl+C ends all machines in order.
 
+### Let athrill3 take the world on
+
+Usually the Gazebo device takes the world on when its machine needs the next sample, on that machine's thread. With
+`--physics` athrill3 does it for all machines, while they wait at the end of a cycle
+([athrill_physics.h](../../include/athrill_physics.h)):
+
+```bash
+athrill3 --max-delay-usec 500 --physics "$PWD/../../build-gz/libhako_sensor_device_gz.dylib" --machine ... --machine ...
+```
+
+Give the same path as in `DEVICE_CONFIG_DEVICE_PLUGIN_0`: it is one library in the process, with one world. The cycle
+is that of `--max-delay-usec`, or a multiple of it with `--physics-cycle-usec`. Samples come at their time in any case.
+A cycle of one physics step (500 us) gives the same flight to the bit as without `--physics`; with a longer one the
+motors' commands take effect up to a cycle late.
+
 ## Test the device
 
 `hako_sensor_gz_machine_test` loads the built device as Athrill does and checks the rules above. It needs the link
