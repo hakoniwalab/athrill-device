@@ -24,6 +24,9 @@
  * end_batch (the target's read barrier did it); the console UART takes the
  * host's console input (Athrill's debugger serial) as its listener
  * (ABI 1.17 console_listen, channel 0).
+ * A bus between machines (ABI 1.27, athrill,bus): a character is on the bus
+ * from the start of its frame in the shift register, and is received at its
+ * arrival, while the receiver is enabled and set as the sender.
  * DMA (step 4-5): the UART raises its "tx" request while CR3 DMAT is set,
  * the transmitter enabled and TDR empty (TXE), and its "rx" request while
  * CR3 DMAR is set and RDR full (RXNE) (RM0410 34.5.15), on its dmas tuples
@@ -37,6 +40,7 @@
  */
 #include "models.h"
 #include "athrill_protocol_uart.h"
+#include "serial_line.h"
 #include "stm32_uart_link.h"
 #include "stm32_uart_tcp.h"
 #include "stm32_uart_udp.h"
@@ -151,6 +155,10 @@ struct Uart {
 	uint32 peer_parity;	/* 0 none, 1 odd, 2 even */
 	uint32 peer_stop_bits;	/* 1 or 2 */
 	uint32 peer_inverted;	/* 0 or 1 */
+	/* athrill,bus: the line goes to another machine */
+	std_bool on_bus;
+	std_bool bus_receiving;	/* as last told to the bus */
+	std_bool bus_warned;
 };
 
 /* USART1..UART8 by base; the kernel clock divider is the clock tree PX4 and
@@ -305,6 +313,69 @@ static std_bool channel_connect(Uart *u)
 	return TRUE;
 }
 
+/* Bits of a word on the line, with the parity bit */
+static uint32 word_bits(const Uart *u)
+{
+	uint32 cr1 = reg(u, USART_CR1);
+
+	return ((cr1 & CR1_M1) != 0U) ? 7U : (((cr1 & CR1_M0) != 0U) ? 9U : 8U);
+}
+
+/* Kernel clocks of two bits */
+static uint64 two_bit_clocks(const Uart *u)
+{
+	uint32 brr = reg(u, USART_BRR) & 0xFFFFU;
+
+	return ((reg(u, USART_CR1) & CR1_OVER8) != 0U) ? (uint64)((brr & 0xFFF0U) | ((brr & 7U) << 1)) : 2U * (uint64)brr;
+}
+
+/* The line as the registers set it, for a bus between machines */
+static AthrillDeviceBusSerial line_settings(const Uart *u)
+{
+	static const uint8 stop_half_bits[4] = { 2U, 1U, 4U, 3U };
+	AthrillDeviceBusSerial line = {0};
+	uint32 cr1 = reg(u, USART_CR1);
+	uint64 clocks = two_bit_clocks(u) * u->divider;
+
+	if (clocks != 0U) {
+		line.baud = (uint32)((2U * u->target_ops->time_frequency_hz(u->target)) / clocks);
+	}
+	line.parity = ((cr1 & CR1_PCE) == 0U) ? 0U : (((cr1 & CR1_PS) != 0U) ? 1U : 2U);
+	line.data_bits = (uint8)(word_bits(u) - ((line.parity != 0U) ? 1U : 0U));
+	line.stop_half_bits = stop_half_bits[(reg(u, USART_CR2) >> CR2_STOP_SHIFT) & 3U];
+	return line;
+}
+
+static void bus_submit(Uart *u, uint8 data, uint64 start)
+{
+	AthrillDeviceBusFrame frame = {0};
+
+	frame.data = &data;
+	frame.size = 1U;
+	frame.as.serial = line_settings(u);
+	(void)u->resources->bus_submit(u->context, start, frame_clocks(u), &frame);
+}
+
+/* A character from another machine, at its arrival */
+static void bus_received(void *instance, uint64 now, const AthrillDeviceBusFrame *frame)
+{
+	Uart *u = instance;
+	const AthrillDeviceBusSerial line = line_settings(u);
+	char name[8];
+
+	(void)now;
+	if (!serial_line_matches(&line, &frame->as.serial)) {
+		(void)snprintf(name, sizeof(name), "USART%u", u->number);
+		serial_line_warn(&u->bus_warned, name, &line, &frame->as.serial);
+		return;
+	}
+	(void)push_input(u, frame->data[0]);
+}
+
+static const AthrillDeviceBusListenerOps bus_listener = {
+	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR, sizeof(AthrillDeviceBusListenerOps), bus_received, NULL
+};
+
 /* A character enters the shift register at clock start and leaves for the UART's sink. */
 static void shift_out(Uart *u, uint8 data, uint64 start)
 {
@@ -316,6 +387,9 @@ static void shift_out(Uart *u, uint8 data, uint64 start)
 		if (u->tx_file != NULL) {
 			(void)fputc(data, u->tx_file);
 		}
+	}
+	if (u->on_bus) {
+		bus_submit(u, data, start);
 	}
 	/* A console/file sink and a host link may observe the same line. */
 	if (channel_connect(u)) {
@@ -332,6 +406,17 @@ static void shift_out(Uart *u, uint8 data, uint64 start)
 static std_bool listening(const Uart *u)
 {
 	return enabled(u, CR1_RE);
+}
+
+/* The bus asks at the start of a frame whether the receiver is on. */
+static void tell_bus_state(Uart *u)
+{
+	std_bool receiving = listening(u);
+
+	if (u->on_bus && (receiving != u->bus_receiving)) {
+		u->bus_receiving = receiving;
+		u->resources->bus_set_state(u->context, receiving ? ATHRILL_DEVICE_BUS_CAN_RECEIVE : 0U);
+	}
 }
 
 static std_bool input_available(const Uart *u)
@@ -394,6 +479,7 @@ static void update_requests(Uart *u)
 static void advance_to(Uart *u, uint64 now)
 {
 	uint8 data;
+	std_bool from_bus;
 
 	if (now < u->now) {
 		return;
@@ -418,8 +504,10 @@ static void advance_to(Uart *u, uint64 now)
 	/* A DMA request stays asserted while RDR is full (a level: the stream
 	 * takes it when it is enabled later). */
 	update_requests(u);
+	/* the bus gives a character when it has arrived: it needs no time here */
+	from_bus = u->on_bus && (u->input_count != 0U);
 	if (listening(u) && !u->rxne && (now >= u->rx_next) && next_input(u, &data)) {
-		uint64 frame;
+		uint64 frame = from_bus ? 0U : frame_clocks(u);
 		/* the character in RDR; with DMAR the stream reading RDR may take it at once */
 		u->rdr = data;
 		u->rxne = TRUE;
@@ -428,7 +516,6 @@ static void advance_to(Uart *u, uint64 now)
 			/* taken: the next character is a frame after this one arrived */
 			u->rx_next = now;
 		}
-		frame = frame_clocks(u);
 		u->rx_next += frame;
 		u->rx_terminal_next = now + frame;
 	}
@@ -518,6 +605,9 @@ static void write_tdr(Uart *u, uint8 data)
 	else {
 		u->tdr = data;
 		u->tdr_full = TRUE;
+		if (u->on_bus) {
+			u->target_ops->end_batch(u->target);	/* the next tick reports when its frame starts */
+		}
 	}
 }
 
@@ -559,6 +649,7 @@ static void write_register(Uart *u, uint32 offset, uint32 value, uint32 mask)
 		u->tc = TRUE;
 		u->rxne = FALSE;
 	}
+	tell_bus_state(u);
 }
 
 static sint32 uart_read(void *instance, uint64 address, uint32 size, uint64 *result)
@@ -648,10 +739,9 @@ static std_bool peer_line_matches(const Uart *u)
 	uint32 cr2 = reg(u, USART_CR2);
 	uint32 brr = reg(u, USART_BRR) & 0xFFFFU;
 	uint64 cpu_hz;
-	uint64 bit2;	/* kernel clocks of two bits */
 	uint64 want2;	/* CPU clocks of two bits at the peer's baud, x divider */
 	uint64 got2;
-	uint32 word, data, parity, stop;
+	uint32 data, parity, stop;
 
 	if (!u->peer_line) {
 		return TRUE;
@@ -660,15 +750,13 @@ static std_bool peer_line_matches(const Uart *u)
 	    (cpu_hz = u->target_ops->time_frequency_hz(u->target)) == 0U || brr == 0U) {
 		return FALSE;
 	}
-	bit2 = ((cr1 & CR1_OVER8) != 0U) ? (uint64)((brr & 0xFFF0U) | ((brr & 7U) << 1)) : 2U * (uint64)brr;
-	got2 = bit2 * u->divider;
+	got2 = two_bit_clocks(u) * u->divider;
 	want2 = (2U * cpu_hz) / u->peer_baud;
 	if (got2 * 100U < want2 * 97U || got2 * 100U > want2 * 103U) {
 		return FALSE;
 	}
-	word = ((cr1 & CR1_M1) != 0U) ? 7U : (((cr1 & CR1_M0) != 0U) ? 9U : 8U);
 	parity = ((cr1 & CR1_PCE) == 0U) ? 0U : (((cr1 & CR1_PS) != 0U) ? 1U : 2U);
-	data = word - ((parity != 0U) ? 1U : 0U);
+	data = word_bits(u) - ((parity != 0U) ? 1U : 0U);
 	stop = (cr2 >> CR2_STOP_SHIFT) & 3U;
 	stop = (stop == 0U) ? 1U : ((stop == 2U) ? 2U : 0U);	/* 0.5 and 1.5 match nothing */
 	return (data == u->peer_data_bits && parity == u->peer_parity && stop == u->peer_stop_bits &&
@@ -820,6 +908,14 @@ static sint32 uart_read_link(const Uart *u, Stm32UartLink *link)
 	return 0;
 }
 
+static sint32 connect_bus(Uart *u, const AthrillDeviceConnectArgs *args)
+{
+	if (args->resources->struct_size < sizeof(AthrillDeviceResourceOps) || args->resources->bus_connect == NULL) {
+		return 0;
+	}
+	return args->resources->bus_connect(args->context, ATHRILL_DEVICE_BUS_SERIAL, &bus_listener, u);
+}
+
 static sint32 uart_connect(void *instance, const AthrillDeviceConnectArgs *args)
 {
 	Uart *u = instance;
@@ -845,6 +941,20 @@ static sint32 uart_connect(void *instance, const AthrillDeviceConnectArgs *args)
 	if (args->resources->get_uart_peripheral(args->context, 0U, &u->chip_ops, &u->chip) != 0) {
 		u->chip_ops = NULL;
 		u->chip = NULL;
+	}
+	switch (connect_bus(u, args)) {
+	case 0:
+		break;
+	case 1:
+		if (u->chip_ops != NULL || link.kind != STM32_UART_LINK_NONE) {
+			fprintf(stderr, "ERROR: USART%u: athrill,bus, a chip as its child and a host link exclude each other\n",
+				u->number);
+			return -1;
+		}
+		u->on_bus = TRUE;
+		break;
+	default:
+		return -1;
 	}
 	/* a host link replaces the chip, as the target attached it after the board */
 	if (link.kind == STM32_UART_LINK_TCP) {
@@ -894,6 +1004,8 @@ static sint32 uart_reset(void *instance)
 	u->rx_request = FALSE;
 	u->advancing = FALSE;
 	u->console = (u->number == console) ? TRUE : FALSE;
+	u->bus_receiving = FALSE;	/* the runtime has reset the port */
+	u->bus_warned = FALSE;
 	u->tx_instant = u->console &&
 		(host_number(u, "DEVICE_CONFIG_STM32_UART_TX_INSTANT", 0U) != 0U);
 	u->rx_file_poll = 0U;
@@ -994,6 +1106,9 @@ static sint32 uart_tick(void *instance, uint64 now, AthrillDeviceTickResult *res
 	}
 	if (u->tx_dma_enabled && ((reg(u, USART_CR3) & CR3_DMAT) != 0U) && (u->tdr_full || u->sending)) {
 		report_interval(result, u, u->shift_end);
+	}
+	if (u->on_bus && u->tdr_full) {
+		report_interval(result, u, u->shift_end);	/* the bus wants to know a frame's start in time (DB-27) */
 	}
 	if (listening(u)) {
 		/* [ADV-UART-008] Once a frame is due, an empty terminal needs no

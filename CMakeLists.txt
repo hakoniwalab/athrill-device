@@ -14,6 +14,7 @@ add_library(athrill_device STATIC
   src/protocol_sd.c
   src/protocol_spi.c
   src/protocol_uart.c
+  src/bus_ports.c
   src/athrill_device.c
   src/models/adis16470.c
   src/models/bmi055.c
@@ -228,6 +229,20 @@ if(BUILD_TESTING)
         DB-30 DB-30-threads cycle ports config)
       add_test(NAME device-bus-${_case} COMMAND test_device_bus $<TARGET_FILE:athrill_device_bus> ${_case})
       set_tests_properties(device-bus-${_case} PROPERTIES TIMEOUT 60)
+    endforeach()
+    add_executable(test_device_bus_uart tests/test_device_bus_uart.cpp)
+    target_compile_features(test_device_bus_uart PRIVATE cxx_std_17)
+    target_compile_definitions(test_device_bus_uart PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+    if(WIN32)
+      target_include_directories(test_device_bus_uart BEFORE PRIVATE compat/windows)
+    endif()
+    target_link_libraries(test_device_bus_uart PRIVATE athrill_device ${CMAKE_DL_LIBS})
+    add_dependencies(test_device_bus_uart athrill_device_bus)
+    foreach(_case IN ITEMS one stream settings receiver reset end without-time alone refused)
+      add_test(NAME device-bus-uart-${_case}
+        COMMAND test_device_bus_uart $<TARGET_FILE:athrill_device_bus> ${_case})
+      # Every frame has to be told before the boundary (DB-27), and every rule of the bus holds for the models too.
+      set_tests_properties(device-bus-uart-${_case} PROPERTIES TIMEOUT 60 FAIL_REGULAR_EXPRESSION "told late [1-9]")
     endforeach()
   endif()
   find_package(Python3 REQUIRED COMPONENTS Interpreter)

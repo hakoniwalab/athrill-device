@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 #include "athrill_device_if.h"
+#include "bus_ports.h"
 #include "libfdt.h"
 #include "models/models.h"
 #include "models/stm32_uart_tcp.h"
@@ -111,6 +112,9 @@ struct NodeRecord {
 	const AthrillDeviceAnalogInputOps *analog_input_ops;
 	void *analog_input_instance;
 	std_bool uart_bound;
+	/* ABI 1.27: its port in the runtime's bus_ports */
+	std_bool bus_connected;
+	uint32 bus_port;
 };
 
 struct PluginRecord {
@@ -144,6 +148,7 @@ typedef struct {
 struct AthrillDeviceRuntime {
 	AthrillDeviceUartLinks *uart_links;
 	struct Stm32ExtiFabric *exti_fabrics;
+	BusPorts bus_ports;
 	uint8 *dtb;
 	uint32 dtb_size;
 	char hash[65];
@@ -2135,6 +2140,68 @@ static sint32 resource_get_analog_input(void *context, const char *property,
 }
 
 /* [ADV-UART-002] expose only enabled children bound to this controller */
+/* ABI 1.27: the node's port on the bus that its athrill,bus names. */
+static sint32 resource_bus_connect(void *context, AthrillDeviceBusKind kind,
+	const AthrillDeviceBusListenerOps *listener, void *instance)
+{
+	NodeRecord *node = context;
+	BusPorts *ports = &node->runtime->bus_ports;
+	const char *name;
+	int length;
+
+	name = fdt_getprop(node->runtime->dtb, node->offset, "athrill,bus", &length);
+	if (name == NULL || ports->bus.ops == NULL) {
+		return 0;
+	}
+	if (!string_property_valid(name, length) || (int)strlen(name) + 1 != length || name[0] == 0) {
+		error_line("bus", node->path, "athrill,bus", "expected-one-name");
+		return -1;
+	}
+	if (listener == NULL || listener->received == NULL || node->window_count == 0U || node->bus_connected ||
+	    ports->frequency_hz == 0U) {
+		error_line("bus", node->path, "athrill,bus", "model-does-not-fit");
+		return -1;
+	}
+	if (athrill_bus_ports_open(ports, name, node->windows[0].address, kind, listener, instance, &node->bus_port) != 0) {
+		return -1;
+	}
+	node->bus_connected = TRUE;
+	return 1;
+}
+
+static uint64 resource_bus_submit(void *context, uint64 from, uint64 length, const AthrillDeviceBusFrame *frame)
+{
+	NodeRecord *node = context;
+	AthrillDeviceRuntime *runtime = node->runtime;
+
+	return athrill_bus_ports_submit(&runtime->bus_ports, node->bus_port,
+		runtime->target_ops->time_now(runtime->target), from, length, frame);
+}
+
+static void resource_bus_set_state(void *context, uint32 state)
+{
+	NodeRecord *node = context;
+	AthrillDeviceRuntime *runtime = node->runtime;
+
+	athrill_bus_ports_set_state(&runtime->bus_ports, node->bus_port,
+		runtime->target_ops->time_now(runtime->target), state);
+}
+
+/* ABI 1.27: the rate of a clock that has a clock-frequency. */
+static sint32 resource_get_fixed_clock(void *context, uint32 index, uint64 *frequency_hz)
+{
+	NodeRecord *node = context;
+	AthrillDeviceSpecifier spec;
+	uint32 value;
+
+	if (frequency_hz == NULL || decode_specifier(node, "clocks", "#clock-cells", index, &spec) != 0 ||
+	    node_get_u32(&node->runtime->nodes[spec.provider - 1U], "clock-frequency", 0U, &value) != 0) {
+		return -1;
+	}
+	*frequency_hz = value;
+	return 0;
+}
+
 static sint32 resource_get_uart_child(void *context, uint32 index,
 	AthrillDeviceUartEndpoint *endpoint)
 {
@@ -2214,7 +2281,9 @@ static const AthrillDeviceResourceOps resource_ops = {
 	resource_request_tick, resource_esc_fault_provide, resource_get_esc_fault,
 	resource_motor_status_provide, resource_get_motor_status,
 	resource_sample_period_provide, resource_get_sample_period,
-	resource_analog_input_provide, resource_get_analog_input
+	resource_analog_input_provide, resource_get_analog_input,
+	resource_bus_connect, resource_bus_submit, resource_bus_set_state,
+	resource_get_fixed_clock
 };
 
 static int add_spec_dependencies(AthrillDeviceRuntime *runtime, NodeRecord *node,
@@ -3241,6 +3310,11 @@ static int register_and_connect(AthrillDeviceRuntime *runtime)
 				return -1;
 			}
 		}
+		if (runtime->bus_ports.bus.ops != NULL && !node->bus_connected &&
+		    fdt_getprop(runtime->dtb, node->offset, "athrill,bus", NULL) != NULL) {
+			error_line("bus", node->path, "athrill,bus", "model-has-no-port");
+			return -1;
+		}
 	}
 	return athrill_device_reset(runtime);
 }
@@ -3361,6 +3435,8 @@ sint32 athrill_device_rebuild(AthrillDeviceRuntime *old_runtime,
 	}
 	runtime->target_ops = target_ops;
 	runtime->target = target;
+	athrill_bus_ports_init(&runtime->bus_ports, &options->bus,
+		target_ops->time_frequency_hz != NULL && target_ops->time_now != NULL ? target_ops->time_frequency_hz(target) : 0U);
 	if (load_dtb(options->dtb_path,
 	             options->maximum_dtb_size != 0U ? options->maximum_dtb_size : DEFAULT_MAX_DTB,
 	             &runtime->dtb, &runtime->dtb_size) != 0) {
@@ -3414,6 +3490,9 @@ sint32 athrill_device_reset(AthrillDeviceRuntime *runtime)
 	}
 	for (i = 0U; i < runtime->gpio_watch_count; i++) {
 		runtime->gpio_watches[i].level = FALSE;
+	}
+	if (runtime->bus_ports.count != 0U) {
+		athrill_bus_ports_reset(&runtime->bus_ports, runtime->target_ops->time_now(runtime->target));
 	}
 	for (i = 0U; i < runtime->order_count; i++) {
 		NodeRecord *node = &runtime->nodes[runtime->order[i]];
@@ -3516,13 +3595,9 @@ static void tick_active_build(AthrillDeviceRuntime *runtime)
 }
 #endif
 
-sint32 athrill_device_tick(AthrillDeviceRuntime *runtime, uint64 now,
-                           AthrillDeviceTickResult *result)
+static sint32 tick_models(AthrillDeviceRuntime *runtime, uint64 now, AthrillDeviceTickResult *result)
 {
 	uint32 i;
-	if (runtime == NULL || result == NULL) {
-		return -1;
-	}
 	result->next_event_interval = ATHRILL_DEVICE_NO_EVENT;
 	result->can_skip = TRUE;
 #ifdef ATHRILL_DEVICE_TICK_SKIP
@@ -3550,11 +3625,35 @@ sint32 athrill_device_tick(AthrillDeviceRuntime *runtime, uint64 now,
 	return 0;
 }
 
+sint32 athrill_device_tick(AthrillDeviceRuntime *runtime, uint64 now,
+                           AthrillDeviceTickResult *result)
+{
+	uint64 next;
+	if (runtime == NULL || result == NULL) {
+		return -1;
+	}
+	if (runtime->bus_ports.count == 0U) {
+		return tick_models(runtime, now, result);
+	}
+	athrill_bus_ports_deliver(&runtime->bus_ports, now);
+	if (tick_models(runtime, now, result) != 0) {
+		return -1;
+	}
+	next = athrill_bus_ports_next(&runtime->bus_ports, now);
+	if (next < result->next_event_interval) {
+		result->next_event_interval = next;
+	}
+	return 0;
+}
+
 void athrill_device_finish(AthrillDeviceRuntime *runtime)
 {
 	uint32 i, j;
 	if (runtime == NULL) {
 		return;
+	}
+	if (runtime->bus_ports.count != 0U) {
+		athrill_bus_ports_close(&runtime->bus_ports, runtime->target_ops->time_now(runtime->target));
 	}
 	for (i = 0; i < runtime->plugin_count; ++i) {
 		PluginRecord *plugin = &runtime->plugins[i];
@@ -3592,6 +3691,7 @@ void athrill_device_destroy(AthrillDeviceRuntime *runtime)
 				node->model->destroy(node->instance);
 			}
 		}
+	athrill_bus_ports_free(&runtime->bus_ports);
 	destroy_uart_links(runtime->uart_links);
 	if (runtime->plugins != NULL)
 		for (i = runtime->plugin_count; i > 0U;
