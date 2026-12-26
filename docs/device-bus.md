@@ -104,9 +104,24 @@ The cycle appears only here. At each boundary `kT` the bus works once:
 Example: cycle 10 us, a request at 1 us, length 15 us, delay 0. The bus decides it at 10 us, and hands over a reception
 for 16 us. The receiver sees it at 16 us, not at 20 us.
 
-With a cycle no longer than the shortest frame, arrivals and results have the times of the real line, frame by frame: a
-frame that starts in a cycle does not end before the boundary at which it is decided. With a longer cycle, a result may
-become known only at the boundary. "Started" and "cancelled" are known at the boundary in both cases.
+### What the cycle decides
+
+The cycle is fixed, and it alone decides how exact the times are. The order, and that every run is the same, do not
+depend on it.
+
+- **DB-28** A device sees a frame at its arrival, or at the boundary at which it was decided, whichever is later. So a
+  frame is seen at most one cycle late.
+- **DB-29** When the cycle is no longer than the shortest frame and the delay together, every frame is seen exactly at
+  its arrival: what starts in a cycle does not arrive before the boundary at which it is decided.
+
+Example of the first: cycle 10 ms, delay 0, a frame from 5 ms to 7 ms. It is seen at 10 ms.
+
+On a serial line every character is a frame. With a long cycle and no delay, all characters of a cycle are seen together
+at its end, and the receiver's FIFO may overflow. A delay as long as the cycle keeps their distances: they only come
+later. The defaults, 1 ms for both, are of this kind.
+
+The results of sending (sent, nobody acknowledged) have no delay. They are exact when the cycle is no longer than the
+shortest frame. "Started" and "cancelled" are known at the boundary in any case.
 
 ### Without a common time
 
@@ -135,9 +150,9 @@ DB-24 does not hold then. Which of the two a bus uses is decided at the start an
 - **DB-42** can: the priority is that of the bits in the arbitration field, in the order on the line, and not of the ID
   as a number. With the same 11 bits, a standard frame goes before an extended one, and a data frame before a remote
   frame.
-- **DB-43** can: a request that lost gets the event "arbitration lost" at the start of the frame that won. Then it stays,
-  and competes again when the line is free. A request marked as single shot does not: it is over. Controllers have such
-  a mode, for example NART of the bxCAN in the STM32.
+- **DB-43** can: a request that lost gets the event "arbitration lost" at the start of the frame that won. Then it
+  stays, and competes again when the line is free. A request marked as single shot does not: it is over. Controllers
+  have such a mode, for example NART of the bxCAN in the STM32.
 - **DB-44** can: a frame is "sent" if at least one other port can acknowledge when it starts. To be able to receive is
   not enough: a controller that only listens does not acknowledge. Otherwise the event is "nobody acknowledged", and the
   sending device decides whether to try again.
@@ -199,6 +214,8 @@ Start from the shortest period of the applications that use the bus, whatever it
 more in a cycle than the device has mailboxes, answer from the receive interrupt, or need many round trips. A shorter
 cycle is slower to run.
 
+For a serial line, make the delay at least as long as the cycle (DB-29).
+
 ## Devices to change
 
 Without the JSON file every device works as today, and all reference records stay the same. With a port on a bus, a
@@ -213,21 +230,11 @@ device books its frame with the length:
 
 Lines to other programs (TCP, UDP), consoles and log files are not changed.
 
-## Lookahead
-
-How far machines may run without hearing from each other need not be asked of each device: the bus knows which line is
-occupied and until when, the length of the frames and the delay. So it can work out by itself the earliest time at which
-something can arrive, and the devices need no operation for it.
-
-The fixed cycle is enough for equal results. Lookahead would only save waits, so it comes last, as an option, and only
-if a measurement shows that it is worth it.
-
 ## Steps
 
 1. serial: `stm32_uart`, `pl011_uart`, then `shakti_uart`
 2. ethernet: `virtio_net`, two Linux machines
 3. can: needs a CAN device model first
-4. Lookahead, if it is worth it
 
 ## Tests
 

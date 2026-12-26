@@ -274,6 +274,41 @@ void db_25()
 	TEST_CHECK(line.b.next_ns() == 27361);
 }
 
+// Seen at the end of the cycle when it has arrived before.
+void db_28()
+{
+	Line line(10000, 0, 10000);
+
+	line.a.submit(5000, 5000, 2000);
+	TEST_CHECK(line.b.nothing(9999));
+	line.work(10000);
+	expect(line.b.take(10000), ATHRILL_DEVICE_BUS_RECEIVED, 7000, 0);
+}
+
+// Characters of one cycle: together at its end without a delay, at their distances with a delay as long as the cycle.
+void db_29()
+{
+	Line together(1000, 0, 1000);
+	Line apart(1000, 1000, 1000);
+
+	for (const Line *line : {&together, &apart}) {
+		for (int i = 0; i < 5; i++) {
+			line->a.submit(0, 0, 174);
+		}
+		line->work(1000);
+	}
+	for (uint64_t i = 0; i < 5U; i++) {
+		together.b.take(1000);
+	}
+	TEST_CHECK(together.b.nothing(1000));
+	for (uint64_t i = 0; i < 5U; i++) {
+		const uint64_t arrival = 1000U + 174U * (i + 1U);
+
+		TEST_CHECK(apart.b.nothing(arrival - 1U));
+		expect(apart.b.take(arrival), ATHRILL_DEVICE_BUS_RECEIVED, arrival, i);
+	}
+}
+
 // Told too late: from the boundary, or from the reset.
 void db_27()
 {
@@ -516,8 +551,9 @@ int main(int argc, char **argv)
 {
 	const std::map<std::string, void (*)()> cases = {
 		{"DB-03", db_03}, {"DB-04", db_04}, {"DB-10", db_10}, {"DB-13", db_13}, {"DB-14", db_14}, {"DB-16", db_16},
-		{"DB-21", db_21}, {"DB-22", db_22}, {"DB-24", db_24}, {"DB-25", db_25}, {"DB-27", db_27}, {"DB-30", db_30},
-		{"DB-30-threads", db_30_threads}, {"cycle", cycle}, {"ports", ports}, {"config", config},
+		{"DB-21", db_21}, {"DB-22", db_22}, {"DB-24", db_24}, {"DB-25", db_25}, {"DB-27", db_27},
+		{"DB-28", db_28}, {"DB-29", db_29}, {"DB-30", db_30}, {"DB-30-threads", db_30_threads},
+		{"cycle", cycle}, {"ports", ports}, {"config", config},
 	};
 
 	TEST_CHECK(argc == 3);
