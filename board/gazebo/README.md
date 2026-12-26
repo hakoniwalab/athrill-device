@@ -260,8 +260,9 @@ of the link's configuration (`gz-x500.json.in`):
 its x-y plane, counterclockwise from x. The values above are the defaults, except `position` and `noiseM` (default 0).
 With PX4's model `model://x500_lidar_2d`, `"linkName": "link"` and `"position": [0, 0, 0.055]` are its own LiDAR.
 
-The scans do not go to PX4. A device of another machine in the same process reads them through the function
-`hako_sensor_gz_lidar_read_scan_v1` (`include/hako_sensor_gz_lidar.h`).
+The scans do not go to PX4. The model of a LiDAR reads them, in this machine or in another one of the same process:
+[A LiDAR of the world](../../docs/sensor-host.md#a-lidar-of-the-world). Its node has the LiDAR's name, which is `lidar`
+unless the configuration gives a `name`.
 
 - All rays of a scan are cast at one moment; a real LiDAR turns while it measures.
 - Gazebo's rendering is not used: the physics engine casts the rays against the collision shapes. DART does that only
@@ -301,7 +302,6 @@ pixi run ../../build-gz/hako_sensor_gz_lidar_test "$PWD/../../build-gz/libhako_s
 | File | What it is |
 | --- | --- |
 | `src/hako_sensor_device_link_gz.cpp` | the Gazebo link (gz-sim server, bridge system, sensor host) |
-| `include/hako_sensor_gz_lidar.h` | how another device reads the scans of the [2D LiDAR](#a-2d-lidar) |
 | `test/` | the checks of the built device ([above](#test-the-device)) |
 | `probe/` | the same x500 stepped without Athrill: a check of RunOnce, the Actuators component and the ECM reads |
 | `examples/px4-x500/run.sh` | makes the light board, the SD card and `fram.bin`, then runs the flight |

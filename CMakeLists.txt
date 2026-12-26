@@ -348,6 +348,7 @@ if(BUILD_TESTING)
       "${TEST_DTB_DIR}/esc-fault-missing.dtb"
       "${TEST_DTB_DIR}/esc-fault-not-fault.dtb"
       "${TEST_DTB_DIR}/dma-request.dtb"
+      "${TEST_DTB_DIR}/range-scan.dtb"
       "${TEST_DTB_DIR}/disabled-provider.dtb"
       "${TEST_DTB_DIR}/duplicate-phandle.dtb"
       "${TEST_DTB_DIR}/duplicate-spi.dtb"
@@ -934,6 +935,18 @@ if(BUILD_TESTING)
   add_dependencies(test_dma_request generate-test-dtbs)
   add_test(NAME dma-request-lines
     COMMAND test_dma_request $<TARGET_FILE:test_plugin_dma>)
+
+  add_library(test_plugin_range_scan MODULE tests/test_plugin_range_scan.c)
+  target_compile_definitions(test_plugin_range_scan PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_include_directories(test_plugin_range_scan PRIVATE include)
+  set_target_properties(test_plugin_range_scan PROPERTIES PREFIX "")
+  add_executable(test_range_scan tests/test_range_scan.c)
+  target_compile_definitions(test_range_scan PRIVATE
+    ATHRILL_DEVICE_STANDALONE_TYPES TEST_DTB_DIR="${TEST_DTB_DIR}")
+  target_link_libraries(test_range_scan PRIVATE athrill_device)
+  add_dependencies(test_range_scan generate-test-dtbs)
+  add_test(NAME range-scan
+    COMMAND test_range_scan $<TARGET_FILE:test_plugin_range_scan>)
 
   add_test(NAME device-tree-framework
     COMMAND test_device_tree $<TARGET_FILE:test_plugin_good> $<TARGET_FILE:test_plugin_bad>
