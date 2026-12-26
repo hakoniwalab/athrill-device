@@ -49,7 +49,8 @@ else those that the LiDAR's own implementation brings.
   machines get is the first one that ends after the start.
 - Gazebo's physics takes the rays of the implementation `gazebo` (hakoniwa-sensor-adapter-gazebo), for a LiDAR of any
   implementation. Without it, a LiDAR stops the start-up, with the reason.
-- Hakoniwa Drone's physics has no rays yet: a LiDAR stops the start-up there.
+- Hakoniwa Drone's physics hands MuJoCo's model and data to the rays that the LiDAR's own implementation brings, so the LiDAR
+  must be of an implementation with rays for MuJoCo. `reference` has none: with it, the start-up stops, with the reason.
 
 ## Rules
 
@@ -72,8 +73,18 @@ HAKO_AIRCRAFT_CONFIG_PATH /path/to/airframe
 HAKO_SENSOR_DEVICE_SENSORS /path/to/sensors.json
 ```
 
-It takes one vehicle for the process, which may belong to any one of several machines. There are no rays for a LiDAR yet, and
-`HAKO_SENSOR_DEVICE_TRUTH_LOG` is not available.
+It takes one vehicle for the process, which may belong to any one of several machines. `HAKO_SENSOR_DEVICE_TRUTH_LOG` is
+not available.
+
+A LiDAR sees the MuJoCo model of the airframe (`modelPath` in its configuration). It was tried on macOS; it is built
+for Linux too, but was not tried there, and Windows has it not yet:
+
+- Its implementation is a library that brings rays for MuJoCo, listed in `implementations`. All LiDARs are of the same one.
+- Obstacles are geoms of the model's `<worldbody>`, for example
+  `<geom name="wall" type="box" pos="15 0 2" size="0.1 15 2" />`: `pos` is the middle, x north, y west, z up, in metres, and
+  a box has half of its size on each axis.
+- The world is handed over as MuJoCo leaves it after its step. With the integrators `Euler`, `implicit` and `implicitfast`,
+  the vehicle's place in it is one step old: at 8 m/s and a step of 0.5 ms, 4 mm. With `RK4` it is a few micrometres off.
 
 ## Requirements
 

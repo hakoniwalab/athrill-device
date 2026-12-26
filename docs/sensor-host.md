@@ -155,8 +155,8 @@ The run loads the plugin for the instances too: next to `DEVICE_CONFIG_DEVICE_PL
 
 ### A LiDAR of the world
 
-The world may have LiDARs, for a physics that casts rays (today only [Gazebo's](../board/gazebo/README.md#a-lidar)). Each is an
-entry of the sensors' configuration:
+The world may have LiDARs, for a physics that has rays: [Gazebo's](../board/gazebo/README.md#a-lidar) and [Hakoniwa
+Drone's](physics-interface.md#use-with-hakoniwa-drone). Each is an entry of the sensors' configuration:
 
 ```json
 {"name": "lidar", "type": "lidar", "implementation": "reference", "config": "lidar.json",

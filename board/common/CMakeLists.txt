@@ -350,6 +350,10 @@ if(HAKO_SENSOR_DEVICE_BUILD_INPROC)
       ATHRILL_DEVICE_STANDALONE_TYPES)
     target_sources(hako_sensor_device_drone PRIVATE
       "${HAKONIWA_SENSOR_ADAPTER_DIR}/src/reference/reference_implementation.cpp")
+    if(NOT WIN32)
+      # the version of the world that a LiDAR's rays get
+      target_link_libraries(hako_sensor_device_drone PRIVATE "${HAKO_DRONE_MUJOCO_LIBRARY}")
+    endif()
     configure_hako_dual_abi_target(hako_sensor_device_drone)
   endif()
 
