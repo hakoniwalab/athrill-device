@@ -7,6 +7,12 @@
 #include <stdatomic.h>
 #include <stdio.h>
 #include <string.h>
+#ifdef _WIN32
+#include <process.h>
+#define getpid _getpid
+#else
+#include <unistd.h>
+#endif
 
 #define ROUNDS 200U
 #define UART1 0x40011000U
@@ -295,27 +301,33 @@ static void *worker(void *arg)
 	return NULL;
 }
 
-/* Choose adjacent free ports so both runtime indexes use the same base. */
+/*
+ * Choose adjacent free ports so both runtime indexes use the same base. Every round gives the ports back
+ * and takes them again, so they must be ports that no system hands out by itself: Linux begins at 32768,
+ * macOS and Windows at 49152. Tests that run at the same time begin at different ports, by process number.
+ */
 static std_bool choose_ports(std_bool tcp, uint16_t *base)
 {
-	for (uint32 attempt = 0U; attempt < 32U; attempt++) {
+	const uint32 first_port = 26000U;
+	const uint32 pairs = 3000U;
+	uint32 begin = (uint32)getpid() % pairs;
+	for (uint32 attempt = 0U; attempt < pairs; attempt++) {
 		NetSocket first, second;
-		NetAddr addr = {NET_LOOPBACK, 0U};
+		NetAddr addr = {NET_LOOPBACK, (uint16_t)(first_port + (((begin + attempt) % pairs) * 2U))};
 		int result = tcp ? net_tcp_listen(&addr, 1, &first) : net_udp_open(&addr, &first);
 		if (result != NET_OK) {
-			return FALSE;
+			continue;
 		}
 		*base = addr.port;
-		if (addr.port < UINT16_MAX) {
-			addr.port++;
-			result = tcp ? net_tcp_listen(&addr, 1, &second) : net_udp_open(&addr, &second);
-			if (result == NET_OK) {
-				net_close(&second);
-				net_close(&first);
-				return TRUE;
-			}
+		addr.port++;
+		result = tcp ? net_tcp_listen(&addr, 1, &second) : net_udp_open(&addr, &second);
+		if (result == NET_OK) {
+			net_close(&second);
 		}
 		net_close(&first);
+		if (result == NET_OK) {
+			return TRUE;
+		}
 	}
 	return FALSE;
 }
