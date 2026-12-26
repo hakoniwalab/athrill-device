@@ -177,11 +177,12 @@ if(HAKO_SENSOR_DEVICE_BUILD_INPROC)
   set(HAKONIWA_SENSOR_ADAPTER_DIR "${CMAKE_CURRENT_LIST_DIR}/../../../hakoniwa-sensor-adapter"
       CACHE PATH "hakoniwa-sensor-adapter source tree (host helpers)")
   if(HAKO_SENSOR_DEVICE_SENSOR_HOST AND
-     NOT EXISTS "${HAKONIWA_SENSOR_ADAPTER_DIR}/src/host/sensor_log.cpp")
-    message(FATAL_ERROR "HAKO_SENSOR_DEVICE_SENSOR_HOST needs HAKONIWA_SENSOR_ADAPTER_DIR with src/host/sensor_host.cpp and sensor_log.cpp")
+     NOT EXISTS "${HAKONIWA_SENSOR_ADAPTER_DIR}/src/host/implementation_loader.cpp")
+    message(FATAL_ERROR "HAKO_SENSOR_DEVICE_SENSOR_HOST needs HAKONIWA_SENSOR_ADAPTER_DIR with src/host/implementation_loader.cpp (hakoniwa-sensor-adapter 1cc826b or later)")
   endif()
   # The adapters' implementations built into the plugin for the sensor instances, chosen by
-  # name in HAKO_SENSOR_DEVICE_SENSORS: "airsim" from hakoniwa-sensor-adapter-airsim (MIT, Boost headers).
+  # name in HAKO_SENSOR_DEVICE_SENSORS, as are the shared libraries that file lists:
+  # "airsim" from hakoniwa-sensor-adapter-airsim (MIT, Boost headers).
   set(HAKONIWA_SENSOR_ADAPTER_AIRSIM_DIR "" CACHE PATH
       "hakoniwa-sensor-adapter-airsim source tree: the \"airsim\" adapters (empty: not built in)")
   if(HAKO_SENSOR_DEVICE_SENSOR_HOST AND HAKONIWA_SENSOR_ADAPTER_AIRSIM_DIR)
@@ -235,8 +236,10 @@ if(HAKO_SENSOR_DEVICE_BUILD_INPROC)
     if(HAKO_SENSOR_DEVICE_SENSOR_HOST)
       target_sources(${target} PRIVATE src/hako_sensor_host_runtime.cpp
         "${HAKONIWA_SENSOR_ADAPTER_DIR}/src/host/sensor_host.cpp"
-        "${HAKONIWA_SENSOR_ADAPTER_DIR}/src/host/sensor_log.cpp")
+        "${HAKONIWA_SENSOR_ADAPTER_DIR}/src/host/sensor_log.cpp"
+        "${HAKONIWA_SENSOR_ADAPTER_DIR}/src/host/implementation_loader.cpp")
       target_include_directories(${target} PRIVATE "${HAKONIWA_SENSOR_ADAPTER_DIR}/include")
+      target_link_libraries(${target} PRIVATE ${CMAKE_DL_LIBS})
       target_compile_definitions(${target} PRIVATE HAKO_SENSOR_DEVICE_SENSOR_HOST)
       if(HAKONIWA_SENSOR_ADAPTER_AIRSIM_DIR)
         target_sources(${target} PRIVATE
@@ -362,8 +365,8 @@ if(HAKO_SENSOR_DEVICE_BUILD_GAZEBO)
   find_package(gz-sim 10 REQUIRED)
   set(HAKONIWA_SENSOR_ADAPTER_DIR "${CMAKE_CURRENT_LIST_DIR}/../../../hakoniwa-sensor-adapter"
       CACHE PATH "hakoniwa-sensor-adapter source tree (host helpers)")
-  if(NOT EXISTS "${HAKONIWA_SENSOR_ADAPTER_DIR}/src/host/sensor_log.cpp")
-    message(FATAL_ERROR "HAKO_SENSOR_DEVICE_BUILD_GAZEBO needs HAKONIWA_SENSOR_ADAPTER_DIR (hakoniwa-sensor-adapter)")
+  if(NOT EXISTS "${HAKONIWA_SENSOR_ADAPTER_DIR}/src/host/implementation_loader.cpp")
+    message(FATAL_ERROR "HAKO_SENSOR_DEVICE_BUILD_GAZEBO needs HAKONIWA_SENSOR_ADAPTER_DIR with src/host/implementation_loader.cpp (hakoniwa-sensor-adapter 1cc826b or later)")
   endif()
   set(HAKONIWA_SENSOR_ADAPTER_AIRSIM_DIR "${CMAKE_CURRENT_LIST_DIR}/../../../hakoniwa-sensor-adapter-airsim"
       CACHE PATH "hakoniwa-sensor-adapter-airsim source tree: the \"airsim\" adapters (empty: not built in)")
@@ -386,6 +389,7 @@ if(HAKO_SENSOR_DEVICE_BUILD_GAZEBO)
     ../gazebo/src/hako_sensor_device_link_gz.cpp
     "${HAKONIWA_SENSOR_ADAPTER_DIR}/src/host/sensor_host.cpp"
     "${HAKONIWA_SENSOR_ADAPTER_DIR}/src/host/sensor_log.cpp"
+    "${HAKONIWA_SENSOR_ADAPTER_DIR}/src/host/implementation_loader.cpp"
     # the vehicle's pose for Hakoniwa viewers when athrill3 runs as a Hakoniwa asset
     # (HAKO_SENSOR_DEVICE_PUBLISH_ASSET), as the in-process motor-status build does
     src/hako_sensor_device_publish.cpp
@@ -433,7 +437,7 @@ if(HAKO_SENSOR_DEVICE_BUILD_GAZEBO)
       gz-sensors::imu gz-sensors::magnetometer gz-sensors::air_pressure gz-sensors::navsat gz-sensors::force_torque
       gz-transport::gz-transport gz-msgs::gz-msgs sdformat::sdformat)
   endif()
-  target_link_libraries(hako_sensor_device_gz PRIVATE gz-sim::gz-sim)
+  target_link_libraries(hako_sensor_device_gz PRIVATE gz-sim::gz-sim ${CMAKE_DL_LIBS})
   configure_hako_dual_abi_target(hako_sensor_device_gz)
   set_target_properties(hako_sensor_device_gz PROPERTIES
     C_VISIBILITY_PRESET hidden CXX_VISIBILITY_PRESET hidden)

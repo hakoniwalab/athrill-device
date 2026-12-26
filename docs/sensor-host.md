@@ -142,7 +142,7 @@ MuJoCo steps the whole world with one timestep, so every aircraft in one world h
 | `HAKO_AIRCRAFT_PHYSICS_STEP_USEC` | the physics step [us] over the airframe's own |
 | `HAKO_SENSOR_DEVICE_TRUTH_LOG` | a file for the truth check: on every sample of Hakoniwa Drone's sensor models, their accelerometer and gyro beside the host helpers' ideal IMU at the body origin (both FRD). With an error-free airframe the two agree |
 
-| `HAKO_SENSOR_DEVICE_SENSORS` | the sensor instances: a JSON file `{"sensors": [ ... ]}`, one entry per instance with `name`, `type` (`imu`, `mag`, `baro`, `gps`), `implementation` (the adapters' implementation name), `config` (the adapter's configuration, relative to this file) and an optional `mount` (`positionM` in body FRD [m], `orientationDeg` `roll`/`pitch`/`yaw`). Each instance is reported as INFO at start-up |
+| `HAKO_SENSOR_DEVICE_SENSORS` | the sensor instances: a JSON file `{"sensors": [ ... ]}`, one entry per instance with `name`, `type` (`imu`, `mag`, `baro`, `gps`), `implementation` (the adapters' implementation name), `config` (the adapter's configuration, relative to this file) and an optional `mount` (`positionM` in body FRD [m], `orientationDeg` `roll`/`pitch`/`yaw`). An optional `implementations` lists shared libraries by name ([Adapter implementations](#adapter-implementations)). Each instance is reported as INFO at start-up |
 
 ### Wiring the chips to their instances
 
@@ -228,9 +228,29 @@ DEVICE_CONFIG_DEVICE_PLUGIN_1 hakoniwa%2Csensor-instance=/path/to/libhako_sensor
 
 ### Adapter implementations
 
-An instance's `implementation` names one of the implementations built into the plugin. A name that is not built in,
-or an implementation without an adapter for the instance's type, stops the start-up. So does an adapter that refuses
-its configuration, for example a period shorter than the physics step or not a multiple of it.
+An instance's `implementation` names one built into the plugin (the table below), or a shared library listed under
+`implementations` in the same file. So one vehicle can mix implementations, chosen without building the plugin again:
+
+```json
+{
+  "implementations": {
+    "gazebo": "lib/hakoniwa_gazebo_sensors.so"
+  },
+  "sensors": [
+    {"name": "bmi055",    "type": "imu",  "implementation": "gazebo", "config": "imu.sdf"},
+    {"name": "barometer", "type": "baro", "implementation": "airsim", "config": "baro-ideal.json"}
+  ]
+}
+```
+
+- A relative path is relative to this file. The library is opened when an instance names it; one that no instance
+  names need not exist. It must be built with the same kind of C++ standard library as the plugin
+  (hakoniwa-sensor-adapter, `docs/spec/implementation-loader.md`).
+- Start-up stops, with the instance and the reason, when the name is neither built in nor listed, the library is
+  missing or does not fit, or the implementation has no adapter for the instance's type. No other implementation takes
+  its place. A name both built in and listed is an error too.
+- An adapter that refuses its configuration also stops the start-up, for example for a period shorter than the
+  physics step or not a multiple of it.
 
 | Name | Built in with |
 | --- | --- |
@@ -297,3 +317,4 @@ the chip.
 | ADV-SENSOR-HOST-003 | An operating IMU FIFO reports each part's programmed period; whole-step periods make the adapter follow, fractional periods use a physics-step adapter with interpolated chip values, and finer-than-physics periods are errors. |
 | ADV-SENSOR-HOST-004 | A sensor-instance node without its plugin mapping stops with a message naming the `DEVICE_CONFIG_DEVICE_PLUGIN_1 hakoniwa%2Csensor-instance` line. |
 | ADV-SENSOR-HOST-005 | Pressure, magnetometer and unknown future non-IMU sample-period reports are informational and harmless; they are not treated as accelerometer periods. |
+| ADV-SENSOR-HOST-006 | A sensor instance uses the implementation it names, built in or a listed shared library; when it cannot be given, start-up stops with the instance and the reason, and no other implementation takes its place. |

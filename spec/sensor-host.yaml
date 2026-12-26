@@ -67,3 +67,21 @@
   - id: ADV-SENSOR-HOST-005.T1
     stimulus: Report pressure, magnetometer, and an unknown future sample kind to the sensor-host period checker.
     expect: Each report is identified as informational and ignored without an error or modification of IMU period state.
+- id: ADV-SENSOR-HOST-006
+  statement: A sensor instance uses the implementation it names - one built into the plugin, or a shared library listed under implementations in the same file. When it cannot be given, or has no adapter of the instance's type, start-up stops with an error naming the instance, the implementation and the reason. No other implementation takes its place.
+  source:
+    devicetree: hakoniwa,sensor-instance and HAKO_SENSOR_DEVICE_SENSORS
+    manual: docs/sensor-host.md, Adapter implementations; hakoniwa-sensor-adapter docs/spec/implementation-loader.md IML-045 and IML-090
+  scope: A run never uses sensors the user did not choose.
+  verification: unit
+  applies_to: sensor-host
+  tests:
+  - id: ADV-SENSOR-HOST-006.T1
+    stimulus: Configure three IMU instances whose implementations are one built in and two shared libraries, each with its own value; then start the same configuration again, as after a reset.
+    expect: Each instance measures with the implementation it names, both times.
+  - id: ADV-SENSOR-HOST-006.T2
+    stimulus: Name an implementation that is not registered, one whose library is missing, one without an adapter of the instance's type, and list a library under the name of one built in.
+    expect: Each start-up fails with an error naming the implementation and the reason; the first three also name the instance.
+  - id: ADV-SENSOR-HOST-006.T3
+    stimulus: List a library that does not exist and that no instance names.
+    expect: Start-up succeeds.

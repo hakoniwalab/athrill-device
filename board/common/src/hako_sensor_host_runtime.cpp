@@ -2,6 +2,7 @@
 
 #include "hako_sensor_period_check.h"
 
+#include "hakoniwa/sensor_adapter/host/implementation_loader.hpp"
 #include "hakoniwa/sensor_adapter/host/sensor_log.hpp"
 #include "hakoniwa/sensor_adapter/sensor_adapter_implementation.hpp"
 
@@ -43,6 +44,7 @@ struct SensorHostRuntimeState {
 		HakoGpsSample gps{};
 		bool has_gps{false};
 	};
+	host::ImplementationLoader implementations;	/* the adapters' implementations, by name */
 	std::vector<SensorInstance> sensors;
 	host::World world{};
 	uint64_t physics_step_usec{0};
@@ -161,15 +163,16 @@ void toFrd(const hakoniwa::sensor_adapter::Vector3& flu, double scale, float out
 #ifdef HAKO_SENSOR_DEVICE_WITH_AIRSIM
 HAKO_SENSOR_ADAPTER_DECLARE_IMPLEMENTATION(airsim);
 #endif
-/* the implementations linked in by name (HAKO_SENSOR_DEVICE_IMPLEMENTATIONS) */
+/* the implementations built in by name (HAKO_SENSOR_DEVICE_IMPLEMENTATIONS) */
 #ifdef HAKO_SENSOR_DEVICE_IMPLEMENTATION_LIST
 #define HAKO_SENSOR_DEVICE_IMPLEMENTATION(name) HAKO_SENSOR_ADAPTER_DECLARE_IMPLEMENTATION(name);
 HAKO_SENSOR_DEVICE_IMPLEMENTATION_LIST
 #undef HAKO_SENSOR_DEVICE_IMPLEMENTATION
 #endif
 
-/* The adapters' implementations built into this plugin, by name. */
-const hakoniwa::sensor_adapter::SensorAdapterImplementation *findImplementation(const std::string& name)
+/* The implementations a sensor instance may name: those built into this plugin, and the shared
+ * libraries listed in the configuration, which are opened when an instance asks for them. */
+bool registerImplementations(const std::string& path, host::ImplementationLoader& loader)
 {
 	std::vector<const hakoniwa::sensor_adapter::SensorAdapterImplementation *> built;
 #ifdef HAKO_SENSOR_DEVICE_WITH_AIRSIM
@@ -180,14 +183,18 @@ const hakoniwa::sensor_adapter::SensorAdapterImplementation *findImplementation(
 	HAKO_SENSOR_DEVICE_IMPLEMENTATION_LIST
 #undef HAKO_SENSOR_DEVICE_IMPLEMENTATION
 #endif
+	std::string error;
 	for (const auto *implementation : built) {
-		if (implementation != nullptr
-			&& implementation->version == hakoniwa::sensor_adapter::kSensorAdapterImplementationVersion
-			&& name == implementation->name) {
-			return implementation;
+		if (!loader.add_linked({implementation, nullptr, nullptr}, error)) {
+			std::cerr << "ERROR: hako_sensor_device: " << error << std::endl;
+			return false;
 		}
 	}
-	return nullptr;
+	if (!loader.add_config(path, error)) {
+		std::cerr << "ERROR: hako_sensor_device: " << error << std::endl;
+		return false;
+	}
+	return true;
 }
 
 /* A seed from the instance's name (32-bit FNV-1a, which every adapter takes), so each chip
@@ -223,6 +230,10 @@ bool SensorHostRuntime::loadConfiguration(const std::string& path)
 	const auto root = nlohmann::json::parse(file);
 	if (!root.contains("sensors") || !root["sensors"].is_array()) {
 		std::cerr << "ERROR: hako_sensor_device: " << path << ": sensors must be an array" << std::endl;
+		return false;
+	}
+	state.implementations = host::ImplementationLoader();
+	if (!registerImplementations(path, state.implementations)) {
 		return false;
 	}
 	const std::filesystem::path base = std::filesystem::absolute(path).parent_path();
@@ -290,12 +301,13 @@ bool SensorHostRuntime::initialize(uint64_t physics_step_usec, const host::World
 		return true;
 	}
 	for (auto& sensor : state.sensors) {
-		const auto *implementation = findImplementation(sensor.implementation);
-		if (implementation == nullptr) {
-			std::cerr << "ERROR: hako_sensor_device: sensor " << sensor.name << ": implementation "
-				<< sensor.implementation << " is not built into this plugin" << std::endl;
+		std::string error;
+		const auto *found = state.implementations.find(sensor.implementation, error);
+		if (found == nullptr) {
+			std::cerr << "ERROR: hako_sensor_device: sensor " << sensor.name << ": " << error << std::endl;
 			return false;
 		}
+		const auto *implementation = found->adapters;
 		const auto setup = [&](auto& value) {
 			value.config_path = sensor.config_path;
 			value.vehicle_name = "aircraft0";
@@ -305,7 +317,6 @@ bool SensorHostRuntime::initialize(uint64_t physics_step_usec, const host::World
 			value.has_random_seed = true;
 			value.random_seed = seedFromName(sensor.name);
 		};
-		std::string error;
 		bool provided = true;
 		if (sensor.type == "imu") {
 			hakoniwa::sensor_adapter::ImuAdapterSetup value;
