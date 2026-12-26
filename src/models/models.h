@@ -59,6 +59,7 @@ extern const AthrillDeviceModelOps athrill_device_stm32_iwdg_model;
 extern const AthrillDeviceModelOps athrill_device_shakti_uart_model;
 extern const AthrillDeviceModelOps athrill_device_pl011_uart_model;
 extern const AthrillDeviceModelOps athrill_device_virtio_net_model;
+extern const AthrillDeviceModelOps athrill_device_virtio_block_model;
 extern const AthrillDeviceModelOps athrill_device_bcm2835_gpio_model;
 extern const AthrillDeviceModelOps athrill_device_bcm2835_spi_model;
 extern const AthrillDeviceModelOps athrill_device_bcm2835_pwm_model;

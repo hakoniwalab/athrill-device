@@ -506,6 +506,7 @@ static const char *const bcm2835_pwm_compatibles[] = { "brcm,bcm2835-pwm" };
 static const char *const bcm2835_i2c_compatibles[] = { "brcm,bcm2835-i2c" };
 static const char *const raspimouse_pulse_counter_compatibles[] = { "athrill,raspimouse-pulse-counter" };
 static const char *const virtio_net_compatibles[] = { "virtio,mmio" };
+static const char *const virtio_block_compatibles[] = { "athrill,virtio-block" };
 static const char *const mcp3204_compatibles[] = { "microchip,mcp3204" };
 static const char *const raspimouse_light_sensors_compatibles[] = { "athrill,raspimouse-light-sensors" };
 static const char *const icm20689_compatibles[] = { "invensense,icm20689" };
@@ -562,6 +563,7 @@ static const AthrillDeviceModelRegistration builtin_models[] = {
 	{ shakti_uart_compatibles, 1U, &athrill_device_shakti_uart_model },
 	{ pl011_uart_compatibles, 1U, &athrill_device_pl011_uart_model },
 	{ virtio_net_compatibles, 1U, &athrill_device_virtio_net_model },
+	{ virtio_block_compatibles, 1U, &athrill_device_virtio_block_model },
 	{ bcm2835_gpio_compatibles, 2U, &athrill_device_bcm2835_gpio_model },
 	{ bcm2835_spi_compatibles, 1U, &athrill_device_bcm2835_spi_model },
 	{ bcm2835_pwm_compatibles, 1U, &athrill_device_bcm2835_pwm_model },
