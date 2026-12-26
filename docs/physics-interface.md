@@ -37,12 +37,19 @@ A LiDAR needs the shape of the world, not only the vehicle's motion, so a physic
 (`IPhysics::create_ray_caster`). They give true distances and move nothing. What a real LiDAR adds is the matter of the
 sensor implementation, as for the chips.
 
+The code that casts the rays is not in this repository. A physics hands its world to the rays of an implementation of
+sensors ([ray caster provider](https://github.com/hakoniwalab/hakoniwa-sensor-adapter/blob/main/docs/spec/ray-caster-provider.md)),
+and those cast into it. They are the rays of the implementation that the physics names (`IPhysics::rays_implementation`),
+else those that the LiDAR's own implementation brings.
+
 - It is in the file of `HAKO_SENSOR_DEVICE_SENSORS` with the type `lidar`, a `body` (default `vehicle`) and a `mount`
   ([A LiDAR of the world](sensor-host.md#a-lidar-of-the-world)). The implementation `reference` of
   hakoniwa-sensor-adapter is built in.
 - It measures on the multiples of its period, and a scan has the time of the step that ended then. The first scan that
   machines get is the first one that ends after the start.
-- Gazebo's physics has rays. Hakoniwa Drone's has none yet: a LiDAR stops the start-up there.
+- Gazebo's physics takes the rays of the implementation `gazebo` (hakoniwa-sensor-adapter-gazebo), for a LiDAR of any
+  implementation. Without it, a LiDAR stops the start-up, with the reason.
+- Hakoniwa Drone's physics has no rays yet: a LiDAR stops the start-up there.
 
 ## Rules
 

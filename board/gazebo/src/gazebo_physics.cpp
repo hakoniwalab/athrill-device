@@ -18,7 +18,7 @@
 #include <gz/sim/components/Actuators.hh>
 #include <gz/sim/components/Model.hh>
 #include <gz/sim/components/Name.hh>
-#include <gz/sim/components/RaycastData.hh>
+#include <gz/sim/config.hh>
 
 #include <nlohmann/json.hpp>
 
@@ -97,6 +97,7 @@ struct GazeboConfig {
 /* A body that the sensors use, and its motion after the last step */
 struct Body {
 	std::string name;
+	std::string link_name;
 	gz::sim::Entity link{gz::sim::kNullEntity};
 	sa::host::RigidBodyMotion motion{};
 	gz::math::Pose3d pose;
@@ -141,7 +142,6 @@ public:
 		else {
 			ecm.SetComponentData<gz::sim::components::Actuators>(model_, command);
 		}
-		setRays(ecm);
 	}
 
 	void PostUpdate(const gz::sim::UpdateInfo&, const gz::sim::EntityComponentManager& ecm) override
@@ -155,10 +155,6 @@ public:
 				return;
 			}
 		}
-		if (rays_link_ != gz::sim::kNullEntity) {
-			const auto *data = ecm.Component<gz::sim::components::RaycastData>(rays_link_);
-			results_ = data == nullptr ? std::vector<gz::sim::components::RaycastResultInfo>() : data->Data().results;
-		}
 	}
 
 	bool findBody(const std::string& name, BodyId& id)
@@ -171,18 +167,10 @@ public:
 		return addBody(name, name);
 	}
 
-	/* The rays of the next update, in the frame of the body; it casts them after its step, if it makes one. */
-	void castNext(BodyId id, std::vector<gz::sim::components::RayInfo> rays)
-	{
-		rays_link_ = bodies_[id].link;
-		rays_.rays = std::move(rays);
-		results_.clear();
-	}
-	const std::vector<gz::sim::components::RaycastResultInfo>& results() const { return results_; }
-
 	void setSpeed(MotorId id, double speed) { speeds_[id] = speed; }
 	const std::vector<double>& speeds() const { return speeds_; }
 	const Body& body(BodyId id) const { return bodies_[id]; }
+	const gz::sim::EntityComponentManager *ecm() const { return ecm_; }
 	const std::string& error() const { return error_; }
 
 private:
@@ -190,6 +178,7 @@ private:
 	{
 		Body body;
 		body.name = name;
+		body.link_name = link_name;
 		body.link = gz::sim::Model(model_).LinkByName(*ecm_, link_name);
 		if (body.link == gz::sim::kNullEntity) {
 			return false;
@@ -199,25 +188,6 @@ private:
 		link.EnableAccelerationChecks(*ecm_);
 		bodies_.push_back(body);
 		return true;
-	}
-
-	/* Physics casts every ray it finds in every update: they stay for one. */
-	void setRays(gz::sim::EntityComponentManager& ecm)
-	{
-		if (cast_link_ != gz::sim::kNullEntity) {
-			ecm.SetComponentData<gz::sim::components::RaycastData>(cast_link_, gz::sim::components::RaycastDataInfo());
-			cast_link_ = gz::sim::kNullEntity;
-		}
-		if (rays_.rays.empty()) {
-			rays_link_ = gz::sim::kNullEntity;
-			return;
-		}
-		if (ecm.Component<gz::sim::components::RaycastData>(rays_link_) == nullptr) {
-			ecm.CreateComponent(rays_link_, gz::sim::components::RaycastData());
-		}
-		ecm.SetComponentData<gz::sim::components::RaycastData>(rays_link_, rays_);
-		cast_link_ = rays_link_;
-		rays_.rays.clear();
 	}
 
 	static bool readMotion(const gz::sim::EntityComponentManager& ecm, Body& body)
@@ -252,10 +222,6 @@ private:
 	gz::sim::Entity model_{gz::sim::kNullEntity};
 	std::vector<Body> bodies_;
 	std::string error_;
-	gz::sim::components::RaycastDataInfo rays_{};		/* of the next update */
-	gz::sim::Entity rays_link_{gz::sim::kNullEntity};
-	gz::sim::Entity cast_link_{gz::sim::kNullEntity};	/* that has the rays of the last update */
-	std::vector<gz::sim::components::RaycastResultInfo> results_;
 };
 
 bool loadConfig(const std::string& path, GazeboConfig& config, std::string& error)
@@ -453,31 +419,17 @@ public:
 		}
 		time_usec_ += step_usec_;
 		writeStateLog();
-		return true;
+		return ray_world_ == nullptr || ray_world_->begin_step(error);
 	}
 
 	void body_motion(BodyId id, sa::host::RigidBodyMotion& motion) const override { motion = bridge_->body(id).motion; }
 	bool vibration(BodyId, sa::host::ImuVibration&) const override { return false; }
 	bool motor_state(MotorId, MotorState&) const override { return false; }
 
-	std::unique_ptr<sa::IRayCaster> create_ray_caster(BodyId body, const sa::host::MountPose& mount, std::string& error) override;
-
-	/* Casts rays that are in the frame of the body, while the time stands still. */
-	bool cast(BodyId body, std::vector<gz::sim::components::RayInfo> rays, std::string& error)
-	{
-		const std::size_t count = rays.size();
-		bridge_->castNext(body, std::move(rays));
-		if (!update(true, error)) {
-			return false;
-		}
-		if (bridge_->results().size() != count) {
-			error = "Gazebo's physics engine gave no result for the rays";
-			return false;
-		}
-		return true;
-	}
-	const std::vector<gz::sim::components::RaycastResultInfo>& results() const { return bridge_->results(); }
-	double ray_start_m() const { return config_.ray_start_m; }
+	/* hakoniwa-sensor-adapter-gazebo casts the rays into this world. */
+	const char *rays_implementation() const override { return "gazebo"; }
+	std::unique_ptr<sa::IRayCaster> create_ray_caster(BodyId body, const sa::host::MountPose& mount,
+		const sa::RayCasterProvider *, std::string& error) override;
 
 private:
 	bool startServer(bool casts_rays, std::string& error)
@@ -570,57 +522,77 @@ private:
 	uint64_t time_usec_{0U};
 	std::shared_ptr<BridgeSystem> bridge_;
 	std::unique_ptr<gz::sim::Server> server_;	/* goes before the bridge, which it uses */
+	std::unique_ptr<sa::IRayCastWorld> ray_world_;	/* of the LiDAR's implementation; goes before the server */
 	FILE *state_log_{nullptr};
 	uint64_t state_log_next_usec_{0U};
 };
 
-/* The physics engine casts the rays against the collision shapes; nothing is rendered. */
-class GazeboRayCaster final : public sa::IRayCaster {
+/* Starts the rays of another caster farther from the sensor (rayStartM): Gazebo's rays do not leave the vehicle out. */
+class LaterStart final : public sa::IRayCaster {
 public:
-	GazeboRayCaster(GazeboPhysics& physics, BodyId body, const sa::host::MountPose& mount) : physics_(physics), body_(body),
-		position_(mount.position_body_m.x, mount.position_body_m.y, mount.position_body_m.z),
-		to_body_(gz::math::Quaterniond(mount.orientation_body_to_sensor.w, mount.orientation_body_to_sensor.x,
-			mount.orientation_body_to_sensor.y, mount.orientation_body_to_sensor.z).Inverse()) {}
+	LaterStart(std::unique_ptr<sa::IRayCaster> caster, double start_m) : caster_(std::move(caster)), start_m_(start_m) {}
 
 	bool cast(const sa::Ray *rays, std::size_t count, double max_distance, sa::RayHit *hits, std::string& error) override
 	{
-		const double start_m = physics_.ray_start_m();
-		std::vector<gz::sim::components::RayInfo> in_body(count);
-		if (max_distance <= start_m) {
+		if (max_distance <= start_m_) {
 			error = "a range of " + std::to_string(max_distance) + " m ends before the rays start (rayStartM)";
 			return false;
 		}
-		for (std::size_t i = 0U; i < count; i++) {
-			const auto origin = position_ + to_body_.RotateVector({rays[i].origin.x, rays[i].origin.y, rays[i].origin.z});
-			const auto direction = to_body_.RotateVector({rays[i].direction.x, rays[i].direction.y, rays[i].direction.z});
-			in_body[i] = {origin + direction * start_m, origin + direction * max_distance};
+		later_.assign(rays, rays + count);
+		for (sa::Ray& ray : later_) {
+			ray.origin.x += ray.direction.x * start_m_;
+			ray.origin.y += ray.direction.y * start_m_;
+			ray.origin.z += ray.direction.z * start_m_;
 		}
-		if (!physics_.cast(body_, std::move(in_body), error)) {
+		if (!caster_->cast(later_.data(), count, max_distance - start_m_, hits, error)) {
 			return false;
 		}
 		for (std::size_t i = 0U; i < count; i++) {
-			const auto& result = physics_.results()[i];
-			hits[i] = sa::RayHit{};
-			if (std::isfinite(result.fraction) && result.fraction < 1.0) {
-				const auto normal = to_body_.RotateVectorReverse(result.normal);
-				hits[i].hit = true;
-				hits[i].distance = start_m + (max_distance - start_m) * result.fraction;
-				hits[i].normal = {normal.X(), normal.Y(), normal.Z()};
+			if (hits[i].hit) {
+				hits[i].distance += start_m_;
 			}
 		}
 		return true;
 	}
 
 private:
-	GazeboPhysics& physics_;
-	BodyId body_;
-	gz::math::Vector3d position_;
-	gz::math::Quaterniond to_body_;		/* from the sensor's axes */
+	std::unique_ptr<sa::IRayCaster> caster_;
+	double start_m_;
+	std::vector<sa::Ray> later_;
 };
 
-std::unique_ptr<sa::IRayCaster> GazeboPhysics::create_ray_caster(BodyId body, const sa::host::MountPose& mount, std::string&)
+/*
+ * This physics casts no ray itself: it hands its world to the rays of the LiDAR's implementation, which cast into it
+ * (hakoniwa-sensor-adapter, RayCastPhysics::kGazebo).
+ */
+std::unique_ptr<sa::IRayCaster> GazeboPhysics::create_ray_caster(BodyId body, const sa::host::MountPose& mount,
+	const sa::RayCasterProvider *provider, std::string& error)
 {
-	return std::make_unique<GazeboRayCaster>(*this, body, mount);
+	if (provider == nullptr || provider->create_world == nullptr) {
+		error = "the implementation \"gazebo\" has no rays for a Gazebo world";
+		return nullptr;
+	}
+	if (ray_world_ == nullptr) {
+		sa::RayCastWorldSetup setup;
+		setup.physics = sa::RayCastPhysics::kGazebo;
+		setup.physics_version = GZ_SIM_MAJOR_VERSION;
+		setup.model = server_.get();
+		setup.data = bridge_->ecm();
+		ray_world_ = provider->create_world(setup, error);
+		if (ray_world_ == nullptr) {
+			return nullptr;
+		}
+	}
+	const sa::Quaternion& q = mount.orientation_body_to_sensor;
+	sa::RayCasterMount at;
+	at.body = config_.model_name + "::" + bridge_->body(body).link_name;
+	at.position_m = {mount.position_body_m.x, mount.position_body_m.y, mount.position_body_m.z};
+	at.orientation_wxyz = {q.w, -q.x, -q.y, -q.z};		/* the sensor's axes in the body's */
+	auto caster = ray_world_->create_caster(at, error);
+	if (caster == nullptr || !(config_.ray_start_m > 0.0)) {
+		return caster;
+	}
+	return std::make_unique<LaterStart>(std::move(caster), config_.ray_start_m);
 }
 
 std::unique_ptr<IPhysics> create(const PhysicsSetup& setup, std::string& error)

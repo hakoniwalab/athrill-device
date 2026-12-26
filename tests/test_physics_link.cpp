@@ -71,7 +71,8 @@ public:
 		return true;
 	}
 	bool motor_state(MotorId, MotorState&) const override { return false; }
-	std::unique_ptr<sa::IRayCaster> create_ray_caster(BodyId body, const sa::host::MountPose& mount, std::string& error) override
+	std::unique_ptr<sa::IRayCaster> create_ray_caster(BodyId body, const sa::host::MountPose& mount,
+		const sa::RayCasterProvider *provider, std::string& error) override
 	{
 		/* every ray ends at a wall at x = WALL */
 		struct Caster final : sa::IRayCaster {
@@ -88,7 +89,7 @@ public:
 			}
 		};
 		if (!made_up.casts_rays) {
-			return IPhysics::create_ray_caster(body, mount, error);
+			return IPhysics::create_ray_caster(body, mount, provider, error);
 		}
 		return std::make_unique<Caster>(acceleration_, mount.position_body_m.x);
 	}

@@ -13,6 +13,7 @@
 
 #include "hakoniwa/sensor_adapter/host/sensor_host.hpp"
 #include "hakoniwa/sensor_adapter/range_image_sensor_adapter.hpp"
+#include "hakoniwa/sensor_adapter/ray_caster_provider.hpp"
 
 #include <cstdint>
 #include <memory>
@@ -56,9 +57,14 @@ public:
 	/*
 	 * Casts rays from a sensor on a body, into the world as the last step left it, and gives the true distances.
 	 * A cast does not move anything and takes no time. The physics must outlive the caster.
+	 * provider: the rays of rays_implementation(), else those that the LiDAR's implementation has, or nullptr. A physics
+	 * hands its world to them when they are for its engine.
 	 */
+	/* The implementation of sensors that has the rays for this physics' world, or nullptr: the LiDAR's own. */
+	virtual const char *rays_implementation() const { return nullptr; }
 	virtual std::unique_ptr<hakoniwa::sensor_adapter::IRayCaster> create_ray_caster(BodyId,
-		const hakoniwa::sensor_adapter::host::MountPose&, std::string& error)
+		const hakoniwa::sensor_adapter::host::MountPose&, const hakoniwa::sensor_adapter::RayCasterProvider *,
+		std::string& error)
 	{
 		error = "this physics casts no rays";
 		return nullptr;

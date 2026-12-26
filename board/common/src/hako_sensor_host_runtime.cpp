@@ -173,6 +173,12 @@ HAKO_SENSOR_ADAPTER_DECLARE_IMPLEMENTATION(airsim);
 HAKO_SENSOR_DEVICE_IMPLEMENTATION_LIST
 #undef HAKO_SENSOR_DEVICE_IMPLEMENTATION
 #endif
+/* those of them that bring rays for a physics (hakoniwa-sensor-adapter's ray caster provider) */
+#ifdef HAKO_SENSOR_DEVICE_RAYS_LIST
+#define HAKO_SENSOR_DEVICE_RAYS(name) HAKO_RAY_CASTER_PROVIDER_DECLARE(name);
+HAKO_SENSOR_DEVICE_RAYS_LIST
+#undef HAKO_SENSOR_DEVICE_RAYS
+#endif
 
 /* The implementations a sensor instance may name: those built into this plugin, and the shared
  * libraries listed in the configuration, which are opened when an instance asks for them. */
@@ -192,7 +198,16 @@ bool registerImplementations(const std::string& path, host::ImplementationLoader
 #endif
 	std::string error;
 	for (const auto *implementation : built) {
-		if (!loader.add_linked({implementation, nullptr, nullptr}, error)) {
+		const hakoniwa::sensor_adapter::RayCasterProvider *rays = nullptr;
+#ifdef HAKO_SENSOR_DEVICE_RAYS_LIST
+#define HAKO_SENSOR_DEVICE_RAYS(id) \
+		if (std::string(implementation->name) == #id) { \
+			rays = HAKO_RAY_CASTER_PROVIDER_ENTRY(id)(); \
+		}
+		HAKO_SENSOR_DEVICE_RAYS_LIST
+#undef HAKO_SENSOR_DEVICE_RAYS
+#endif
+		if (!loader.add_linked({implementation, rays, nullptr}, error)) {
 			std::cerr << "ERROR: hako_sensor_device: " << error << std::endl;
 			return false;
 		}
@@ -313,11 +328,9 @@ const std::vector<SensorHostLidar>& SensorHostRuntime::lidars() const
 	return state_->lidars;
 }
 
-const hakoniwa::sensor_adapter::SensorAdapterImplementation *SensorHostRuntime::implementation(const std::string& name,
-	std::string& error)
+const host::LoadedImplementation *SensorHostRuntime::implementation(const std::string& name, std::string& error)
 {
-	const auto *found = state_->implementations.find(name, error);
-	return found == nullptr ? nullptr : found->adapters;
+	return state_->implementations.find(name, error);
 }
 
 /* The world of the airframe and every instance's adapter, with its sensor log when its
