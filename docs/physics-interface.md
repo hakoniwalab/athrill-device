@@ -13,10 +13,12 @@ motor commands → IPhysics: one step → true motion → sensor instances (sens
 | The interface | `board/common/src/hako_physics.hpp` |
 | What is the same for every physics: the order, the time, errors | `board/common/src/hako_sensor_device_link_physics.cpp` |
 | The sensors, from the true motion ([sensor host](sensor-host.md)) | `board/common/src/hako_sensor_host_runtime.cpp` |
+| The LiDARs, with the rays of the physics | `board/common/src/hako_lidar_host.cpp` |
+| Gazebo's physics ([board/gazebo](../board/gazebo/README.md)) | `board/gazebo/src/gazebo_physics.cpp` |
 | Hakoniwa Drone's physics | `board/hakoniwa-drone/src/hakoniwa_drone_physics.cpp` |
 
-The Gazebo and Robot Runtime links, and the in-process link with several aircraft or with an aircraft extension, do not
-use the interface yet.
+The Robot Runtime link, and the in-process link with several aircraft or with an aircraft extension, do not use the
+interface yet.
 
 ## One step
 
@@ -24,9 +26,23 @@ use the interface yet.
 2. It goes one step on.
 3. The true motion of the body `vehicle` is read. The rotor vibration is separate from it, if the physics has one.
 4. Every sensor instance measures that motion. The vibration goes to the inertial sensors only.
-5. The sample gets the time of the step's end. The device reads it when the CPU has come to that time.
+5. A LiDAR whose scan is due casts its rays into the world as the step left it.
+6. The sample gets the time of the step's end. The device reads it when the CPU has come to that time.
 
 The device makes one step for each sample, in one thread. With `athrill3 --physics`, the conductor starts the steps.
+
+## A LiDAR
+
+A LiDAR needs the shape of the world, not only the vehicle's motion, so a physics may offer rays
+(`IPhysics::create_ray_caster`). They give true distances and move nothing. What a real LiDAR adds is the matter of the
+sensor implementation, as for the chips.
+
+- It is in the file of `HAKO_SENSOR_DEVICE_SENSORS` with the type `lidar`, a `body` (default `vehicle`) and a `mount`
+  ([A LiDAR of the world](sensor-host.md#a-lidar-of-the-world)). The implementation `reference` of
+  hakoniwa-sensor-adapter is built in.
+- It measures on the multiples of its period, and a scan has the time of the step that ended then. The first scan that
+  machines get is the first one that ends after the start.
+- Gazebo's physics has rays. Hakoniwa Drone's has none yet: a LiDAR stops the start-up there.
 
 ## Rules
 
@@ -49,7 +65,7 @@ HAKO_AIRCRAFT_CONFIG_PATH /path/to/airframe
 HAKO_SENSOR_DEVICE_SENSORS /path/to/sensors.json
 ```
 
-It takes one vehicle for the process, which may belong to any one of several machines. There is no LiDAR yet, and
+It takes one vehicle for the process, which may belong to any one of several machines. There are no rays for a LiDAR yet, and
 `HAKO_SENSOR_DEVICE_TRUTH_LOG` is not available.
 
 ## Requirements
@@ -59,5 +75,6 @@ It takes one vehicle for the process, which may belong to any one of several mac
 | ADV-PHYSICS-001 | One step for each sample: commands, step, true motion, sensors; the vibration goes to the inertial sensors once |
 | ADV-PHYSICS-002 | A failed step is final and gives its reason; a missing value is reported as missing |
 | ADV-PHYSICS-003 | A physics that does not fit stops the start-up with the reason |
+| ADV-PHYSICS-004 | A LiDAR measures the world as its step left it; its scans are numbered, timed and kept the same way for every physics |
 
 The full statements and their tests are in [docs/spec](spec/items-physics.md).

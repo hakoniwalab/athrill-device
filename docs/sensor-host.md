@@ -155,8 +155,19 @@ The run loads the plugin for the instances too: next to `DEVICE_CONFIG_DEVICE_PL
 
 ### A LiDAR of the world
 
-The world may have a LiDAR (today only [Gazebo's](../board/gazebo/README.md#a-2d-lidar)). A `hakoniwa,sensor-instance`
-node with its name offers its scans, and the model of a LiDAR takes them with `value-source`, as a chip does:
+The world may have LiDARs, for a physics that casts rays (today only [Gazebo's](../board/gazebo/README.md#a-lidar)). Each is an
+entry of the sensors' configuration:
+
+```json
+{"name": "lidar", "type": "lidar", "implementation": "reference", "config": "lidar.json",
+ "body": "vehicle", "mount": {"positionM": [0.1, 0, -0.3], "orientationDeg": {"yaw": 0}}}
+```
+
+`body` is the body of the physics that carries it (default `vehicle`); `mount` is in its FRD axes, as for a chip. The
+implementation `reference` gives the true distances ([its LiDAR
+specification](https://github.com/hakoniwalab/hakoniwa-sensor-adapter/blob/main/docs/spec/lidar.md)).
+
+A `hakoniwa,sensor-instance` node with its name offers its scans, and the model of a LiDAR takes them with `value-source`, as a chip does:
 
 ```dts
 lidar: lidar {
@@ -253,6 +264,7 @@ An instance's `implementation` names one built into the plugin (the table below)
 
 | Name | Built in with |
 | --- | --- |
+| `reference` | the libraries of a [physics](physics-interface.md) (`hako_sensor_device_gz`, `hako_sensor_device_drone`): the reference implementation of hakoniwa-sensor-adapter. Its LiDAR gives true distances |
 | `airsim` | `HAKONIWA_SENSOR_ADAPTER_AIRSIM_DIR`: the hakoniwa-sensor-adapter-airsim tree (IMU, magnetometer, barometer, GPS; needs the Boost headers). Its `config/*-ideal.json` files measure without errors |
 | `gazebo` | `HAKONIWA_SENSOR_ADAPTER_GAZEBO_DIR`, only for the Gazebo link (`hako_sensor_device_gz`): the hakoniwa-sensor-adapter-gazebo tree, Gazebo's own sensor models (gz-sensors). See [board/gazebo](../board/gazebo/README.md#gazebos-own-sensor-models) |
 | any other | `HAKO_SENSOR_DEVICE_IMPLEMENTATIONS`: the names of implementations built elsewhere (each defines `HAKO_SENSOR_ADAPTER_IMPLEMENTATION_ENTRY(name)`), with `HAKO_SENSOR_DEVICE_IMPLEMENTATION_LIBRARIES`: the static libraries that hold them, built position-independent with the same compiler |

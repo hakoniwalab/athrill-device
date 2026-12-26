@@ -8,11 +8,13 @@
  */
 #include "hako_sensor_device_link.h"
 
+#include "hako_lidar_host.hpp"
 #include "hako_physics.hpp"
 #include "hako_sensor_host_runtime.hpp"
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <exception>
 #include <iostream>
@@ -30,6 +32,7 @@ constexpr double kPi = 3.14159265358979323846;
 struct PhysicsLink {
 	std::unique_ptr<IPhysics> physics;
 	SensorHostRuntime sensors;
+	LidarHost lidars;
 	BodyId vehicle{0U};
 	std::vector<MotorId> motors;
 	std::uint64_t step_usec{0U};
@@ -59,10 +62,11 @@ bool open(const HakoSensorLinkConfig& config, PhysicsLink& link)
 	if (config.sensors_config_path == nullptr) {
 		return refuse("HAKO_SENSOR_DEVICE_SENSORS is needed");
 	}
-	if (!link.sensors.loadConfiguration(config.sensors_config_path)) {
+	if (!link.sensors.loadConfiguration(config.sensors_config_path, true)) {
 		return false;	/* it told why */
 	}
-	link.physics = implementation.create(config.aircraft_config_path, config.physics_step_usec * 1000U, error);
+	link.physics = implementation.create({config.aircraft_config_path, config.physics_step_usec * 1000U,
+		!link.sensors.lidars().empty()}, error);
 	if (!link.physics) {
 		return refuse(error);
 	}
@@ -80,7 +84,8 @@ bool open(const HakoSensorLinkConfig& config, PhysicsLink& link)
 	}
 	std::cout << "INFO: hako_sensor_device: the physics is " << implementation.name << ", a step is "
 		<< link.step_usec << " us, " << link.motors.size() << " motors" << std::endl;
-	return link.sensors.initialize(link.step_usec, link.physics->environment());
+	return link.sensors.initialize(link.step_usec, link.physics->environment())
+		&& (link.lidars.open(link.sensors, *link.physics, error) || refuse(error));
 }
 
 /* One step: the physics, then each sensor with the true motion that the step left. */
@@ -99,6 +104,9 @@ bool stepOnce(PhysicsLink& link)
 		return false;
 	}
 	link.step_count++;
+	if (!link.lidars.step(link.step_count * link.step_usec * 1000U, link.failure)) {
+		return refuse(link.failure);
+	}
 	return true;
 }
 
@@ -204,7 +212,9 @@ extern "C" bool hako_sensor_link_initialize(const HakoSensorLinkConfig *config, 
 			return false;
 		}
 		physics_link = std::move(link);
-		return true;
+		/* A physics ends before the libraries it uses do: they were loaded after this one. */
+		static const bool ends_at_exit = std::atexit([] { hako_sensor_link_cleanup(nullptr); }) == 0;
+		return ends_at_exit;
 	}
 	catch (const std::exception& error) {
 		return refuse(error.what());
@@ -327,19 +337,16 @@ extern "C" bool hako_sensor_link_instance_sample_period(HakoSensorLink *, uint32
 
 extern "C" void hako_sensor_link_cleanup(HakoSensorLink *)
 {
-	if (physics_link) {
-		physics_link->sensors.cleanup();
-		physics_link.reset();
-	}
+	physics_link.reset();
 }
 
-/* No LiDAR yet */
-extern "C" bool hako_sensor_link_has_range_scan(const char *)
+extern "C" bool hako_sensor_link_has_range_scan(const char *name)
 {
-	return false;
+	return hako_lidar_has_scans(name);
 }
 
-extern "C" int hako_sensor_link_read_range_scan(const char *, uint64_t, HakoRangeScan *, float *, uint32_t)
+extern "C" int hako_sensor_link_read_range_scan(const char *name, uint64_t sequence, HakoRangeScan *scan, float *ranges,
+	uint32_t capacity)
 {
-	return -1;
+	return hako_lidar_read_scan(name, sequence, scan, ranges, capacity);
 }

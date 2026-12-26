@@ -622,18 +622,20 @@ if(BUILD_TESTING)
     endforeach()
     # The link to a physics, with a made-up one
     add_executable(test_physics_link tests/test_physics_link.cpp
-      board/common/src/hako_sensor_device_link_physics.cpp
+      board/common/src/hako_sensor_device_link_physics.cpp board/common/src/hako_lidar_host.cpp
       board/common/src/hako_sensor_host_runtime.cpp board/common/src/hako_sensor_period_check.c
       "${HAKONIWA_SENSOR_ADAPTER_DIR}/src/host/sensor_host.cpp"
       "${HAKONIWA_SENSOR_ADAPTER_DIR}/src/host/sensor_log.cpp"
-      "${HAKONIWA_SENSOR_ADAPTER_DIR}/src/host/implementation_loader.cpp")
+      "${HAKONIWA_SENSOR_ADAPTER_DIR}/src/host/implementation_loader.cpp"
+      "${HAKONIWA_SENSOR_ADAPTER_DIR}/src/reference/reference_implementation.cpp")
     target_include_directories(test_physics_link PRIVATE board/common/src board/common/include
       "${HAKONIWA_SENSOR_ADAPTER_DIR}/include" "${HAKO_NLOHMANN_JSON_INCLUDE_DIR}")
     target_compile_features(test_physics_link PRIVATE cxx_std_17)
     target_compile_definitions(test_physics_link PRIVATE
-      "HAKO_SENSOR_DEVICE_IMPLEMENTATION_LIST=HAKO_SENSOR_DEVICE_IMPLEMENTATION(echo)")
+      "HAKO_SENSOR_DEVICE_IMPLEMENTATION_LIST=HAKO_SENSOR_DEVICE_IMPLEMENTATION(echo)"
+      HAKO_SENSOR_DEVICE_WITH_REFERENCE)
     target_link_libraries(test_physics_link PRIVATE ${CMAKE_DL_LIBS})
-    foreach(number 1 2 3)
+    foreach(number 1 2 3 4)
       add_test(NAME ADV-PHYSICS-00${number}.T1 COMMAND test_physics_link ${number})
       set_tests_properties(ADV-PHYSICS-00${number}.T1 PROPERTIES RESOURCE_LOCK physics-link-files)
     endforeach()

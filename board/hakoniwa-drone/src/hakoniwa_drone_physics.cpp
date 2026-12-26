@@ -75,7 +75,7 @@ public:
 	std::uint64_t step_ns() const override { return step_ns_; }
 	const sa::host::World& environment() const override { return environment_; }
 
-	bool find_body(const std::string& name, BodyId& id) const override
+	bool find_body(const std::string& name, BodyId& id) override
 	{
 		id = 0U;
 		return name == "vehicle";
@@ -164,10 +164,10 @@ private:
 	std::uint64_t step_ns_{0U};
 };
 
-std::unique_ptr<IPhysics> create(const std::string& config_path, std::uint64_t step_ns, std::string& error)
+std::unique_ptr<IPhysics> create(const PhysicsSetup& setup, std::string& error)
 {
 	auto physics = std::make_unique<HakoniwaDronePhysics>();
-	if (!physics->open(config_path, step_ns, error)) {
+	if (!physics->open(setup.config_path, setup.step_ns, error)) {
 		return nullptr;
 	}
 	return physics;

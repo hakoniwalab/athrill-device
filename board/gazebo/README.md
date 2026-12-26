@@ -35,15 +35,15 @@ on Linux (see Limits), run-to-run repeatability of a flight.
 
 ## How it works
 
-- **The link.** `src/hako_sensor_device_link_gz.cpp` is a third implementation of the sensor device's link
-  (`board/common/src/hako_sensor_device_link.h`), next to the Hakoniwa link and the in-process Hakoniwa Drone. Each
-  sample the device asks for is one physics step: the link gives the motor commands of the last sample to the x500's
+- **The physics.** `src/gazebo_physics.cpp` puts Gazebo behind the [physics interface](../../docs/physics-interface.md);
+  what follows the physics is the same as for Hakoniwa Drone. Each sample the device asks for is one physics step: the
+  motor commands of the last sample go to the x500's
   `Actuators` component (PX4's `MulticopterMotorModel` takes it in preference to its gz-transport topic), calls
   `Server::RunOnce(false)`, and reads the base link's pose, velocity, angular velocity and accelerations from the
   ECM in the same thread. The world is Physics only: no Gazebo sensor systems, rendering or scene broadcaster.
 - **Axes and gravity.** Gazebo's world axes are read as NWU (x north, y west, z up), the body as FLU; the x500 starts
   facing north. Gravity is 9.80665 m/s², the sensor host's g0, so a vehicle at rest reads 1 g.
-- **Motors.** A PWM pulse of 1000-2000 us is a command u of 0..1 (athrill-device's PWM map). The link turns it into
+- **Motors.** A PWM pulse of 1000-2000 us is a command u of 0..1 (athrill-device's PWM map). The physics turns it into
   150 + 850 u rad/s, and 0 rad/s for u = 0, as PX4's own Gazebo bridge does for `gz_x500` (`SIM_GZ_EC_MIN/MAX`).
 - **Sensors.** The board is the light Pixhawk 4: the ICM-20689 is disabled (PX4 probes it and finds nothing), so the
   BMI055 at 2 kHz is the only IMU and a 500 us physics step serves every chip. Each chip has a sensor instance of the
@@ -245,29 +245,50 @@ A fourth argument of `run.sh` is a file of lines added to the flight's device co
 then writes the x500's pose to Hakoniwa's visual-state PDU for a Hakoniwa viewer (the Hakoniwa Business Pack Recipe
 `athrill-pixhawk-px4-gazebo-x500-viewer` does this with QGroundControl and a browser).
 
-## A 2D LiDAR
+## A LiDAR
 
-The link can cast the rays of a 2D LiDAR in Gazebo's world, and put boxes there for it to see. Both are optional parts
-of the link's configuration (`gz-x500.json.in`):
+The world can have boxes and LiDARs, 2D and 3D, that see them. The boxes are part of the world's configuration
+(`gz-x500.json.in`):
 
 ```json
 "obstacles": [{"center": [6.1, 0, 2], "size": [0.2, 10, 4], "yawDeg": 0}],
-"lidar": {"position": [0.1, 0, 0.3], "samples": 1081, "minAngleDeg": -135, "maxAngleDeg": 135,
-          "minRangeM": 0.1, "maxRangeM": 30, "periodUsec": 100000, "noiseM": 0.001}
+"rayStartM": 0.1
 ```
 
-`position` is the sensor's place in the frame of `linkName` (default: the vehicle's link), in metres; the rays are in
-its x-y plane, counterclockwise from x. The values above are the defaults, except `position` and `noiseM` (default 0).
-With PX4's model `model://x500_lidar_2d`, `"linkName": "link"` and `"position": [0, 0, 0.055]` are its own LiDAR.
+A LiDAR is a sensor: it is in `sensors.json`, next to the chips ([A LiDAR of the world](../../docs/sensor-host.md#a-lidar-of-the-world)):
 
-The scans do not go to PX4. The model of a LiDAR reads them, in this machine or in another one of the same process:
-[A LiDAR of the world](../../docs/sensor-host.md#a-lidar-of-the-world). Its node has the LiDAR's name, which is `lidar`
-unless the configuration gives a `name`.
+```json
+{"name": "lidar", "type": "lidar", "implementation": "reference", "config": "lidar.json",
+ "body": "vehicle", "mount": {"positionM": [0.1, 0, -0.3]}}
+```
 
-- All rays of a scan are cast at one moment; a real LiDAR turns while it measures.
+and `lidar.json` is what the implementation reads. For `reference`, which is built in:
+
+```json
+{"type": "lidar", "update_rate": 10, "scan_mode": "instant",
+ "scan": {"horizontal": {"samples": 1081, "min_angle": -2.35619449, "max_angle": 2.35619449}},
+ "range": {"min": 0.1, "max": 30.0}}
+```
+
+`body` is the vehicle's link (`vehicle`, the default) or another link of the model by its name. `mount` is in that link's
+axes, x forward, y right, z down, as for the chips. With PX4's model `model://x500_lidar_2d`, `"body": "link"` and
+`"positionM": [0, 0, -0.055]` are its own LiDAR.
+
+- **Distances are true ones.** `reference` adds no noise and casts all rays of a scan at one moment. Errors of a real
+  LiDAR come from another implementation of hakoniwa-sensor-adapter that has them, given in `implementations`.
+- **The rays start `rayStartM` from the sensor** (default 0.1). Gazebo cannot leave the vehicle out of its rays, so set it
+  to the shortest range of the LiDAR, or to what clears the vehicle.
 - Gazebo's rendering is not used: the physics engine casts the rays against the collision shapes. DART does that only
   with Bullet's collision detector, so a world with a LiDAR uses it, and a flight there is not the same as one without.
-- Bullet's ray casting is iterative: in the test below 595 of 599 distances are right to 0.1 mm, the others to 6.4 mm.
+- Bullet's ray casting is iterative: 595 of 599 distances of a 2D LiDAR are right to 0.1 mm in the test below, the others to
+  6.4 mm; a 3D one is right to 12 mm on the ground's large boxes.
+- A cast is an update of Gazebo in which the time stands still. The physics is not changed by it. Gazebo tells a motion of
+  less than about 1 um a step not at every step, and a cast makes it tell it: the values of a vehicle at rest may differ
+  that much from a world without a LiDAR.
+- **From an older version**: the world's configuration had the LiDAR itself, as `lidar`, with a noise `noiseM`. That is
+  refused now, with a message that names this section.
+
+The scans do not go to PX4. The model of a LiDAR reads them, in this machine or in another one of the same process.
 
 ## With other machines in the process
 
@@ -293,8 +314,8 @@ motors' commands take effect up to a cycle late.
 
 ## Test the device
 
-`hako_sensor_gz_machine_test` loads the built device as Athrill does and checks the rules above. It needs the link
-configuration `run.sh` writes (`gz-x500-run.json` in `ATHRILL_WORK_DIR`; `ATHRILL_PREPARE_ONLY=1` is enough):
+`hako_sensor_gz_machine_test` loads the built device as Athrill does and checks the rules above. It needs the world's
+configuration that `run.sh` writes (`gz-x500-run.json` in `ATHRILL_WORK_DIR`; `ATHRILL_PREPARE_ONLY=1` is enough):
 
 ```bash
 cd "$HOME/athrill-gazebo/athrill-device/board/gazebo"
@@ -304,24 +325,24 @@ pixi run ../../build-gz/hako_sensor_gz_machine_test "$PWD/../../build-gz/libhako
 ```
 
 It ends with `0 failure(s)`. `hako_sensor_gz_lidar_test` compares the LiDAR's distances with those worked out from the
-places of the boxes. It writes its own configuration into the last directory:
+places of the boxes. It writes its own configurations into the last directory:
 
 ```bash
 pixi run cmake --build ../../build-gz --target hako_sensor_gz_lidar_test
 pixi run ../../build-gz/hako_sensor_gz_lidar_test "$PWD/../../build-gz/libhako_sensor_device_gz.dylib" \
-  "$HOME/athrill-gazebo/PX4-gazebo-models/models" "$PWD/examples/px4-x500/sensors/sensors.json" /tmp
+  "$HOME/athrill-gazebo/PX4-gazebo-models/models" /tmp
 ```
 
 ## Files
 
 | File | What it is |
 | --- | --- |
-| `src/hako_sensor_device_link_gz.cpp` | the Gazebo link (gz-sim server, bridge system, sensor host) |
+| `src/gazebo_physics.cpp` | Gazebo behind the physics interface (gz-sim server, bridge system, rays) |
 | `test/` | the checks of the built device ([above](#test-the-device)) |
 | `probe/` | the same x500 stepped without Athrill: a check of RunOnce, the Actuators component and the ECM reads |
 | `examples/px4-x500/run.sh` | makes the light board, the SD card and `fram.bin`, then runs the flight |
 | `examples/px4-x500/pixhawk4-hakoniwa-sensors-lite.overlay` | the light board as an overlay on the committed `pixhawk4-hakoniwa.dtb` (the same as `boards/pixhawk4/pixhawk4-hakoniwa-sensors-lite.dts`, which needs the Zephyr tree) |
-| `examples/px4-x500/gz-x500.json.in` | the link's configuration: model, spawn, seed, motor range, geodetic origin and magnetic field |
+| `examples/px4-x500/gz-x500.json.in` | the world's configuration: model, spawn, seed, motor range, geodetic origin and magnetic field |
 | `examples/px4-x500/sensors/` | the sensor instances and their noise (`airsim` models) |
 | `examples/px4-x500/sensors-gazebo/` | the same instances with Gazebo's own sensor models |
 | `pixi.toml`, `versions.txt` | the Gazebo libraries and the pinned sources |

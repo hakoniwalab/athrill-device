@@ -334,6 +334,7 @@ if(HAKO_SENSOR_DEVICE_BUILD_INPROC)
       src/hako_sensor_instance_model.c
       src/hako_sensor_device_exdev.c
       src/hako_sensor_period_check.c
+      src/hako_lidar_host.cpp
       src/hako_sensor_device_link_physics.cpp
       ../hakoniwa-drone/src/hakoniwa_drone_physics.cpp
       src/hako_sensor_device_publish.cpp
@@ -345,7 +346,10 @@ if(HAKO_SENSOR_DEVICE_BUILD_INPROC)
       "${CMAKE_CURRENT_LIST_DIR}/../../include" "${CMAKE_CURRENT_LIST_DIR}/include" src)
     configure_hako_inproc_target(hako_sensor_device_drone)
     target_compile_definitions(hako_sensor_device_drone PRIVATE
-      HAKO_SENSOR_DEVICE_INPROC HAKO_SENSOR_DEVICE_MOTOR_STATUS ATHRILL_DEVICE_STANDALONE_TYPES)
+      HAKO_SENSOR_DEVICE_INPROC HAKO_SENSOR_DEVICE_MOTOR_STATUS HAKO_SENSOR_DEVICE_WITH_REFERENCE
+      ATHRILL_DEVICE_STANDALONE_TYPES)
+    target_sources(hako_sensor_device_drone PRIVATE
+      "${HAKONIWA_SENSOR_ADAPTER_DIR}/src/reference/reference_implementation.cpp")
     configure_hako_dual_abi_target(hako_sensor_device_drone)
   endif()
 
@@ -384,8 +388,8 @@ if(HAKO_SENSOR_DEVICE_BUILD_INPROC)
   target_compile_features(hako_sensor_hakoniwa_test PRIVATE cxx_std_17)
 endif()
 
-# The Gazebo link (board/gazebo): gz-sim in process is the physics, the sensor host makes the
-# chips' values. No Hakoniwa Drone libraries; needs gz-sim 10 on CMAKE_PREFIX_PATH.
+# Gazebo's physics (gz-sim in process, board/gazebo) behind the common interface; the sensor host makes
+# the chips' values (docs/physics-interface.md). No Hakoniwa Drone libraries; needs gz-sim 10 on CMAKE_PREFIX_PATH.
 option(HAKO_SENSOR_DEVICE_BUILD_GAZEBO "Also build libhako_sensor_device_gz (gz-sim in process)" OFF)
 if(HAKO_SENSOR_DEVICE_BUILD_GAZEBO)
   enable_language(CXX)
@@ -413,7 +417,10 @@ if(HAKO_SENSOR_DEVICE_BUILD_GAZEBO)
     src/hako_sensor_device_exdev.c
     src/hako_sensor_period_check.c
     src/hako_sensor_host_runtime.cpp
-    ../gazebo/src/hako_sensor_device_link_gz.cpp
+    src/hako_lidar_host.cpp
+    src/hako_sensor_device_link_physics.cpp
+    ../gazebo/src/gazebo_physics.cpp
+    "${HAKONIWA_SENSOR_ADAPTER_DIR}/src/reference/reference_implementation.cpp"
     "${HAKONIWA_SENSOR_ADAPTER_DIR}/src/host/sensor_host.cpp"
     "${HAKONIWA_SENSOR_ADAPTER_DIR}/src/host/sensor_log.cpp"
     "${HAKONIWA_SENSOR_ADAPTER_DIR}/src/host/implementation_loader.cpp"
@@ -432,7 +439,8 @@ if(HAKO_SENSOR_DEVICE_BUILD_GAZEBO)
   target_compile_definitions(hako_sensor_device_gz PRIVATE
     HAKO_SENSOR_DEVICE_INPROC HAKO_SENSOR_DEVICE_SENSOR_HOST HAKO_SENSOR_DEVICE_MOTOR_STATUS
     ATHRILL_DEVICE_STANDALONE_TYPES)
-  target_compile_definitions(hako_sensor_device_gz PRIVATE HAKO_SENSOR_DEVICE_GAZEBO)
+  target_compile_definitions(hako_sensor_device_gz PRIVATE
+    HAKO_SENSOR_DEVICE_PHYSICS HAKO_SENSOR_DEVICE_WITH_REFERENCE)
   target_link_libraries(hako_sensor_device_gz PRIVATE hakoniwa-core::shakoc)
   if(HAKONIWA_SENSOR_ADAPTER_AIRSIM_DIR)
     target_sources(hako_sensor_device_gz PRIVATE
