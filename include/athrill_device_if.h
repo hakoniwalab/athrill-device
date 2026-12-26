@@ -31,7 +31,7 @@ typedef int std_bool; /* same size as Athrill std_types.h */
 #include "athrill_device_bus.h"
 
 #define ATHRILL_DEVICE_ABI_MAJOR       1U
-#define ATHRILL_DEVICE_ABI_MINOR       28U
+#define ATHRILL_DEVICE_ABI_MINOR       29U
 #define ATHRILL_DEVICE_NO_EVENT        ((uint64)-1)
 #define ATHRILL_DEVICE_MAX_SPEC_CELLS  8U
 #define ATHRILL_DEVICE_PLUGIN_MAGIC    0x41544450U /* "ATDP" */
@@ -738,6 +738,9 @@ typedef struct AthrillDeviceResourceOps {
 	sint32 (*get_range_scan)(void *context, const char *property,
 	                         const AthrillDeviceRangeScanOps **ops,
 	                         void **instance);
+	/* Added in ABI 1.29: the speed of the bus after bus_connect returned 1.
+	 * Check struct_size before calling. */
+	uint64 (*bus_bits_per_second)(void *context);
 } AthrillDeviceResourceOps;
 
 typedef struct {

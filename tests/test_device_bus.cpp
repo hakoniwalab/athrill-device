@@ -51,8 +51,9 @@ struct Seen {
 struct Port {
 	AthrillDeviceBusPort *port;
 
-	Port(AthrillDeviceBus *bus, uint32_t machine, uint64_t address = 0x1000)
-		: port(module->ops->open(bus, machine, "line", address, ATHRILL_DEVICE_BUS_SERIAL))
+	Port(AthrillDeviceBus *bus, uint32_t machine, uint64_t address = 0x1000,
+		AthrillDeviceBusKind kind = ATHRILL_DEVICE_BUS_SERIAL)
+		: port(module->ops->open(bus, machine, "line", address, kind))
 	{
 		TEST_CHECK(port != nullptr);
 	}
@@ -477,6 +478,139 @@ void db_24()
 	}
 }
 
+struct Ethernet {
+	AthrillDeviceBus *bus = create(
+		"{\"buses\":[{\"name\":\"line\",\"type\":\"ethernet\",\"cycle_us\":5,\"delay_us\":0}]}", 3, 5);
+	Port a{bus, 0, 0x1000, ATHRILL_DEVICE_BUS_ETHERNET};
+	Port b{bus, 1, 0x1000, ATHRILL_DEVICE_BUS_ETHERNET};
+	Port c{bus, 2, 0x1000, ATHRILL_DEVICE_BUS_ETHERNET};
+
+	Ethernet()
+	{
+		TEST_CHECK(module->ready(bus) == 1);
+		TEST_CHECK(module->ops->bits_per_second(a.port) == 1000000000U);
+		a.state(0, RECEIVES);
+		b.state(0, RECEIVES);
+		c.state(0, RECEIVES);
+	}
+	~Ethernet() { module->destroy(bus); }
+	void work(uint64_t us) const { module->work(bus, {us * US}); }
+};
+
+const std::string x = "BBCDEF";
+const std::string y = "BBCDEG";
+const std::string z = "BBCDEH";
+const std::string broadcast(6, '\xff');
+const std::string multicast = "abcdef";
+
+std::string frame(const std::string &to, const std::string &from)
+{
+	return to + from + std::string("\x08\x00", 2);
+}
+
+// DB-10, DB-13, DB-21, DB-24, DB-26: the second frame from b moves x at 5 us, not when it is booked.
+void ethernet_order(bool reverse, bool threaded)
+{
+	Ethernet lan;
+	const auto a = [&] { lan.a.submit(0, 1, 2, frame(broadcast, x)); };
+	const auto b = [&] {
+		lan.b.submit(0, 1, 4, frame(x, y));
+		lan.b.submit(0, 1, 1, frame(x, x));	// now on b itself
+	};
+	const auto c = [&] {
+		lan.c.submit(0, 2, 1, frame(x, z));
+		lan.c.submit(0, 5, 1, frame(x, z));
+		lan.c.submit(0, 6, 1, frame(multicast, multicast));
+		lan.c.submit(0, 7, 1, frame(multicast, z));
+	};
+
+	if (threaded) {
+		std::thread first(a);
+		std::thread second(b);
+		c();
+		first.join();
+		second.join();
+	}
+	else if (reverse) {
+		c();
+		b();
+		a();
+	}
+	else {
+		a();
+		b();
+		c();
+	}
+	lan.work(5);
+	expect(lan.a.take(3), ATHRILL_DEVICE_BUS_SENT, 3, 0);
+	TEST_CHECK(lan.a.take(3).data == frame(x, z));
+	TEST_CHECK(lan.a.take(5).data == frame(x, y));
+	TEST_CHECK(lan.b.take(3).data == frame(broadcast, x));
+	expect(lan.b.take(5), ATHRILL_DEVICE_BUS_SENT, 5, 0);
+	TEST_CHECK(lan.c.take(3).data == frame(broadcast, x));
+	expect(lan.c.take(3), ATHRILL_DEVICE_BUS_SENT, 3, 0);
+	TEST_CHECK(lan.a.nothing(10) && lan.b.nothing(10) && lan.c.nothing(10));
+	lan.work(10);
+	expect(lan.b.take(6), ATHRILL_DEVICE_BUS_SENT, 6, 1);
+	TEST_CHECK(lan.b.take(6).data == frame(x, z));
+	for (const Port *port : {&lan.a, &lan.b}) {
+		TEST_CHECK(port->take(7).data == frame(multicast, multicast));
+		TEST_CHECK(port->take(8).data == frame(multicast, z));
+		TEST_CHECK(port->nothing(10));
+	}
+	for (uint64_t i = 1; i < 4; i++) {
+		expect(lan.c.take(10), ATHRILL_DEVICE_BUS_SENT, 5 + i, i);
+	}
+	TEST_CHECK(lan.c.nothing(10));
+}
+
+void db_24_ethernet()
+{
+	ethernet_order(false, false);
+	ethernet_order(true, false);
+	ethernet_order(false, true);
+}
+
+// DB-03, DB-14, DB-15, DB-16, DB-17: a deaf port keeps its addresses. Reset and close forget them.
+void db_17_ethernet()
+{
+	Ethernet lan;
+
+	lan.a.submit(0, 0, 1, frame(z, x));		// unknown
+	lan.a.submit(0, 1, 1, frame(z, y));
+	lan.a.state(2, 0);
+	lan.b.submit(0, 2, 1, frame(x, z));		// only a, which is deaf
+	lan.a.reset(3);
+	lan.a.state(3, RECEIVES);
+	lan.b.submit(0, 3, 1, frame(y, z));		// unknown again
+	lan.a.submit(3, 4, 1, frame(z, x));
+	lan.work(5);
+	TEST_CHECK(lan.b.take(1).data == frame(z, x));
+	TEST_CHECK(lan.b.take(2).data == frame(z, y));
+	TEST_CHECK(lan.c.take(1).data == frame(z, x));
+	TEST_CHECK(lan.c.take(2).data == frame(z, y));
+	expect(lan.b.take(3), ATHRILL_DEVICE_BUS_SENT, 3, 0);
+	expect(lan.b.take(4), ATHRILL_DEVICE_BUS_SENT, 4, 1);
+	TEST_CHECK(lan.a.take(4).data == frame(y, z));
+	TEST_CHECK(lan.c.take(4).data == frame(y, z));
+	expect(lan.a.take(5), ATHRILL_DEVICE_BUS_SENT, 5, 2);
+	TEST_CHECK(lan.b.take(5).data == frame(z, x));
+	TEST_CHECK(lan.a.nothing(5) && lan.b.nothing(5) && lan.c.nothing(5));
+
+	lan.b.submit(5, 5, 2, x + y + "1");		// 13 bytes, cannot teach y
+	lan.c.submit(5, 7, 1, frame(y, z));
+	lan.a.close(8);
+	lan.b.submit(5, 8, 1, frame(x, z));		// a has left, x is unknown
+	lan.work(10);
+	expect(lan.b.take(7), ATHRILL_DEVICE_BUS_SENT, 7, 2);
+	TEST_CHECK(lan.a.take(8).data == frame(y, z));
+	TEST_CHECK(lan.b.take(8).data == frame(y, z));
+	expect(lan.c.take(8), ATHRILL_DEVICE_BUS_SENT, 8, 0);
+	expect(lan.b.take(9), ATHRILL_DEVICE_BUS_SENT, 9, 3);
+	TEST_CHECK(lan.c.take(9).data == frame(x, z));
+	TEST_CHECK(lan.a.nothing(10) && lan.b.nothing(10) && lan.c.nothing(10));
+}
+
 // What does not fit is refused, and a device built anew gets its port again.
 void ports()
 {
@@ -558,6 +692,7 @@ int main(int argc, char **argv)
 		{"DB-03", db_03}, {"DB-04", db_04}, {"DB-10", db_10}, {"DB-13", db_13}, {"DB-14", db_14}, {"DB-16", db_16},
 		{"DB-21", db_21}, {"DB-22", db_22}, {"DB-24", db_24}, {"DB-25", db_25}, {"DB-27", db_27},
 		{"DB-28", db_28}, {"DB-29", db_29}, {"DB-30", db_30}, {"DB-30-threads", db_30_threads},
+		{"DB-24-ethernet", db_24_ethernet}, {"DB-17-ethernet", db_17_ethernet},
 		{"cycle", cycle}, {"ports", ports}, {"config", config},
 	};
 

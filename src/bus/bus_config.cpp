@@ -109,7 +109,11 @@ bool Reader::read_kind(const yaml_node_t *value, AthrillDeviceBusKind &kind) con
 		kind = ATHRILL_DEVICE_BUS_SERIAL;
 		return true;
 	}
-	if (name == "ethernet" || name == "can") {
+	if (name == "ethernet") {
+		kind = ATHRILL_DEVICE_BUS_ETHERNET;
+		return true;
+	}
+	if (name == "can") {
 		return fail(value, "a bus of type " + name + " is not built yet");
 	}
 	return fail(value, "type needs serial, ethernet or can");

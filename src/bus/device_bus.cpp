@@ -1,5 +1,5 @@
 /*
- * athrill-device-bus: what the devices of different machines send to each other. Serial lines so far.
+ * athrill-device-bus: what the devices of different machines send to each other. Serial lines and Ethernet.
  * The rules (DB-..) are in docs/device-bus.md, the interface in include/athrill_device_bus.h.
  * Copyright 2026 Hakoniwa Laboratory
  * SPDX-License-Identifier: MIT
@@ -10,6 +10,7 @@
 #include <cinttypes>
 #include <cstdio>
 #include <deque>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <set>
@@ -86,6 +87,7 @@ struct AthrillDeviceBusPort {
 		uint64_t cancelled = 0;		// by the device, a reset or the end of the machine
 		uint64_t overflow = 0;		// DB-31
 		uint64_t late = 0;		// DB-27
+		uint64_t short_frames = 0;	// Ethernet: less than a header
 	} count;
 };
 
@@ -95,6 +97,7 @@ struct Bus {
 	bool common_time = false;
 	uint64_t worked = 0;		// the last boundary at which it worked
 	std::vector<std::unique_ptr<AthrillDeviceBusPort>> ports;
+	std::map<std::string, AthrillDeviceBusPort *> addresses;	// Ethernet: the last port to send from each MAC
 	std::mutex mutex;		// without a common time only
 };
 
@@ -146,18 +149,41 @@ bool give(AthrillDeviceBusPort &to, const AthrillDeviceBusPort &sender, const Re
 	return true;
 }
 
-// The frame occupies the line from start on. Who receives it is decided now (DB-14).
-void send(AthrillDeviceBusPort &sender, const Request &request, uint64_t start)
+// Learn at the start of the frame. A group or unknown destination goes to all other ports.
+AthrillDeviceBusPort *destination(AthrillDeviceBusPort &sender, const std::string &bytes)
+{
+	auto &addresses = sender.bus->addresses;
+
+	if ((bytes[6] & 1U) == 0U) {
+		addresses[bytes.substr(6, 6)] = &sender;
+	}
+	if ((bytes[0] & 1U) != 0U) {
+		return nullptr;
+	}
+	const auto found = addresses.find(bytes.substr(0, 6));
+	return found == addresses.end() ? nullptr : found->second;
+}
+
+// Who receives it is decided at the start (DB-14).
+void forward(AthrillDeviceBusPort &sender, const Request &request, uint64_t start, uint64_t end)
 {
 	Bus &bus = *sender.bus;
-	const uint64_t end = start + request.length;		// DB-11
 	const uint64_t arrival = end + bus.config.delay_us * 1000U;
+	AthrillDeviceBusPort *to = nullptr;
 	bool somebody = false;
 
-	sender.line_free = end;
-	sender.count.sent++;
+	if (bus.config.kind == ATHRILL_DEVICE_BUS_ETHERNET) {
+		if (request.bytes.size() < 14U) {
+			sender.count.short_frames++;
+			return;
+		}
+		to = destination(sender, request.bytes);
+		if (to == &sender) {
+			return;
+		}
+	}
 	for (auto &port : bus.ports) {
-		if (port.get() == &sender || port->closed) {
+		if (port.get() == &sender || port->closed || (to != nullptr && port.get() != to)) {
 			continue;
 		}
 		somebody = true;
@@ -172,6 +198,15 @@ void send(AthrillDeviceBusPort &sender, const Request &request, uint64_t start)
 	if (!somebody) {
 		sender.count.nobody++;
 	}
+}
+
+void send(AthrillDeviceBusPort &sender, const Request &request, uint64_t start)
+{
+	const uint64_t end = start + request.length;		// DB-11
+
+	sender.line_free = end;
+	sender.count.sent++;
+	forward(sender, request, start, end);
 	give(sender, sender, request, ATHRILL_DEVICE_BUS_SENT, end, start, end);
 }
 
@@ -207,13 +242,16 @@ void apply(AthrillDeviceBusPort &port, const Notice &notice)
 		port.state = static_cast<uint32_t>(notice.value);
 		break;
 	case Notice::Kind::reset:
-		port.state = 0;
-		drop_requests(port, notice.value);
-		break;
 	case Notice::Kind::close:
 		port.state = 0;
-		port.closed = true;
+		if (notice.kind == Notice::Kind::close) {
+			port.closed = true;
+		}
 		drop_requests(port, notice.value);
+		auto &addresses = port.bus->addresses;
+		for (auto it = addresses.begin(); it != addresses.end();) {
+			it = it->second == &port ? addresses.erase(it) : std::next(it);
+		}
 		break;
 	}
 }
@@ -477,15 +515,18 @@ void destroy(AthrillDeviceBus *all)
 	for (const auto &bus : all->buses) {
 		for (const auto &port : bus->ports) {
 			const auto &count = port->count;
+			const std::string extra = bus->config.kind == ATHRILL_DEVICE_BUS_ETHERNET ?
+				", too short " + std::to_string(count.short_frames) : "";
 			const auto waiting = std::count_if(port->events.begin(), port->events.end(),
 				[](const Event &event) { return event.event.kind == ATHRILL_DEVICE_BUS_RECEIVED; });
 
 			std::fprintf(stderr, "INFO: device bus: bus %s, machine %" PRIu32 ", device 0x%" PRIx64 ": sent %" PRIu64
 				", received %" PRIu64 " (%td not seen), nobody there %" PRIu64 ", other not receiving %" PRIu64
-				", cancelled %" PRIu64 ", not started %zu, overflow %" PRIu64 ", told late %" PRIu64 "\n",
+				", cancelled %" PRIu64 ", not started %zu, overflow %" PRIu64
+				", told late %" PRIu64 "%s\n",
 				bus->config.name.c_str(), port->machine, port->address, count.sent, count.received,
 				static_cast<ptrdiff_t>(waiting), count.nobody, count.deaf, count.cancelled, port->requests.size(),
-				count.overflow, count.late);
+				count.overflow, count.late, extra.c_str());
 		}
 	}
 	delete all;

@@ -45,6 +45,11 @@ sint32 athrill_bus_ports_open(BusPorts *ports, const char *bus_name, uint64 addr
 	return 0;
 }
 
+uint64 athrill_bus_ports_bits_per_second(const BusPorts *ports, uint32 index)
+{
+	return ports->bus.ops->bits_per_second(ports->ports[index].port);
+}
+
 uint64 athrill_bus_ports_submit(BusPorts *ports, uint32 index, uint64 now, uint64 from, uint64 length,
 	const AthrillDeviceBusFrame *frame)
 {
