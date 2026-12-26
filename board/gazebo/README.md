@@ -290,6 +290,11 @@ axes, x forward, y right, z down, as for the chips. With PX4's model `model://x5
   to the shortest range of the LiDAR, or to what clears the vehicle.
 - Gazebo's rendering is not used: the physics engine casts the rays against the collision shapes. DART does that only
   with Bullet's collision detector, so a world with a LiDAR uses it, and a flight there is not the same as one without.
+- **A world with a LiDAR and obstacles does not always repeat.** The same configuration gives one of two records, which
+  differ from the first moments on the ground. It comes from Gazebo with Bullet's collision detector: gz-sim 10.5.0 alone,
+  without Athrill, does the same (macOS arm64, the x500 at rest for 1 s, 24 runs each: 16 and 8 with seven boxes, 20 and 4
+  with one). All 24 runs were the same without a box, and with seven boxes and Gazebo's default detector. The cause inside
+  Gazebo is not known. Do not compare such flights bit by bit; judge them by several runs.
 - Bullet's ray casting is iterative: 595 of 599 distances of a 2D LiDAR are right to 0.1 mm in the test below, the others to
   6.4 mm; a 3D one is right to 12 mm on the ground's large boxes.
 - A cast is an update of Gazebo in which the time stands still. The physics is not changed by it. Gazebo tells a motion of
