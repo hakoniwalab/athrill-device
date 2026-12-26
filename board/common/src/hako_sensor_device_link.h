@@ -74,8 +74,17 @@ bool hako_sensor_link_parse_index(const char *text, uint32_t *index);
 bool hako_sensor_link_poll_events(HakoSensorLink *handle);
 
 /*
- * Reads hil_sensor (and hil_gps); true when hil_sensor holds a sample newer
- * than last_time_usec. has_gps tells whether hil_gps changed as well.
+ * Takes the physics on, with the last actuator, until it has a sample newer than
+ * last_time_usec that was not read yet, and returns true. Nothing happens when there
+ * is one already. False: hako_sensor_link_state tells whether one can still come.
+ * This is the only function that takes the physics on. Over Hakoniwa another asset
+ * does that: then it only returns true, and hako_sensor_link_read may give no sample.
+ */
+bool hako_sensor_link_advance(HakoSensorLink *handle, uint64_t last_time_usec);
+
+/*
+ * Reads the sample that hako_sensor_link_advance left, hil_sensor (and hil_gps); true
+ * when it is newer than last_time_usec. has_gps tells whether hil_gps changed as well.
  */
 bool hako_sensor_link_read(HakoSensorLink *handle, uint64_t last_time_usec, HakoSensorSample *sensor, HakoGpsSample *gps, bool *has_gps);
 
@@ -93,6 +102,7 @@ typedef enum {
  */
 HakoSensorLinkState hako_sensor_link_state(HakoSensorLink *handle, const char **reason);
 
+/* The command from now on: the next hako_sensor_link_advance uses it. */
 bool hako_sensor_link_write_actuator(HakoSensorLink *handle, const HakoActuatorSample *actuator);
 
 #ifdef HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION_NAME

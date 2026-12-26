@@ -39,6 +39,7 @@ static struct {
 	HakoSensorLinkState state;	/* after a read that gives none */
 	const char *reason;
 	uint64_t next_time_usec;	/* the next sample's time */
+	bool ready;			/* advanced to a sample that was not read yet */
 	uint32_t reads;
 	uint32_t state_calls;
 } fake;
@@ -67,19 +68,29 @@ bool hako_sensor_link_poll_events(HakoSensorLink *handle)
 	return fake.polling;
 }
 
-bool hako_sensor_link_read(HakoSensorLink *handle, uint64_t last_time_usec, HakoSensorSample *sensor, HakoGpsSample *gps,
-	bool *has_gps)
+bool hako_sensor_link_advance(HakoSensorLink *handle, uint64_t last_time_usec)
 {
 	(void)handle;
-	(void)gps;
+	(void)last_time_usec;
 	fake.reads++;
 	if (fake.empty_reads != 0U) {
 		fake.empty_reads--;
 		return false;
 	}
-	if (fake.state != HAKO_SENSOR_LINK_RUNNING) {
+	fake.ready = (fake.state == HAKO_SENSOR_LINK_RUNNING);
+	return fake.ready;
+}
+
+/* No sample unless the model took the physics on before. */
+bool hako_sensor_link_read(HakoSensorLink *handle, uint64_t last_time_usec, HakoSensorSample *sensor, HakoGpsSample *gps,
+	bool *has_gps)
+{
+	(void)handle;
+	(void)gps;
+	if (!fake.ready) {
 		return false;
 	}
+	fake.ready = false;
 	memset(sensor, 0, sizeof(*sensor));
 	sensor->time_usec = (fake.next_time_usec > last_time_usec) ? fake.next_time_usec
 		: (last_time_usec + 1U);

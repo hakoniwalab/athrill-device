@@ -275,9 +275,10 @@ static std_bool wait_for_sample(HakoSensorModel *model)
 			(void)usleep(1000);
 			continue;
 		}
-		if (hako_sensor_link_read(model->link, model->last_time_usec,
-			&model->pending_sensor, &model->pending_gps,
-			&model->pending_has_gps)) {
+		if (hako_sensor_link_advance(model->link, model->last_time_usec) &&
+			hako_sensor_link_read(model->link, model->last_time_usec,
+				&model->pending_sensor, &model->pending_gps,
+				&model->pending_has_gps)) {
 			uint32 i;
 			for (i = 0U; i < HAKO_MOTOR_STATUS_MAX; i++) {
 				if (!hako_sensor_link_read_motor_status(model->link, i, &model->pending_motors[i])) {

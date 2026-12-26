@@ -138,7 +138,8 @@ int main(int argc, char **argv)
         while (!hako_sensor_link_poll_events(link)) {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
-        while (!hako_sensor_link_read(link, last_time_usec, &sensor, &gps, &has_gps)) {
+        while (!hako_sensor_link_advance(link, last_time_usec)
+            || !hako_sensor_link_read(link, last_time_usec, &sensor, &gps, &has_gps)) {
             std::this_thread::sleep_for(std::chrono::microseconds(20));
         }
         if (sample_index == 0) {

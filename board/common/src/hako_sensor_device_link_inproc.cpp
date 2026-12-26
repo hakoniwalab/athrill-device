@@ -558,9 +558,8 @@ static void retire(InProcessLink& state)
 	notifyRound(world);
 }
 
-bool readWorkerSample(
-	InProcessLink& state, uint64_t last_time_usec,
-	HakoSensorSample *sensor, HakoGpsSample *gps, bool *has_gps)
+/* Waits for the sample that the worker makes. */
+bool waitForWorkerSample(InProcessLink& state)
 {
 	auto& world = *state.world;
 	spinBriefly(state.spin_usec, [&state] {
@@ -588,7 +587,15 @@ bool readWorkerSample(
 			world.condition.wait(lock);
 		}
 	}
-	if (state.finished || state.failure) {
+	return !state.finished && !state.failure;
+}
+
+bool readWorkerSample(
+	InProcessLink& state, uint64_t last_time_usec,
+	HakoSensorSample *sensor, HakoGpsSample *gps, bool *has_gps)
+{
+	std::lock_guard<std::mutex> lock(state.world->mutex);
+	if (state.finished || state.failure || !state.worker_sample_ready) {
 		return false;
 	}
 
@@ -905,6 +912,22 @@ extern "C" bool hako_sensor_link_poll_events(HakoSensorLink *handle)
 	return link != nullptr;
 }
 
+extern "C" bool hako_sensor_link_advance(HakoSensorLink *handle, uint64_t last_time_usec)
+{
+	auto *link = static_cast<InProcessLink *>(handle);
+	if (!link) {
+		return false;
+	}
+	if (link->world->worker.joinable()) {
+		return waitForWorkerSample(*link);
+	}
+	if (link->failure == nullptr) {		/* final, as with the worker */
+		link->worker_after_usec = last_time_usec;
+		link->failure = stepUntilSensor(*link->world);
+	}
+	return link->failure == nullptr;
+}
+
 extern "C" bool hako_sensor_link_read(HakoSensorLink *handle,
 	uint64_t last_time_usec, HakoSensorSample *sensor, HakoGpsSample *gps, bool *has_gps)
 {
@@ -916,11 +939,6 @@ extern "C" bool hako_sensor_link_read(HakoSensorLink *handle,
 		return readWorkerSample(*link, last_time_usec, sensor, gps, has_gps);
 	}
 	if (link->failure != nullptr) {
-		return false;	/* final, as with the worker */
-	}
-	link->worker_after_usec = last_time_usec;
-	if (const char *const failure = stepUntilSensor(*link->world)) {
-		link->failure = failure;
 		return false;
 	}
 	link->read_motors = captureMotors(*link);
@@ -1015,16 +1033,6 @@ extern "C" bool hako_sensor_link_write_actuator(HakoSensorLink *handle, const Ha
 	}
 	link->actuator = *actuator;
 	link->has_actuator = true;
-	if (!link->mavlink_service->deliverActuator(link->actuator)) {
-		return false;
-	}
-#ifdef HAKO_SENSOR_DEVICE_SENSOR_HOST
-	/* the command stepped the aircraft: the sensor host takes this step too (#204) */
-	if (!captureTruth(*link)) {
-		link->failure = "the sensor host could not capture the vehicle's true motion";	/* final */
-		return false;
-	}
-#endif
 	return true;
 }
 

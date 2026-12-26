@@ -84,6 +84,14 @@ static const void *read_pdu(uint32_t channel, char *buffer, size_t size)
 	return buffer + ((const HakoPduMetaDataType *)buffer)->base_off;
 }
 
+/* The aircraft's asset takes the physics on. */
+bool hako_sensor_link_advance(HakoSensorLink *handle, uint64_t last_time_usec)
+{
+	(void)handle;
+	(void)last_time_usec;
+	return true;
+}
+
 bool hako_sensor_link_read(HakoSensorLink *handle, uint64_t last_time_usec, HakoSensorSample *sensor, HakoGpsSample *gps, bool *has_gps)
 {
 	(void)handle;

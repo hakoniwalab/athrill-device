@@ -160,6 +160,7 @@ struct GzLink {
 	GzLinkConfig config;
 	uint64_t physics_step_usec{0};
 	uint64_t step_count{0};
+	bool unread{false};			/* the last step's sample */
 	std::unique_ptr<gz::sim::Server> server;
 	std::shared_ptr<BridgeSystem> bridge;
 	SensorHostRuntime sensor_host;
@@ -441,25 +442,33 @@ extern "C" bool hako_sensor_link_poll_events(HakoSensorLink *handle)
 	return gz_link != nullptr;
 }
 
-/* Each call is one exchange: one physics step with the motors the device gave last, then
- * the sample at the step's end. */
+/* One physics step with the motors the device gave last. */
+extern "C" bool hako_sensor_link_advance(HakoSensorLink *handle, uint64_t last_time_usec)
+{
+	(void)handle;
+	if (!gz_link || gz_link->failure != nullptr) {
+		return false;	/* final: hako_sensor_link_state tells why */
+	}
+	if (gz_link->unread && gz_link->step_count * gz_link->physics_step_usec > last_time_usec) {
+		return true;
+	}
+	gz_link->failure = stepOnce(*gz_link);
+	gz_link->unread = gz_link->failure == nullptr;
+	return gz_link->unread;
+}
+
+/* The sample at the last step's end */
 extern "C" bool hako_sensor_link_read(HakoSensorLink *handle, uint64_t last_time_usec, HakoSensorSample *sensor, HakoGpsSample *gps, bool *has_gps)
 {
 	(void)handle;
 	if (!gz_link || sensor == nullptr || gps == nullptr || has_gps == nullptr) {
 		return false;
 	}
-	if (gz_link->failure != nullptr) {
-		return false;	/* final: hako_sensor_link_state tells why */
-	}
-	if (const char *const failure = stepOnce(*gz_link)) {
-		gz_link->failure = failure;
-		return false;
-	}
 	const uint64_t time_usec = gz_link->step_count * gz_link->physics_step_usec;
-	if (time_usec <= last_time_usec) {
+	if (!gz_link->unread || time_usec <= last_time_usec) {
 		return false;
 	}
+	gz_link->unread = false;
 	gz_link->sensor_host.prepare(time_usec);
 	gz_link->sensor_host.latch();
 	baseSample(*gz_link, time_usec, sensor, gps, has_gps);

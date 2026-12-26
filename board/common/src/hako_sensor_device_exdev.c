@@ -335,7 +335,8 @@ static void wait_for_sample(void)
 			(void)usleep(1000);
 			continue;
 		}
-		if (hako_sensor_link_read(sensor_link, last_time_usec, &pending_sensor, &pending_gps, &pending_has_gps)) {
+		if (hako_sensor_link_advance(sensor_link, last_time_usec) &&
+			hako_sensor_link_read(sensor_link, last_time_usec, &pending_sensor, &pending_gps, &pending_has_gps)) {
 			has_pending = true;
 		}
 		else {
