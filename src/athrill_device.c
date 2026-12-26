@@ -1508,8 +1508,14 @@ static sint32 resource_console_listen(void *context, uint32 channel,
 	sint32 (*receive)(void *instance, uint8 data), void *instance)
 {
 	NodeRecord *node = context;
+	NodeRecord *previous;
 	if (channel >= CONSOLE_CHANNELS || receive == NULL) {
 		return -1;
+	}
+	/* The last listener owns the input even when every model is ticked. */
+	previous = node->runtime->console_listener[channel];
+	if (previous != NULL && previous->model == &athrill_device_pl011_uart_model) {
+		athrill_device_pl011_release_console(previous->instance);
 	}
 	node->runtime->console_receive[channel] = receive;
 	node->runtime->console_instance[channel] = instance;

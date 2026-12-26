@@ -30,15 +30,19 @@ airframe, and trace settings remain in `device_config.txt`.
 
 ## PL011 input
 
-The PL011 (`arm,pl011`, the console of the Armv8-A target's boards) takes its
-input from the debugger's console, or from a file:
+The last PL011 (`arm,pl011`) to listen on channel 0 takes debugger input and
+reads terminal or TCP input on targets with `console_read`.
+It drops keys stamped before the first receiver enable after reset.
+Keys wait for space in the FIFO and for the file to finish typing.
+They can arrive between prompts and after the file ends.
+A PL011 on `athrill,bus` uses the bus alone.
 
 | Key | Meaning |
 | --- | --- |
 | `DEVICE_CONFIG_PL011_RX_FILE` | A file whose characters arrive at 115200 baud while the receiver is on. |
 | `DEVICE_CONFIG_PL011_RX_PROMPT` | Optional. Each line of the file starts only when this text (1 to 64 characters) is the last the UART has transmitted: the prompt of a shell. Write a space as `%20`, and `%`, `#`, `,` and `:` as `%25`, `%23`, `%2C` and `%3A`. |
 
-The input depends on the virtual clock only, so every run gets it at the same time.
+The file follows the virtual clock, so each run gets the same input at the same time.
 
 ## Network card
 
