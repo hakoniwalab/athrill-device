@@ -33,6 +33,36 @@ static uint32 periph_id;
 static uint32 batches;
 static sint32 (*listener)(void *instance, uint8 data);
 static void *listener_instance;
+static std_bool on_bus;
+static uint32 abi_minor = ATHRILL_DEVICE_ABI_MINOR;
+static size_t ops_size = sizeof(AthrillDeviceTargetOps);
+static std_bool has_console_read = TRUE;
+static const char *terminal;
+static uint64 stamp;
+static uint32 reads;
+
+static std_bool console_read(void *t, uint32 channel, uint64 since, uint8 *data)
+{
+	(void)t;
+	TEST_CHECK(channel == 0U);
+	reads++;
+	if (stamp < since) {
+		terminal = NULL;
+	}
+	if (terminal == NULL || *terminal == '\0') {
+		return FALSE;
+	}
+	*data = (uint8)*terminal;
+	terminal++;
+	return TRUE;
+}
+
+static void send_keys(const char *text, uint64 clock)
+{
+	terminal = text;
+	stamp = clock;
+	reads = 0U;
+}
 
 static sint32 get_property(void *c, const char *name, const void **data, uint32 *size)
 {
@@ -52,6 +82,10 @@ static sint32 get_reg(void *c, uint32 index, uint64 *address, uint64 *size)
 static sint32 get_u32(void *c, const char *name, uint32 index, uint32 *value)
 {
 	(void)c;
+	if (on_bus && strcmp(name, "clock-frequency") == 0) {
+		*value = FREQUENCY;
+		return 0;
+	}
 	if ((periph_id == 0U) || (index != 0U) || (strcmp(name, "arm,primecell-periphid") != 0)) {
 		return -1;
 	}
@@ -107,6 +141,21 @@ static sint32 console_listen(void *c, uint32 channel, sint32 (*receive)(void *, 
 	return 0;
 }
 
+static sint32 bus_connect(void *c, AthrillDeviceBusKind kind, const AthrillDeviceBusListenerOps *ops, void *instance)
+{
+	(void)c;
+	(void)ops;
+	(void)instance;
+	TEST_CHECK(kind == ATHRILL_DEVICE_BUS_SERIAL);
+	return on_bus ? 1 : 0;
+}
+
+static void bus_set_state(void *c, uint32 state)
+{
+	(void)c;
+	(void)state;
+}
+
 static const AthrillDeviceModelOps *m = &athrill_device_pl011_uart_model;
 static void *dev;
 
@@ -141,7 +190,9 @@ static void *make_with(sint32 reset_result)
 
 	memset(&target_ops, 0, sizeof(target_ops));
 	target_ops.abi_major = ATHRILL_DEVICE_ABI_MAJOR;
-	target_ops.struct_size = sizeof(target_ops);
+	target_ops.abi_minor = abi_minor;
+	target_ops.struct_size = ops_size;
+	target_ops.console_read = has_console_read ? console_read : NULL;
 	target_ops.time_now = time_now;
 	target_ops.time_frequency_hz = time_frequency_hz;
 	target_ops.end_batch = end_batch;
@@ -155,12 +206,15 @@ static void *make_with(sint32 reset_result)
 	resources.struct_size = sizeof(resources);
 	resources.get_interrupt = get_interrupt;
 	resources.console_listen = console_listen;
+	resources.bus_connect = bus_connect;
+	resources.bus_set_state = bus_set_state;
 	args.target_ops = &target_ops;
 	args.target = NULL;
 	args.node = &node;
 	connect.resources = &resources;
 	connect.context = NULL;
 	now = 0U;
+	send_keys(NULL, 0U);
 	TEST_CHECK(m->create(&args, &instance) == 0);
 	TEST_CHECK(m->connect(instance, &connect) == 0);
 	TEST_CHECK(m->reset(instance) == reset_result);
@@ -370,6 +424,70 @@ static void test_timeout(void)
 	m->destroy(dev);
 }
 
+static void test_terminal(void)
+{
+	static const char burst[] = "0123456789abcdefghijklmnopqrstuvw";
+	uint32 i;
+
+	dev = make();
+	send_keys("x", 9U);
+	TEST_CHECK(tick(10U) == ATHRILL_DEVICE_NO_EVENT && reads == 0U);
+	wr(CR, 0x301U);
+	TEST_CHECK(tick(11U) == ATHRILL_DEVICE_NO_EVENT && rd(FR) == 0x90U);
+	send_keys("a", 10U);
+	TEST_CHECK(tick(12U) == 320U && rd(DR) == 'a');
+	TEST_CHECK(tick(112U) == ATHRILL_DEVICE_NO_EVENT);
+	wr(LCR_H, 0x70U);
+	send_keys("bc", 120U);
+	TEST_CHECK(tick(120U) == 100U && reads == 1U);
+	wr(CR, 0x101U);
+	TEST_CHECK(tick(220U) == 220U && reads == 1U);
+	wr(CR, 0x301U);
+	TEST_CHECK(tick(221U) == 100U && rd(DR) == 'b' && rd(DR) == 'c');
+	TEST_CHECK(tick(321U) == ATHRILL_DEVICE_NO_EVENT);
+	send_keys("de", 400U);
+	TEST_CHECK(tick(400U) == 100U);
+	TEST_CHECK(tick(499U) == 1U && reads == 1U);
+	TEST_CHECK(tick(500U) == 100U && rd(DR) == 'd' && rd(DR) == 'e');
+	TEST_CHECK(tick(600U) == ATHRILL_DEVICE_NO_EVENT);
+	send_keys(burst, 700U);
+	for (i = 0U; i < 32U; i++) {
+		(void)tick(700U + i * 100U);
+	}
+	TEST_CHECK(rd(FR) == 0xC0U && reads == 32U);
+	TEST_CHECK(tick(3900U) == 220U && reads == 32U);
+	TEST_CHECK(rd(DR) == '0');
+	TEST_CHECK(tick(3901U) == 320U && reads == 33U);
+	for (i = 1U; i < 33U; i++) {
+		TEST_CHECK(rd(DR) == (uint8)burst[i]);
+	}
+	TEST_CHECK(rd(RIS) == 0U);
+	TEST_CHECK(m->reset(dev) == 0);
+	send_keys("z", 3901U);
+	now = 4000U;
+	wr(CR, 0x301U);
+	TEST_CHECK(tick(4001U) == ATHRILL_DEVICE_NO_EVENT && rd(FR) == 0x90U);
+	m->destroy(dev);
+}
+
+static void test_without_terminal(void)
+{
+	for (uint32 i = 0U; i < 4U; i++) {
+		on_bus = (i == 0U);
+		has_console_read = (i != 3U);
+		abi_minor = (i == 1U) ? 24U : ATHRILL_DEVICE_ABI_MINOR;
+		ops_size = (i == 2U) ? offsetof(AthrillDeviceTargetOps, console_read) : sizeof(AthrillDeviceTargetOps);
+		listener = NULL;
+		dev = make();
+		TEST_CHECK((listener == NULL) == on_bus);
+		wr(CR, 0x301U);
+		send_keys("x", 0U);
+		TEST_CHECK(tick(100U) == ATHRILL_DEVICE_NO_EVENT && reads == 0U);
+		m->destroy(dev);
+	}
+	has_console_read = TRUE;
+}
+
 static void test_file(const char *path)
 {
 	FILE *file = fopen(path, "wb");
@@ -428,6 +546,26 @@ static void test_file(const char *path)
 	TEST_CHECK(tick(9300U) == ATHRILL_DEVICE_NO_EVENT && (rd(FR) & 0x10U) != 0U);
 	m->destroy(dev);
 
+	dev = make();
+	wr(CR, 0x301U);
+	wr(LCR_H, 0x70U);
+	send_keys("x", 0U);
+	TEST_CHECK(tick(100U) == 100U && rd(DR) == 'x');
+	wr(DR, '$');
+	wr(DR, ' ');
+	send_keys("y", 150U);
+	TEST_CHECK(tick(200U) == 100U && reads == 0U);
+	TEST_CHECK(tick(300U) == 100U && reads == 0U);
+	TEST_CHECK(tick(400U) == 100U && reads == 1U);
+	TEST_CHECK(rd(DR) == 'a' && rd(DR) == 'b' && rd(DR) == '\n' && rd(DR) == 0U);
+	TEST_CHECK(tick(500U) == 100U && rd(DR) == 'y');
+	wr(DR, '$');
+	wr(DR, ' ');
+	send_keys("z", 550U);
+	TEST_CHECK(tick(600U) == 100U && reads == 0U && rd(DR) == 'c');
+	TEST_CHECK(tick(700U) == 100U && rd(DR) == 'z');
+	m->destroy(dev);
+
 	/* what cannot be used ends the start */
 	rx_prompt = "";
 	m->destroy(make_with(-1));
@@ -454,6 +592,8 @@ int main(void)
 	test_receiver();
 	test_trigger_levels();
 	test_timeout();
+	test_terminal();
+	test_without_terminal();
 	test_file(path);
 	return 0;
 }

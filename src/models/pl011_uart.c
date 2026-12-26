@@ -12,12 +12,12 @@
  * interrupt and the overrun error. Characters arrive at 115200 baud, whatever
  * the divisors say.
  *
- * Input: the debugger's console input (console_listen, channel 0), or a file
- * (DEVICE_CONFIG_PL011_RX_FILE) while the receiver is on. With
- * DEVICE_CONFIG_PL011_RX_PROMPT the file is typed as a person would: each line
+ * Input: the last listener on channel 0 takes debugger input and reads
+ * terminal bytes stamped since the receiver first came on after reset.
+ * The terminal waits while a file (DEVICE_CONFIG_PL011_RX_FILE) is typing.
+ * With DEVICE_CONFIG_PL011_RX_PROMPT the file is typed as a person would: each line
  * starts when the text of that key has just been transmitted (%20 stands for a
- * space there, as Athrill's configuration has no spaces in a value). Both follow
- * the virtual clock only: every run gets the same input at the same time.
+ * space there, as Athrill's configuration has no spaces in a value).
  *
  * On a bus between machines (athrill,bus) neither the console nor the file is
  * used: a character is on the bus from when it is written, for its time at the
@@ -105,6 +105,12 @@ typedef struct {
 	std_bool overrun;		/* a character was lost: the next one says so */
 	std_bool timeout_armed;
 	uint64 timeout_clock;
+	std_bool (*console_read)(void *target, uint32 channel, uint64 since, uint8 *data);
+	std_bool receiver_started;
+	uint64 since;
+	uint64 next_terminal;
+	std_bool terminal_pending;
+	uint8 terminal_byte;
 	FILE *file;
 	std_bool typing;		/* the file's current line is on its way */
 	uint64 next_character;
@@ -409,6 +415,11 @@ static void write_register(Pl011 *u, uint32 offset, uint32 value)
 		break;
 	case PL011_CR:
 		u->cr = value & 0xFF87U;
+		/* Linux turns reception off to change the line settings. */
+		if (!u->receiver_started && receiver_is_on(u)) {
+			u->receiver_started = TRUE;
+			u->since = now(u);
+		}
 		tell_bus_state(u);
 		break;
 	case PL011_IFLS:
@@ -498,12 +509,34 @@ static uint64 until(uint64 clock, uint64 event)
 	return (event > clock) ? (event - clock) : 1U;
 }
 
+/* Leave the byte with the host until the FIFO has room. */
+static void read_terminal(Pl011 *u, uint64 clock)
+{
+	if ((u->console_read == NULL) || u->typing || !receiver_is_on(u) || (u->count >= fifo_depth(u)) ||
+	    (clock < u->next_terminal)) {
+		return;
+	}
+	if (!u->terminal_pending && !u->console_read(u->target, 0U, u->since, &u->terminal_byte)) {
+		return;
+	}
+	/* After a file line, only a waiting byte needs a deadline. */
+	if (clock < u->next_character) {
+		u->terminal_pending = TRUE;
+		u->next_terminal = u->next_character;
+		return;
+	}
+	u->terminal_pending = FALSE;
+	(void)receive(u, u->terminal_byte);
+	u->next_terminal = clock + bit_clocks(u, BITS_PER_CHARACTER);
+}
+
 static sint32 pl011_tick(void *instance, uint64 clock, AthrillDeviceTickResult *result)
 {
 	Pl011 *u = instance;
 	uint64 interval = ATHRILL_DEVICE_NO_EVENT;
 
 	type_from_file(u, clock);
+	read_terminal(u, clock);
 	if (u->timeout_armed && (clock >= u->timeout_clock)) {
 		u->timeout_armed = FALSE;
 		u->ris |= INT_RT;
@@ -514,6 +547,11 @@ static sint32 pl011_tick(void *instance, uint64 clock, AthrillDeviceTickResult *
 	}
 	if (u->typing && receiver_is_on(u) && (u->count < fifo_depth(u)) && (until(clock, u->next_character) < interval)) {
 		interval = until(clock, u->next_character);
+	}
+	/* An empty terminal needs no new deadline. The next arrival asks for a tick. */
+	if (!u->typing && receiver_is_on(u) && (u->count < fifo_depth(u)) && (clock < u->next_terminal) &&
+	    (u->next_terminal - clock < interval)) {
+		interval = u->next_terminal - clock;
 	}
 	result->next_event_interval = interval;
 	return 0;
@@ -598,9 +636,18 @@ static sint32 connect_bus(Pl011 *u, const AthrillDeviceConnectArgs *args)
 	return 0;
 }
 
+void athrill_device_pl011_release_console(void *instance)
+{
+	Pl011 *u = instance;
+
+	u->console_read = NULL;
+	u->next_terminal = 0U;
+}
+
 static sint32 pl011_connect(void *instance, const AthrillDeviceConnectArgs *args)
 {
 	Pl011 *u = instance;
+	const AthrillDeviceTargetOps *ops = u->target_ops;
 
 	if (args->resources->get_interrupt(args->context, NULL, 0U, &u->irq) != 0) {
 		return -1;
@@ -608,9 +655,14 @@ static sint32 pl011_connect(void *instance, const AthrillDeviceConnectArgs *args
 	if (connect_bus(u, args) != 0) {
 		return -1;
 	}
-	if (!u->on_bus && (args->resources->struct_size >= sizeof(AthrillDeviceResourceOps)) &&
-	    (args->resources->console_listen != NULL)) {
-		(void)args->resources->console_listen(args->context, 0U, receive, u);
+	if (u->on_bus || (args->resources->struct_size < sizeof(AthrillDeviceResourceOps))) {
+		return 0;
+	}
+	if ((args->resources->console_listen != NULL) &&
+	    (args->resources->console_listen(args->context, 0U, receive, u) == 0) &&
+	    (ops->abi_minor >= 25U) &&
+	    (ops->struct_size >= offsetof(AthrillDeviceTargetOps, console_read) + sizeof(u->console_read))) {
+		u->console_read = ops->console_read;
 	}
 	return 0;
 }
@@ -706,6 +758,10 @@ static sint32 pl011_reset(void *instance)
 	u->dmacr = 0U;
 	u->rsr = 0U;
 	u->overrun = FALSE;
+	u->receiver_started = FALSE;
+	u->since = 0U;
+	u->next_terminal = 0U;
+	u->terminal_pending = FALSE;
 	u->bus_receiving = FALSE;	/* the runtime has reset the port */
 	u->bus_warned = FALSE;
 	empty_fifo(u);
