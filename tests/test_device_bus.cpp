@@ -357,6 +357,11 @@ void db_30()
 		kept++;
 	}
 	TEST_CHECK(kept == 65536U);
+	kept = 0;
+	while (!line.a.nothing(1000000)) {	// what the sender does not take has the same limit
+		kept++;
+	}
+	TEST_CHECK(kept == 65536U);
 }
 
 // Without a common time two threads use the bus at once: everything arrives, in order.

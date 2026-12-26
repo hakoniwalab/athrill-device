@@ -21,7 +21,7 @@
 
 namespace {
 constexpr uint64_t NEVER = UINT64_MAX;
-constexpr size_t MOST_KEPT = 65536;	// frames for a port without a common time (DB-31)
+constexpr size_t MOST_KEPT = 65536;	// events for a port without a common time (DB-31)
 
 struct Bus;
 
@@ -125,7 +125,8 @@ const char *kind_name(AthrillDeviceBusKind kind)
 	return "unknown";
 }
 
-void give(AthrillDeviceBusPort &to, const AthrillDeviceBusPort &sender, const Request &request,
+// Returns false when it was not kept.
+bool give(AthrillDeviceBusPort &to, const AthrillDeviceBusPort &sender, const Request &request,
 	AthrillDeviceBusEventKind kind, uint64_t time, uint64_t start, uint64_t end)
 {
 	Event event{{kind, {time}, {start}, {end}, sender.number, request.number, {}}, {}};
@@ -135,9 +136,14 @@ void give(AthrillDeviceBusPort &to, const AthrillDeviceBusPort &sender, const Re
 		event.bytes = request.bytes;
 	}
 	else if (request.number < to.life_start) {
-		return;		// DB-03
+		return false;		// DB-03
+	}
+	if (!to.bus->common_time && to.events.size() >= MOST_KEPT) {
+		to.count.overflow++;
+		return false;
 	}
 	to.events.insert(std::move(event));
+	return true;
 }
 
 // The frame occupies the line from start on. Who receives it is decided now (DB-14).
@@ -158,12 +164,8 @@ void send(AthrillDeviceBusPort &sender, const Request &request, uint64_t start)
 		if ((port->state & ATHRILL_DEVICE_BUS_CAN_RECEIVE) == 0U) {
 			sender.count.deaf++;
 		}
-		else if (!bus.common_time && port->events.size() >= MOST_KEPT) {
-			port->count.overflow++;
-		}
-		else {
-			// DB-30: without a common time it is seen at once
-			give(*port, sender, request, ATHRILL_DEVICE_BUS_RECEIVED, bus.common_time ? arrival : 0U, start, end);
+		// DB-30: without a common time it is seen at once
+		else if (give(*port, sender, request, ATHRILL_DEVICE_BUS_RECEIVED, bus.common_time ? arrival : 0U, start, end)) {
 			port->count.received++;
 		}
 	}

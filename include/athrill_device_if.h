@@ -28,8 +28,10 @@ typedef int std_bool; /* same size as Athrill std_types.h */
 #include "std_types.h"
 #endif
 
+#include "athrill_device_bus.h"
+
 #define ATHRILL_DEVICE_ABI_MAJOR       1U
-#define ATHRILL_DEVICE_ABI_MINOR       26U
+#define ATHRILL_DEVICE_ABI_MINOR       27U
 #define ATHRILL_DEVICE_NO_EVENT        ((uint64)-1)
 #define ATHRILL_DEVICE_MAX_SPEC_CELLS  8U
 #define ATHRILL_DEVICE_PLUGIN_MAGIC    0x41544450U /* "ATDP" */
@@ -510,6 +512,21 @@ typedef struct AthrillDeviceTargetOps {
 	std_bool (*console_read)(void *target, uint32 channel, uint64 since, uint8 *data);
 } AthrillDeviceTargetOps;
 
+/*
+ * Added in ABI 1.27: a device that has a port on a bus between machines
+ * (docs/device-bus.md), in clocks of its own machine. Both are called in the
+ * machine's thread, before the models' ticks of the clock now.
+ */
+typedef struct {
+	uint32 abi_major;
+	uint32 abi_minor;
+	uint32 struct_size;
+	/* The frame and its data are valid during the call only. */
+	void (*received)(void *instance, uint64 now, const AthrillDeviceBusFrame *frame);
+	/* NULL: the model does not want to know. */
+	void (*send_event)(void *instance, uint64 now, uint64 request, AthrillDeviceBusEventKind kind);
+} AthrillDeviceBusListenerOps;
+
 typedef struct AthrillDeviceResourceOps {
 	uint32 abi_major;
 	uint32 abi_minor;
@@ -661,6 +678,23 @@ typedef struct AthrillDeviceResourceOps {
 	sint32 (*get_analog_input)(void *context, const char *property,
 	                           const AthrillDeviceAnalogInputOps **ops,
 	                           void **instance);
+	/* Added in ABI 1.27; a port on a bus between machines.
+	 * bus_connect: from connect; the bus is the one that the node's
+	 * athrill,bus names. 1: connected; 0: the node has no athrill,bus, or
+	 * the run has no buses, and the model works as without one; -1: an
+	 * error, which was told. After a reset the port's state is 0.
+	 * bus_submit: a frame that may start at clock from and takes length
+	 * clocks. Returns the number of the request.
+	 * bus_set_state: ATHRILL_DEVICE_BUS_CAN_RECEIVE and so on, from now on.
+	 * Check struct_size before calling. */
+	sint32 (*bus_connect)(void *context, AthrillDeviceBusKind kind,
+	                      const AthrillDeviceBusListenerOps *listener, void *instance);
+	uint64 (*bus_submit)(void *context, uint64 from, uint64 length,
+	                     const AthrillDeviceBusFrame *frame);
+	void (*bus_set_state)(void *context, uint32 state);
+	/* Added in ABI 1.27: the clock-frequency of the index-th clock in the
+	 * node's clocks; -1 when that clock has none. */
+	sint32 (*get_fixed_clock)(void *context, uint32 index, uint64 *frequency_hz);
 } AthrillDeviceResourceOps;
 
 typedef struct {
@@ -751,6 +785,13 @@ typedef struct {
 	const char *value;
 } AthrillDeviceHostValue;
 
+/* What Athrill's athrill_machine_device_bus() gives the target. */
+typedef struct {
+	const AthrillDeviceBusOps *ops;
+	AthrillDeviceBus *bus;
+	uint32 machine;
+} AthrillDeviceMachineBus;
+
 typedef struct {
 	const char *dtb_path;
 	const AthrillDevicePluginPath *plugins;
@@ -761,6 +802,8 @@ typedef struct {
 	/* Host-only values are not part of the DTB; they are logged with its hash. */
 	const AthrillDeviceHostValue *host_values;
 	uint32 host_value_count;
+	/* Added in ABI 1.27: the buses between machines; all zero without them. */
+	AthrillDeviceMachineBus bus;
 } AthrillDeviceBuildOptions;
 
 typedef struct AthrillDeviceRuntime AthrillDeviceRuntime;

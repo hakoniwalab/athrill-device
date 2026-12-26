@@ -19,6 +19,13 @@
  * space there, as Athrill's configuration has no spaces in a value). Both follow
  * the virtual clock only: every run gets the same input at the same time.
  *
+ * On a bus between machines (athrill,bus) neither the console nor the file is
+ * used: a character is on the bus from when it is written, for its time at the
+ * speed of the divisors, and one is received at its arrival. The speed needs
+ * the UART's clock: the clock-frequency of the node, or of its first clock.
+ * The transmit FIFO is empty there too, so firmware is not held up when it
+ * writes faster than the line: the characters wait on the bus.
+ *
  * The peripheral ID is that of the Raspberry Pi 4 (r1p5, FIFOs of 32), or the
  * node's arm,primecell-periphid; revisions before r1p5 have FIFOs of 16.
  *
@@ -29,6 +36,7 @@
  * SPDX-License-Identifier: MIT
  */
 #include "models.h"
+#include "serial_line.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -57,7 +65,11 @@
 #define FR_RXFE (1U << 4)
 #define FR_RXFF (1U << 6)
 #define FR_TXFE (1U << 7)
+#define LCR_H_PEN (1U << 1)
+#define LCR_H_EPS (1U << 2)
+#define LCR_H_STP2 (1U << 3)
 #define LCR_H_FEN (1U << 4)
+#define LCR_H_WLEN_SHIFT 5U
 #define CR_UARTEN (1U << 0)
 #define CR_TXE (1U << 8)
 #define CR_RXE (1U << 9)
@@ -80,6 +92,7 @@
 typedef struct {
 	const AthrillDeviceTargetOps *target_ops;
 	void *target;
+	const AthrillDeviceNode *node;
 	uint64 base;
 	AthrillDeviceIrqLine irq;
 	std_bool irq_level;
@@ -97,6 +110,13 @@ typedef struct {
 	char prompt[PROMPT_MAX];
 	char sent[PROMPT_MAX];		/* the last characters transmitted */
 	uint32 prompt_length;
+	/* athrill,bus: the line goes to another machine */
+	const AthrillDeviceResourceOps *resources;
+	void *context;
+	std_bool on_bus;
+	std_bool bus_receiving;		/* as last told to the bus */
+	std_bool bus_warned;
+	uint64 uart_clock_hz;
 } Pl011;
 
 static uint64 now(const Pl011 *u)
@@ -201,6 +221,73 @@ static uint32 read_character(Pl011 *u)
 	return value;
 }
 
+/* The line as the registers set it, for a bus between machines; baud 0: no divisor yet */
+static AthrillDeviceBusSerial line_settings(const Pl011 *u)
+{
+	AthrillDeviceBusSerial line = {0};
+	uint64 divisor = ((uint64)u->ibrd * 64U) + u->fbrd;
+
+	if (u->ibrd != 0U) {
+		line.baud = (uint32)((u->uart_clock_hz * 4U) / divisor);
+	}
+	line.data_bits = (uint8)(5U + ((u->lcr_h >> LCR_H_WLEN_SHIFT) & 3U));
+	line.parity = ((u->lcr_h & LCR_H_PEN) == 0U) ? 0U : (((u->lcr_h & LCR_H_EPS) == 0U) ? 1U : 2U);
+	line.stop_half_bits = ((u->lcr_h & LCR_H_STP2) != 0U) ? 4U : 2U;
+	return line;
+}
+
+static void bus_submit(Pl011 *u, uint8 data)
+{
+	AthrillDeviceBusFrame frame = {0};
+	uint64 bits;
+	uint64 clocks;
+
+	frame.as.serial = line_settings(u);
+	if (frame.as.serial.baud == 0U) {
+		return;		/* without a divisor the transmitter has no clock */
+	}
+	data &= (uint8)((1U << frame.as.serial.data_bits) - 1U);
+	frame.data = &data;
+	frame.size = 1U;
+	bits = 1U + frame.as.serial.data_bits + ((frame.as.serial.parity != 0U) ? 1U : 0U) +
+		(frame.as.serial.stop_half_bits / 2U);
+	/* a bit takes 16 * (ibrd + fbrd / 64) clocks of the UART */
+	clocks = (bits * (((uint64)u->ibrd * 64U) + u->fbrd) * u->target_ops->time_frequency_hz(u->target)) /
+		(4U * u->uart_clock_hz);
+	(void)u->resources->bus_submit(u->context, now(u), clocks, &frame);
+}
+
+/* A character from another machine, at its arrival */
+static void bus_received(void *instance, uint64 clock, const AthrillDeviceBusFrame *frame)
+{
+	Pl011 *u = instance;
+	const AthrillDeviceBusSerial line = line_settings(u);
+	char name[32];
+
+	(void)clock;
+	if (!serial_line_matches(&line, &frame->as.serial)) {
+		(void)snprintf(name, sizeof(name), "PL011 at 0x%llx", (unsigned long long)u->base);
+		serial_line_warn(&u->bus_warned, name, &line, &frame->as.serial);
+		return;
+	}
+	(void)receive(u, frame->data[0]);
+}
+
+static const AthrillDeviceBusListenerOps bus_listener = {
+	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR, sizeof(AthrillDeviceBusListenerOps), bus_received, NULL
+};
+
+/* The bus asks at the start of a frame whether the receiver is on. */
+static void tell_bus_state(Pl011 *u)
+{
+	std_bool receiving = receiver_is_on(u);
+
+	if (u->on_bus && (receiving != u->bus_receiving)) {
+		u->bus_receiving = receiving;
+		u->resources->bus_set_state(u->context, receiving ? ATHRILL_DEVICE_BUS_CAN_RECEIVE : 0U);
+	}
+}
+
 /* The file's next line may start when the prompt is the last that was transmitted. */
 static void look_for_prompt(Pl011 *u, uint8 data)
 {
@@ -220,7 +307,12 @@ static void transmit(Pl011 *u, uint8 data)
 	if (!transmitter_is_on(u)) {
 		return;
 	}
-	(void)u->target_ops->console_write(u->target, 0U, data);
+	if (u->on_bus) {
+		bus_submit(u, data);
+	}
+	else {
+		(void)u->target_ops->console_write(u->target, 0U, data);
+	}
 	u->ris |= INT_TX;
 	update_irq(u);
 	look_for_prompt(u, data);
@@ -313,6 +405,7 @@ static void write_register(Pl011 *u, uint32 offset, uint32 value)
 		break;
 	case PL011_CR:
 		u->cr = value & 0xFF87U;
+		tell_bus_state(u);
 		break;
 	case PL011_IFLS:
 		u->ifls = value & 0x3FU;
@@ -440,6 +533,7 @@ static sint32 pl011_create(const AthrillDeviceCreateArgs *args, void **instance)
 	}
 	u->target_ops = ops;
 	u->target = args->target;
+	u->node = node;
 	if ((node->ops->get_reg(node->context, 0U, &u->base, &size) != 0) || (size < 0x200U)) {
 		fprintf(stderr, "PL011 %s: needs a reg of at least 0x200 bytes\n", node->path);
 		free(u);
@@ -464,6 +558,42 @@ static void pl011_destroy(void *instance)
 	free(u);
 }
 
+/* The rate of UARTCLK, from the Devicetree; 0 when it does not tell */
+static uint64 uart_clock(const AthrillDeviceNode *node, const AthrillDeviceConnectArgs *args)
+{
+	uint32 of_node;
+	uint64 of_clock;
+
+	if ((node->ops->get_u32 != NULL) && (node->ops->get_u32(node->context, "clock-frequency", 0U, &of_node) == 0)) {
+		return of_node;
+	}
+	return (args->resources->get_fixed_clock(args->context, 0U, &of_clock) == 0) ? of_clock : 0U;
+}
+
+/* The bus of athrill,bus, when there is one; -1 when it cannot be used. */
+static sint32 connect_bus(Pl011 *u, const AthrillDeviceConnectArgs *args)
+{
+	sint32 connected;
+
+	if ((args->resources->struct_size < sizeof(AthrillDeviceResourceOps)) || (args->resources->bus_connect == NULL)) {
+		return 0;
+	}
+	connected = args->resources->bus_connect(args->context, ATHRILL_DEVICE_BUS_SERIAL, &bus_listener, u);
+	if (connected != 1) {
+		return connected;
+	}
+	u->uart_clock_hz = uart_clock(u->node, args);
+	if (u->uart_clock_hz == 0U) {
+		fprintf(stderr, "ERROR: PL011 %s: on a bus it needs a clock-frequency, its own or that of its first clock\n",
+			u->node->path);
+		return -1;
+	}
+	u->resources = args->resources;
+	u->context = args->context;
+	u->on_bus = TRUE;
+	return 0;
+}
+
 static sint32 pl011_connect(void *instance, const AthrillDeviceConnectArgs *args)
 {
 	Pl011 *u = instance;
@@ -471,7 +601,10 @@ static sint32 pl011_connect(void *instance, const AthrillDeviceConnectArgs *args
 	if (args->resources->get_interrupt(args->context, NULL, 0U, &u->irq) != 0) {
 		return -1;
 	}
-	if ((args->resources->struct_size >= sizeof(AthrillDeviceResourceOps)) &&
+	if (connect_bus(u, args) != 0) {
+		return -1;
+	}
+	if (!u->on_bus && (args->resources->struct_size >= sizeof(AthrillDeviceResourceOps)) &&
 	    (args->resources->console_listen != NULL)) {
 		(void)args->resources->console_listen(args->context, 0U, receive, u);
 	}
@@ -539,7 +672,7 @@ static sint32 open_file(Pl011 *u)
 		u->file = NULL;
 	}
 	u->prompt_length = 0U;
-	if (path == NULL) {
+	if ((path == NULL) || u->on_bus) {
 		return 0;
 	}
 	if ((prompt != NULL) && (set_prompt(u, prompt) != 0)) {
@@ -569,6 +702,8 @@ static sint32 pl011_reset(void *instance)
 	u->dmacr = 0U;
 	u->rsr = 0U;
 	u->overrun = FALSE;
+	u->bus_receiving = FALSE;	/* the runtime has reset the port */
+	u->bus_warned = FALSE;
 	empty_fifo(u);
 	memset(u->sent, 0, sizeof(u->sent));
 	if (open_file(u) != 0) {

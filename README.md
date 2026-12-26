@@ -69,8 +69,8 @@ Nothing depends on wall-clock time.
 A second build of the device can run the Hakoniwa Drone aircraft inside the Athrill process instead, with the
 same flight and no second process: see the design, [docs/in-process-aircraft.md](docs/in-process-aircraft.md).
 
-Devices of different machines in one process will talk over a communication bus with virtual time. It is
-built for serial lines, but no device uses it yet: [docs/device-bus.md](docs/device-bus.md).
+Devices of different machines in one process talk over a communication bus with virtual time. The UARTs of
+the STM32 and of Arm use it: [docs/device-bus.md](docs/device-bus.md).
 
 ## Layout
 
