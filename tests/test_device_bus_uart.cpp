@@ -10,6 +10,7 @@
 #include <functional>
 #include <map>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include <dlfcn.h>
@@ -338,6 +339,8 @@ AthrillDeviceBus *create_bus(uint64_t cycle_us, uint64_t delay_us)
 	return bus;
 }
 
+enum class Order { stm32_first, arm_first, threads };
+
 struct Pair {
 	uint64_t cycle_us;
 	AthrillDeviceBus *bus;
@@ -353,13 +356,20 @@ struct Pair {
 		arm.configure();
 	}
 	~Pair() { module->destroy(bus); }
-	// arm_first: the order in which the host runs the machines must not matter.
-	void run(uint64_t until_us, bool arm_first = false)
+	// The order in which the host runs the machines must not matter, nor whether they run at the same time.
+	void run(uint64_t until_us, Order order = Order::stm32_first)
 	{
 		while (boundary < until_us * US) {
 			boundary += cycle_us * US;
-			(arm_first ? arm : stm32).run_to(boundary);
-			(arm_first ? stm32 : arm).run_to(boundary);
+			if (order == Order::threads) {
+				std::thread other([this] { arm.run_to(boundary); });
+
+				stm32.run_to(boundary);
+				other.join();
+			} else {
+				(order == Order::arm_first ? arm : stm32).run_to(boundary);
+				(order == Order::arm_first ? stm32 : arm).run_to(boundary);
+			}
 			module->work(bus, {boundary});
 		}
 	}
@@ -380,7 +390,7 @@ void test_one()
 }
 
 // Both ends send without a pause. Every character arrives at its own clock.
-void stream(uint64_t cycle_us, uint64_t delay_us, bool arm_first)
+void stream(uint64_t cycle_us, uint64_t delay_us, Order order)
 {
 	Pair pair(cycle_us, delay_us);
 	std::string down;
@@ -392,7 +402,7 @@ void stream(uint64_t cycle_us, uint64_t delay_us, bool arm_first)
 	}
 	pair.stm32.to_send = down;
 	pair.arm.to_send = up;
-	pair.run(30000, arm_first);
+	pair.run(30000, order);
 	TEST_CHECK(pair.arm.text() == down);
 	TEST_CHECK(pair.stm32.text() == up);
 	for (uint64_t i = 0; i < down.size(); i++) {
@@ -409,10 +419,11 @@ void stream(uint64_t cycle_us, uint64_t delay_us, bool arm_first)
 
 void test_stream()
 {
-	stream(1000, 1000, false);
-	stream(1000, 1000, true);
-	stream(500, 2000, false);
-	stream(10, 0, false);			// the cycle is shorter than a character: exact without a delay (DB-29)
+	stream(1000, 1000, Order::stm32_first);
+	stream(1000, 1000, Order::arm_first);
+	stream(1000, 1000, Order::threads);
+	stream(500, 2000, Order::stm32_first);
+	stream(10, 0, Order::stm32_first);			// the cycle is shorter than a character: exact without a delay (DB-29)
 }
 
 // A receiver with another speed or format reads nothing, as on a real line, and says so.
