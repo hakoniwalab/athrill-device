@@ -35,6 +35,7 @@
  * SPDX-License-Identifier: MIT
  */
 #include "stm32_sdmmc_internal.h"
+#include "tick_request.h"
 #include "athrill_clock_rate.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -433,6 +434,10 @@ static void f7_tick(SdmmcType *sd, uint64 now, AthrillDeviceTickResult *result)
 	if ((sd->asserted != 0U) && !stm32_sdmmc_irq_active(&sd->host)) {
 		stm32_sdmmc_raise(&sd->host);
 	}
+	if (sd->asserted == 0U) {
+		/* only the end of the transfer does anything; a register access asks for a tick */
+		result->contract = ATHRILL_DEVICE_TICK_DEADLINE;
+	}
 	if (sd->done_at != 0U) {
 		until = (sd->done_at > sd->now) ? (sd->done_at - sd->now) : 1U;
 		if (until < result->next_event_interval) {
@@ -569,6 +574,7 @@ static sint32 sdmmc_read(void *instance, uint64 address, uint32 size, uint64 *re
 	}
 	/* STA, FIFO: the next instruction must see the effect */
 	host_of(m)->target_ops->end_batch(host_of(m)->target);
+	athrill_model_request_tick(m->f7.resources, m->f7.context);
 	offset = ((uint32)address - m->base) & ~3U;
 	value = m->h7 ? stm32h7_sdmmc_read(m->h7_half, offset) : f7_read(&m->f7, offset);
 	*result = value >> (8U * (((uint32)address - m->base) & 3U));
@@ -585,6 +591,7 @@ static sint32 sdmmc_write(void *instance, uint64 address, uint32 size, uint64 in
 		return -1;
 	}
 	host_of(m)->target_ops->end_batch(host_of(m)->target);
+	athrill_model_request_tick(m->f7.resources, m->f7.context);
 	offset = ((uint32)address - m->base) & ~3U;
 	shift = 8U * (((uint32)address - m->base) & 3U);
 	mask = ((size >= 4U) ? 0xFFFFFFFFU : ((1U << (8U * size)) - 1U)) << shift;
