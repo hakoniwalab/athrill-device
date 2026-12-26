@@ -731,7 +731,7 @@ static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 				}
 			}
 #endif
-#ifdef HAKO_SENSOR_DEVICE_GAZEBO
+#if defined(HAKO_SENSOR_DEVICE_GAZEBO) || defined(HAKO_SENSOR_DEVICE_PHYSICS)
 			/* Hakoniwa's output belongs to a process that is one Hakoniwa asset. */
 			if (host_u32(model, ATHRILL_DEVICE_INDEPENDENT_HOST_VALUE, 0U) != 0U &&
 			    host_value(model, "HAKO_SENSOR_DEVICE_PUBLISH_ASSET") != NULL) {
@@ -1188,9 +1188,9 @@ ATHRILL_PLUGIN_EXPORT const AthrillDevicePlugin athrill_device_plugin_v1 = {
 	"hakoniwa-sensor-device", "2", registrations, 3U
 };
 
-#if defined(HAKO_SENSOR_DEVICE_DRONE) || defined(HAKO_SENSOR_DEVICE_GAZEBO)
-/* Optional plugin entry points, independent of the ABI 1.x structures. The Gazebo link has
- * one vehicle for the process: it may belong to any one of the machines. */
+#if defined(HAKO_SENSOR_DEVICE_DRONE) || defined(HAKO_SENSOR_DEVICE_GAZEBO) || defined(HAKO_SENSOR_DEVICE_PHYSICS)
+/* Optional plugin entry points, independent of the ABI 1.x structures. The Gazebo link and the
+ * link to an IPhysics have one vehicle for the process: it may belong to any one of the machines. */
 ATHRILL_PLUGIN_EXPORT const uint32 athrill_device_plugin_multi_instance_v1 = 1U;
 ATHRILL_PLUGIN_EXPORT const uint32 athrill_device_plugin_process_state_v1 = 1U;
 #endif

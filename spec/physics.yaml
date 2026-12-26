@@ -1,0 +1,36 @@
+- id: ADV-PHYSICS-001
+  statement: One advance of the sensor device takes the physics one step on with the last commands of the motors, and then lets every sensor measure the true motion that this step left. The vibration goes to the inertial sensors only, once. A second advance before the sample is read takes no step.
+  source:
+    devicetree: hakoniwa,sensor-device and hakoniwa,sensor-instance
+    manual: docs/physics-interface.md, One step
+  scope: Every physics gives the sensors the same order of events.
+  verification: unit
+  applies_to: physics
+  tests:
+  - id: ADV-PHYSICS-001.T1
+    stimulus: Drive a made-up physics, whose acceleration is its last command plus the number of its steps and which has a vibration, through the sensor device's link with an IMU that repeats the truth.
+    expect: Every sample is the acceleration of its own step with the last command, plus the vibration once; the pose is without it; one step is made for each sample, and the time goes on by a step.
+- id: ADV-PHYSICS-002
+  statement: A failed step of the physics is final. No later sample comes, the physics is not stepped again, and the link's state gives the reason. A value that the physics does not have is reported as missing.
+  source:
+    devicetree: hakoniwa,sensor-device
+    manual: docs/physics-interface.md, Rules
+  scope: A run never goes on with old or made-up values.
+  verification: unit
+  applies_to: physics
+  tests:
+  - id: ADV-PHYSICS-002.T1
+    stimulus: Let the third step of the physics fail, advance twice more, and read the state of a motor from a physics without one.
+    expect: The state is failed with the physics' own reason, no step follows, and there is no motor state.
+- id: ADV-PHYSICS-003
+  statement: Start-up stops with the reason when there are no sensor instances, the physics cannot be created, it has no body named vehicle, or its step is not whole microseconds.
+  source:
+    devicetree: hakoniwa,sensor-device
+    manual: docs/physics-interface.md, Rules
+  scope: A physics that does not fit is refused before the firmware starts.
+  verification: unit
+  applies_to: physics
+  tests:
+  - id: ADV-PHYSICS-003.T1
+    stimulus: Start the link without a sensors file, and with physics that fail to open, have no vehicle, and have a step of 1500 ns.
+    expect: Every start-up fails with an error that names the reason.
