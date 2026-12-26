@@ -76,8 +76,8 @@ HAKO_SENSOR_DEVICE_SENSORS /path/to/sensors.json
 It takes one vehicle for the process, which may belong to any one of several machines. `HAKO_SENSOR_DEVICE_TRUTH_LOG` is
 not available.
 
-A LiDAR sees the MuJoCo model of the airframe (`modelPath` in its configuration). It was tried on macOS; it is built
-for Linux too, but was not tried there, and Windows has it not yet:
+A LiDAR sees the MuJoCo model of the airframe (`modelPath` in its configuration). It was tried on macOS. On
+Linux it is switched on, but was neither built nor tried yet. Windows does not have it yet:
 
 - Its implementation is a library that brings rays for MuJoCo, listed in `implementations`. All LiDARs are of the same one.
 - Obstacles are geoms of the model's `<worldbody>`, for example
