@@ -167,9 +167,16 @@
 &i2c1 { status = "okay"; };
 &i2c2 { status = "okay"; };
 
-/* V6C00 internal barometer and magnetometer are on I2C4. */
+/* V6C00 internal devices are on I2C4. */
 &i2c4 {
 	status = "okay";
+
+	/* 24LC64 on the IMU board, PX4 v1.17.0 boards/px4/fmu-v6c/src/mtd.cpp */
+	imu_eeprom: eeprom@50 {
+		compatible = "microchip,24lc64";
+		reg = <0x50>;
+		athrill,eeprom = "imu";
+	};
 
 	barometer: pressure@77 {
 		compatible = "meas,ms5611";

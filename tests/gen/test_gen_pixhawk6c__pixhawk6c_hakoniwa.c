@@ -120,6 +120,7 @@ typedef struct {
 	float32 actuator_values[16];
 	uint32 actuator_count;
 	uint64 next_handle;
+	uint64 now;
 } TestTarget;
 
 static TestTarget target;
@@ -189,7 +190,7 @@ static std_bool irq_is_active(void *context, AthrillDeviceIrqLine line)
 		if (value->irqs[index].line.value == line.value) return value->irqs[index].asserted;
 	return FALSE;
 }
-static uint64 time_now(void *context) { (void)context; return 0U; }
+static uint64 time_now(void *context) { return ((TestTarget *)context)->now; }
 static uint64 time_frequency(void *context) { (void)context; return 480000000U; }
 static sint32 clock_frequency(void *context, AthrillDeviceNodeId node,
 	const char *name, uint64 *frequency)
@@ -445,6 +446,7 @@ static const char *const target_compatibles[] = {
 	"invensense,icm4268x",
 	"isentek,ist8310",
 	"meas,ms5611",
+	"microchip,24lc64",
 	"mmio-sram",
 	"simple-bus",
 	"soc-nv-flash",
@@ -1101,6 +1103,66 @@ static sint32 i2c_command_read(uint32 index, uint8 command, uint8 *data, uint32 
 static sint32 i2c_register_read(uint32 index, uint8 address, uint8 *value)
 { return i2c_command_read(index, address, value, 1U); }
 
+/* [ADV-CHIP-24LC64-001] The controller owns the native binding. */
+static sint32 native_eeprom_transfer(const I2cBinding *binding,
+	AthrillDeviceI2cMessage *messages, uint32 count)
+{
+	uint64 base = binding->native_base;
+	uint32 i;
+	for (i = 0U; i < count; i++) {
+		AthrillDeviceI2cMessage *message = &messages[i];
+		uint32 cr2 = ((uint32)binding->address << 1) | (message->size << 16) | (1U << 13);
+		uint32 at;
+		uint32 isr;
+		if (message->read) cr2 |= 1U << 10;
+		if (message->stop) cr2 |= 1U << 25;
+		if (mmio_write32(base + NI2C_CR2, cr2) != 0) return -1;
+		for (at = 0U; at < message->size; at++) {
+			if (mmio_read32(base + NI2C_ISR, &isr) != 0) return -1;
+			if (message->read) {
+				uint32 value;
+				if ((isr & (1U << 2)) == 0U ||
+				    mmio_read32(base + NI2C_RXDR, &value) != 0) return -1;
+				message->data[at] = (uint8)value;
+			} else {
+				if ((isr & (1U << 1)) == 0U ||
+				    mmio_write32(base + NI2C_TXDR, message->data[at]) != 0) return -1;
+			}
+		}
+		if (mmio_read32(base + NI2C_ISR, &isr) != 0) return -1;
+		if (message->stop) {
+			if ((isr & (1U << 5)) == 0U ||
+			    mmio_write32(base + NI2C_ICR, 1U << 5) != 0) return -1;
+		} else if ((isr & (1U << 6)) == 0U) {
+			return -1;
+		}
+	}
+	return 0;
+}
+
+static sint32 eeprom_transfer(const I2cBinding *binding,
+	AthrillDeviceI2cMessage *messages, uint32 count)
+{
+	if (binding->native_base != 0U) return native_eeprom_transfer(binding, messages, count);
+	if (binding->ops->transfer == NULL) return -1;
+	return binding->ops->transfer(binding->instance, messages, count);
+}
+
+static sint32 eeprom_byte(uint32 index, uint16 address, uint8 data, uint8 *value)
+{
+	const I2cBinding *binding = &target.i2c_bindings[index];
+	uint8 bytes[] = { (uint8)(address >> 8), (uint8)address, data };
+	AthrillDeviceI2cMessage write = { bytes, 3U, FALSE, TRUE };
+	AthrillDeviceI2cMessage read[] = {
+		{ bytes, 2U, FALSE, FALSE },
+		{ value, 1U, TRUE, TRUE },
+	};
+	if (eeprom_transfer(binding, &write, 1U) != 0) return -1;
+	target.now += time_frequency(&target) * 5U / 1000U;
+	return eeprom_transfer(binding, read, 2U);
+}
+
+
 static uint8 ms5611_crc4(uint16 *prom)
 {
 	uint16 remainder = 0U, saved = prom[7];
@@ -1423,9 +1485,20 @@ static int case_pixhawk6c__pixhawk6c_hakoniwa__soc__i2c_58001c00__ADV_I2C_002_T1
 {
 	uint32 index;
 	CHECK(build_board() == 0);
-	CHECK(count_i2c_bindings("/soc/i2c@58001c00") == 2U);
+	CHECK(count_i2c_bindings("/soc/i2c@58001c00") == 3U);
+	CHECK(find_i2c_binding("/soc/i2c@58001c00", 80U) < target.i2c_binding_count);
 	CHECK(find_i2c_binding("/soc/i2c@58001c00", 119U) < target.i2c_binding_count);
 	CHECK(find_i2c_binding("/soc/i2c@58001c00", 12U) < target.i2c_binding_count);
+	destroy_board();
+	return 0;
+}
+
+static int case_pixhawk6c__pixhawk6c_hakoniwa__soc__i2c_58001c00__eeprom_50__ADV_I2C_001_T1(void)
+{
+	uint32 index;
+	CHECK(build_board() == 0);
+	index = find_i2c_binding("/soc/i2c@58001c00", 80U);
+	CHECK(index < target.i2c_binding_count);
 	destroy_board();
 	return 0;
 }
@@ -1646,7 +1719,7 @@ static int case_pixhawk6c__pixhawk6c_hakoniwa__root__ADV_DT_002_T1(void)
 {
 	uint32 index;
 	CHECK(build_board() == 0);
-	CHECK(count_lines(captured_stderr, "DEVICE_MODEL path=") == 84U);
+	CHECK(count_lines(captured_stderr, "DEVICE_MODEL path=") == 85U);
 	CHECK(count_model_path(captured_stderr, "/") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc/timers@40000000") == 1U);
@@ -1692,6 +1765,7 @@ static int case_pixhawk6c__pixhawk6c_hakoniwa__root__ADV_DT_002_T1(void)
 	CHECK(count_model_path(captured_stderr, "/soc/flash-controller@52002000/flash@8000000") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc/interrupt-controller@58000000") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc/i2c@58001c00") == 1U);
+	CHECK(count_model_path(captured_stderr, "/soc/i2c@58001c00/eeprom@50") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc/i2c@58001c00/pressure@77") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc/i2c@58001c00/magnetometer@c") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc/rtc@58004000") == 1U);
@@ -3110,6 +3184,19 @@ static int case_pixhawk6c__pixhawk6c_hakoniwa__soc__spi_40013000__imu_2__ADV_CHI
 	return 0;
 }
 
+static int case_pixhawk6c__pixhawk6c_hakoniwa__soc__i2c_58001c00__eeprom_50__ADV_CHIP_24LC64_001_T1(void)
+{
+	uint32 index;
+	CHECK(build_board() == 0);
+	uint8 value;
+	index = find_i2c_binding("/soc/i2c@58001c00", 80U);
+	CHECK(index < target.i2c_binding_count);
+	CHECK(eeprom_byte(index, 0U, 0xA5U, &value) == 0);
+	CHECK(value == 0xA5U);
+	destroy_board();
+	return 0;
+}
+
 static int case_pixhawk6c__pixhawk6c_hakoniwa__soc__i2c_58001c00__pressure_77__ADV_CHIP_MS5611_001_T1(void)
 {
 	uint32 index;
@@ -3152,6 +3239,7 @@ int main(int argc, char **argv)
 	if (strcmp(argv[1], "pixhawk6c__pixhawk6c-hakoniwa__soc__i2c@40005400__ADV-I2C-002.T1") == 0) return case_pixhawk6c__pixhawk6c_hakoniwa__soc__i2c_40005400__ADV_I2C_002_T1();
 	if (strcmp(argv[1], "pixhawk6c__pixhawk6c-hakoniwa__soc__i2c@40005800__ADV-I2C-002.T1") == 0) return case_pixhawk6c__pixhawk6c_hakoniwa__soc__i2c_40005800__ADV_I2C_002_T1();
 	if (strcmp(argv[1], "pixhawk6c__pixhawk6c-hakoniwa__soc__i2c@58001c00__ADV-I2C-002.T1") == 0) return case_pixhawk6c__pixhawk6c_hakoniwa__soc__i2c_58001c00__ADV_I2C_002_T1();
+	if (strcmp(argv[1], "pixhawk6c__pixhawk6c-hakoniwa__soc__i2c@58001c00__eeprom@50__ADV-I2C-001.T1") == 0) return case_pixhawk6c__pixhawk6c_hakoniwa__soc__i2c_58001c00__eeprom_50__ADV_I2C_001_T1();
 	if (strcmp(argv[1], "pixhawk6c__pixhawk6c-hakoniwa__soc__i2c@58001c00__pressure@77__ADV-I2C-001.T1") == 0) return case_pixhawk6c__pixhawk6c_hakoniwa__soc__i2c_58001c00__pressure_77__ADV_I2C_001_T1();
 	if (strcmp(argv[1], "pixhawk6c__pixhawk6c-hakoniwa__soc__i2c@58001c00__magnetometer@c__ADV-I2C-001.T1") == 0) return case_pixhawk6c__pixhawk6c_hakoniwa__soc__i2c_58001c00__magnetometer_c__ADV_I2C_001_T1();
 	if (strcmp(argv[1], "pixhawk6c__pixhawk6c-hakoniwa__soc__serial@40004400__ADV-UART-002.T1") == 0) return case_pixhawk6c__pixhawk6c_hakoniwa__soc__serial_40004400__ADV_UART_002_T1();
@@ -3277,6 +3365,7 @@ int main(int argc, char **argv)
 	if (strcmp(argv[1], "pixhawk6c__pixhawk6c-hakoniwa__soc__spi@40013000__accelerometer@0__ADV-CHIP-BMI055A-001.T1") == 0) return case_pixhawk6c__pixhawk6c_hakoniwa__soc__spi_40013000__accelerometer_0__ADV_CHIP_BMI055A_001_T1();
 	if (strcmp(argv[1], "pixhawk6c__pixhawk6c-hakoniwa__soc__spi@40013000__gyroscope@1__ADV-CHIP-BMI055G-001.T1") == 0) return case_pixhawk6c__pixhawk6c_hakoniwa__soc__spi_40013000__gyroscope_1__ADV_CHIP_BMI055G_001_T1();
 	if (strcmp(argv[1], "pixhawk6c__pixhawk6c-hakoniwa__soc__spi@40013000__imu@2__ADV-CHIP-ICM42688-001.T1") == 0) return case_pixhawk6c__pixhawk6c_hakoniwa__soc__spi_40013000__imu_2__ADV_CHIP_ICM42688_001_T1();
+	if (strcmp(argv[1], "pixhawk6c__pixhawk6c-hakoniwa__soc__i2c@58001c00__eeprom@50__ADV-CHIP-24LC64-001.T1") == 0) return case_pixhawk6c__pixhawk6c_hakoniwa__soc__i2c_58001c00__eeprom_50__ADV_CHIP_24LC64_001_T1();
 	if (strcmp(argv[1], "pixhawk6c__pixhawk6c-hakoniwa__soc__i2c@58001c00__pressure@77__ADV-CHIP-MS5611-001.T1") == 0) return case_pixhawk6c__pixhawk6c_hakoniwa__soc__i2c_58001c00__pressure_77__ADV_CHIP_MS5611_001_T1();
 	if (strcmp(argv[1], "pixhawk6c__pixhawk6c-hakoniwa__soc__i2c@58001c00__magnetometer@c__ADV-CHIP-IST8310-001.T1") == 0) return case_pixhawk6c__pixhawk6c_hakoniwa__soc__i2c_58001c00__magnetometer_c__ADV_CHIP_IST8310_001_T1();
 	fprintf(stderr, "unknown generated trace case: %s\n", argv[1]);

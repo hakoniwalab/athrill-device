@@ -699,3 +699,108 @@
       period 0 and a system id 256.
     expect: Silent with the next event at 50.5 ms, then the host file's x 3; system id 42 in the header and the next
       setpoint 20 ms on; each of the six is refused.
+- id: ADV-CHIP-24LC64-001
+  statement: The chip acknowledges its bus address and returns 0xA5 at word address 0 after writing that byte and waiting 5 ms.
+  source:
+    devicetree: microchip,24lc64 reg
+    manual: Microchip DS20001189V sections 5.0, 6.1, 7.0, 8.2 and parameter 17
+  scope: Board probe and readback at the configured I2C address.
+  verification: generated
+  applies_to: chip:microchip,24lc64
+  tests:
+  - id: ADV-CHIP-24LC64-001.T1
+    stimulus: Address the node for writing, send 00 00 A5, issue STOP, wait 5 ms and perform a random read at 0.
+    expect: The node acknowledges and the read returns 0xA5.
+- id: ADV-CHIP-24LC64-002
+  statement: A byte write changes only the location selected by the low 13 bits of the two address bytes sent high byte first.
+  source:
+    devicetree: microchip,24lc64 reg
+    manual: Microchip DS20001189V sections 5.0, 6.1 and 8.2
+  scope: Access to individual settings in the 8192-byte array.
+  verification: unit
+  applies_to: chip:microchip,24lc64
+  tests:
+  - id: ADV-CHIP-24LC64-002.T1
+    stimulus: Validate reg 0x4F through 0x58, write 0xA5 at 0x1234 on a fresh chip and read back by random and sequential reads.
+    expect: Only 0x50 through 0x57 validate and only 0x1234 reads 0xA5, with 0xFF elsewhere.
+  - id: ADV-CHIP-24LC64-002.T2
+    stimulus: Write 0x5A at 0xF234 and read three bytes at 0x1233 and 0xF233.
+    expect: Both reads return FF 5A FF.
+- id: ADV-CHIP-24LC64-003
+  statement: A page write wraps within its 32-byte page and retains the last byte sent to each location.
+  source:
+    devicetree: microchip,24lc64
+    manual: Microchip DS20001189V sections 4.0 and 6.2
+  scope: Block writes across a page boundary.
+  verification: unit
+  applies_to: chip:microchip,24lc64
+  tests:
+  - id: ADV-CHIP-24LC64-003.T1
+    stimulus: Fill three pages from 0x100 with 0x11, 0x22 and 0x33 respectively, then write A0 A1 A2 A3 at 0x13E.
+    expect: 0x13E through 0x13F hold A0 A1 and 0x120 through 0x121 hold A2 A3, with every other byte of all three pages preserved.
+  - id: ADV-CHIP-24LC64-003.T2
+    stimulus: Start with the same three pages and send 0x00 through 0x23 in one write at 0x13E.
+    expect: The middle page holds 0x22, 0x23, then 0x04 through 0x21 in order, with both adjacent pages preserved.
+- id: ADV-CHIP-24LC64-004
+  statement: Reads advance the persistent address pointer across the full array, starting at the next location after the previous read or page write.
+  source:
+    devicetree: microchip,24lc64
+    manual: Microchip DS20001189V sections 6.1, 6.2 and 8.1 through 8.3
+  scope: Sequential and current-address access.
+  verification: unit
+  applies_to: chip:microchip,24lc64
+  tests:
+  - id: ADV-CHIP-24LC64-004.T1
+    stimulus: Write 0x7E at 0x1FFF and 0x81 at 0, then read four bytes from 0x1FFE.
+    expect: FF 7E 81 FF.
+  - id: ADV-CHIP-24LC64-004.T2
+    stimulus: Write 0x11 and 0x22 at 0x120 and 0x121, then 0x33 at 0x13F, and perform two current-address reads.
+    expect: The first read returns 0x11 after the page wrap and the second returns 0x22.
+- id: ADV-CHIP-24LC64-005
+  statement: Only STOP after a data byte commits a write and starts a 5 ms interval in which neither read nor write addresses receive an acknowledge.
+  source:
+    devicetree: microchip,24lc64
+    manual: Microchip DS20001189V sections 4.5, 6.1, 6.2, 7.0, 8.2 and parameter 17
+  scope: Write completion polling and repeated START handling.
+  verification: unit
+  applies_to: chip:microchip,24lc64
+  tests:
+  - id: ADV-CHIP-24LC64-005.T1
+    stimulus: At 480 MHz with 0x77 at 0x102, delay STOP after writing 0x42 at 0x101, then poll both directions immediately, 2399999 ticks later and at 2400000 ticks.
+    expect: Both directions receive NACK before the deadline and ACK at it, a rejected message returns -1, the current address stays at 0x102, and 0x100 through 0x103 hold FF 42 77 FF.
+  - id: ADV-CHIP-24LC64-005.T2
+    stimulus: Set the pointer to 0x102 with an address-only write, then send just a high byte before STOP or repeated START and read immediately.
+    expect: No busy interval follows either write and the single byte leaves the pointer unchanged.
+  - id: ADV-CHIP-24LC64-005.T3
+    stimulus: Send a replacement byte at 0x101 and repeat START for a read or a new write before STOP, using both byte and message operations.
+    expect: The replacement is discarded, the pointer advances to 0x102, and the next START acknowledges immediately.
+- id: ADV-CHIP-24LC64-006
+  statement: A valid athrill,eeprom name selects an optional 8192-byte host image that retains committed writes across resets and restarts.
+  source:
+    devicetree: microchip,24lc64 athrill,eeprom and host value DEVICE_CONFIG_EEPROM_<name>
+    manual: Microchip DS20001189V sections 5.0 and 6.2 (array size and write boundaries), docs/configuration.md (I2C EEPROM)
+  scope: Persistent settings and separate images for multiple chips.
+  verification: unit
+  applies_to: chip:microchip,24lc64
+  tests:
+  - id: ADV-CHIP-24LC64-006.T1
+    stimulus: Open a missing image, write at 0 and 0x101, inspect the file at STOP, reset during the cycle and recreate the device.
+    expect: The new image contains 8192 bytes of 0xFF, each write appears at STOP, reset clears busy and selects 0, and both values survive recreation.
+  - id: ADV-CHIP-24LC64-006.T2
+    stimulus: Use two names with empty files and write different bytes at the same location, then reopen both images.
+    expect: Each chip reads its own byte and the rest of each image stays at 0xFF.
+  - id: ADV-CHIP-24LC64-006.T3
+    stimulus: Try short and long images, a path below a regular file and invalid names.
+    expect: Creation returns -1 and the existing files retain their exact lengths and contents.
+- id: ADV-CHIP-24LC64-007
+  statement: The STM32 I2C controller signals NACKF and STOPF on a busy EEPROM and accepts the same START when the write cycle ends.
+  source:
+    devicetree: microchip,24lc64 reg under st,stm32-i2c-v2
+    manual: Microchip DS20001189V sections 6.1, 7.0 and 8.2, STM32 I2C ISR and ICR
+  scope: Firmware polling and readback through the controller registers.
+  verification: unit
+  applies_to: chip:microchip,24lc64
+  tests:
+  - id: ADV-CHIP-24LC64-007.T1
+    stimulus: Write 0xA5 at 0x1234 with AUTOEND, try to set the read address one tick before 5 ms, clear the flags and retry at 5 ms.
+    expect: The first attempt sets NACKF and STOPF and clears BUSY, the retry sets TXIS and a repeated START reads FF A5 FF from 0x1233.

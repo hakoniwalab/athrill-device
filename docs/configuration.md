@@ -134,6 +134,26 @@ Each queue notification completes all pending requests at the current virtual
 time. Host I/O can take time on the host. Athrill adds no virtual disk delay
 and schedules no disk events.
 
+## I2C EEPROM
+
+For a `microchip,24lc64` node, set `reg` to a 7-bit I2C address from
+`0x50` through `0x57`. To keep the contents across runs, set
+`athrill,eeprom = "settings"` on the node and add this line to `device_config.txt`.
+
+```text
+DEVICE_CONFIG_EEPROM_settings settings.bin
+```
+
+Use 1 to 16 letters, digits or underscores for the name. Without the property
+or its matching `DEVICE_CONFIG_EEPROM_<name>` key, the chip starts in memory
+with every byte set to `0xFF`. A missing or empty file gets the same initial
+contents. An existing image must be readable, writable and exactly 8192 bytes.
+
+Writes wrap within a 32-byte page. STOP commits the page to memory and the
+configured file. The chip then declines read and write requests for 5 ms of
+target time. A reset keeps the contents, clears the write cycle and returns
+the address pointer to zero.
+
 ## STM32 UART host links
 
 Configure a UART link in `device_config.txt`. Use the STM32 UART or USART
