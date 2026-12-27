@@ -53,6 +53,10 @@ add_library(athrill_device STATIC
   src/models/bcm2835_spi.c
   src/models/bcm2835_i2c.c
   src/models/bcm2835_pwm.c
+  src/models/bcm2835_mailbox.c
+  src/models/bcm2835_dma.c
+  src/models/bcm2835_sdhost.c
+  src/models/w5500.c
   src/models/raspimouse_pulse_counter.c
   src/models/mcp3204.c
   src/models/raspimouse_light_sensors.c
@@ -524,6 +528,21 @@ if(BUILD_TESTING)
   target_include_directories(test_bcm2835_pwm PRIVATE src/models)
   target_link_libraries(test_bcm2835_pwm PRIVATE athrill_device)
   add_test(NAME bcm2835-pwm COMMAND test_bcm2835_pwm)
+  add_executable(test_bcm2835_mailbox tests/test_bcm2835_mailbox.c)
+  target_compile_definitions(test_bcm2835_mailbox PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_include_directories(test_bcm2835_mailbox PRIVATE src/models)
+  target_link_libraries(test_bcm2835_mailbox PRIVATE athrill_device)
+  add_test(NAME bcm2835-mailbox COMMAND test_bcm2835_mailbox)
+  add_executable(test_bcm2835_sdhost tests/test_bcm2835_sdhost.c)
+  target_compile_definitions(test_bcm2835_sdhost PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_include_directories(test_bcm2835_sdhost PRIVATE src/models)
+  target_link_libraries(test_bcm2835_sdhost PRIVATE athrill_device)
+  add_test(NAME bcm2835-sdhost COMMAND test_bcm2835_sdhost)
+  add_executable(test_w5500 tests/test_w5500.c)
+  target_compile_definitions(test_w5500 PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_include_directories(test_w5500 PRIVATE src/models src/net)
+  target_link_libraries(test_w5500 PRIVATE athrill_device)
+  add_test(NAME w5500 COMMAND test_w5500)
   add_executable(test_raspimouse_sensors tests/test_raspimouse_sensors.c)
   target_compile_definitions(test_raspimouse_sensors PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
   target_include_directories(test_raspimouse_sensors PRIVATE src/models)

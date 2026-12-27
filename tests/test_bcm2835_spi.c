@@ -19,6 +19,7 @@
 #define DC 0x14U
 #define TA 0x80U
 #define CLEAR 0x30U
+#define DMAEN 0x100U
 #define INTD 0x200U
 #define INTR 0x400U
 #define DONE 0x10000U
@@ -276,8 +277,104 @@ static void test_bad_accesses(void)
 	TEST_CHECK(m->mmio->write(dev, BASE - 4U, 4U, 0U) != 0);
 }
 
+/* With DMA: the requests, answered at once like the DMA controller does when `answering` */
+static std_bool request[2];			/* 0: tx, 1: rx */
+static std_bool answering;
+static uint32 sent, received;			/* bytes */
+static uint32 length;
+
+static sint32 get_u32(void *c, const char *name, uint32 index, uint32 *value)
+{
+	(void)c; (void)index;
+	*value = 0U;
+	return (strcmp(name, "dmas") == 0) ? 0 : -1;
+}
+static uint32 pattern(uint32 at)
+{
+	return (at & 0xFFU) | (((at + 1U) & 0xFFU) << 8) | (((at + 2U) & 0xFFU) << 16) | (((at + 3U) & 0xFFU) << 24);
+}
+static sint32 dma_request(void *c, const char *name, std_bool asserted)
+{
+	uint32 i = (strcmp(name, "tx") == 0) ? 0U : 1U;
+	static std_bool busy[2];
+
+	(void)c;
+	TEST_CHECK(i == 0U || strcmp(name, "rx") == 0);
+	TEST_CHECK(request[i] != asserted);
+	request[i] = asserted;
+	if (!answering || busy[i]) {
+		return 0;
+	}
+	busy[i] = TRUE;
+	while (request[0] && (i == 0U)) {
+		uint32 at = sent;
+		sent += 4U;
+		wr(FIFO, pattern(at));
+	}
+	while (request[1] && (i == 1U)) {
+		uint32 left = length - received;
+		uint32 mask = (left >= 4U) ? 0xFFFFFFFFU : ((1U << (8U * left)) - 1U);
+		uint32 at = received;
+		received += 4U;
+		TEST_CHECK(rd(FIFO) == ((pattern(at) ^ 0x5A5A5A5AU) & mask));
+	}
+	busy[i] = FALSE;
+	return 0;
+}
+
+static void test_dma(void)
+{
+	TEST_CHECK(!request[0] && !request[1]);
+	cs_line(0U, FALSE);
+	chips[0].count = 0U;
+	wr(DLEN, 6U);
+	wr(CS, DMAEN | CLEAR);
+	TEST_CHECK(!request[0]);			/* not active */
+	wr(CS, DMAEN | TA);
+	TEST_CHECK(request[0] && !request[1]);
+	wr(FIFO, 0x04030201U);
+	TEST_CHECK(chips[0].count == 4U && request[0] && request[1]);
+	TEST_CHECK(rd(FIFO) == (0x04030201U ^ 0x5A5A5A5AU) && !request[1]);
+	wr(FIFO, 0xFFFF0605U);				/* only two of them are of the transfer */
+	TEST_CHECK(chips[0].count == 6U && !request[0] && request[1]);
+	TEST_CHECK((rd(CS) & DONE) != 0U);
+	TEST_CHECK(rd(FIFO) == 0x5C5FU && !request[1]);
+	wr(CS, 0U);
+
+	/* what comes back is thrown away with CLEAR_RX, so that the transfer goes on */
+	wr(DLEN, 160U);				/* more than both FIFOs hold */
+	wr(CS, DMAEN | TA);
+	while (request[0]) {
+		wr(FIFO, 0U);
+	}
+	TEST_CHECK(chips[0].count == (6U + 64U) && request[1]);
+	wr(CS, DMAEN | TA | 0x20U);
+	TEST_CHECK(request[0]);
+	while (request[0]) {
+		wr(FIFO, 0U);
+	}
+	TEST_CHECK(chips[0].count == (6U + 128U));
+	wr(CS, DMAEN | TA | 0x20U);
+	TEST_CHECK(chips[0].count == (6U + 160U) && !request[0]);
+	wr(CS, DMAEN | CLEAR);
+	TEST_CHECK(!request[1]);
+
+	/* a whole transfer in the write that starts it */
+	answering = TRUE;
+	length = 1518U;
+	chips[0].count = 0U;
+	wr(DLEN, length);
+	wr(CS, DMAEN | TA);
+	TEST_CHECK(chips[0].count == length && sent == 1520U && received == 1520U);
+	TEST_CHECK((rd(CS) & (DONE | RXD)) == DONE);
+	wr(CS, 0U);
+	cs_line(0U, TRUE);
+	TEST_CHECK(m->reset(dev) == 0 && !request[0] && !request[1]);
+}
+
 int main(void)
 {
+	static AthrillDeviceNodeOps dma_ops;
 	static AthrillDeviceTargetOps target;
 	static AthrillDeviceNode node;
 	static AthrillDeviceResourceOps resources;
@@ -315,6 +412,15 @@ int main(void)
 	test_fifo_levels();
 	test_interrupts();
 	test_bad_accesses();
+	m->destroy(dev);
+
+	dma_ops = node_ops;
+	dma_ops.get_u32 = get_u32;
+	node.ops = &dma_ops;
+	resources.dma_request = dma_request;
+	TEST_CHECK(m->create(&create, &dev) == 0);
+	TEST_CHECK(m->connect(dev, &connect) == 0 && m->reset(dev) == 0);
+	test_dma();
 	m->destroy(dev);
 	printf("test_bcm2835_spi: PASS\n");
 	return 0;

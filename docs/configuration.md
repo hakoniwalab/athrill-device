@@ -47,11 +47,13 @@ The file follows the virtual clock, so each run gets the same input at the same 
 ## Network card
 
 `virtio,mmio` is a network card that Linux and others have a driver for: VIRTIO 1.2's
-device 1, without offloads. Its cable is a TCP connection:
+device 1, without offloads. `wiznet,w5500` is a chip on SPI, for systems that have no
+driver for the former, such as Raspberry Pi OS (there with `dtoverlay=w5500`). The cable
+of either is a TCP connection:
 
 | Key | Meaning |
 | --- | --- |
-| `DEVICE_CONFIG_ETHERNET_TCP_PORT` | Decimal port from 1 through 65535. Athrill listens on `127.0.0.1` and accepts one client at a time; the link is up while one is connected. Without the key the link is always down. |
+| `DEVICE_CONFIG_ETHERNET_TCP_PORT` (`virtio,mmio`), `DEVICE_CONFIG_W5500_TCP_PORT` (`wiznet,w5500`) | Decimal port from 1 through 65535. Athrill listens on `127.0.0.1` and accepts one client at a time; the link is up while one is connected. Without the key the link is always down. |
 
 Each Ethernet frame has its size in front, 4 bytes with the highest first, as with
 QEMU's `-netdev socket`. `tools/ethernet_tap.py` connects a Linux machine, such as a
@@ -66,6 +68,17 @@ docker run --rm --cap-add NET_ADMIN --device /dev/net/tun -v "$PWD/tools:/t:ro" 
 Set `DEBUG_FUNC_REAL_TIME 1` when the other end works in real time: without it, Athrill's
 clock runs ahead of the other end's and timeouts come too early. When a frame arrives
 depends on the host, so runs with a client are not the same as each other.
+
+## SD card
+
+`zephyr,sdmmc-disk` below the SD controller's node is the card:
+
+| Key | Meaning |
+| --- | --- |
+| `DEVICE_CONFIG_SDCARD_IMAGE` | The image of the whole card, of 512 KB or more; what is beyond the last whole 512 KB is not used. What the system writes goes into the file, so give it a copy of an image that you want to keep. Without the key the slot is empty. |
+
+`DEVICE_CONFIG_STM32_SDCARD_IMAGE` is the older name of the key and means the same on
+every board.
 
 ## Virtual disk
 

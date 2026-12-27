@@ -111,6 +111,9 @@ static void drive(uint32 pin, std_bool level)
 	edges[pin](edge_instances[pin], level);
 }
 
+static AthrillDeviceTargetOps target;
+static sint32 (*interrupts)(void *c, const char *name, uint32 index, AthrillDeviceIrqLine *line);
+
 static void make(const char *compatible, sint32 connected)
 {
 	static AthrillDeviceNode node;
@@ -124,6 +127,7 @@ static void make(const char *compatible, sint32 connected)
 	node.ops = &node_ops;
 	memset(&create, 0, sizeof(create));
 	create.node = &node;
+	create.target_ops = &target;
 	TEST_CHECK(m->create(&create, &dev) == 0);
 	resources.struct_size = sizeof(resources);
 	resources.gpio_resolve = gpio_resolve;
@@ -131,6 +135,7 @@ static void make(const char *compatible, sint32 connected)
 	resources.publish_gpio_outputs = publish_gpio_outputs;
 	resources.get_gpio = get_gpio;
 	resources.watch_gpio = watch_gpio;
+	resources.get_interrupt = interrupts;
 	memset(&connect, 0, sizeof(connect));
 	connect.resources = &resources;
 	subscribed = 0U;
@@ -296,6 +301,68 @@ static void test_signals(void)
 	m->destroy(dev);
 }
 
+static uint32 irqs;
+
+static sint32 irq_set(void *t, AthrillDeviceIrqLine line, std_bool asserted)
+{
+	(void)t;
+	TEST_CHECK(((irqs >> line.value) & 1U) != (asserted ? 1U : 0U));	/* only changes are told */
+	irqs ^= 1U << line.value;
+	return 0;
+}
+static sint32 get_interrupt(void *c, const char *name, uint32 index, AthrillDeviceIrqLine *line)
+{
+	(void)c; (void)name;
+	line->value = index;
+	return (index < 4U) ? 0 : -1;
+}
+
+/* The interrupts: 0 of the pins to 27, 1 of those to 45, 2 of those from 46 on, 3 of all */
+static void test_events(void)
+{
+	drive(4U, TRUE);
+	drive(4U, FALSE);
+	TEST_CHECK(rd(GPEDS0) == 0U && irqs == 0U);
+	wr(GPREN0, 1U << 4);
+	drive(4U, TRUE);
+	TEST_CHECK(rd(GPEDS0) == (1U << 4) && irqs == 9U);
+	drive(4U, FALSE);
+	TEST_CHECK(irqs == 9U);
+	wr(GPEDS0, 1U << 5);
+	TEST_CHECK(irqs == 9U);
+	wr(GPEDS0, 1U << 4);
+	TEST_CHECK(rd(GPEDS0) == 0U && irqs == 0U);
+	wr(GPREN0, 0U);
+	wr(0x58U, 1U << 28);			/* GPFEN: falling */
+	drive(28U, TRUE);
+	TEST_CHECK(irqs == 0U);
+	drive(28U, FALSE);
+	TEST_CHECK(irqs == 10U);
+	wr(GPEDS0, 0xFFFFFFFFU);
+	wr(0x5CU, 1U << 14);			/* pin 46 */
+	drive(46U, TRUE);
+	drive(46U, FALSE);
+	TEST_CHECK(irqs == 12U && rd(GPEDS0 + 4U) == (1U << 14));
+	wr(GPEDS0 + 4U, 1U << 14);
+	TEST_CHECK(irqs == 0U);
+	/* a level cannot be cleared as long as it lasts */
+	drive(25U, TRUE);
+	wr(0x70U, 1U << 25);			/* GPLEN: low */
+	TEST_CHECK(irqs == 0U);
+	drive(25U, FALSE);
+	TEST_CHECK(irqs == 9U);
+	wr(GPEDS0, 1U << 25);
+	TEST_CHECK(irqs == 9U && rd(GPEDS0) == (1U << 25));
+	drive(25U, TRUE);
+	TEST_CHECK(irqs == 9U);
+	wr(GPEDS0, 1U << 25);
+	TEST_CHECK(irqs == 0U);
+	wr(0x64U, 1U << 25);			/* GPHEN: high, which it is */
+	TEST_CHECK(irqs == 9U);
+	TEST_CHECK(m->reset(dev) == 0);
+	TEST_CHECK(irqs == 0U && rd(GPEDS0) == 0U);
+}
+
 int main(void)
 {
 	make("brcm,bcm2711-gpio", 0);
@@ -317,6 +384,13 @@ int main(void)
 	TEST_CHECK(rd(GPLEV(1U)) == (1U << 21));
 	TEST_CHECK(published[53] == 1 && published[54] == -1);
 	m->destroy(dev);
+
+	target.irq_set = irq_set;
+	interrupts = get_interrupt;
+	make("brcm,bcm2835-gpio", 0);
+	test_events();
+	m->destroy(dev);
+	interrupts = NULL;
 
 	window = 0xF4U;
 	test_signals();

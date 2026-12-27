@@ -13,9 +13,14 @@
  *   athrill,alternate-pins = <pin function>... the pin and the function (as in
  *                                              GPFSEL) of each of them
  *
- * There are not: event detection and with it the interrupts (GPEDS reads 0; a
- * message tells when firmware enables an event), and an effect of the pull-up
- * and pull-down resistors, whose registers keep what is written.
+ * An event is an edge or a level of an input that firmware enables (GPREN to
+ * GPAFEN); it stays in GPEDS until a 1 is written there. The node's interrupts
+ * are, as far as they are given, those of the pins 0 to 27, 28 to 45, from 46
+ * on, and of all. Without any there are no events, and a message tells when
+ * firmware enables one.
+ *
+ * There are not: events of outputs, and an effect of the pull-up and pull-down
+ * resistors, whose registers keep what is written.
  *
  * Copyright 2026 Hakoniwa Laboratory
  * SPDX-License-Identifier: MIT
@@ -47,8 +52,21 @@
 #define PINS_MAX 58U
 #define PINS_BCM2835 54U
 #define EVENT_REGISTERS (((GPAFEN1 - GPREN0) / 4U) + 1U)
+/* The events, as places in `events`: each has a register for each bank and one in between that is not there. */
+#define RISING 0U
+#define FALLING 3U
+#define HIGH 6U
+#define LOW 9U
+#define RISING_ASYNC 12U
+#define FALLING_ASYNC 15U
+#define INTERRUPTS 4U
 #define REGISTERS_BCM2711 0xF4U
 #define REGISTERS_BCM2835 0xA0U
+
+/* The pins of each interrupt, by banks */
+static const uint32 interrupt_pins[INTERRUPTS][BANKS] = {
+	{ 0x0FFFFFFFU, 0U }, { 0xF0000000U, 0x00003FFFU }, { 0U, 0xFFFFC000U }, { 0xFFFFFFFFU, 0xFFFFFFFFU }
+};
 
 /* Pull-up for the pins 0 to 8, pull-down for 9 to 27, and so on */
 static const uint32 pull_reset[PULL_REGISTERS] = { 0xAAA95555U, 0xA0AAAAAAU, 0x50AAA95AU, 0x00055555U };
@@ -70,6 +88,8 @@ typedef struct {
 
 typedef struct Bcm2835Gpio {
 	const AthrillDeviceNode *node;
+	const AthrillDeviceTargetOps *target_ops;
+	void *target;
 	const AthrillDeviceResourceOps *resources;
 	void *resource_context;
 	uint64 base;
@@ -80,7 +100,11 @@ typedef struct Bcm2835Gpio {
 	uint32 fsel[FSEL_REGISTERS];
 	uint32 set[BANKS];		/* by GPSET and GPCLR, whatever the function */
 	uint32 driven[BANKS];		/* from outside */
-	uint32 events[EVENT_REGISTERS];
+	uint32 events[EVENT_REGISTERS];	/* that are enabled */
+	uint32 detected[BANKS];
+	uint32 irq_count;
+	AthrillDeviceIrqLine irqs[INTERRUPTS];
+	std_bool irq_levels[INTERRUPTS];
 	uint32 pud[3];			/* GPPUD, GPPUDCLK0, GPPUDCLK1 */
 	uint32 pull[PULL_REGISTERS];
 	std_bool told_events;
@@ -154,21 +178,52 @@ static sint32 publish(Bcm2835Gpio *g, uint32 bank)
 	return g->resources->publish_gpio_outputs(g->resource_context, lines, count, levels);
 }
 
-static uint32 register_read(const Bcm2835Gpio *g, uint32 offset)
+static uint32 read_levels(const Bcm2835Gpio *g, uint32 bank)
+{
+	uint32 signal_levels;
+	uint32 outputs = output_pins(g, bank);
+	uint32 signals = signal_pins(g, bank, &signal_levels);
+
+	return (g->set[bank] & outputs) | signal_levels | (g->driven[bank] & ~(outputs | signals));
+}
+
+/* The levels that are events are detected for as long as they last. */
+static void update_irqs(Bcm2835Gpio *g)
 {
 	uint32 bank;
-	uint32 outputs;
-	uint32 signals;
-	uint32 signal_levels;
+	uint32 i;
+
+	for (bank = 0U; bank < BANKS; bank++) {
+		uint32 enabled = g->events[HIGH + bank] | g->events[LOW + bank];
+
+		if (enabled != 0U) {
+			uint32 levels = read_levels(g, bank);
+
+			g->detected[bank] |= (g->events[HIGH + bank] & levels) | (g->events[LOW + bank] & ~levels);
+		}
+	}
+	for (i = 0U; i < g->irq_count; i++) {
+		std_bool level = (((g->detected[0] & interrupt_pins[i][0]) != 0U) ||
+			((g->detected[1] & interrupt_pins[i][1]) != 0U)) ? TRUE : FALSE;
+
+		if (level != g->irq_levels[i]) {
+			g->irq_levels[i] = level;
+			(void)g->target_ops->irq_set(g->target, g->irqs[i], level);
+		}
+	}
+}
+
+static uint32 register_read(const Bcm2835Gpio *g, uint32 offset)
+{
 
 	if (offset < (GPFSEL0 + (4U * FSEL_REGISTERS))) {
 		return g->fsel[offset / 4U];
 	}
 	if ((offset == GPLEV0) || (offset == (GPLEV0 + 4U))) {
-		bank = (offset - GPLEV0) / 4U;
-		outputs = output_pins(g, bank);
-		signals = signal_pins(g, bank, &signal_levels);
-		return (g->set[bank] & outputs) | signal_levels | (g->driven[bank] & ~(outputs | signals));
+		return read_levels(g, (offset - GPLEV0) / 4U);
+	}
+	if ((offset == GPEDS0) || (offset == (GPEDS0 + 4U))) {
+		return g->detected[(offset - GPEDS0) / 4U];
 	}
 	if ((offset >= GPREN0) && (offset <= GPAFEN1)) {
 		return g->events[(offset - GPREN0) / 4U];
@@ -179,15 +234,17 @@ static uint32 register_read(const Bcm2835Gpio *g, uint32 offset)
 	if (offset >= GPIO_PUP_PDN_CNTRL_REG0) {
 		return g->pull[(offset - GPIO_PUP_PDN_CNTRL_REG0) / 4U];
 	}
-	return 0U;		/* GPSET and GPCLR are for writing; there are no events */
+	return 0U;		/* GPSET and GPCLR are for writing */
 }
 
 static void write_event_enable(Bcm2835Gpio *g, uint32 index, uint32 value)
 {
 	g->events[index] = value;
-	if ((value != 0U) && !g->told_events) {
+	if (g->irq_count != 0U) {
+		update_irqs(g);
+	} else if ((value != 0U) && !g->told_events) {
 		g->told_events = TRUE;
-		fprintf(stderr, "WARNING: %s: firmware enables GPIO events, which this model does not have\n", g->node->path);
+		fprintf(stderr, "WARNING: %s: firmware enables GPIO events, for which the node has no interrupts\n", g->node->path);
 	}
 }
 
@@ -214,7 +271,10 @@ static sint32 register_write(Bcm2835Gpio *g, uint32 offset, uint32 value)
 		g->set[bank] &= ~value;
 		return publish(g, bank);
 	}
-	if ((offset >= GPREN0) && (offset <= GPAFEN1)) {
+	if ((offset == GPEDS0) || (offset == (GPEDS0 + 4U))) {
+		g->detected[(offset - GPEDS0) / 4U] &= ~value;
+		update_irqs(g);
+	} else if ((offset >= GPREN0) && (offset <= GPAFEN1)) {
 		write_event_enable(g, (offset - GPREN0) / 4U, value);
 	} else if (!g->is_bcm2711 && (offset >= GPPUD) && (offset <= GPPUDCLK1)) {
 		g->pud[(offset - GPPUD) / 4U] = value;
@@ -270,12 +330,22 @@ static void line_driven(void *context, std_bool level)
 	const Pin *pin = context;
 	uint32 bank = pin->pin / PINS_PER_BANK;
 	uint32 bit = 1U << (pin->pin % PINS_PER_BANK);
+	Bcm2835Gpio *g = pin->gpio;
+	uint32 before;
+	uint32 after;
 
-	if (level) {
-		pin->gpio->driven[bank] |= bit;
-	} else {
-		pin->gpio->driven[bank] &= ~bit;
+	if (level == (((g->driven[bank] & bit) != 0U) ? TRUE : FALSE)) {
+		return;
 	}
+	before = read_levels(g, bank);
+	g->driven[bank] ^= bit;
+	if (g->irq_count == 0U) {
+		return;
+	}
+	after = read_levels(g, bank);		/* of an output it is the same as before */
+	g->detected[bank] |= (after & ~before & (g->events[RISING + bank] | g->events[RISING_ASYNC + bank])) |
+		(before & ~after & (g->events[FALLING + bank] | g->events[FALLING_ASYNC + bank]));
+	update_irqs(g);
 }
 
 /* A peripheral changed its signal: the pin follows if it has that function. */
@@ -331,6 +401,8 @@ static sint32 gpio_create(const AthrillDeviceCreateArgs *args, void **instance)
 		return -1;
 	}
 	g->node = node;
+	g->target_ops = args->target_ops;
+	g->target = args->target;
 	g->is_bcm2711 = (strcmp(node->matched_compatible, "brcm,bcm2711-gpio") == 0);
 	g->pin_count = g->is_bcm2711 ? PINS_MAX : PINS_BCM2835;
 	if ((node->ops->get_reg(node->context, 0U, &g->base, &size) != 0) ||
@@ -369,6 +441,11 @@ static sint32 gpio_connect(void *instance, const AthrillDeviceConnectArgs *args)
 			return -1;
 		}
 	}
+	while ((g->irq_count < INTERRUPTS) && (g->target_ops != NULL) && (g->target_ops->irq_set != NULL) &&
+	       (resources->get_interrupt != NULL) &&
+	       (resources->get_interrupt(args->context, NULL, g->irq_count, &g->irqs[g->irq_count]) == 0)) {
+		g->irq_count++;
+	}
 	return connect_signals(g);
 }
 
@@ -380,8 +457,10 @@ static sint32 gpio_reset(void *instance)
 	memset(g->fsel, 0, sizeof(g->fsel));
 	memset(g->set, 0, sizeof(g->set));
 	memset(g->events, 0, sizeof(g->events));
+	memset(g->detected, 0, sizeof(g->detected));
 	memset(g->pud, 0, sizeof(g->pud));
 	memcpy(g->pull, pull_reset, sizeof(g->pull));
+	update_irqs(g);
 	return 0;
 }
 

@@ -3,8 +3,8 @@
  * child of its SD controller's node; the card logic is sdcard_card.c
  * (ported unchanged from athrill-target-stm32's memory/sdcard.c).
  *
- * The card is the host image DEVICE_CONFIG_STM32_SDCARD_IMAGE (a raw disk
- * image), opened at reset. Without an image (or with one it cannot use)
+ * The card is the host image DEVICE_CONFIG_SDCARD_IMAGE (a raw disk image;
+ * DEVICE_CONFIG_STM32_SDCARD_IMAGE is the older name), opened at reset. Without an image (or with one it cannot use)
  * the card answers no command, as the controller saw no card before. It
  * offers its operations to its controller through sd_card_provide
  * (ABI 1.15); the controller takes them with get_sd_card.
@@ -107,7 +107,8 @@ static sint32 card_reset(void *instance)
 	const char *image = NULL;
 
 	if (m->target_ops->host_value == NULL ||
-	    m->target_ops->host_value(m->target, "DEVICE_CONFIG_STM32_SDCARD_IMAGE", &image) != 0) {
+	    (m->target_ops->host_value(m->target, "DEVICE_CONFIG_SDCARD_IMAGE", &image) != 0 &&
+	     m->target_ops->host_value(m->target, "DEVICE_CONFIG_STM32_SDCARD_IMAGE", &image) != 0)) {
 		image = NULL;
 	}
 	sdcard_open(&m->card, image);
