@@ -7,8 +7,9 @@
  * Commands: CMD0, 2, 3, 6, 7, 8, 9, 12, 13, 16, 17, 18, 24, 25, 55 and ACMD6,
  * 13, 23, 41, 42, 51. Any other command gets no response (a timeout), as
  * SDIO (CMD5) and MMC (CMD1) probes expect from an SD memory card.
- * Lightweight: no CRCs, no erase, no write protection, no card removal;
- * the card is ready at the first ACMD41.
+ * Lightweight: no CRCs, no erase (and none in the CSD's command classes, where
+ * a real card has it), no write protection, no card removal; the card is ready
+ * at the first ACMD41.
  */
 #ifndef ATHRILL_STM32_SDCARD_H
 #define ATHRILL_STM32_SDCARD_H

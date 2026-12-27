@@ -58,6 +58,7 @@ static const AthrillDeviceDmaProviderOps *dma_lines;
 static std_bool with_dma;
 static char image[] = TEST_TMP_DIR "/athrill-sdhost-XXXXXX";
 static std_bool has_image = TRUE;
+static uint32 classes;				/* the command classes in the card's CSD */
 
 static uint32 rd(uint64 address)
 {
@@ -204,11 +205,28 @@ static void start_card(void)
 	TEST_CHECK(command(LONG | 2U, 0U) == 0U && (rd(SD + RSP(3)) & 0xFFFFFFU) == 0x415441U);	/* "ATA" */
 	TEST_CHECK(command(3U, 0U) == 0U && (rd(SD + RSP(0)) >> 16) == 0x1234U);
 	TEST_CHECK(command(LONG | 9U, 0x12340000U) == 0U && (rd(SD + RSP(3)) >> 30) == 1U);
+	classes = rd(SD + RSP(2)) >> 20;
 	wr(SD + HCFG, BUSY_EN);
 	TEST_CHECK(command(BUSYWAIT | 7U, 0x12340000U) == 0U);
 	TEST_CHECK((irqs & (1U << 24)) != 0U && (rd(SD + HSTS) & 0x400U) != 0U);
 	wr(SD + HSTS, 0x400U);
 	TEST_CHECK(irqs == 0U);
+}
+
+/* The card has the commands of the classes that it tells of: erase is class 5 (CMD32, CMD33, CMD38) */
+static void test_command_classes(void)
+{
+	static const uint32 erase[] = { 32U, 33U, 38U };
+	std_bool tells = (classes & (1U << 5)) != 0U;
+	uint32 i;
+
+	TEST_CHECK((classes | (1U << 5)) == 0x5B5U);	/* the others are an SDHC card's */
+	for (i = 0U; i < 3U; i++) {
+		std_bool answers = command(erase[i], 0U) == 0U;
+
+		TEST_CHECK(answers == tells);
+		wr(SD + HSTS, 0x7F8U);
+	}
 }
 
 /* CMD6 asks and chooses: 64 bytes, of which 13 has the speeds and 16 the chosen one */
@@ -454,6 +472,7 @@ int main(void)
 	TEST_CHECK(sd->create(&create, &sd_dev) == 0);
 	TEST_CHECK(sd->connect(sd_dev, &connect) == 0 && sd->reset(sd_dev) == 0);
 	start_card();
+	test_command_classes();
 	test_registers();
 	test_without_dma();
 	with_dma = TRUE;
