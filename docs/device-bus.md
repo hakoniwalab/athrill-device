@@ -73,7 +73,8 @@ The cycle does not appear here.
 - **DB-13** What is told for a time `t` is applied before a frame starts at `t`. So a cancel at `t` still stops a frame
   that would start at `t`, and all requests at `t` take part in the same arbitration.
 - **DB-14** Who receives and who acknowledges a frame is decided when it starts, from the state of the ports at that
-  time. What happens to them during the frame does not change it.
+  time. What happens to them during the frame does not change it. So a model that stopped listening, woke up or began
+  anew during the frame asks `bus_frame_start` (ABI 1.32) in `received` and drops a frame that it has not heard whole.
 - **DB-15** When a machine is reset or ends, its requests that have not started are cancelled. A frame that has started
   arrives.
 - **DB-16** When a machine ends, its ports leave the bus at that virtual time. The others do not wait for it.

@@ -31,7 +31,7 @@ typedef int std_bool; /* same size as Athrill std_types.h */
 #include "athrill_device_bus.h"
 
 #define ATHRILL_DEVICE_ABI_MAJOR       1U
-#define ATHRILL_DEVICE_ABI_MINOR       31U
+#define ATHRILL_DEVICE_ABI_MINOR       32U
 #define ATHRILL_DEVICE_NO_EVENT        ((uint64)-1)
 #define ATHRILL_DEVICE_MAX_SPEC_CELLS  8U
 #define ATHRILL_DEVICE_PLUGIN_MAGIC    0x41544450U /* "ATDP" */
@@ -765,6 +765,16 @@ typedef struct AthrillDeviceResourceOps {
 	/* Added in ABI 1.31. Cancel a booking on this node's port at the current clock.
 	 * A frame already on the line still gets its end event. */
 	void (*bus_cancel)(void *context, uint64 request);
+	/* Added in ABI 1.32, for a bus of any kind. Only inside received() of this
+	 * node's listener: when the frame that is being given started on the
+	 * line, as a clock of this machine like now: the last one that does not
+	 * begin after the start. now is the arrival, later by the length, the
+	 * delay of the bus and the wait for the end of its cycle. A receiver
+	 * that began to listen at a later clock did not see the frame's start.
+	 * ATHRILL_DEVICE_NO_EVENT: not known, as outside received(), without a
+	 * bus, or when the sender has no common time with this machine.
+	 * Check struct_size before calling. */
+	uint64 (*bus_frame_start)(void *context);
 } AthrillDeviceResourceOps;
 
 typedef struct {

@@ -15,6 +15,7 @@ typedef struct {
 	const AthrillDeviceBusListenerOps *listener;
 	void *instance;
 	uint64 line_busy_until;	/* without a common time: the clock before which no more characters can arrive */
+	uint64 frame_start;	/* of the frame being given, in clocks; otherwise ATHRILL_DEVICE_NO_EVENT */
 } BusPort;
 
 typedef struct {
@@ -33,6 +34,7 @@ sint32 athrill_bus_ports_open(BusPorts *ports, const char *bus_name, uint64 addr
 uint64 athrill_bus_ports_bits_per_second(const BusPorts *ports, uint32 index);
 uint64 athrill_bus_ports_submit(BusPorts *ports, uint32 index, uint64 now, uint64 from, uint64 length,
 	const AthrillDeviceBusFrame *frame);
+uint64 athrill_bus_ports_frame_start(const BusPorts *ports, uint32 index);
 void athrill_bus_ports_set_state(BusPorts *ports, uint32 index, uint64 now, uint32 state);
 /* All devices are as after power-on. */
 void athrill_bus_ports_reset(BusPorts *ports, uint64 now);

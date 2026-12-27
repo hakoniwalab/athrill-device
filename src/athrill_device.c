@@ -2345,6 +2345,15 @@ static uint64 resource_bus_bits_per_second(void *context)
 	return athrill_bus_ports_bits_per_second(&node->runtime->bus_ports, node->bus_port);
 }
 
+/* ABI 1.32: when the frame that the node's listener is being given started. */
+static uint64 resource_bus_frame_start(void *context)
+{
+	NodeRecord *node = context;
+
+	return node->bus_connected ? athrill_bus_ports_frame_start(&node->runtime->bus_ports, node->bus_port) :
+		ATHRILL_DEVICE_NO_EVENT;
+}
+
 /* ABI 1.27: the rate of a clock that has a clock-frequency. */
 static sint32 resource_get_fixed_clock(void *context, uint32 index, uint64 *frequency_hz)
 {
@@ -2445,7 +2454,8 @@ static const AthrillDeviceResourceOps resource_ops = {
 	resource_bus_connect, resource_bus_submit, resource_bus_set_state,
 	resource_get_fixed_clock, resource_range_scan_provide,
 	resource_get_range_scan, resource_bus_bits_per_second,
-	resource_input_provide, resource_get_input, resource_bus_cancel
+	resource_input_provide, resource_get_input, resource_bus_cancel,
+	resource_bus_frame_start
 };
 
 static int add_spec_dependencies(AthrillDeviceRuntime *runtime, NodeRecord *node,
