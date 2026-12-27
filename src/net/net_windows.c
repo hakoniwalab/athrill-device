@@ -35,6 +35,8 @@ static int os_error(int error)
 {
 	last_os_error = error;
 	switch (error) {
+	case WSAETIMEDOUT:
+		return -NET_ETIMEDOUT;
 	case WSAEADDRINUSE:
 	case WSAEACCES:
 		return -NET_EADDRINUSE;

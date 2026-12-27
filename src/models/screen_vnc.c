@@ -20,6 +20,7 @@
 #endif
 
 #define WAIT_MS 50U
+#define MAX_STALLS 200U			/* 10 s without room for more */
 #define UPDATE_MS 5U
 #define FRAME_NS 50000000ULL
 #define MAX_ENCODINGS 4096U
@@ -90,6 +91,7 @@ static void put16(uint8 *p, uint32 value)
 static std_bool send_bytes(Client *c, const void *data, uint32 size)
 {
 	const uint8 *p = data;
+	uint32 stalls = 0U;
 
 	while (size != 0U) {
 		long sent;
@@ -98,9 +100,14 @@ static std_bool send_bytes(Client *c, const void *data, uint32 size)
 			return FALSE;
 		}
 		sent = net_send(c->socket, p, size);
+		if ((sent == -NET_ETIMEDOUT) && (stalls < MAX_STALLS)) {
+			stalls++;
+			continue;
+		}
 		if (sent <= 0) {
 			return FALSE;
 		}
+		stalls = 0U;
 		p += sent;
 		size -= (uint32)sent;
 	}

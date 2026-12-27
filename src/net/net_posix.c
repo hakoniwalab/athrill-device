@@ -28,6 +28,8 @@ static int os_error(int error)
 {
 	last_os_error = error;
 	switch (error) {
+	case EAGAIN:
+		return -NET_ETIMEDOUT;
 	case EADDRINUSE:
 		return -NET_EADDRINUSE;
 	case ECONNRESET:

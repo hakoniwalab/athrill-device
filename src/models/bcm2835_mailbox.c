@@ -109,6 +109,7 @@ typedef struct {
 	Framebuffer fb;
 	uint32 palette[PALETTE_ENTRIES];
 	ScreenVnc *screen;
+	uint64 screen_interval;		/* clocks from one look at the viewer to the next: 1 ms */
 	ScreenInputQueue input;
 	uint32 dma_channels;
 	uint8 mac[MAC_SIZE];
@@ -1093,6 +1094,10 @@ static sint32 mailbox_connect(void *instance, const AthrillDeviceConnectArgs *ar
 		return -1;
 	}
 	port = (uint16)number;
+	if (m->target_ops->time_frequency_hz == NULL) {
+		return -1;
+	}
+	m->screen_interval = m->target_ops->time_frequency_hz(m->target) / 1000U;
 	m->screen = screen_vnc_open(&port, m->screen_width, m->screen_height,
 		m->input.ops != NULL ? screen_input_event : NULL, &m->input);
 	return (m->screen != NULL) ? 0 : -1;
@@ -1143,16 +1148,16 @@ static sint32 mailbox_tick(void *instance, uint64 now, AthrillDeviceTickResult *
 	Bcm2835Mailbox *m = instance;
 
 	(void)now;
-	result->next_event_interval = ATHRILL_DEVICE_NO_EVENT;
-	if (m->screen != NULL) {
-		screen_input_tick(&m->input);
-		screen_vnc_tick(m->screen, (m->fb.size != 0U) ? &m->fb.frame : NULL, m->target_ops, m->target);
-		result->can_skip = FALSE;
-		result->contract = ATHRILL_DEVICE_TICK_EVERY;
-	} else {
-		result->can_skip = TRUE;
+	result->can_skip = TRUE;
+	if (m->screen == NULL) {
+		result->next_event_interval = ATHRILL_DEVICE_NO_EVENT;
 		result->contract = ATHRILL_DEVICE_TICK_NONE;
+		return 0;
 	}
+	screen_input_tick(&m->input);
+	screen_vnc_tick(m->screen, (m->fb.size != 0U) ? &m->fb.frame : NULL, m->target_ops, m->target);
+	result->next_event_interval = m->screen_interval;
+	result->contract = ATHRILL_DEVICE_TICK_DEADLINE;
 	return 0;
 }
 

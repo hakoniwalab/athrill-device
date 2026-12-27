@@ -14,7 +14,7 @@
 #define POINTER 1U
 #define INTERFACES 2U
 #define REPORT_SIZE 8U
-#define QUEUE_SIZE 16U
+#define QUEUE_SIZE 256U
 
 static const uint8 keyboard_report[] = {
 	0x05, 1, 0x09, 6, 0xA1, 1,			/* Keyboard */
@@ -144,29 +144,6 @@ static uint16 coordinate(sint32 value)
 	return (value > 32767) ? 32767U : (uint16)value;
 }
 
-/* A burst of motion can fill the HID queue between guest polls. */
-static void make_room(Hid *h)
-{
-	uint32 i;
-
-	for (i = 0U; i < h->count; i++) {
-		if (h->move[(h->head + i) % QUEUE_SIZE]) {
-			break;
-		}
-	}
-	if (i == h->count) {
-		return;
-	}
-	for (; i + 1U < h->count; i++) {
-		uint32 at = (h->head + i) % QUEUE_SIZE;
-		uint32 next = (at + 1U) % QUEUE_SIZE;
-
-		memcpy(h->queue[at], h->queue[next], REPORT_SIZE);
-		h->move[at] = h->move[next];
-	}
-	h->count--;
-}
-
 static void input_pointer(void *instance, sint32 x, sint32 y, uint8 buttons, sint32 wheel)
 {
 	UsbInput *input = instance;
@@ -184,15 +161,14 @@ static void input_pointer(void *instance, sint32 x, sint32 y, uint8 buttons, sin
 		wheel = -127;
 	}
 	report[5] = (uint8)wheel;
-	if (h->count == QUEUE_SIZE) {
-		if (move) {
-			uint32 last = (h->head + h->count - 1U) % QUEUE_SIZE;
+	if (move && (h->count != 0U)) {			/* only where it is now matters */
+		uint32 last = (h->head + h->count - 1U) % QUEUE_SIZE;
 
-			memcpy(&h->queue[last][1], &report[1], 4U);
+		if (h->move[last]) {
+			memcpy(h->queue[last], report, REPORT_SIZE);
 			memcpy(h->current, report, REPORT_SIZE);
 			return;
 		}
-		make_room(h);
 	}
 	queue_report(h, report, move);
 	h->current[5] = 0U;		/* a relative step is sent only once */

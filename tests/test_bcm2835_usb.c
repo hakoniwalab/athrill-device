@@ -470,15 +470,12 @@ static void test_pointer_burst(void)
 	input->pointer(input_instance, 101, 0, 1U, 1);
 	input->pointer(input_instance, 102, 0, 1U, 0);
 	input->pointer(input_instance, 103, 0, 0U, 0);
-	for (i = 0U; i < 13U; i++) {
-		TEST_CHECK(poll(2U, (i & 1U) ? DATA1 : 0U) == (HALTED | DONE));
-		TEST_CHECK(d[0] == 5U && d[5] == 0U);
-	}
-	TEST_CHECK(d[1] == 99U);
-	TEST_CHECK(poll(2U, DATA1) == (HALTED | DONE) && d[0] == 1U && d[1] == 100U);
-	TEST_CHECK(poll(2U, 0U) == (HALTED | DONE) && d[0] == 1U && d[1] == 102U && d[5] == 1U);
-	TEST_CHECK(poll(2U, DATA1) == (HALTED | DONE) && d[0] == 0U && d[1] == 103U && d[5] == 0U);
-	TEST_CHECK(poll(2U, 0U) == (HALTED | NAK));
+	TEST_CHECK(poll(2U, 0U) == (HALTED | DONE) && d[0] == 5U && d[1] == 99U && d[5] == 0U);
+	TEST_CHECK(poll(2U, DATA1) == (HALTED | DONE) && d[0] == 1U && d[1] == 100U && d[5] == 0U);
+	TEST_CHECK(poll(2U, 0U) == (HALTED | DONE) && d[0] == 1U && d[1] == 101U && d[5] == 1U);
+	TEST_CHECK(poll(2U, DATA1) == (HALTED | DONE) && d[0] == 1U && d[1] == 102U && d[5] == 0U);
+	TEST_CHECK(poll(2U, 0U) == (HALTED | DONE) && d[0] == 0U && d[1] == 103U && d[5] == 0U);
+	TEST_CHECK(poll(2U, DATA1) == (HALTED | NAK));
 }
 
 static void test_packets(void)

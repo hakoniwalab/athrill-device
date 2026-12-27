@@ -379,6 +379,43 @@ static void test_queue(void)
 	TEST_CHECK(pthread_mutex_destroy(&queue.mutex) == 0);
 }
 
+/* The picture is larger than what the sockets keep. */
+static void test_slow_viewer(void)
+{
+	static const uint8 answers[] = { 1U, 1U };
+	static const uint8 whole[] = { 3U, 0U, 0U, 0U, 0U, 0U, 8U, 0U, 8U, 0U };
+	static uint8 data[65536];
+	uint32 left = 12U + 2U + 4U + 24U + 7U + 4U + 12U + (2048U * 2048U * 4U);
+	uint32 ticks;
+	NetSocket quiet;
+
+	TEST_CHECK(net_udp_open(NULL, &quiet) == NET_OK);
+	address.port = 0U;
+	screen = screen_vnc_open(&address.port, 2048U, 2048U, NULL, NULL);
+	if (screen == NULL) {
+		return;				/* told above */
+	}
+	TEST_CHECK(net_tcp_connect(&address, NET_TCP_NODELAY, &client) == NET_OK);
+	send_data("RFB 003.008\n", 12U);
+	send_data(answers, sizeof(answers));
+	send_data(whole, sizeof(whole));
+	for (ticks = 0U; ticks < 30U; ticks++) {	/* 300 ms without reading */
+		screen_vnc_tick(screen, NULL, &(AthrillDeviceTargetOps){ .memory_read = read_memory }, NULL);
+		TEST_CHECK(net_wait_readable(quiet, 10U) == -NET_ETIMEDOUT);
+	}
+	while (left != 0U) {
+		long got;
+
+		TEST_CHECK(net_wait_readable(client, 5000U) == 1);
+		got = net_recv(client, data, (left < sizeof(data)) ? left : sizeof(data));
+		TEST_CHECK(got > 0);
+		left -= (uint32)got;
+	}
+	screen_vnc_close(screen);
+	net_close(&client);
+	net_close(&quiet);
+}
+
 int main(void)
 {
 	test_queue();
@@ -399,6 +436,7 @@ int main(void)
 	send_data("\6", 1U);		/* stop during a partial header */
 	screen_vnc_close(screen);
 	net_close(&client);
+	test_slow_viewer();
 	net_fini();
 	printf("test_screen_vnc: PASS\n");
 	return 0;
