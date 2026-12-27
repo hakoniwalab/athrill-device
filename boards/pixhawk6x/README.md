@@ -223,6 +223,39 @@ interrupt status and time-resolved data/FIFO behavior where applicable:
 | RM3100 | revision ID `0x36=0x22`; cycle counts `0x04..0x09`, rate `0x0b`, poll/continuous controls, status `0x34`, BIST/handshake and 24-bit XYZ `0x24..0x2c` |
 | 24LC64 | I2C address phase, 16-bit word address, page write/busy acknowledgement polling and sequential reads for the base/IMU manifest partitions |
 
+## Board voltages (STM32 ADC)
+
+Include `pixhawk6x-adc.dtsi` after any Pixhawk 6X Hakoniwa DTS, including
+revisions 6 and 8. PX4 v1.17.0 reads the 5 V supply on ADC1 channel 5 and
+the four 3.3 V sensor rails on channels 16, 18, 9 and 6. It also samples
+channels 12 and 13 (6.6 V and 3.3 V inputs) but uses neither in
+`system_power`, so they read zero. ADC3 still identifies the board.
+
+PX4 uses digital battery monitors on the 6X. Add `pixhawk6x-ina228.dtsi`
+for battery 1.
+
+```dts
+#include "pixhawk6x-hakoniwa-dshot.dts"
+#include "pixhawk6x-adc.dtsi"
+#include "pixhawk6x-ina228.dtsi"
+```
+
+The file also holds the overcurrent signals of the two 5 V power switches
+(PE15 and PF13, active low) high, which means no fault.
+
+These satisfy PX4's power check (4.7 V to 5.4 V, no overcurrent). Enable it by
+setting `CBRK_SUPPLY_CHK` to 0 instead of the bypass value 894281. The same
+parameter also makes PX4 require a battery reading. With the INA228,
+set `BAT1_N_CELLS` to the pack's cell count, four for the Hakoniwa x500.
+
+```sh
+param set CBRK_SUPPLY_CHK 0
+param set BAT1_N_CELLS 4
+param save
+```
+
+ArduPilot reads the ADC by DMA, which this model does not support.
+
 ## INA228 on power port 1
 
 To add the monitor, put these includes in your own DTS. The first can be any

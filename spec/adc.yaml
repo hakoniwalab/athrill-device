@@ -1,0 +1,93 @@
+- id: ADV-ADC-001
+  statement: Each STM32 ADC block maps one 0x400-byte window with family-specific reset values and software start controls.
+  source:
+    devicetree: athrill,stm32h7-adc and athrill,stm32f7-adc reg
+    manual: RM0433 Rev 9 sections 25.4.8 to 25.4.10 and 25.6 to 25.8, RM0410 Rev 5 sections 15.3.1 and 15.13
+  scope: Register access, power-up and software starts for polling drivers.
+  verification: unit
+  applies_to: stm32-adc
+  tests:
+  - id: ADV-ADC-001.T1
+    stimulus: Read the H7 window, change sampling, watchdog and common registers, start ADC1 and reset. Try a short window and a second window.
+    expect: Both ADCs start with CR 0x20000000, CFGR 0x80000000 and HTR1 to HTR3 0x03FFFFFF. Other words start at zero. Reset restores these values. Creation rejects both invalid layouts with a diagnostic.
+  - id: ADV-ADC-001.T2
+    stimulus: Repeat the register and reset checks on F7 with an oversized window and a second window. For both families write 0x12345678, replace the middle bytes with 0xABCD and the high byte with 0xEF.
+    expect: All three F7 ADCs start with HTR 0xFFF and other words zero. Both layouts fail creation with a diagnostic. Both families retain 0xEFABCD78 in the addressed word alone and reject unsupported widths and accesses crossing a word or window.
+  - id: ADV-ADC-001.T3
+    stimulus: Request H7 enable in deep power-down and without the regulator. Start while disabled, calibrate, enable, issue stop commands and write ADDIS with ADSTART. Enable and start together.
+    expect: Deep power-down clears ADVREGEN. Disabled starts leave ISR zero. ADCAL and stop commands clear immediately. ADEN persists across zero writes, ADDIS wins over ADSTART and the combined enable and start sets ISR to 0x0F.
+  - id: ADV-ADC-001.T4
+    stimulus: Write F7 SWSTART without ADON, then JSWSTART with ADON. Start with EXTEN set and finally write ADON and SWSTART together.
+    expect: Both start bits read zero. Only regular starts with ADON set produce SR 0x12, including the start with EXTEN set.
+- id: ADV-ADC-002
+  statement: Each software conversion updates the regular data and status registers according to the family-specific flag and overrun rules.
+  source:
+    devicetree: athrill,stm32h7-adc and athrill,stm32f7-adc reg and athrill,adc-channel-microvolts
+    manual: RM0433 Rev 9 sections 25.4.14 to 25.4.19, 25.6.1 to 25.6.4 and 25.7, RM0410 Rev 5 sections 15.8 and 15.13
+  scope: Polling for completion, reading results and handling unread samples.
+  verification: unit
+  applies_to: stm32-adc
+  tests:
+  - id: ADV-ADC-002.T1
+    stimulus: Clear H7 ADRDY, repeat enable and convert 0.825 V then 1.65 V without reading DR. Repeat with OVRMOD set. Start again after reading DR but before clearing OVR. Clear EOC through ISR. Write ISR and DR and read DR at different widths.
+    expect: Enable sets ADRDY once. ISR clears written ones. An unread result sets OVR and preserves 16384 or replaces it with 32768 under OVRMOD. Once DR has been read the next result replaces it even with OVR set. DR ignores writes and every read clears EOC while EOS and EOSMP persist.
+  - id: ADV-ADC-002.T2
+    stimulus: Convert the same two pins on F7 with neither EOCS nor DMA, then with each enabled in turn. Read DR and clear SR flags separately. With OVR alone set, start again in the same mode and then with both modes off.
+    expect: STRT and EOC set together. DR reads clear EOC and SR writes clear zeros. The second result replaces 1024 with 2048 unless EOCS or DMA sets OVR, in which case DR holds 1024. While OVR and either mode are set, further starts change nothing. With both modes off, a start replaces DR although OVR is set.
+  - id: ADV-ADC-002.T3
+    stimulus: Set distinct flags on every ADC, write CSR and the common data registers and read one ADC's DR.
+    expect: H7 CSR packs ISR at bits 0 and 16 and F7 CSR packs SR at bits 0, 8 and 16. Only the addressed ADC loses EOC. CSR ignores writes and common data reads zero.
+  - id: ADV-ADC-002.T4
+    stimulus: On one instance per family request a two-channel sequence, continuous operation and DMA together twice. On a second instance add these requests one at a time. First arm an H7 external trigger and stop it, or start F7 with ADON clear. Arm H7 with each trigger edge setting and run continuous mode without DMA.
+    expect: No diagnostic precedes conversion. Each instance names each of the three reasons once and converts only SQ1. H7 ADSTART stays set during the trigger wait and after the continuous sample until stopped or disabled.
+- id: ADV-ADC-003
+  statement: The first ADC converts each configured pin voltage to a saturated code at the selected resolution and alignment.
+  source:
+    devicetree: athrill,adc-channel-microvolts and athrill,adc-reference-microvolt
+    manual: RM0433 Rev 9 sections 25.4.11 to 25.4.12 and 25.6.4 to 25.6.5, RM0410 Rev 5 sections 15.4, 15.7 and 15.13
+  scope: Scaling and channel selection for single regular samples.
+  verification: unit
+  applies_to: stm32-adc
+  tests:
+  - id: ADV-ADC-003.T1
+    stimulus: Sample H7 channel 19 at 2.475 V with the default reference, sample it with PCSEL clear, with only the other channels selected and with it selected, try all RES encodings and shift the 16-bit result by 3 and 15.
+    expect: With its PCSEL bit clear the code is zero. At three quarters of full scale the codes in encoding order are 49152, 12288, 3072, 768, 192, 12288, 3072 and 192. The shifted codes are 393216 and 0x60000000.
+  - id: ADV-ADC-003.T2
+    stimulus: Sample F7 channel 18 at 2.475 V with the default reference at every resolution and both alignments.
+    expect: Right alignment gives 3072, 768, 192 and 48. Left alignment gives 49152, 49152, 49152 and 192.
+  - id: ADV-ADC-003.T3
+    stimulus: Sample zero, 1649999, 1650000, 1650001 and 3300000 microvolts on H7. Use 2 V as the F7 reference and sample 1 V, 2 V, 2000001 microvolts and the largest unsigned cell. Read unlisted channels and other ADCs.
+    expect: H7 gives 0, 32767, 32768, 32768 and 65535. F7 gives 2048 then 4095 three times. Unlisted inputs and all inputs on the other ADCs give zero.
+- id: ADV-ADC-004
+  statement: Battery channels use validated Devicetree scales and fixed inputs with optional motor measurements taken at each battery conversion.
+  source:
+    devicetree: athrill,adc-battery-voltage-channel, athrill,adc-battery-current-channel, athrill,bus-microvolt, athrill,current-microamp, value-source and the ADC pin and reference properties
+    manual: RM0433 Rev 9 chapter 25 and RM0410 Rev 5 chapter 15 for conversion location and format. The ADC binding sets input limits and motor sampling rules.
+  scope: Battery measurements from fixed or simulated motor inputs.
+  verification: unit
+  applies_to: stm32-adc
+  tests:
+  - id: ADV-ADC-004.T1
+    stimulus: On H7 use a 4 V reference, 125000 microvolts per volt and 500000 microvolts per ampere. Change motor voltage between start and read, vary marked currents and exercise invalid values and the 16-motor limit. Repeat with one motor on F7, and on H7 with a bad voltage on one motor and a bad current on the other.
+    expect: Only battery conversions query the provider. Three motors take four calls per conversion. The first positive voltage gives 24576 at 12 V and 16384 at 8 V. A total of 2 A including the fixed load gives 16384. Negative totals give zero. A non-finite voltage is skipped and a non-finite current adds nothing, so the fixed values remain only without any usable one. F7 gives 1536 and 1024, then 1024 and 1536 after both values change. The two motors with one bad value each give 24576 and 16384.
+  - id: ADV-ADC-004.T2
+    stimulus: On F7 use the same scales with fixed 16 V and 0.5 A. Omit value-source, connect a provider without motor status and try an unresolved source.
+    expect: Fixed readings are 2048 and 256 with no motor calls. The provider without motor status gives one fallback message. An unresolved source fails connection.
+  - id: ADV-ADC-004.T3
+    stimulus: Supply malformed property sizes, invalid channels, duplicates, missing bus voltage and out-of-range values. Try both ends of the allowed ranges, six pins, a current channel without a bus voltage, a node that offers cells only and a pin voltage just below half scale.
+    expect: Invalid inputs fail creation with the node and property on stderr. Valid endpoints work, large inputs saturate and 1649999.9 microvolts at the pin gives 2047 with the default reference and 12-bit resolution.
+- id: ADV-ADC-005
+  statement: PX4 single-channel polling returns supply and battery readings at the resolution used by each STM32 family.
+  source:
+    devicetree: athrill,stm32h7-adc and athrill,stm32f7-adc with supply pins and battery scales
+    manual: RM0433 Rev 9 chapter 25 and RM0410 Rev 5 chapter 15. PX4 v1.17.0 stm32h7/adc/adc.cpp and stm32_common/adc/adc.cpp define the access sequences.
+  scope: PX4 initialization and repeated supply and battery samples.
+  verification: unit
+  applies_to: stm32-adc
+  tests:
+  - id: ADV-ADC-005.T1
+    stimulus: Run the H7 regulator, calibration, enable and initial conversion sequence. Select and sample channels 18, 8 and 4 at 16 bits with a 3.3 V reference.
+    expect: The initial unselected pin gives zero. Codes 49648, 17555 and 6552 recover approximately 5 V, 16 V and 12 A with the board scales. Repeating the supply sample leaves EOC clear after the read.
+  - id: ADV-ADC-005.T2
+    stimulus: Run F7 initialization including both ADON writes and the initial conversion. Sample channels 10, 11, 0 and 1 at 12 bits with a 3.3 V reference.
+    expect: The initial channel 0 gives 1097. Codes 3103, 2048, 1097 and 409 recover approximately 5 V, 3.3 V, 16 V and 12 A. Reading DR clears EOC and leaves STRT set.
