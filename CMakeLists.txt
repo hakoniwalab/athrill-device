@@ -76,6 +76,10 @@ add_library(athrill_device STATIC
   src/models/bcm2835_sdhci.c
   src/models/sdio_card.c
   src/models/brcm_backplane.c
+  src/models/brcm_boot.c
+  src/models/sdpcm.c
+  src/models/bcdc.c
+  src/models/brcm_fmac.c
   src/models/bcm2835_pm.c
   src/models/bcm2835_usb.c
   src/models/usb_input.c
@@ -631,7 +635,7 @@ if(BUILD_TESTING)
   target_link_libraries(test_screen_vnc PRIVATE athrill_device)
   add_test(NAME screen-vnc COMMAND test_screen_vnc)
   set_tests_properties(screen-vnc PROPERTIES TIMEOUT 30)
-  foreach(model bcm2835_sdhost bcm2835_sdhci sdio_card sdio_transfer sdhci_dma brcm_backplane)
+  foreach(model bcm2835_sdhost bcm2835_sdhci sdio_card sdio_transfer sdhci_dma brcm_backplane brcm_boot sdpcm bcdc)
     string(REPLACE "_" "-" test_name ${model})
     add_executable(test_${model} tests/test_${model}.c)
     target_compile_definitions(test_${model} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)

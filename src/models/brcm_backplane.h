@@ -3,12 +3,21 @@
 #define BRCM_BACKPLANE_H
 
 #include "athrill_device_if.h"
+#include "brcm_boot.h"
 
 #define BRCM_BANKS 8U
 #define BRCM_BANK_SIZE 65536U
 #define BRCM_RAM_SIZE (BRCM_BANKS * BRCM_BANK_SIZE)
 
 typedef struct {
+	BrcmBoot boot;
+	uint32 status;
+	uint32 mask;
+	uint32 mailbox;
+	uint32 host_mailbox;
+	uint8 watermark;
+	uint8 wakeup;
+	uint32 sr_control;
 	uint32 window;
 	uint8 clock;
 	uint8 device_control;

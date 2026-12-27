@@ -93,6 +93,20 @@ static sint32 local(BrcmBackplane *chip, uint32 address, std_bool write, uint8 *
 		*value = chip->device_control;
 		return 0;
 	}
+	if (address == 0x10008) {
+		if (write) {
+			chip->watermark = *value;
+		}
+		*value = chip->watermark;
+		return 0;
+	}
+	if (address == 0x1001e) {
+		if (write) {
+			chip->wakeup = *value;
+		}
+		*value = chip->wakeup;
+		return 0;
+	}
 	return -1;
 }
 
@@ -111,7 +125,53 @@ static sint32 wrapper(BrcmBackplane *chip, uint32 core, uint32 offset, std_bool 
 	}
 	uint32 shift = (offset & 3U) * 8;
 	if (write) {
+		uint32 previous = *reg;
 		*reg = (*reg & ~(0xffU << shift)) | ((uint32)*value << shift);
+		if (core == CPU && reg == &chip->reset[CPU] && ((previous ^ *reg) & 1)) {
+			if (*reg & 1) {
+				chip->boot = (BrcmBoot){0};
+				chip->status = 0;
+			} else {
+				brcm_boot_release(&chip->boot, chip->ram, BRCM_RAM_SIZE);
+			}
+		}
+	}
+	*value = (uint8)(*reg >> shift);
+	return 0;
+}
+
+static sint32 sdio_register(BrcmBackplane *chip, uint32 offset, std_bool write, uint8 *value)
+{
+	uint32 shift = (offset & 3U) * 8;
+	uint32 data = (uint32)*value << shift;
+	uint32 *reg;
+	switch (offset & ~3U) {
+	case 0x20:
+		if (write) {
+			chip->status &= ~data;
+		}
+		reg = &chip->status;
+		break;
+	case 0x24:
+		reg = &chip->mask;
+		break;
+	case 0x40:
+		if (write && (data & 2)) {
+			chip->status &= ~0x80U;
+		}
+		*value = 0;
+		return 0;
+	case 0x48:
+		reg = &chip->mailbox;
+		break;
+	case 0x4c:
+		reg = &chip->host_mailbox;
+		break;
+	default:
+		return -1;
+	}
+	if (write && reg != &chip->status) {
+		*reg = (*reg & ~(0xffU << shift)) | data;
 	}
 	*value = (uint8)(*reg >> shift);
 	return 0;
@@ -132,6 +192,9 @@ static sint32 core_read(BrcmBackplane *chip, uint32 core, uint32 reg, uint32 *wo
 			return 0;
 		case 0xfc:
 			*word = EROM;
+			return 0;
+		case 0x508:
+			*word = chip->sr_control;
 			return 0;
 		case 0x600:
 			*word = chip->pmu_control;
@@ -166,13 +229,11 @@ sint32 brcm_backplane_byte(BrcmBackplane *chip, uint32 address, std_bool write, 
 		return local(chip, address, write, value);
 	}
 	uint32 physical = chip->window | (address & (WINDOW - 1));
-	/* The CPU is held in reset during the firmware download. Stop at the
-	 * first download write, after the guest has requested its files. */
-	if (write && physical < BRCM_RAM_SIZE && (chip->reset[CPU] & 1)) {
-		return -1;
-	}
 	if (physical < BRCM_RAM_SIZE) {
 		if (write) {
+			if (chip->reset[CPU] & 1) {
+				brcm_boot_write(&chip->boot, physical);
+			}
 			chip->ram[physical] = *value;
 		}
 		*value = chip->ram[physical];
@@ -181,11 +242,18 @@ sint32 brcm_backplane_byte(BrcmBackplane *chip, uint32 address, std_bool write, 
 	uint32 offset = physical & (PAGE - 1);
 	uint32 core = (physical - CHIPCOMMON) / PAGE;
 	uint32 word;
+	if (core == SDIO) {
+		return sdio_register(chip, offset, write, value);
+	}
 	if (physical >= WRAPPERS && physical < WRAPPERS + 5 * PAGE) {
 		return wrapper(chip, (physical - WRAPPERS) / PAGE, offset, write, value);
 	}
 	if (physical >= EROM && physical < EROM + PAGE && !write) {
 		word = descriptor(offset / 4);
+	} else if (core == COMMON && (offset & ~3U) == 0x508 && write) {
+		uint32 shift = (offset & 3U) * 8;
+		chip->sr_control = (chip->sr_control & ~(0xffU << shift)) | ((uint32)*value << shift);
+		return 0;
 	} else if (core == COMMON && (offset & ~3U) == 0x600 && write) {
 		uint32 shift = (offset & 3U) * 8;
 		chip->pmu_control = (chip->pmu_control & ~(0xffU << shift)) | ((uint32)*value << shift);

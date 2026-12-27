@@ -63,7 +63,7 @@ int main(void)
 	cis(1, 64);
 	cis(2, 512);
 	TEST_CHECK(read_byte(0x100) == 0 && read_byte(0x200) == 0);
-	TEST_CHECK(write_byte(2, 0xff) == 6 && read_byte(3) == 6);
+	TEST_CHECK(write_byte(2, 0xff) == 6 && read_byte(3) == 2);
 	TEST_CHECK(write_byte(7, 2) == 2 && write_byte(0x13, 2) == 3);
 	TEST_CHECK(write_byte(0x110, 64) == 64 && write_byte(0x211, 2) == 2);
 	TEST_CHECK(write_byte(0x110, 65) == 0x100 && read_byte(0x110) == 64);

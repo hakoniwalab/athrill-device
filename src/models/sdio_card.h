@@ -4,6 +4,8 @@
 
 #include "athrill_protocol_sd.h"
 #include "brcm_backplane.h"
+#include "sdpcm.h"
+#include "brcm_fmac.h"
 
 typedef struct {
 	uint32 fn;
@@ -21,6 +23,9 @@ typedef struct {
 	void *irq_context;
 	SdioTransfer transfer;
 	BrcmBackplane chip;
+	Sdpcm port;
+	BrcmFmac fmac;
+	uint8 address[6];
 	uint8 cccr[0x20];
 	uint8 card_control;
 	uint16 block_size[3];

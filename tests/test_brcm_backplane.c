@@ -63,12 +63,12 @@ int main(void)
 	wr(0xa800, 1);
 	TEST_CHECK(word(0x2800) == 1);
 	window(0);
-	uint8 firmware = 1;
-	TEST_CHECK(brcm_backplane_byte(&chip, 0x8000, TRUE, &firmware) != 0);
-	TEST_CHECK(rd(0) == 0);
+	wr(0x8000, 1);
+	TEST_CHECK(rd(0) == 1);
 	window(0x18100000);
 	wr(0xa800, 0);
 	TEST_CHECK(word(0x2800) == 0);
+	TEST_CHECK(!chip.boot.ready);
 	window(0x18003000);
 	uint32 banks = word(0x3000) >> 4;
 	wr(0xb010, 3);

@@ -17,13 +17,35 @@
 #define CIS_STEP 0x100U
 
 static const uint16 max_block[] = {32, 64, 512};
+static const uint8 default_address[] = {2, 0, 0, 0, 0, 3};
 
 static void update_irq(SdioCard *card)
 {
+	if (card->chip.boot.ready) {
+		card->cccr[5] = (card->chip.status & card->chip.mask) ? 2 : 0;
+	}
 	uint8 enabled = card->cccr[4];
 	if (card->irq) {
 		card->irq(card->irq_context, (enabled & 1) && (enabled & card->cccr[5]));
 	}
+}
+
+static void update_ready(SdioCard *card)
+{
+	uint8 ready = card->cccr[2] & (card->chip.boot.ready ? 6 : 2);
+	if ((ready ^ card->cccr[3]) & 4) {
+		sdpcm_reset(&card->port);
+		brcm_fmac_reset(&card->fmac, card->address);
+		if (ready & 4) {
+			card->chip.host_mailbox = (4U << 16) | 8U;
+			card->chip.status |= 0x80;
+		} else {
+			card->chip.status = 0;
+			card->cccr[5] = 0;
+		}
+	}
+	card->cccr[3] = ready;
+	update_irq(card);
 }
 
 void sdio_card_irq(SdioCard *card, SdioIrq irq, void *context)
@@ -43,8 +65,16 @@ void sdio_card_reset(SdioCard *card)
 {
 	SdioIrq irq = card->irq;
 	void *context = card->irq_context;
+	uint8 address[6];
+	memcpy(address, card->address, sizeof(address));
+	if (!memcmp(address, (uint8[6]){0}, 6)) {
+		memcpy(address, default_address, sizeof(address));
+	}
 	memset(card, 0, sizeof(*card));
+	memcpy(card->address, address, sizeof(address));
+	brcm_fmac_reset(&card->fmac, address);
 	brcm_backplane_reset(&card->chip);
+	sdpcm_reset(&card->port);
 	sdio_card_irq(card, irq, context);
 	card->cccr[0] = 0x22;
 	card->cccr[1] = 0x02;
@@ -88,7 +118,7 @@ static uint32 write_cccr(SdioCard *card, uint32 reg, uint8 value)
 	switch (reg) {
 	case 2:
 		card->cccr[2] = value & 6;
-		card->cccr[3] = card->cccr[2];
+		update_ready(card);
 		break;
 	case 4:
 		card->cccr[4] = value & 7;
@@ -195,7 +225,10 @@ static uint32 extended(SdioCard *card, uint32 arg)
 	if (increment && size > 0x20000 - address) {
 		return R5_RANGE;
 	}
-	if (fn == 2 || (fn == 1 && increment && address < 0x10000 && size > 0x10000 - address)) {
+	if (fn == 2 && address != 0x8000 && address != 0) {
+		return R5_RANGE;
+	}
+	if (fn == 1 && increment && address < 0x10000 && size > 0x10000 - address) {
 		return R5_RANGE;
 	}
 	card->transfer.fn = fn;
@@ -206,12 +239,31 @@ static uint32 extended(SdioCard *card, uint32 arg)
 	return 0;
 }
 
-static sint32 transfer(SdioCard *card, uint8 *to, const uint8 *from, uint32 size)
+static sint32 packet_port(SdioCard *card, uint8 *to, const uint8 *from, uint32 size)
 {
-	SdioTransfer *t = &card->transfer;
-	if (!size || size != t->size || t->moved || (from != NULL) != t->write) {
+	if (to) {
+		sdpcm_read(&card->port, to, size);
+		return 0;
+	}
+	SdpcmPacket packet;
+	if (card->port.count == SDPCM_QUEUE ||
+	    sdpcm_receive(&card->port, from, size, &packet) != 0 ||
+	    packet.channel != SDPCM_CONTROL) {
 		return -1;
 	}
+	uint8 reply[SDPCM_MAX_PAYLOAD];
+	uint32 length = bcdc_exchange(packet.data, packet.size, reply, sizeof(reply),
+	                              brcm_fmac_request, &card->fmac);
+	if (!length || sdpcm_send(&card->port, SDPCM_CONTROL, reply, length) != 0) {
+		return -1;
+	}
+	card->chip.status |= 0x40;
+	return 0;
+}
+
+static sint32 transfer_bytes(SdioCard *card, uint8 *to, const uint8 *from, uint32 size)
+{
+	SdioTransfer *t = &card->transfer;
 	for (uint32 i = 0; i < size; i++) {
 		uint32 address = t->address + (t->increment ? i : 0);
 		uint32 result = access_byte(card, t->fn, address, t->write, from ? from[i] : 0);
@@ -223,7 +275,21 @@ static sint32 transfer(SdioCard *card, uint8 *to, const uint8 *from, uint32 size
 			to[i] = (uint8)result;
 		}
 	}
+	return 0;
+}
+
+static sint32 transfer(SdioCard *card, uint8 *to, const uint8 *from, uint32 size)
+{
+	SdioTransfer *t = &card->transfer;
+	if (!size || size != t->size || t->moved || (from != NULL) != t->write) {
+		return -1;
+	}
+	sint32 status = t->fn == 2 ? packet_port(card, to, from, size) : transfer_bytes(card, to, from, size);
+	if (status != 0) {
+		return status;
+	}
 	t->moved = TRUE;
+	update_ready(card);
 	return 0;
 }
 
@@ -322,9 +388,22 @@ const AthrillSdCardOps sdio_card_ops = {command, read_data, write_data, done};
 
 static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 {
-	(void)args;
-	*instance = calloc(1, sizeof(SdioCard));
-	return *instance ? 0 : -1;
+	SdioCard *card = calloc(1, sizeof(*card));
+	if (!card) {
+		return -1;
+	}
+	const AthrillDeviceNode *node = args->node;
+	const void *address;
+	uint32 size;
+	if (node->ops->get_property(node->context, "local-mac-address", &address, &size) == 0) {
+		if (size != sizeof(card->address) || (*(const uint8 *)address & 1)) {
+			free(card);
+			return -1;
+		}
+		memcpy(card->address, address, size);
+	}
+	*instance = card;
+	return 0;
 }
 
 static sint32 connect(void *instance, const AthrillDeviceConnectArgs *args)
