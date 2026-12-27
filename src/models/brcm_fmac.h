@@ -18,6 +18,20 @@ typedef struct {
 typedef struct {
 	VirtualAp ap;
 	BrcmScan scan;
+	BrcmEvent pending[4];
+	uint32 pending_count;
+	std_bool joined;
+	std_bool authorized;
+	uint32 tx_packets;
+	uint32 rx_packets;
+	uint32 rx_multicast;
+	uint64 tx_bytes;
+	uint64 rx_bytes;
+	uint32 auth;
+	uint32 wsec;
+	uint32 wpa_auth;
+	uint32 preferred_band;
+	std_bool security_ie;
 	uint8 mac[6];
 	uint8 events[27];
 	uint8 country[12];

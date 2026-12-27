@@ -5,7 +5,7 @@
 #include "athrill_protocol_sd.h"
 #include "brcm_backplane.h"
 #include "sdpcm.h"
-#include "brcm_fmac.h"
+#include "brcm_data.h"
 
 typedef struct {
 	uint32 fn;
@@ -22,6 +22,8 @@ typedef struct {
 	const AthrillDeviceResourceOps *resources;
 	void *context;
 	uint64 hz;
+	EthernetLink *link;
+	uint64 next_check;
 	SdioIrq irq;
 	void *irq_context;
 	SdioTransfer transfer;

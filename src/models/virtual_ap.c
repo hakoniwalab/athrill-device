@@ -33,6 +33,22 @@ sint32 virtual_ap_init(VirtualAp *ap, const uint8 *ssid, uint32 length)
 	return 0;
 }
 
+std_bool virtual_ap_join(const VirtualAp *ap, const uint8 *ssid, uint32 length,
+                         const uint8 *bssid, const uint8 *channels, uint32 count)
+{
+	const uint8 broadcast[] = {255, 255, 255, 255, 255, 255};
+	if (!length || !virtual_ap_matches(ap, ssid, length) ||
+	    (bssid && memcmp(bssid, broadcast, 6) && memcmp(bssid, ap->bssid, 6))) {
+		return FALSE;
+	}
+	for (uint32 i = 0; i < count; i++) {
+		if (channels[2 * i] == ap->channel && channels[2 * i + 1] == 0x10) {
+			return TRUE;
+		}
+	}
+	return !count;
+}
+
 std_bool virtual_ap_matches(const VirtualAp *ap, const uint8 *ssid, uint32 length)
 {
 	return !length || (length == ap->length && !memcmp(ap->ssid, ssid, length));

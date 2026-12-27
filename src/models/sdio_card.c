@@ -4,6 +4,7 @@
 #include "sdio_card.h"
 #include "models.h"
 #include "tick_request.h"
+#include "athrill_clock_rate.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -16,6 +17,11 @@
 #define R5_ERROR 0x800U
 #define CIS_BASE 0x1000U
 #define CIS_STEP 0x100U
+#define FRAME_CONTROL 0x1000dU
+#define WRITE_COUNT 0x10019U
+#define READ_COUNT 0x1001bU
+
+enum { TERMINATE_READ = 1, TERMINATE_WRITE = 2 };
 
 static const uint16 max_block[] = {32, 64, 512};
 static const uint8 default_address[] = {2, 0, 0, 0, 0, 3};
@@ -83,6 +89,7 @@ void sdio_card_reset(SdioCard *card)
 	card->transfer = (SdioTransfer){0};
 	memset(card->cccr, 0, sizeof(card->cccr));
 	memset(card->block_size, 0, sizeof(card->block_size));
+	card->next_check = 0;
 	card->selected = FALSE;
 	card->card_control = 0;
 	memcpy(card->address, address, sizeof(address));
@@ -127,6 +134,27 @@ static uint8 cis_byte(uint32 fn, uint32 offset)
 	}
 }
 
+static void finish_read(SdioCard *card, uint32 count)
+{
+	if (card->port.count < count && (card->fmac.scan.running || card->fmac.pending_count ||
+	    (card->link && count >= SDPCM_QUEUE - 1))) {
+		card->next_check = 0;
+		athrill_model_request_tick(card->resources, card->context);
+	}
+}
+
+static void terminate(SdioCard *card, uint8 flags)
+{
+	if (flags & TERMINATE_WRITE) {
+		card->port.incoming.length = 0;
+	}
+	if (flags & TERMINATE_READ) {
+		uint32 count = card->port.count;
+		sdpcm_abort_read(&card->port);
+		finish_read(card, count);
+	}
+}
+
 static uint32 write_cccr(SdioCard *card, uint32 reg, uint8 value)
 {
 	switch (reg) {
@@ -143,8 +171,13 @@ static uint32 write_cccr(SdioCard *card, uint32 reg, uint8 value)
 			sdio_card_reset(card);
 		} else if ((value & 7) > 2) {
 			return R5_FUNCTION;
-		} else if ((value & 7) == card->transfer.fn) {
-			card->transfer = (SdioTransfer){0};
+		} else {
+			if ((value & 7) == 2) {
+				terminate(card, TERMINATE_READ | TERMINATE_WRITE);
+			}
+			if ((value & 7) == card->transfer.fn) {
+				card->transfer = (SdioTransfer){0};
+			}
 		}
 		break;
 	case 7:
@@ -205,6 +238,27 @@ static uint32 function_zero(SdioCard *card, uint32 address, std_bool write, uint
 	return R5_RANGE;
 }
 
+static uint32 frame_register(SdioCard *card, uint32 address, std_bool write, uint8 value)
+{
+	if (address == FRAME_CONTROL) {
+		if (write) {
+			terminate(card, value);
+		}
+		return 0;
+	}
+	if (write) {
+		return R5_ERROR;
+	}
+	uint32 count = card->port.incoming.length;
+	if (address >= READ_COUNT) {
+		count = card->port.position;
+		if (count) {
+			count = card->port.frames[card->port.head].length - count;
+		}
+	}
+	return address == WRITE_COUNT || address == READ_COUNT ? count & 255 : count >> 8;
+}
+
 static uint32 access_byte(SdioCard *card, uint32 fn, uint32 address, std_bool write, uint8 value)
 {
 	if (!fn) {
@@ -212,6 +266,9 @@ static uint32 access_byte(SdioCard *card, uint32 fn, uint32 address, std_bool wr
 	}
 	if (!(card->cccr[3] & (1U << fn))) {
 		return R5_ERROR;
+	}
+	if (fn == 1 && (address == FRAME_CONTROL || (address >= WRITE_COUNT && address <= READ_COUNT + 1))) {
+		return frame_register(card, address, write, value);
 	}
 	if (fn != 1 || brcm_backplane_byte(&card->chip, address, write, &value) != 0) {
 		return R5_RANGE;
@@ -239,7 +296,7 @@ static uint32 extended(SdioCard *card, uint32 arg)
 	if (increment && size > 0x20000 - address) {
 		return R5_RANGE;
 	}
-	if (fn == 2 && address != 0x8000 && address != 0) {
+	if (fn == 2 && (address >= 0x10000 || (increment && size > 0x10000 - address))) {
 		return R5_RANGE;
 	}
 	if (fn == 1 && increment && address < 0x10000 && size > 0x10000 - address) {
@@ -253,31 +310,85 @@ static uint32 extended(SdioCard *card, uint32 arg)
 	return 0;
 }
 
+static void receive(SdioCard *card)
+{
+	if (!card->link) {
+		return;
+	}
+	uint8 frame[ETHERNET_FRAME_MAX];
+	for (uint32 i = 0; i < 256 && (!card->fmac.joined || sdpcm_room(&card->port)); i++) {
+		uint32 size = ethernet_link_receive(card->link, frame);
+		if (!size) {
+			break;
+		}
+		brcm_data_rx(&card->fmac, &card->port, frame, size);
+	}
+}
+
+static void send_data(SdioCard *card, const SdpcmPacket *packet)
+{
+	const uint8 *frame;
+	uint32 size = brcm_data_tx(&card->fmac, packet, &frame);
+	if (size && card->link) {
+		ethernet_link_send(card->link, frame, size);
+	}
+	sdpcm_credit(&card->port);
+}
+
+static sint32 handle_packet(SdioCard *card, const SdpcmPacket *packet)
+{
+	if (packet->channel == SDPCM_DATA) {
+		send_data(card, packet);
+		if (card->port.count) {
+			card->chip.status |= 0x40;
+		}
+		return 0;
+	}
+	if (packet->channel != SDPCM_CONTROL) {
+		return -1;
+	}
+	std_bool joined = card->fmac.joined;
+	if (!joined) {
+		receive(card);
+	}
+	uint8 reply[SDPCM_MAX_PAYLOAD];
+	uint32 length = bcdc_exchange(packet->data, packet->size, reply, sizeof(reply),
+	                              brcm_fmac_request, &card->fmac);
+	if (joined && !card->fmac.joined) {
+		sdpcm_drop_data(&card->port);
+	}
+	if (!length || sdpcm_send(&card->port, SDPCM_CONTROL, reply, length) != 0) {
+		return -1;
+	}
+	card->chip.status |= 0x40;
+	if (card->fmac.scan.running || card->fmac.pending_count) {
+		athrill_model_request_tick(card->resources, card->context);
+	}
+	return 0;
+}
+
 static sint32 packet_port(SdioCard *card, uint8 *to, const uint8 *from, uint32 size)
 {
 	if (to) {
 		uint32 count = card->port.count;
 		sdpcm_read(&card->port, to, size);
-		if (card->fmac.scan.running && card->port.count < count) {
-			athrill_model_request_tick(card->resources, card->context);
-		}
+		finish_read(card, count);
 		return 0;
 	}
-	SdpcmPacket packet;
-	if (card->port.count == SDPCM_QUEUE ||
-	    sdpcm_receive(&card->port, from, size, &packet) != 0 ||
-	    packet.channel != SDPCM_CONTROL) {
-		return -1;
-	}
-	uint8 reply[SDPCM_MAX_PAYLOAD];
-	uint32 length = bcdc_exchange(packet.data, packet.size, reply, sizeof(reply),
-	                              brcm_fmac_request, &card->fmac);
-	if (!length || sdpcm_send(&card->port, SDPCM_CONTROL, reply, length) != 0) {
-		return -1;
-	}
-	card->chip.status |= 0x40;
-	if (card->fmac.scan.running) {
-		athrill_model_request_tick(card->resources, card->context);
+	while (size) {
+		SdpcmPacket packet;
+		if (card->port.count == SDPCM_QUEUE) {
+			return -1;
+		}
+		sint32 used = sdpcm_write(&card->port, from, size, &packet);
+		if (used <= 0) {
+			return used;
+		}
+		if (handle_packet(card, &packet)) {
+			return -1;
+		}
+		size -= (uint32)used;
+		from += used;
 	}
 	return 0;
 }
@@ -407,6 +518,30 @@ static sint32 command(void *context, uint32 index, uint32 arg, AthrillSdResponse
 
 const AthrillSdCardOps sdio_card_ops = {command, read_data, write_data, done};
 
+static sint32 plug_in(SdioCard *card, const AthrillDeviceCreateArgs *args)
+{
+	const char *key = "DEVICE_CONFIG_WIFI_TCP_PORT";
+	const char *text;
+	if (!args->target_ops->host_value || args->target_ops->host_value(args->target, key, &text)) {
+		return 0;
+	}
+	char *end;
+	unsigned long port = strtoul(text, &end, 10);
+	if (end == text || *end || !port || port > 65535) {
+		fprintf(stderr, "%s: %s is not a port\n", args->node->path, key);
+		return -1;
+	}
+	card->link = ethernet_link_open((uint32)port);
+	return card->link ? 0 : -1;
+}
+
+static void destroy(void *instance)
+{
+	SdioCard *card = instance;
+	ethernet_link_close(card->link);
+	free(card);
+}
+
 static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 {
 	SdioCard *card = calloc(1, sizeof(*card));
@@ -437,6 +572,10 @@ static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 		}
 		memcpy(card->address, address, size);
 	}
+	if (plug_in(card, args)) {
+		free(card);
+		return -1;
+	}
 	*instance = card;
 	return 0;
 }
@@ -455,6 +594,18 @@ static sint32 tick(void *instance, uint64 now, AthrillDeviceTickResult *result)
 	uint32 count = card->port.count;
 	result->contract = ATHRILL_DEVICE_TICK_DEADLINE;
 	result->next_event_interval = brcm_fmac_tick(&card->fmac, &card->port, now, card->hz);
+	/* Like the W5500, sample the cable at 100 us deadlines. The link
+	 * has no arrival callback. A full FIFO waits for a completed read. */
+	if (card->link && sdpcm_room(&card->port)) {
+		if (now >= card->next_check) {
+			receive(card);
+			card->next_check = now + athrill_clocks_of_counts_up((AthrillClockRate){card->hz}, 1, 10000);
+		}
+		uint64 delay = card->next_check - now;
+		if (delay < result->next_event_interval) {
+			result->next_event_interval = delay;
+		}
+	}
 	if (card->port.count != count) {
 		card->chip.status |= 0x40;
 		update_irq(card);
@@ -471,5 +622,5 @@ static sint32 reset(void *instance)
 const AthrillDeviceModelOps athrill_device_sdio_card_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "sdio-card", "1", NULL,
-	create, free, NULL, NULL, NULL, NULL, connect, reset, tick
+	create, destroy, NULL, NULL, NULL, NULL, connect, reset, tick
 };

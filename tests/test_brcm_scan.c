@@ -231,6 +231,14 @@ int main(void)
 	TEST_CHECK(!scan(7, 116));
 	complete(7, 39000, 39000);
 	prepare();
+	params[74] = 14;
+	for (uint32 i = 0; i < 14; i++) {
+		params[78 + 2 * i] = i + 1;
+		params[79 + 2 * i] = 0x10;
+	}
+	TEST_CHECK(!scan(7, 100));
+	complete(7, 240000, 560000);
+	prepare();
 	card->fmac.events[8] = 0;
 	TEST_CHECK(!scan(8, 72));
 	TEST_CHECK(tick(0) == 240000 && tick(440000) == ATHRILL_DEVICE_NO_EVENT);
@@ -244,19 +252,29 @@ int main(void)
 	event(9, SCAN_ABORT);
 	TEST_CHECK(!card->port.count && command(263, 14));
 	prepare();
+	TEST_CHECK(!scan(10, 72) && tick(0) == 240000);
+	memset(params, 0, 68);
+	params[60] = 1;
+	params[64] = 255;
+	params[65] = 255;
+	TEST_CHECK(!command(50, 68) && tick(0) == ATHRILL_DEVICE_NO_EVENT);
+	event(10, SCAN_ABORT);
+	prepare();
 	TEST_CHECK(!scan(11, 72) && tick(0) == 240000);
 	TEST_CHECK(!command(3, 4) && tick(0) == ATHRILL_DEVICE_NO_EVENT);
 	event(11, SCAN_ABORT);
 	TEST_CHECK(scan(12, 72));
 	card->fmac.up = TRUE;
 	TEST_CHECK(!scan(13, 72) && tick(0) == 240000);
-	for (uint32 i = 0; i < SDPCM_QUEUE; i++) {
-		TEST_CHECK(!sdpcm_send(&card->port, SDPCM_CONTROL, params, 4));
+	for (uint32 i = 0; i < SDPCM_QUEUE - 1; i++) {
+		TEST_CHECK(!sdpcm_send(&card->port, SDPCM_EVENT, params, 4));
 	}
 	TEST_CHECK(tick(440000) == ATHRILL_DEVICE_NO_EVENT && card->fmac.scan.running);
+	TEST_CHECK(card->port.count == SDPCM_QUEUE - 1);
 	transfer(FALSE, 64);
 	TEST_CHECK(wake && tick(0) == ATHRILL_DEVICE_NO_EVENT);
-	for (uint32 i = 1; i < SDPCM_QUEUE; i++) {
+	TEST_CHECK(card->port.count == SDPCM_QUEUE - 1 && card->fmac.scan.running);
+	for (uint32 i = 1; i < SDPCM_QUEUE - 1; i++) {
 		transfer(FALSE, 64);
 	}
 	event(13, SCAN_PARTIAL);

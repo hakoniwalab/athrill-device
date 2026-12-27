@@ -17,6 +17,7 @@ typedef struct {
 
 typedef struct {
 	SdpcmFrame frames[SDPCM_QUEUE];
+	SdpcmFrame incoming;
 	uint32 head;
 	uint32 count;
 	uint32 position;
@@ -33,8 +34,13 @@ typedef struct {
 } SdpcmPacket;
 
 void sdpcm_reset(Sdpcm *port);
+void sdpcm_abort_read(Sdpcm *port);
+sint32 sdpcm_write(Sdpcm *port, const uint8 *data, uint32 size, SdpcmPacket *packet);
 sint32 sdpcm_receive(Sdpcm *port, const uint8 *data, uint32 size, SdpcmPacket *packet);
 sint32 sdpcm_send(Sdpcm *port, uint8 channel, const uint8 *data, uint32 size);
+std_bool sdpcm_room(const Sdpcm *port);
+void sdpcm_credit(Sdpcm *port);
+void sdpcm_drop_data(Sdpcm *port);
 void sdpcm_read(Sdpcm *port, uint8 *data, uint32 size);
 
 #endif

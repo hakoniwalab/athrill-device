@@ -27,7 +27,7 @@ static void be32(uint8 *p, uint32 value)
 	be16(p + 2, (uint16)value);
 }
 
-static uint32 bss_info(uint8 *bss, const VirtualAp *ap)
+uint32 brcm_bss_info(uint8 *bss, const VirtualAp *ap)
 {
 	const uint16 fixed = 128;
 	uint32 length = fixed + ap->element_size;
@@ -50,27 +50,20 @@ static uint32 bss_info(uint8 *bss, const VirtualAp *ap)
 	return length;
 }
 
-sint32 brcm_scan_event(Sdpcm *port, const uint8 *mask, const uint8 *mac,
-                       uint16 sync, uint8 status, const VirtualAp *ap)
+enum { BDC = 4, ETHERNET = 14, VENDOR = 10, EVENT = 48, PREFIX = BDC + ETHERNET + VENDOR + EVENT };
+
+static sint32 send_event(Sdpcm *port, const uint8 *mask, const uint8 *mac,
+                         const uint8 *address, BrcmEvent info, uint8 *frame, uint32 length)
 {
-	if (!(mask[BRCM_ESCAN / 8] & (1U << (BRCM_ESCAN % 8)))) {
+	if (!(mask[info.type / 8] & (1U << (info.type % 8)))) {
 		return 0;
 	}
-	enum { BCDC = 4, ETHERNET = 14, VENDOR = 10, EVENT = 48, ESCAN = 12 };
-	uint8 frame[BCDC + ETHERNET + VENDOR + EVENT + ESCAN + 128 + sizeof(ap->elements) + 2] = {0};
-	uint8 *eth = frame + BCDC;
+	if (!sdpcm_room(port)) {
+		return -1;
+	}
+	uint8 *eth = frame + BDC;
 	uint8 *vendor = eth + ETHERNET;
 	uint8 *event = vendor + VENDOR;
-	uint8 *scan = event + EVENT;
-	uint32 length = ESCAN;
-	if (status == SCAN_PARTIAL) {
-		length += bss_info(scan + ESCAN, ap);
-		le16(scan + 10, 1);
-	}
-	le32(scan, length);
-	le32(scan + 4, 1);
-	le16(scan + 8, sync);
-
 	frame[0] = 0x20;
 	memcpy(eth, mac, 6);
 	memcpy(eth + 6, mac, 6);
@@ -82,10 +75,37 @@ sint32 brcm_scan_event(Sdpcm *port, const uint8 *mask, const uint8 *mac,
 	vendor[7] = 0x18;
 	be16(vendor + 8, 1);
 	be16(event, 2);
-	be32(event + 4, BRCM_ESCAN);
-	be32(event + 8, status);
+	be16(event + 2, info.link ? 1 : 0);
+	be32(event + 4, info.type);
+	be32(event + 8, info.status);
+	be32(event + 12, info.reason);
 	be32(event + 20, length);
-	memcpy(event + 24, mac, 6);
+	memcpy(event + 24, address, 6);
 	memcpy(event + 30, "wlan0", 5);
-	return sdpcm_send(port, SDPCM_EVENT, frame, BCDC + ETHERNET + VENDOR + EVENT + length + 2);
+	return sdpcm_send(port, SDPCM_EVENT, frame, PREFIX + length + 2);
+}
+
+sint32 brcm_link_event(Sdpcm *port, const uint8 *mask, const uint8 *mac,
+                       const uint8 *bssid, BrcmEvent event)
+{
+	uint8 frame[PREFIX + 2] = {0};
+	return send_event(port, mask, mac, bssid, event, frame, 0);
+}
+
+sint32 brcm_scan_event(Sdpcm *port, const uint8 *mask, const uint8 *mac,
+                       uint16 sync, uint8 status, const VirtualAp *ap)
+{
+	enum { ESCAN = 12 };
+	uint8 frame[PREFIX + ESCAN + 128 + sizeof(ap->elements) + 2] = {0};
+	uint8 *scan = frame + PREFIX;
+	uint32 length = ESCAN;
+	if (status == SCAN_PARTIAL) {
+		length += brcm_bss_info(scan + ESCAN, ap);
+		le16(scan + 10, 1);
+	}
+	le32(scan, length);
+	le32(scan + 4, 1);
+	le16(scan + 8, sync);
+	BrcmEvent event = {.type = BRCM_ESCAN, .status = status};
+	return send_event(port, mask, mac, mac, event, frame, length);
 }

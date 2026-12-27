@@ -5,7 +5,45 @@
 #include <stdio.h>
 #include <string.h>
 
-enum { BAD_ARGUMENT = -2, BUSY = -16, TOO_SHORT = -14, UNSUPPORTED = -23 };
+enum {
+	WLC_GET_VERSION = 1,
+	WLC_UP = 2,
+	WLC_DOWN = 3,
+	WLC_SET_PROMISC = 10,
+	WLC_GET_RATE = 12,
+	WLC_SET_INFRA = 20,
+	WLC_GET_BSSID = 23,
+	WLC_GET_SSID = 25,
+	WLC_SET_SSID = 26,
+	WLC_SCAN = 50,
+	WLC_DISASSOC = 52,
+	WLC_SET_ROAM_TRIGGER = 55,
+	WLC_SET_ROAM_DELTA = 57,
+	WLC_GET_PM = 85,
+	WLC_SET_PM = 86,
+	WLC_GET_REVINFO = 98,
+	WLC_SCB_AUTHORIZE = 121,
+	WLC_SCB_DEAUTHORIZE = 122,
+	WLC_GET_RSSI = 127,
+	WLC_GET_BSS_INFO = 136,
+	WLC_GET_BANDLIST = 140,
+	WLC_GET_ASSOCLIST = 159,
+	WLC_SET_SCAN_CHANNEL_TIME = 185,
+	WLC_SET_SCAN_PASSIVE_TIME = 187,
+	WLC_SET_ASSOC_PREFER = 205,
+	WLC_SET_FAKEFRAG = 219,
+	WLC_SET_SCAN_UNASSOC_TIME = 258,
+	WLC_GET_VAR = 262,
+	WLC_SET_VAR = 263,
+};
+
+enum {
+	BAD_ARGUMENT = -2,
+	TOO_SHORT = -14,
+	BUSY = -16,
+	NOT_ASSOCIATED = -17,
+	UNSUPPORTED = -23
+};
 
 void brcm_fmac_reset(BrcmFmac *fmac, const uint8 *address)
 {
@@ -81,7 +119,7 @@ static std_bool optional_probe(const char *name)
 {
 	static const char *const absent[] = {
 		"ulp_sdioctrl", "pfn", "rsdb_mode", "tdls_enable", "mfp", "dump_obss",
-		"pfn_macaddr", "sup_wpa", "scan_ver", "wlc_ver", "event_msgs_ext"
+		"pfn_macaddr", "sup_wpa", "scan_ver", "wlc_ver", "event_msgs_ext", "tdls_sta_info", "arpoe"
 	};
 	for (uint32 i = 0; i < sizeof(absent) / sizeof(absent[0]); i++) {
 		if (!strcmp(name, absent[i])) {
@@ -89,6 +127,18 @@ static std_bool optional_probe(const char *name)
 		}
 	}
 	return FALSE;
+}
+
+static void leave(BrcmFmac *fmac, uint32 reason)
+{
+	fmac->pending_count = 0;
+	if (fmac->joined) {
+		fmac->joined = FALSE;
+		fmac->authorized = FALSE;
+		fmac->pending[0] = (BrcmEvent){.type = BRCM_DISASSOC, .reason = reason};
+		fmac->pending[1] = (BrcmEvent){.type = BRCM_LINK, .reason = 2};
+		fmac->pending_count = 2;
+	}
 }
 
 static sint32 invalid_clm(BrcmFmac *fmac, sint32 error)
@@ -100,6 +150,7 @@ static sint32 invalid_clm(BrcmFmac *fmac, sint32 error)
 	fmac->clm_active = FALSE;
 	fmac->clm_loaded = FALSE;
 	fmac->up = FALSE;
+	leave(fmac, 3);
 	return error;
 }
 
@@ -298,14 +349,14 @@ static sint32 scan_names(const VirtualAp *ap, const uint8 *names, uint32 count, 
 
 static sint32 start_scan(BrcmFmac *fmac, const uint8 *params, uint32 size, uint16 sync)
 {
-	enum { FIXED = 64, CHANNELS = 11 };
+	enum { FIXED = 64, CHANNELS = 11, MAX_CHANNEL = 14 };
 	if (size < FIXED) {
 		return TOO_SHORT;
 	}
 	uint32 count = word(params + 60) & 0xffff;
 	uint32 names = word(params + 60) >> 16;
 	uint32 offset = FIXED + ((count + 1) & ~1U) * 2;
-	if (count > CHANNELS || names > 10 || size != offset + names * 36 ||
+	if (count > MAX_CHANNEL || names > 10 || size != offset + names * 36 ||
 	    params[43] > 1 || word(params) > sizeof(fmac->ap.ssid)) {
 		return BAD_ARGUMENT;
 	}
@@ -331,7 +382,7 @@ static sint32 start_scan(BrcmFmac *fmac, const uint8 *params, uint32 size, uint1
 	BrcmScan scan = {.sync = sync, .running = TRUE};
 	for (uint32 i = 0; i < (count ? count : CHANNELS); i++) {
 		uint32 channel = count ? params[FIXED + i * 2] : i + 1;
-		if (!channel || channel > CHANNELS || (count && params[FIXED + i * 2 + 1] != 0x10)) {
+		if (!channel || channel > MAX_CHANNEL || (count && params[FIXED + i * 2 + 1] != 0x10)) {
 			return BAD_ARGUMENT;
 		}
 		scan.end_ms += dwell;
@@ -370,6 +421,13 @@ static sint32 escan(BrcmFmac *fmac, const BcdcRequest *request, uint8 *answer, u
 
 uint64 brcm_fmac_tick(BrcmFmac *fmac, Sdpcm *port, uint64 now, uint64 hz)
 {
+	while (fmac->pending_count) {
+		if (brcm_link_event(port, fmac->events, fmac->mac, fmac->ap.bssid, fmac->pending[0])) {
+			return ATHRILL_DEVICE_NO_EVENT;
+		}
+		fmac->pending_count--;
+		memmove(fmac->pending, fmac->pending + 1, fmac->pending_count * sizeof(BrcmEvent));
+	}
 	BrcmScan *scan = &fmac->scan;
 	if (!scan->running) {
 		return ATHRILL_DEVICE_NO_EVENT;
@@ -397,6 +455,157 @@ uint64 brcm_fmac_tick(BrcmFmac *fmac, Sdpcm *port, uint64 now, uint64 hz)
 		scan->running = status == SCAN_PARTIAL;
 	}
 	return ATHRILL_DEVICE_NO_EVENT;
+}
+
+static sint32 wpaie(BrcmFmac *fmac, const BcdcRequest *request, uint8 *answer, uint32 *size)
+{
+	(void)answer;
+	(void)size;
+	if (request->size && (request->size < 2 || request->data[1] + 2U != request->size)) {
+		return BAD_ARGUMENT;
+	}
+	fmac->security_ie = request->size != 0;
+	return 0;
+}
+
+static sint32 join(BrcmFmac *fmac, const BcdcRequest *request, uint8 *answer, uint32 *size)
+{
+	(void)answer;
+	(void)size;
+	const uint8 *data = request->data;
+	uint32 offset = request->command == WLC_SET_VAR ? 56 : 36;
+	if (!request->set || !fmac->up || request->size < offset ||
+	    !word(data) || word(data) > sizeof(fmac->ap.ssid)) {
+		return BAD_ARGUMENT;
+	}
+	const uint8 *bssid = NULL;
+	uint32 count = 0;
+	const uint8 *channels = NULL;
+	if (request->size != 36) {
+		if (request->size < offset + 12) {
+			return TOO_SHORT;
+		}
+		bssid = data + offset;
+		count = word(bssid + 8);
+		channels = bssid + 12;
+		if (count > 11 || (request->size != offset + 12 + count * 2 &&
+		    (request->command != WLC_SET_SSID || request->size != offset + 12 + count * 2 + 2))) {
+			return BAD_ARGUMENT;
+		}
+	}
+	if (fmac->scan.running || fmac->pending_count || fmac->joined) {
+		return BUSY;
+	}
+	BrcmEvent *events = fmac->pending;
+	if (!virtual_ap_join(&fmac->ap, data + 4, word(data), bssid, channels, count)) {
+		events[0] = (BrcmEvent){.type = BRCM_SET_SSID, .status = 3};
+		fmac->pending_count = 1;
+	} else if (fmac->auth == 1 || fmac->wsec || fmac->wpa_auth || fmac->security_ie) {
+		events[0] = (BrcmEvent){.type = BRCM_AUTH, .status = 1, .reason = 13};
+		events[1] = (BrcmEvent){.type = BRCM_SET_SSID, .status = 1};
+		fmac->pending_count = 2;
+	} else {
+		events[0] = (BrcmEvent){.type = BRCM_AUTH};
+		events[1] = (BrcmEvent){.type = BRCM_ASSOC};
+		events[2] = (BrcmEvent){.type = BRCM_LINK, .link = TRUE};
+		events[3] = (BrcmEvent){.type = BRCM_SET_SSID};
+		fmac->pending_count = 4;
+		fmac->joined = TRUE;
+		fmac->authorized = TRUE;
+		fmac->tx_packets = 0;
+		fmac->rx_packets = 0;
+		fmac->rx_multicast = 0;
+		fmac->tx_bytes = 0;
+		fmac->rx_bytes = 0;
+	}
+	return 0;
+}
+
+static void put_bytes(uint8 *out, uint64 length)
+{
+	put_word(out, (uint32)length);
+	put_word(out + 4, (uint32)(length >> 32));
+}
+
+static sint32 station(BrcmFmac *fmac, const BcdcRequest *request, uint8 *answer, uint32 *size)
+{
+	const VirtualAp *ap = &fmac->ap;
+	if (!fmac->joined || request->size < 6 || memcmp(request->data, ap->bssid, 6)) {
+		return NOT_ASSOCIATED;
+	}
+	enum { STA_SIZE = 200 };
+	if (*size < STA_SIZE) {
+		return TOO_SHORT;
+	}
+	/* Version 4 station record, including the extended counters. */
+	answer[0] = 4;
+	answer[2] = STA_SIZE;
+	answer[4] = 1;
+	enum { AUTHENTICATED = 8, ASSOCIATED = 16, AUTHORIZED = 32, COUNTERS = 0x4000 };
+	const uint32 flags = COUNTERS | AUTHENTICATED | ASSOCIATED;
+	put_word(answer + 8, flags | (fmac->authorized ? AUTHORIZED : 0));
+	memcpy(answer + 16, ap->bssid, 6);
+	put_word(answer + 24, sizeof(ap->rates));
+	memcpy(answer + 28, ap->rates, sizeof(ap->rates));
+	put_word(answer + 52, fmac->tx_packets);
+	put_word(answer + 60, fmac->rx_packets - fmac->rx_multicast);
+	put_word(answer + 64, fmac->rx_multicast);
+	put_word(answer + 68, ap->rates[11] * 500U);
+	put_word(answer + 72, ap->rates[11] * 500U);
+	put_word(answer + 84, fmac->tx_packets);
+	put_word(answer + 88, fmac->rx_packets);
+	put_bytes(answer + 96, fmac->tx_bytes);
+	put_bytes(answer + 104, fmac->rx_bytes);
+	answer[144] = (uint8)ap->signal;
+	answer[152] = 1;
+	*size = STA_SIZE;
+	return 0;
+}
+
+static sint32 wme_ac_sta(BrcmFmac *fmac, const BcdcRequest *request, uint8 *answer, uint32 *size)
+{
+	(void)request;
+	if (!fmac->joined) {
+		return NOT_ASSOCIATED;
+	}
+	const uint8 parameters[16] = {0};
+	return result(answer, size, parameters, sizeof(parameters));
+}
+
+static sint32 association(BrcmFmac *fmac, const BcdcRequest *request, uint8 *answer, uint32 *size)
+{
+	if (!fmac->joined) {
+		return NOT_ASSOCIATED;
+	}
+	const VirtualAp *ap = &fmac->ap;
+	uint32 length = ap->length + 2;
+	(void)request;
+	if (*size < 12) {
+		return TOO_SHORT;
+	}
+	put_word(answer, length);
+	put_word(answer + 4, ap->element_size);
+	put_word(answer + 8, 0);
+	*size = 12;
+	return 0;
+}
+
+static sint32 request_ies(BrcmFmac *fmac, const BcdcRequest *request, uint8 *answer, uint32 *size)
+{
+	(void)request;
+	if (!fmac->joined) {
+		return NOT_ASSOCIATED;
+	}
+	return result(answer, size, fmac->ap.elements, fmac->ap.length + 2);
+}
+
+static sint32 response_ies(BrcmFmac *fmac, const BcdcRequest *request, uint8 *answer, uint32 *size)
+{
+	(void)request;
+	if (!fmac->joined) {
+		return NOT_ASSOCIATED;
+	}
+	return result(answer, size, fmac->ap.elements, fmac->ap.element_size);
 }
 
 typedef sint32 (*VariableHandler)(BrcmFmac *, const BcdcRequest *, uint8 *, uint32 *);
@@ -427,6 +636,12 @@ static sint32 variable(BrcmFmac *fmac, const BcdcRequest *request, uint8 *answer
 		uint32 *setting;
 		uint32 maximum;
 	} variables[] = {
+		{"sta_info", station, NULL, NULL, 0},
+		{"qtxpower", NULL, NULL, NULL, 0},
+		{"wme_ac_sta", wme_ac_sta, NULL, NULL, 0},
+		{"auth", NULL, NULL, &fmac->auth, 2},
+		{"wsec", NULL, NULL, &fmac->wsec, UINT32_MAX},
+		{"wpa_auth", NULL, NULL, &fmac->wpa_auth, UINT32_MAX},
 		{"mpc", NULL, NULL, &fmac->mpc, 1},
 		{"allmulti", NULL, NULL, &fmac->allmulti, 1},
 		{"pm2_sleep_ret", NULL, NULL, &fmac->sleep_timeout, 65535},
@@ -451,7 +666,12 @@ static sint32 variable(BrcmFmac *fmac, const BcdcRequest *request, uint8 *answer
 		{"chanspecs", chanspecs, NULL, NULL, 0},
 		{"per_chan_info", per_chan_info, NULL, NULL, 0},
 		{"escan", NULL, escan, NULL, 0},
-		{"chanspec", NULL, NULL, NULL, 0x1001},
+		{"join", NULL, join, NULL, 0},
+		{"wpaie", NULL, wpaie, NULL, 0},
+		{"assoc_info", association, NULL, NULL, 0},
+		{"assoc_req_ies", request_ies, NULL, NULL, 0},
+		{"assoc_resp_ies", response_ies, NULL, NULL, 0},
+		{"chanspec", NULL, NULL, NULL, fmac->joined ? 0x1000 | fmac->ap.channel : 0x1001},
 		{"vhtmode", NULL, NULL, NULL, 0},
 		{"nmode", NULL, NULL, NULL, 0},
 		{"rxchain", NULL, NULL, NULL, 1},
@@ -483,47 +703,110 @@ sint32 brcm_fmac_request(void *context, const BcdcRequest *request, uint8 *answe
 		return BAD_ARGUMENT;
 	}
 	switch (request->command) {
-	case 1:
+	case WLC_GET_VERSION:
 		return number(answer, size, 2);
-	case 2:
-	case 3:
-		if (!request->set || request->size != 4 || (request->command == 2 && !fmac->clm_loaded)) {
+	case WLC_UP:
+	case WLC_DOWN:
+		if (!request->set || request->size != 4 || (request->command == WLC_UP && !fmac->clm_loaded)) {
 			return BAD_ARGUMENT;
 		}
-		fmac->up = request->command == 2;
-		if (!fmac->up && fmac->scan.running) {
-			fmac->scan.aborted = TRUE;
+		fmac->up = request->command == WLC_UP;
+		if (!fmac->up) {
+			leave(fmac, 3);
+			fmac->scan.aborted = fmac->scan.running;
 		}
 		return 0;
-	case 10:
+	case WLC_GET_RATE:
+	case WLC_GET_BSSID:
+	case WLC_GET_SSID:
+	case WLC_GET_RSSI:
+	case WLC_GET_BSS_INFO:
+		if (request->set || !fmac->joined) {
+			return NOT_ASSOCIATED;
+		}
+		if (request->command == WLC_GET_RATE) {
+			return number(answer, size, fmac->ap.rates[11]);
+		}
+		if (request->command == WLC_GET_BSSID) {
+			return result(answer, size, fmac->ap.bssid, 6);
+		}
+		if (request->command == WLC_GET_SSID) {
+			if (*size < 36) {
+				return TOO_SHORT;
+			}
+			put_word(answer, fmac->ap.length);
+			memcpy(answer + 4, fmac->ap.ssid, fmac->ap.length);
+			*size = 36;
+			return 0;
+		}
+		if (request->command == WLC_GET_RSSI) {
+			return number(answer, size, (uint32)fmac->ap.signal);
+		}
+		if (*size < 132U + fmac->ap.element_size) {
+			return TOO_SHORT;
+		}
+		*size = 4 + brcm_bss_info(answer + 4, &fmac->ap);
+		put_word(answer, *size);
+		return 0;
+	case WLC_SCB_AUTHORIZE:
+	case WLC_SCB_DEAUTHORIZE:
+		if (!request->set || request->size != 6 || !fmac->joined ||
+		    memcmp(request->data, fmac->ap.bssid, 6)) {
+			return BAD_ARGUMENT;
+		}
+		fmac->authorized = request->command == WLC_SCB_AUTHORIZE;
+		return 0;
+	case WLC_SET_ASSOC_PREFER:
+		return setting(request, answer, size, &fmac->preferred_band, 2);
+	case WLC_SET_SSID:
+		return join(fmac, request, answer, size);
+	case WLC_SCAN:
+		/* The legacy scan command with a single -1 channel cancels an escan. */
+		if (!request->set || request->size != 68 || word(request->data + 60) != 1 ||
+		    request->data[64] != 255 || request->data[65] != 255) {
+			return BAD_ARGUMENT;
+		}
+		fmac->scan.aborted = fmac->scan.running;
+		return 0;
+	case WLC_DISASSOC:
+		if (!request->set || (request->size != 10 && request->size != 12)) {
+			return BAD_ARGUMENT;
+		}
+		if (fmac->joined && memcmp(request->data + 4, fmac->ap.bssid, 6) &&
+		    memcmp(request->data + 4, (uint8[6]){0}, 6)) {
+			return BAD_ARGUMENT;
+		}
+		leave(fmac, word(request->data));
+		return 0;
+	case WLC_SET_PROMISC:
 		return setting(request, answer, size, &fmac->promiscuous, 1);
-	case 20: {
+	case WLC_SET_INFRA: {
 		uint32 mode = 1;
 		return setting(request, answer, size, &mode, mode);
 	}
-	case 55:
-	case 57:
+	case WLC_SET_ROAM_TRIGGER:
+	case WLC_SET_ROAM_DELTA:
 		if (!request->set || request->size != 8) {
 			return BAD_ARGUMENT;
 		}
-		if (request->command == 55) {
+		if (request->command == WLC_SET_ROAM_TRIGGER) {
 			fmac->roam_trigger = word(request->data);
 		} else {
 			fmac->roam_delta = word(request->data);
 		}
 		return 0;
-	case 219:
+	case WLC_SET_FAKEFRAG:
 		return setting(request, answer, size, &fmac->frameburst, 1);
-	case 85:
-	case 86:
+	case WLC_GET_PM:
+	case WLC_SET_PM:
 		return setting(request, answer, size, &fmac->power_mode, 2);
-	case 185:
-	case 187:
-	case 258: {
-		uint32 index = request->command == 185 ? 0 : request->command == 187 ? 1 : 2;
+	case WLC_SET_SCAN_CHANNEL_TIME:
+	case WLC_SET_SCAN_PASSIVE_TIME:
+	case WLC_SET_SCAN_UNASSOC_TIME: {
+		uint32 index = request->command == WLC_SET_SCAN_CHANNEL_TIME ? 0 : request->command == WLC_SET_SCAN_PASSIVE_TIME ? 1 : 2;
 		return setting(request, answer, size, &fmac->scan_times[index], 65535);
 	}
-	case 98:
+	case WLC_GET_REVINFO:
 		if (*size < 68) {
 			return TOO_SHORT;
 		}
@@ -534,7 +817,21 @@ sint32 brcm_fmac_request(void *context, const BcdcRequest *request, uint8 *answe
 		put_word(answer + 44, 43430);
 		*size = 68;
 		return 0;
-	case 140:
+	case WLC_GET_ASSOCLIST:
+		if (request->set || request->size < 4 || *size < 4) {
+			return TOO_SHORT;
+		}
+		if (!fmac->joined || !word(request->data)) {
+			return number(answer, size, 0);
+		}
+		if (*size < 10) {
+			return TOO_SHORT;
+		}
+		put_word(answer, 1);
+		memcpy(answer + 4, fmac->ap.bssid, 6);
+		*size = 10;
+		return 0;
+	case WLC_GET_BANDLIST:
 		if (*size < 8) {
 			return TOO_SHORT;
 		}
@@ -542,9 +839,9 @@ sint32 brcm_fmac_request(void *context, const BcdcRequest *request, uint8 *answe
 		put_word(answer + 4, 2);
 		*size = 8;
 		return 0;
-	case 262:
-	case 263:
-		if (request->set != (request->command == 263)) {
+	case WLC_GET_VAR:
+	case WLC_SET_VAR:
+		if (request->set != (request->command == WLC_SET_VAR)) {
 			return BAD_ARGUMENT;
 		}
 		return variable(fmac, request, answer, size);
