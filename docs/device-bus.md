@@ -1,6 +1,6 @@
 # athrill-device-bus: a communication bus with virtual time
 
-Status: built for serial lines (`stm32_uart`, `pl011_uart`) and Ethernet (`virtio_net`). The C interface is
+Status: built for serial lines (`stm32_uart`, `pl011_uart`), Ethernet (`virtio_net`) and CAN (`mcp2515`). The C interface is
 described in [its design](design/device-bus-interface.md). Issue: hakoniwalab/athrill-device#227.
 
 ## What it is
@@ -169,7 +169,14 @@ DB-24 does not hold then. Which of the two a bus uses is decided at the start an
   and warned about. On a real bus this is an error of the design, and the frames would destroy each other unless they
   are equal. This is not modelled.
 
-Later: CTS and RTS, the link state of Ethernet, the error states of CAN. They fit into "port state" and "send event".
+A CAN port with several requests ready offers the one with the highest arbitration priority. The controller can drive
+only one frame at a time. The bus counts lost arbitrations, equal fields and unacknowledged transmissions separately.
+How long a frame is on the line and which one wins comes from [athrill_can_frame.h](../include/athrill_can_frame.h) and
+`src/can_frame.c`. They need nothing else of athrill-device, so a target with CAN controllers of its own can use them.
+With no common time, the lock orders submissions immediately and the bus keeps a single end time for the line.
+The sender still gets the start and the result at their times. The receivers get the frame immediately (DB-30).
+
+Later: CTS and RTS and the link state of Ethernet.
 
 ## One bus for all machines
 
@@ -188,13 +195,14 @@ One JSON file defines the buses:
 {
   "buses": [
     { "name": "telem1", "type": "serial", "cycle_us": 1000, "delay_us": 1000 },
-    { "name": "can1",   "type": "can",    "cycle_us": 1000, "delay_us": 0 },
+    { "name": "can1",   "type": "can",    "cycle_us": 40, "delay_us": 0, "bits_per_second": 500000 },
     { "name": "lan",    "type": "ethernet", "cycle_us": 1000, "delay_us": 0, "speed_mbps": 1000 }
   ]
 }
 ```
 
-The defaults are 1000 for `cycle_us`, `delay_us` and `speed_mbps`. `speed_mbps` is for Ethernet only. The user chooses
+The defaults are 1000 for `cycle_us`, `delay_us` and `speed_mbps`. `speed_mbps` is for Ethernet only. For CAN, `bits_per_second` defaults to 500000 and applies only to a device without its own speed.
+The MCP2515 uses its oscillator and CNF registers. The user chooses
 the cycle; the bus does not guess or adapt it. The conductor's window must divide every cycle, or the run does not
 start.
 
@@ -242,6 +250,7 @@ device books its frame with the length:
 | `stm32_uart` | Built. Books a character at the start of its frame in the shift register. No child in the Devicetree, no TCP or UDP link |
 | `pl011_uart` | Built. Books a character when it is written. Neither console nor input file. Needs the `clock-frequency` of its clock |
 | `shakti_uart` | Later |
+| `mcp2515` | Built. Normal mode receives and acknowledges. Listen-only receives, sleep monitors for wake-up, and loopback stays inside the chip. |
 | `virtio_net` | Built. The link is up from the start. A notify books a frame at bus speed. The TCP port is ignored |
 
 The time on Ethernet includes 8 bytes of preamble, at least 60 bytes for the frame, 4 for the check sequence and 12
@@ -264,13 +273,15 @@ Lines to other programs (TCP, UDP), consoles and log files are not changed.
 
 1. serial: `stm32_uart` and `pl011_uart` (done), then `shakti_uart`
 2. ethernet: `virtio_net` (done)
-3. can: needs a CAN device model first
+3. can: `mcp2515` (done)
 
 ## Tests
 
 - Without the JSON file, all tests and reference records are the same as before.
 - Each rule above has a test with its number.
 - Every run gives the same record: two machines on a serial bus, and `ping` and TCP between two Linux machines.
+- The CAN tests cover DB-41 through DB-45, cancellation, resets, closure and operation without a common time.
+  The randomized test compares all event times, request numbers, senders, kinds and IDs at 40 µs and 1 ms.
 - With shorter and shorter cycles the record approaches one answer, and does not change any more below the shortest
   frame, as long as no software reacts to "started" or "cancelled". If it does, the cycle has leaked into the rules of
   the line.

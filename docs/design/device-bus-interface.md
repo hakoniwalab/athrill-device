@@ -1,6 +1,6 @@
 # Design: the C interface of athrill-device-bus
 
-Status: built for serial lines: the bus (`src/bus`), the device runtime (`src/bus_ports.c`), `stm32_uart` and
+Status: built for serial lines, Ethernet and CAN. For serial lines: the bus (`src/bus`), the device runtime (`src/bus_ports.c`), `stm32_uart` and
 `pl011_uart`. The rules (DB-..) are in [device-bus.md](../device-bus.md). Issue:
 hakoniwalab/athrill-device#227.
 
@@ -54,7 +54,9 @@ uint64 (*bus_submit)(void *context, uint64 from, uint64 length, const AthrillDev
 void (*bus_set_state)(void *context, uint32 state);
 ```
 
-Cancelling a request and the speed from the configuration follow with the first model that needs them.
+ABI 1.29 adds `bus_bits_per_second`. ABI 1.31 adds `bus_cancel(context, request)`, which passes the
+current clock and request to the existing bus operation. A chip on SPI has no memory window. Its port address
+uses bit 63, the controller's 32-bit address in bits 47–16 and the chip select in bits 15–0.
 
 A UART connects, submits a character when it goes into the shift register, and puts what it receives into its receive
 register. The device runtime does the rest for all models:

@@ -514,6 +514,7 @@ static const char *const raspimouse_pulse_counter_compatibles[] = { "athrill,ras
 static const char *const virtio_net_compatibles[] = { "virtio,mmio" };
 static const char *const virtio_block_compatibles[] = { "athrill,virtio-block" };
 static const char *const bcm2835_pm_compatibles[] = { "brcm,bcm2835-pm" };
+static const char *const mcp2515_compatibles[] = { "microchip,mcp2515" };
 static const char *const w5500_compatibles[] = { "wiznet,w5500" };
 static const char *const mcp3204_compatibles[] = { "microchip,mcp3204" };
 static const char *const raspimouse_light_sensors_compatibles[] = { "athrill,raspimouse-light-sensors" };
@@ -582,6 +583,7 @@ static const AthrillDeviceModelRegistration builtin_models[] = {
 	{ bcm2835_usb_compatibles, 1U, &athrill_device_bcm2835_usb_model },
 	{ raspimouse_pulse_counter_compatibles, 1U, &athrill_device_raspimouse_pulse_counter_model },
 	{ bcm2835_pm_compatibles, 1U, &athrill_device_bcm2835_pm_model },
+	{ mcp2515_compatibles, 1U, &athrill_device_mcp2515_model },
 	{ w5500_compatibles, 1U, &athrill_device_w5500_model },
 	{ mcp3204_compatibles, 1U, &athrill_device_mcp3204_model },
 	{ raspimouse_light_sensors_compatibles, 1U, &athrill_device_raspimouse_light_sensors_model },
@@ -2256,12 +2258,34 @@ static sint32 resource_get_range_scan(void *context, const char *property,
 }
 
 /* [ADV-UART-002] expose only enabled children bound to this controller */
+/* SPI children have a chip select instead of a memory window. Use the
+ * controller's address and the select in a separate address space. */
+static int port_address(NodeRecord *node, uint64 *address)
+{
+	if (node->window_count != 0U) {
+		*address = node->windows[0].address;
+		return 0;
+	}
+	if (node->spi_bound) {
+		const NodeRecord *parent = &node->runtime->nodes[node->parent_index];
+		uint32 select;
+
+		if (parent->window_count != 0U && parent->windows[0].address <= UINT32_MAX &&
+		    node_get_u32(node, "reg", 0U, &select) == 0 && select <= UINT16_MAX) {
+			*address = (1ULL << 63) | (parent->windows[0].address << 16) | select;
+			return 0;
+		}
+	}
+	return -1;
+}
+
 /* ABI 1.27: the node's port on the bus that its athrill,bus names. */
 static sint32 resource_bus_connect(void *context, AthrillDeviceBusKind kind,
 	const AthrillDeviceBusListenerOps *listener, void *instance)
 {
 	NodeRecord *node = context;
 	BusPorts *ports = &node->runtime->bus_ports;
+	uint64 address;
 	const char *name;
 	int length;
 
@@ -2273,12 +2297,12 @@ static sint32 resource_bus_connect(void *context, AthrillDeviceBusKind kind,
 		error_line("bus", node->path, "athrill,bus", "expected-one-name");
 		return -1;
 	}
-	if (listener == NULL || listener->received == NULL || node->window_count == 0U || node->bus_connected ||
+	if (listener == NULL || listener->received == NULL || port_address(node, &address) != 0 || node->bus_connected ||
 	    ports->rate.hz == 0U) {
 		error_line("bus", node->path, "athrill,bus", "model-does-not-fit");
 		return -1;
 	}
-	if (athrill_bus_ports_open(ports, name, node->windows[0].address, kind, listener, instance, &node->bus_port) != 0) {
+	if (athrill_bus_ports_open(ports, name, address, kind, listener, instance, &node->bus_port) != 0) {
 		return -1;
 	}
 	node->bus_connected = TRUE;
@@ -2292,6 +2316,16 @@ static uint64 resource_bus_submit(void *context, uint64 from, uint64 length, con
 
 	return athrill_bus_ports_submit(&runtime->bus_ports, node->bus_port,
 		runtime->target_ops->time_now(runtime->target), from, length, frame);
+}
+
+static void resource_bus_cancel(void *context, uint64 request)
+{
+	NodeRecord *node = context;
+	AthrillDeviceRuntime *runtime = node->runtime;
+	BusPorts *ports = &runtime->bus_ports;
+	const uint64 now = runtime->target_ops->time_now(runtime->target);
+
+	ports->bus.ops->cancel(ports->ports[node->bus_port].port, athrill_clock_to_time(ports->rate, now), request);
 }
 
 static void resource_bus_set_state(void *context, uint32 state)
@@ -2411,7 +2445,7 @@ static const AthrillDeviceResourceOps resource_ops = {
 	resource_bus_connect, resource_bus_submit, resource_bus_set_state,
 	resource_get_fixed_clock, resource_range_scan_provide,
 	resource_get_range_scan, resource_bus_bits_per_second,
-	resource_input_provide, resource_get_input
+	resource_input_provide, resource_get_input, resource_bus_cancel
 };
 
 static int add_spec_dependencies(AthrillDeviceRuntime *runtime, NodeRecord *node,

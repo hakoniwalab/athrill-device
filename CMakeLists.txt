@@ -61,6 +61,8 @@ add_library(athrill_device STATIC
   src/models/bcm2835_pm.c
   src/models/bcm2835_usb.c
   src/models/usb_input.c
+  src/can_frame.c
+  src/models/mcp2515.c
   src/models/w5500.c
   src/models/raspimouse_pulse_counter.c
   src/models/mcp3204.c
@@ -212,7 +214,7 @@ endif()
 option(ATHRILL_DEVICE_BUILD_BUS "Build athrill-device-bus" ${_athrill_device_bus_default})
 if(ATHRILL_DEVICE_BUILD_BUS)
   enable_language(CXX)
-  add_library(athrill_device_bus MODULE src/bus/bus_config.cpp src/bus/device_bus.cpp)
+  add_library(athrill_device_bus MODULE src/bus/bus_config.cpp src/bus/device_bus.cpp src/can_frame.c)
   target_compile_features(athrill_device_bus PRIVATE cxx_std_17)
   target_include_directories(athrill_device_bus PRIVATE include)
   target_include_directories(athrill_device_bus PRIVATE ${YAML_INCLUDE_DIRS})
@@ -240,7 +242,8 @@ if(BUILD_TESTING)
     add_dependencies(test_device_bus athrill_device_bus)
     # The numbers are those of the rules in docs/device-bus.md.
     foreach(_case IN ITEMS DB-03 DB-04 DB-10 DB-13 DB-14 DB-16 DB-21 DB-22 DB-24 DB-25 DB-27 DB-28 DB-29
-        DB-30 DB-30-threads DB-24-ethernet DB-17-ethernet cycle ports config)
+        DB-30 DB-30-threads DB-41 DB-42 DB-43 DB-44 DB-45 can-life can-immediate can-random
+        DB-24-ethernet DB-17-ethernet cycle ports config)
       add_test(NAME device-bus-${_case} COMMAND test_device_bus $<TARGET_FILE:athrill_device_bus> ${_case})
       set_tests_properties(device-bus-${_case} PROPERTIES TIMEOUT 60)
     endforeach()
@@ -561,6 +564,15 @@ if(BUILD_TESTING)
   add_dependencies(test_bcm2835_usb generate-test-dtbs)
   add_test(NAME bcm2835-usb COMMAND test_bcm2835_usb)
   set_tests_properties(bcm2835-usb PROPERTIES TIMEOUT 30)
+  # The helper alone, as a target with CAN controllers of its own uses it.
+  add_executable(test_can_frame tests/test_can_frame.c src/can_frame.c)
+  target_include_directories(test_can_frame PRIVATE include)
+  add_test(NAME can-frame COMMAND test_can_frame)
+  add_executable(test_mcp2515 tests/test_mcp2515.c)
+  target_compile_definitions(test_mcp2515 PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_include_directories(test_mcp2515 PRIVATE src/models)
+  target_link_libraries(test_mcp2515 PRIVATE athrill_device)
+  add_test(NAME mcp2515 COMMAND test_mcp2515)
   add_executable(test_w5500 tests/test_w5500.c)
   target_compile_definitions(test_w5500 PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
   target_include_directories(test_w5500 PRIVATE src/models src/net)
