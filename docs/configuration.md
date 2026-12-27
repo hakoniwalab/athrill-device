@@ -44,6 +44,19 @@ A PL011 on `athrill,bus` uses the bus alone.
 
 The file follows the virtual clock, so each run gets the same input at the same time.
 
+## CAN
+
+The MCP2515 gets its oscillator from the first fixed clock in `clocks`, and drives `int-gpios` low when an
+enabled interrupt is pending. The chip's `athrill,bus` names a CAN line in the [bus configuration](device-bus.md).
+Without this name or a bus module it runs alone. Normal transmissions then miss ACK, and unless one-shot is
+enabled they repeat. At TEC 128 the transmitter is error passive. Missing ACK alone leaves TEC at 128.
+
+The bit rate comes from the oscillator, prescaler and segments programmed in CNF1–3. The time includes the
+CRC-15, stuff bits and intermission. The model handles classic CAN frames, including extended IDs and remote
+requests. Its timing helper also handles ISO CAN FD with an error-active sender and optional bit rate switching.
+An FD frame at an MCP2515 raises a receive error. The bus decides ACK from the port state at the start.
+The bus passes complete frames and models neither electrical faults nor mismatched bit rates.
+
 ## Raspberry Pi screen
 
 The `brcm,bcm2835-mbox` node needs [framebuffer memory](adding-a-board.md#raspberry-pi-mailbox)
@@ -133,6 +146,122 @@ needs exclusive access to the image. Several read-only disks can share it.
 Each queue notification completes all pending requests at the current virtual
 time. Host I/O can take time on the host. Athrill adds no virtual disk delay
 and schedules no disk events.
+
+## I2C EEPROM
+
+For a `microchip,24lc64` node, set `reg` to a 7-bit I2C address from
+`0x50` through `0x57`. To keep the contents across runs, set
+`athrill,eeprom = "settings"` on the node and add this line to `device_config.txt`.
+
+```text
+DEVICE_CONFIG_EEPROM_settings settings.bin
+```
+
+Use 1 to 16 letters, digits or underscores for the name. Without the property
+or its matching `DEVICE_CONFIG_EEPROM_<name>` key, the chip starts in memory
+with every byte set to `0xFF`. A missing or empty file gets the same initial
+contents. An existing image must be readable, writable and exactly 8192 bytes.
+
+Writes wrap within a 32-byte page. STOP commits the page to memory and the
+configured file. The chip then declines read and write requests for 5 ms of
+target time. A reset keeps the contents, clears the write cycle and returns
+the address pointer to zero.
+
+## Power monitor (INA228)
+
+Add a `ti,ina228` child to an enabled I2C controller. Each numeric property
+uses one 32-bit cell.
+
+| Property | Value |
+| --- | --- |
+| `reg` | Required 7-bit I2C address from `0x40` through `0x4f`. |
+| `shunt-resistor-micro-ohms` | Required shunt resistance from 1 to 1,000,000 µΩ. PX4's default `INA228_SHUNT` is 500 µΩ. |
+| `athrill,bus-microvolt` | Required fixed bus voltage from 0 to 85,000,000 µV. |
+| `athrill,current-microamp` | Signed fixed current in µA, default 0. |
+| `athrill,temperature-millicelsius` | Signed die temperature from −40,000 to 125,000 millidegrees Celsius, default 25,000. |
+
+For fixed readings, omit `value-source`. To follow the aircraft, set it to
+a phandle such as `<&hakoniwa_sensor>` that provides `motor_status` (ABI 1.21).
+The monitor reads up to 16 motors in order. It uses the first positive motor
+voltage, falling back to the fixed voltage if none is available. As in the
+aircraft's battery model, it sums the rotor currents reported with
+`has_current` and adds the fixed current for the electronics. If the source
+gives sensor values but no `motor_status` (a build without the aircraft), the
+model logs a message and uses the fixed values. Any other node is an error.
+
+For example, save this as your own DTS and compile it as in
+[Adding a board](adding-a-board.md). The overlay adds the monitor at `0x45`
+on I2C1 with a 16 V fallback and 0.5 A for the electronics.
+
+```dts
+#include "pixhawk6x-hakoniwa-dshot.dts"
+#include "pixhawk6x-ina228.dtsi"
+```
+
+For Pixhawk 6C, include `pixhawk6c-hakoniwa-dshot.dts` followed by
+`pixhawk6c-ina228.dtsi`. Start the driver as shown in the
+[Pixhawk 6C README](../boards/pixhawk6c/README.md#ina228-on-power-port-1).
+
+## Board voltages (STM32 ADC)
+
+Use `athrill,stm32f7-adc` or `athrill,stm32h7-adc` as the first compatible
+on the ADC block. It needs one 0x400-byte `reg` window starting at ADC1.
+The model completes a single software-started conversion immediately.
+Only ADC1 has configured inputs. Other ADCs in the block and unlisted
+channels read 0 V. The model ignores the register block's read rules.
+
+Use each channel at most once across the three channel properties. Channel
+numbers run from 0 through 18 on F7 and 0 through 19 on H7.
+
+| Property | Value |
+| --- | --- |
+| `athrill,adc-channel-microvolts` | One or more `<channel µV>` pairs. Give the pin voltage after any divider, from 0 to 0xffffffff µV. A 5 V rail divided by two gives 2,500,000 µV. |
+| `athrill,adc-battery-voltage-channel` | One `<channel scale>` pair, 1 to 1,000,000 µV per volt of battery voltage. |
+| `athrill,adc-battery-current-channel` | One `<channel scale>` pair, 1 to 1,000,000,000 µV per ampere. Negative current reads zero. |
+| `athrill,bus-microvolt` | Fixed battery voltage from 0 to 85,000,000 µV. Required for a battery voltage channel. |
+| `athrill,current-microamp` | Signed fixed current in µA, default 0. |
+| `athrill,adc-reference-microvolt` | Reference from 1,000,000 to 5,000,000 µV, default 3,300,000. Inputs at or above it give the maximum code. |
+
+Omit `value-source` for fixed readings. With `value-source = <&hakoniwa_sensor>;`
+the model samples motor state at each battery conversion using the same
+rules as the [INA228](#power-monitor-ina228). It uses the first positive
+motor voltage, falling back to the fixed voltage, and adds the reported
+motor currents to the fixed current. If the sensor source lacks motor
+state, the model logs one message and uses the fixed values. It rounds
+the scaled pin voltage down to whole microvolts.
+
+For example, save this as your own DTS and compile it as in
+[Adding a board](adding-a-board.md). The Pixhawk 4 overlay supplies the
+5 V and 3.3 V rails and battery 1 with a 16 V fallback and 0.5 A fixed load.
+The battery scales of 55,249 µV/V and 27,497 µV/A match PX4 v1.17.0's
+defaults for Pixhawk 4 and 6C.
+
+```dts
+#include "pixhawk4-hakoniwa-dshot.dts"
+#include "pixhawk4-adc.dtsi"
+```
+
+For Pixhawk 6C or 6X, use the corresponding Hakoniwa DTS followed by
+`pixhawk6c-adc.dtsi` or `pixhawk6x-adc.dtsi`. The 6X uses the INA228 for
+battery 1. See the [6C](../boards/pixhawk6c/README.md#board-voltages-stm32-adc)
+and [6X](../boards/pixhawk6x/README.md#board-voltages-stm32-adc) setup notes.
+
+## Input lines held high
+
+Use `athrill,gpio-high` for GPIO inputs that the board keeps high, such as
+active-low fault signals without a fault. An STM32 input that nothing drives
+reads low. List 1 to 16 lines in `gpios`. The pin level is high whatever the
+active flag says. The `*-adc.dtsi` files use it for the overcurrent signals of
+the 5 V power switches.
+
+```dts
+/ {
+    power-switches-ok {
+        compatible = "athrill,gpio-high";
+        gpios = <&gpioe 15 GPIO_ACTIVE_HIGH>, <&gpiof 13 GPIO_ACTIVE_HIGH>;
+    };
+};
+```
 
 ## STM32 UART host links
 

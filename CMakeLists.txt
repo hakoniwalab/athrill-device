@@ -17,10 +17,13 @@ add_library(athrill_device STATIC
   src/bus_ports.c
   src/athrill_device.c
   src/models/adis16470.c
+  src/models/battery_source.c
   src/models/bmi055.c
   src/models/bmm150.c
   src/models/chip_rates.c
   src/models/fm25v02.c
+  src/models/eeprom_24lc64.c
+  src/models/ina228.c
   src/models/icm20689.c
   src/models/icm42688p.c
   src/models/icm45686.c
@@ -32,6 +35,7 @@ add_library(athrill_device STATIC
   src/models/pwm_actuator.c
   src/bindings.c
   src/bindings_v1.c
+  src/models/stm32_adc.c
   src/models/stm32_gpio.c
   src/models/stm32_exti.c
   src/models/stm32_dmamux.c
@@ -44,6 +48,10 @@ add_library(athrill_device STATIC
   src/models/riscv_mtimer.c
   src/models/wdt_timer.c
   src/models/stm32_iwdg.c
+  src/models/stm32_bxcan.c
+  src/models/stm32_bxcan_filter.c
+  src/models/stm32_fdcan.c
+  src/models/stm32_fdcan_filter.c
   src/models/pl011_uart.c
   src/models/ethernet_link.c
   src/models/virtio_mmio.c
@@ -64,6 +72,8 @@ add_library(athrill_device STATIC
   src/models/bcm2835_pm.c
   src/models/bcm2835_usb.c
   src/models/usb_input.c
+  src/can_frame.c
+  src/models/mcp2515.c
   src/models/w5500.c
   src/models/raspimouse_pulse_counter.c
   src/models/mcp3204.c
@@ -72,6 +82,7 @@ add_library(athrill_device STATIC
   src/models/shakti_uart_tcp.c
   src/models/bench_sensor.c
   src/models/esc_fault_bypass.c
+  src/models/gpio_high.c
   src/models/dshot_esc.c
   src/models/esc_fault_schedule.c
   src/models/stm32_i2c.c
@@ -215,7 +226,7 @@ endif()
 option(ATHRILL_DEVICE_BUILD_BUS "Build athrill-device-bus" ${_athrill_device_bus_default})
 if(ATHRILL_DEVICE_BUILD_BUS)
   enable_language(CXX)
-  add_library(athrill_device_bus MODULE src/bus/bus_config.cpp src/bus/device_bus.cpp)
+  add_library(athrill_device_bus MODULE src/bus/bus_config.cpp src/bus/device_bus.cpp src/can_frame.c)
   target_compile_features(athrill_device_bus PRIVATE cxx_std_17)
   target_include_directories(athrill_device_bus PRIVATE include)
   target_include_directories(athrill_device_bus PRIVATE ${YAML_INCLUDE_DIRS})
@@ -243,7 +254,8 @@ if(BUILD_TESTING)
     add_dependencies(test_device_bus athrill_device_bus)
     # The numbers are those of the rules in docs/device-bus.md.
     foreach(_case IN ITEMS DB-03 DB-04 DB-10 DB-13 DB-14 DB-16 DB-21 DB-22 DB-24 DB-25 DB-27 DB-28 DB-29
-        DB-30 DB-30-threads DB-24-ethernet DB-17-ethernet cycle ports config)
+        DB-30 DB-30-threads DB-41 DB-42 DB-43 DB-44 DB-45 can-life can-immediate can-random
+        DB-24-ethernet DB-17-ethernet cycle ports config)
       add_test(NAME device-bus-${_case} COMMAND test_device_bus $<TARGET_FILE:athrill_device_bus> ${_case})
       set_tests_properties(device-bus-${_case} PROPERTIES TIMEOUT 60)
     endforeach()
@@ -262,10 +274,43 @@ if(BUILD_TESTING)
       # Every frame has to be told before the boundary (DB-27), and every rule of the bus holds for the models too.
       set_tests_properties(device-bus-uart-${_case} PROPERTIES TIMEOUT 60 FAIL_REGULAR_EXPRESSION "told late [1-9]")
     endforeach()
+    foreach(_model IN ITEMS bxcan fdcan)
+      add_executable(test_stm32_${_model}_bus tests/test_stm32_${_model}_bus.cpp)
+      target_compile_features(test_stm32_${_model}_bus PRIVATE cxx_std_17)
+      target_compile_definitions(test_stm32_${_model}_bus PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+      target_include_directories(test_stm32_${_model}_bus PRIVATE src)
+      if(WIN32)
+        target_include_directories(test_stm32_${_model}_bus BEFORE PRIVATE compat/windows)
+      endif()
+      target_link_libraries(test_stm32_${_model}_bus PRIVATE athrill_device ${CMAKE_DL_LIBS})
+      add_dependencies(test_stm32_${_model}_bus athrill_device_bus)
+    endforeach()
+    foreach(_test IN ITEMS bxcan:two bxcan:same-machine bxcan:late bxcan:mcp2515 bxcan:repeat
+                           fdcan:two fdcan:same-machine fdcan:bxcan fdcan:mcp2515 fdcan:repeat)
+      string(REPLACE ":" ";" _parts ${_test})
+      list(GET _parts 0 _model)
+      list(GET _parts 1 _case)
+      add_test(NAME stm32-${_model}-bus-${_case}
+        COMMAND test_stm32_${_model}_bus $<TARGET_FILE:athrill_device_bus> ${_case})
+      set_tests_properties(stm32-${_model}-bus-${_case} PROPERTIES TIMEOUT 60
+        FAIL_REGULAR_EXPRESSION "told late [1-9]")
+    endforeach()
     foreach(_case IN ITEMS ethernet ethernet-loss ethernet-alone)
       add_test(NAME device-bus-${_case} COMMAND test_device_bus_uart $<TARGET_FILE:athrill_device_bus> ${_case})
       set_tests_properties(device-bus-${_case} PROPERTIES TIMEOUT 60 FAIL_REGULAR_EXPRESSION "told late [1-9]")
     endforeach()
+    add_executable(test_mcp2515_bus tests/test_mcp2515_bus.cpp)
+    target_compile_features(test_mcp2515_bus PRIVATE cxx_std_17)
+    target_compile_definitions(test_mcp2515_bus PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+    target_include_directories(test_mcp2515_bus PRIVATE src src/models)
+    if(WIN32)
+      target_include_directories(test_mcp2515_bus BEFORE PRIVATE compat/windows)
+    endif()
+    target_link_libraries(test_mcp2515_bus PRIVATE athrill_device ${CMAKE_DL_LIBS})
+    add_dependencies(test_mcp2515_bus athrill_device_bus)
+    add_test(NAME device-bus-mcp2515
+      COMMAND test_mcp2515_bus $<TARGET_FILE:athrill_device_bus> mcp2515-bus.json)
+    set_tests_properties(device-bus-mcp2515 PROPERTIES TIMEOUT 60)
     set_tests_properties(device-bus-DB-17-ethernet PROPERTIES
       PASS_REGULAR_EXPRESSION "other not receiving 1, .*too short 1")
     set_tests_properties(device-bus-ethernet-loss PROPERTIES
@@ -504,6 +549,13 @@ if(BUILD_TESTING)
   target_include_directories(test_iwdg PRIVATE src/models)
   target_link_libraries(test_iwdg PRIVATE athrill_device)
   add_test(NAME iwdg COMMAND test_iwdg)
+  foreach(_model IN ITEMS bxcan fdcan)
+    add_executable(test_stm32_${_model} tests/test_stm32_${_model}.c)
+    target_compile_definitions(test_stm32_${_model} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+    target_include_directories(test_stm32_${_model} PRIVATE src/models)
+    target_link_libraries(test_stm32_${_model} PRIVATE athrill_device)
+    add_test(NAME stm32-${_model} COMMAND test_stm32_${_model})
+  endforeach()
   add_executable(test_pl011_uart tests/test_pl011_uart.c)
   target_compile_definitions(test_pl011_uart PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
   target_include_directories(test_pl011_uart PRIVATE src/models)
@@ -567,6 +619,15 @@ if(BUILD_TESTING)
   add_dependencies(test_bcm2835_usb generate-test-dtbs)
   add_test(NAME bcm2835-usb COMMAND test_bcm2835_usb)
   set_tests_properties(bcm2835-usb PROPERTIES TIMEOUT 30)
+  # The helper alone, as a target with CAN controllers of its own uses it.
+  add_executable(test_can_frame tests/test_can_frame.c src/can_frame.c)
+  target_include_directories(test_can_frame PRIVATE include)
+  add_test(NAME can-frame COMMAND test_can_frame)
+  add_executable(test_mcp2515 tests/test_mcp2515.c)
+  target_compile_definitions(test_mcp2515 PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_include_directories(test_mcp2515 PRIVATE src/models)
+  target_link_libraries(test_mcp2515 PRIVATE athrill_device)
+  add_test(NAME mcp2515 COMMAND test_mcp2515)
   add_executable(test_w5500 tests/test_w5500.c)
   target_compile_definitions(test_w5500 PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
   target_include_directories(test_w5500 PRIVATE src/models src/net)
@@ -898,6 +959,117 @@ if(BUILD_TESTING)
   target_include_directories(test_fm25v02 PRIVATE src/models)
   target_link_libraries(test_fm25v02 PRIVATE athrill_device)
   add_test(NAME fm25v02 COMMAND test_fm25v02)
+  add_executable(test_eeprom_24lc64 tests/test_eeprom_24lc64.c)
+  target_compile_definitions(test_eeprom_24lc64 PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_include_directories(test_eeprom_24lc64 PRIVATE src/models tests)
+  target_link_libraries(test_eeprom_24lc64 PRIVATE athrill_device)
+  add_test(NAME ADV-CHIP-24LC64-002.T1
+    COMMAND test_eeprom_24lc64 byte-write)
+  add_test(NAME ADV-CHIP-24LC64-002.T2
+    COMMAND test_eeprom_24lc64 upper-bits)
+  add_test(NAME ADV-CHIP-24LC64-003.T1
+    COMMAND test_eeprom_24lc64 page-wrap)
+  add_test(NAME ADV-CHIP-24LC64-003.T2
+    COMMAND test_eeprom_24lc64 page-overwrite)
+  add_test(NAME ADV-CHIP-24LC64-004.T1
+    COMMAND test_eeprom_24lc64 read-wrap)
+  add_test(NAME ADV-CHIP-24LC64-004.T2
+    COMMAND test_eeprom_24lc64 current-address)
+  add_test(NAME ADV-CHIP-24LC64-005.T1
+    COMMAND test_eeprom_24lc64 busy)
+  add_test(NAME ADV-CHIP-24LC64-005.T2
+    COMMAND test_eeprom_24lc64 address-only)
+  add_test(NAME ADV-CHIP-24LC64-005.T3
+    COMMAND test_eeprom_24lc64 repeated-start)
+  add_test(NAME ADV-CHIP-24LC64-006.T1
+    COMMAND test_eeprom_24lc64 persistence)
+  add_test(NAME ADV-CHIP-24LC64-006.T2
+    COMMAND test_eeprom_24lc64 two-files)
+  add_test(NAME ADV-CHIP-24LC64-006.T3
+    COMMAND test_eeprom_24lc64 invalid-file)
+  add_test(NAME ADV-CHIP-24LC64-007.T1
+    COMMAND test_eeprom_24lc64 stm32)
+  add_executable(test_ina228 tests/test_ina228.c)
+  target_compile_definitions(test_ina228 PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_include_directories(test_ina228 PRIVATE src/models tests)
+  target_link_libraries(test_ina228 PRIVATE athrill_device)
+  add_test(NAME ADV-CHIP-INA228-001.T1
+    COMMAND test_ina228 reset-values)
+  add_test(NAME ADV-CHIP-INA228-001.T2
+    COMMAND test_ina228 pointer)
+  add_test(NAME ADV-CHIP-INA228-001.T3
+    COMMAND test_ina228 writes)
+  add_test(NAME ADV-CHIP-INA228-002.T1
+    COMMAND test_ina228 table-8-4)
+  add_test(NAME ADV-CHIP-INA228-002.T2
+    COMMAND test_ina228 signed-range)
+  add_test(NAME ADV-CHIP-INA228-002.T3
+    COMMAND test_ina228 limits)
+  add_test(NAME ADV-CHIP-INA228-003.T1
+    COMMAND test_ina228 cycle-timing)
+  add_test(NAME ADV-CHIP-INA228-003.T2
+    COMMAND test_ina228 conversion-ready)
+  add_test(NAME ADV-CHIP-INA228-003.T3
+    COMMAND test_ina228 triggered)
+  add_test(NAME ADV-CHIP-INA228-003.T4
+    COMMAND test_ina228 enabled-inputs)
+  add_test(NAME ADV-CHIP-INA228-003.T5
+    COMMAND test_ina228 delay-reset)
+  add_test(NAME ADV-CHIP-INA228-003.T6
+    COMMAND test_ina228 settings)
+  add_test(NAME ADV-CHIP-INA228-004.T1
+    COMMAND test_ina228 motors)
+  add_test(NAME ADV-CHIP-INA228-004.T2
+    COMMAND test_ina228 fixed-fallback)
+  add_test(NAME ADV-CHIP-INA228-004.T3
+    COMMAND test_ina228 properties)
+  add_test(NAME ADV-CHIP-INA228-005.T1
+    COMMAND test_ina228 stm32)
+  add_executable(test_gpio_high tests/test_gpio_high.c)
+  target_compile_definitions(test_gpio_high PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_include_directories(test_gpio_high PRIVATE src/models tests)
+  target_link_libraries(test_gpio_high PRIVATE athrill_device)
+  add_test(NAME ADV-GPIO-003.T1
+    COMMAND test_gpio_high held)
+  add_test(NAME ADV-GPIO-003.T2
+    COMMAND test_gpio_high refused)
+
+  add_executable(test_stm32_adc tests/test_stm32_adc.c)
+  target_compile_definitions(test_stm32_adc PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_include_directories(test_stm32_adc PRIVATE src/models tests)
+  target_link_libraries(test_stm32_adc PRIVATE athrill_device)
+  add_test(NAME ADV-ADC-001.T1
+    COMMAND test_stm32_adc h7-registers)
+  add_test(NAME ADV-ADC-001.T2
+    COMMAND test_stm32_adc f7-registers)
+  add_test(NAME ADV-ADC-001.T3
+    COMMAND test_stm32_adc h7-control)
+  add_test(NAME ADV-ADC-001.T4
+    COMMAND test_stm32_adc f7-control)
+  add_test(NAME ADV-ADC-002.T1
+    COMMAND test_stm32_adc h7-flags)
+  add_test(NAME ADV-ADC-002.T2
+    COMMAND test_stm32_adc f7-flags)
+  add_test(NAME ADV-ADC-002.T3
+    COMMAND test_stm32_adc common-status)
+  add_test(NAME ADV-ADC-002.T4
+    COMMAND test_stm32_adc modes)
+  add_test(NAME ADV-ADC-003.T1
+    COMMAND test_stm32_adc h7-resolution)
+  add_test(NAME ADV-ADC-003.T2
+    COMMAND test_stm32_adc f7-resolution)
+  add_test(NAME ADV-ADC-003.T3
+    COMMAND test_stm32_adc limits)
+  add_test(NAME ADV-ADC-004.T1
+    COMMAND test_stm32_adc motors)
+  add_test(NAME ADV-ADC-004.T2
+    COMMAND test_stm32_adc fixed-fallback)
+  add_test(NAME ADV-ADC-004.T3
+    COMMAND test_stm32_adc properties)
+  add_test(NAME ADV-ADC-005.T1
+    COMMAND test_stm32_adc px4-h7)
+  add_test(NAME ADV-ADC-005.T2
+    COMMAND test_stm32_adc px4-f7)
   add_executable(test_ublox tests/test_ublox.c)
   target_compile_definitions(test_ublox PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
   target_include_directories(test_ublox PRIVATE src/models)

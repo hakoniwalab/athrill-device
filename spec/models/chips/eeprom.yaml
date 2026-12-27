@@ -1,0 +1,41 @@
+model: eeprom
+version: 1.0.0
+summary: Microchip 24LC64 I2C EEPROM with 8192 bytes and optional host file backing.
+
+terms:
+  - {name: address, kind: control, feature: base, meaning: "The 7-bit bus address in reg, from 0x50 to 0x57."}
+  - {name: pointer, kind: status, feature: base, meaning: "The next byte location, set by two address bytes, high byte first."}
+  - {name: write, kind: data, feature: base, meaning: "Data buffered within one 32-byte page until STOP."}
+  - {name: read, kind: data, feature: base, meaning: "Data from the pointer, advancing through the entire array."}
+  - {name: busy, kind: status, feature: base, meaning: "The write cycle during which both directions receive a NACK."}
+  - {name: file, kind: data, feature: base, meaning: "The optional path from DEVICE_CONFIG_EEPROM_<name> for athrill,eeprom."}
+
+features:
+  base: Byte and page writes, acknowledge polling, current-address, random and sequential reads, persistence.
+
+behaviour:
+  - id: ADV-EEPROM-B001
+    feature: base
+    rule: The model accepts reg values 0x50 through 0x57. Each message starts a transaction and its stop flag requests STOP. A NACK at START ends the transfer with -1. A rejected START and a following STOP leave the chip state intact.
+  - id: ADV-EEPROM-B002
+    feature: base
+    rule: The low 13 bits of the two address bytes set the pointer. A single address byte leaves the previous pointer in place. Each data byte advances the pointer within its page and replaces any earlier byte buffered at that location.
+  - id: ADV-EEPROM-B003
+    feature: base
+    rule: STOP commits the buffered bytes and preserves all other locations. A repeated START discards the buffer and keeps the pointer. A write with a data byte starts a cycle at STOP.
+  - id: ADV-EEPROM-B004
+    feature: base
+    rule: Each read returns the byte at the pointer and advances it, wrapping from 0x1FFF to 0x0000. The pointer persists across transactions.
+  - id: ADV-EEPROM-B005
+    feature: base
+    rule: With no name or matching host value the array starts at 0xFF in memory. A missing or empty file is filled with 8192 bytes of 0xFF. An existing 8192-byte image is loaded and each STOP that commits data updates it.
+  - id: ADV-EEPROM-B006
+    feature: base
+    rule: The name must contain 1 to 16 letters, digits or underscores. A bad name, wrong file size or startup I/O error fails creation. The message on stderr gives the node and the property or key. A later write failure produces one WARNING line on stdout.
+  - id: ADV-EEPROM-B007
+    feature: base
+    rule: Reset clears the transaction, pointer and busy state while retaining the array and its file.
+
+timing: The chip acknowledges again at STOP time plus 5 ms rounded up to a target clock tick. The model requires no periodic tick.
+out_of_scope:
+  - write protection pin, bit timing, power loss during a write, other 24-series capacities

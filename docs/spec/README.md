@@ -5,6 +5,7 @@
 
 ## Specification items (Devicetree traceability)
 
+- [adc](items-adc.md)
 - [chips](items-chips.md)
 - [dma](items-dma.md)
 - [dt](items-dt.md)
@@ -21,10 +22,13 @@
 
 ## Behaviour model specifications
 
+- [adc](model-adc.md)
 - [barometer](model-chips-barometer.md)
+- [eeprom](model-chips-eeprom.md)
 - [fram](model-chips-fram.md)
 - [gnss](model-chips-gnss.md)
 - [imu](model-chips-imu.md)
+- [ina228](model-chips-ina228.md)
 - [magnetometer](model-chips-magnetometer.md)
 - [sensor-source](model-chips-sensor-source.md)
 - [dma-controller](model-dma-controller.md)

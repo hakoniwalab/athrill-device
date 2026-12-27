@@ -1,7 +1,6 @@
 # Console allow-list: Pixhawk 6C, PX4 v1.17.0 (px4-v6c-hakoniwa, px4-v6c-hakoniwa-dshot).
 # Same format and rules as boards/pixhawk4/regression/px4.allow.
 gap athrill-target-stm32 docs/hakoniwa.md | \[px4io\]|PX4IO start failed | The PX4IO co-processor (USART6) is not modelled; the motors are on the FMU outputs.
-gap athrill-device#116 | \[bsondump\] open '/fs/mtd_caldata' failed|\[PX4_MTD\] (failed to initialize EEPROM driver|mtd failure: -5 bus 4 address 80) | The 24LC64 EEPROM at I2C4 0x50 (caldata, mft_rev, id) is not on the 6C board yet.
 board | \[SPI_I2C\] ist8310: no instance started | ist8310 -X probes for an external compass; none is attached.
 board | nsh: (rc_input|payload_deliverer|icm20948_i2c_passthrough): command not found | rcS and rc.sensors start these; the fmu-v6c default build does not contain them.
 firstboot | Preflight Fail: (Compass|Gyro|Accel) [01] uncalibrated | Before the parameter script writes the calibration IDs.

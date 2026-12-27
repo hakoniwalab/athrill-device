@@ -480,6 +480,7 @@ static const char *const stm32_syscfg_compatibles[] = {
 static const char *const stm32_dma_compatibles[] = { "st,stm32-dma-v1" };
 static const char *const stm32f7_spi_compatibles[] = { "st,stm32-spi-fifo", "st,stm32-spi" };
 static const char *const stm32f7_i2c_compatibles[] = { "st,stm32-i2c-v2" };
+static const char *const stm32_adc_compatibles[] = { "athrill,stm32h7-adc", "athrill,stm32f7-adc" };
 static const char *const stm32f7_timer_compatibles[] = { "st,stm32-timers" };
 static const char *const stm32f7_pwm_compatibles[] = { "st,stm32-pwm" };
 static const char *const stm32f7_uart_compatibles[] = { "st,stm32-usart", "st,stm32-uart" };
@@ -516,12 +517,17 @@ static const char *const raspimouse_pulse_counter_compatibles[] = { "athrill,ras
 static const char *const virtio_net_compatibles[] = { "virtio,mmio" };
 static const char *const virtio_block_compatibles[] = { "athrill,virtio-block" };
 static const char *const bcm2835_pm_compatibles[] = { "brcm,bcm2835-pm" };
+static const char *const stm32_bxcan_compatibles[] = { "st,stm32-bxcan" };
+static const char *const stm32_fdcan_compatibles[] = { "st,stm32h7-fdcan" };
+static const char *const mcp2515_compatibles[] = { "microchip,mcp2515" };
 static const char *const w5500_compatibles[] = { "wiznet,w5500" };
 static const char *const mcp3204_compatibles[] = { "microchip,mcp3204" };
 static const char *const raspimouse_light_sensors_compatibles[] = { "athrill,raspimouse-light-sensors" };
 static const char *const icm20689_compatibles[] = { "invensense,icm20689" };
 static const char *const adis16470_compatibles[] = { "adi,adis16470" };
 static const char *const fm25v02_compatibles[] = { "infineon,fm25xxx", "ramtron,fm25v02a" };
+static const char *const eeprom_24lc64_compatibles[] = { "microchip,24lc64" };
+static const char *const ina228_compatibles[] = { "ti,ina228" };
 static const char *const ist8310_compatibles[] = { "isentek,ist8310" };
 static const char *const bmm150_compatibles[] = { "bosch,bmm150" };
 static const char *const ms5611_compatibles[] = { "meas,ms5611" };
@@ -533,6 +539,7 @@ static const char *const sdcard_compatibles[] = { "zephyr,sdmmc-disk" };
 static const char *const pwm_actuator_compatibles[] = { "athrill,pwm-actuator-map" };
 static const char *const bench_sensor_compatibles[] = { "athrill,bench-sensor-source" };
 static const char *const esc_fault_bypass_compatibles[] = { "athrill,esc-fault-bypass" };
+static const char *const gpio_high_compatibles[] = { "athrill,gpio-high" };
 static const char *const dshot_esc_compatibles[] = { "athrill,dshot-esc" };
 static const char *const esc_fault_schedule_compatibles[] = { "athrill,esc-fault-schedule" };
 static const char *const stm32h7_spi_compatibles[] = { "st,stm32h7-spi" };
@@ -562,6 +569,7 @@ static const AthrillDeviceModelRegistration builtin_models[] = {
 	{ stm32_dma_compatibles, 1U, &athrill_device_stm32_dma_model },
 	{ stm32f7_spi_compatibles, 2U, &athrill_device_stm32_spi_model },
 	{ stm32f7_i2c_compatibles, 1U, &athrill_device_stm32_i2c_model },
+	{ stm32_adc_compatibles, 2U, &athrill_device_stm32_adc_model },
 	{ stm32f7_timer_compatibles, 1U, &athrill_device_stm32_tim_model },
 	{ stm32f7_pwm_compatibles, 1U, &structural_model },
 	{ stm32f7_uart_compatibles, 2U, &athrill_device_stm32_uart_model },
@@ -586,12 +594,17 @@ static const AthrillDeviceModelRegistration builtin_models[] = {
 	{ bcm2835_usb_compatibles, 1U, &athrill_device_bcm2835_usb_model },
 	{ raspimouse_pulse_counter_compatibles, 1U, &athrill_device_raspimouse_pulse_counter_model },
 	{ bcm2835_pm_compatibles, 1U, &athrill_device_bcm2835_pm_model },
+	{ stm32_bxcan_compatibles, 1U, &athrill_device_stm32_bxcan_model },
+	{ stm32_fdcan_compatibles, 1U, &athrill_device_stm32_fdcan_model },
+	{ mcp2515_compatibles, 1U, &athrill_device_mcp2515_model },
 	{ w5500_compatibles, 1U, &athrill_device_w5500_model },
 	{ mcp3204_compatibles, 1U, &athrill_device_mcp3204_model },
 	{ raspimouse_light_sensors_compatibles, 1U, &athrill_device_raspimouse_light_sensors_model },
 	{ adis16470_compatibles, 1U, &athrill_device_adis16470_model },
 	{ icm20689_compatibles, 1U, &athrill_device_icm20689_model },
 	{ fm25v02_compatibles, 2U, &athrill_device_fm25v02_model },
+	{ eeprom_24lc64_compatibles, 1U, &athrill_device_eeprom_24lc64_model },
+	{ ina228_compatibles, 1U, &athrill_device_ina228_model },
 	{ ist8310_compatibles, 1U, &athrill_device_ist8310_model },
 	{ bmm150_compatibles, 1U, &athrill_device_bmm150_model },
 	{ ms5611_compatibles, 1U, &athrill_device_ms5611_model },
@@ -602,6 +615,7 @@ static const AthrillDeviceModelRegistration builtin_models[] = {
 	{ sdcard_compatibles, 1U, &athrill_device_sdcard_model },
 	{ pwm_actuator_compatibles, 1U, &athrill_device_pwm_actuator_model },
 	{ bench_sensor_compatibles, 1U, &athrill_device_bench_sensor_model },
+	{ gpio_high_compatibles, 1U, &athrill_device_gpio_high_model },
 	{ esc_fault_bypass_compatibles, 1U, &athrill_device_esc_fault_bypass_model },
 	{ dshot_esc_compatibles, 1U, &athrill_device_dshot_esc_model },
 	{ esc_fault_schedule_compatibles, 1U, &athrill_device_esc_fault_schedule_model },
@@ -2260,12 +2274,34 @@ static sint32 resource_get_range_scan(void *context, const char *property,
 }
 
 /* [ADV-UART-002] expose only enabled children bound to this controller */
+/* SPI children have a chip select instead of a memory window. Use the
+ * controller's address and the select in a separate address space. */
+static int port_address(NodeRecord *node, uint64 *address)
+{
+	if (node->window_count != 0U) {
+		*address = node->windows[0].address;
+		return 0;
+	}
+	if (node->spi_bound) {
+		const NodeRecord *parent = &node->runtime->nodes[node->parent_index];
+		uint32 select;
+
+		if (parent->window_count != 0U && parent->windows[0].address <= UINT32_MAX &&
+		    node_get_u32(node, "reg", 0U, &select) == 0 && select <= UINT16_MAX) {
+			*address = (1ULL << 63) | (parent->windows[0].address << 16) | select;
+			return 0;
+		}
+	}
+	return -1;
+}
+
 /* ABI 1.27: the node's port on the bus that its athrill,bus names. */
 static sint32 resource_bus_connect(void *context, AthrillDeviceBusKind kind,
 	const AthrillDeviceBusListenerOps *listener, void *instance)
 {
 	NodeRecord *node = context;
 	BusPorts *ports = &node->runtime->bus_ports;
+	uint64 address;
 	const char *name;
 	int length;
 
@@ -2277,12 +2313,12 @@ static sint32 resource_bus_connect(void *context, AthrillDeviceBusKind kind,
 		error_line("bus", node->path, "athrill,bus", "expected-one-name");
 		return -1;
 	}
-	if (listener == NULL || listener->received == NULL || node->window_count == 0U || node->bus_connected ||
+	if (listener == NULL || listener->received == NULL || port_address(node, &address) != 0 || node->bus_connected ||
 	    ports->rate.hz == 0U) {
 		error_line("bus", node->path, "athrill,bus", "model-does-not-fit");
 		return -1;
 	}
-	if (athrill_bus_ports_open(ports, name, node->windows[0].address, kind, listener, instance, &node->bus_port) != 0) {
+	if (athrill_bus_ports_open(ports, name, address, kind, listener, instance, &node->bus_port) != 0) {
 		return -1;
 	}
 	node->bus_connected = TRUE;
@@ -2296,6 +2332,16 @@ static uint64 resource_bus_submit(void *context, uint64 from, uint64 length, con
 
 	return athrill_bus_ports_submit(&runtime->bus_ports, node->bus_port,
 		runtime->target_ops->time_now(runtime->target), from, length, frame);
+}
+
+static void resource_bus_cancel(void *context, uint64 request)
+{
+	NodeRecord *node = context;
+	AthrillDeviceRuntime *runtime = node->runtime;
+	BusPorts *ports = &runtime->bus_ports;
+	const uint64 now = runtime->target_ops->time_now(runtime->target);
+
+	ports->bus.ops->cancel(ports->ports[node->bus_port].port, athrill_clock_to_time(ports->rate, now), request);
 }
 
 static void resource_bus_set_state(void *context, uint32 state)
@@ -2313,6 +2359,15 @@ static uint64 resource_bus_bits_per_second(void *context)
 	NodeRecord *node = context;
 
 	return athrill_bus_ports_bits_per_second(&node->runtime->bus_ports, node->bus_port);
+}
+
+/* ABI 1.32: when the frame that the node's listener is being given started. */
+static uint64 resource_bus_frame_start(void *context)
+{
+	NodeRecord *node = context;
+
+	return node->bus_connected ? athrill_bus_ports_frame_start(&node->runtime->bus_ports, node->bus_port) :
+		ATHRILL_DEVICE_NO_EVENT;
 }
 
 /* ABI 1.27: the rate of a clock that has a clock-frequency. */
@@ -2415,7 +2470,8 @@ static const AthrillDeviceResourceOps resource_ops = {
 	resource_bus_connect, resource_bus_submit, resource_bus_set_state,
 	resource_get_fixed_clock, resource_range_scan_provide,
 	resource_get_range_scan, resource_bus_bits_per_second,
-	resource_input_provide, resource_get_input
+	resource_input_provide, resource_get_input, resource_bus_cancel,
+	resource_bus_frame_start
 };
 
 static int add_spec_dependencies(AthrillDeviceRuntime *runtime, NodeRecord *node,

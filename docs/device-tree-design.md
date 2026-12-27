@@ -68,8 +68,8 @@ without them; they matter only when a vehicle or a test needs them.
 | Device | Today | Firmware sees | Needed for |
 |---|---|---|---|
 | CAN (STM32H7 FDCAN1/2, F7 bxCAN) | register storage, no bus | UAVCAN/DroneCAN starts with no nodes | CAN GPS, ESCs, power modules, smart batteries |
-| I2C EEPROM (Pixhawk 6C, I2C4 0x50) | absent | PX4 reports `mtd failure ... bus 4 address 80`; parameters stay in F-RAM | calibration/board data stored in EEPROM |
-| ADC (battery and board power) | register storage | battery and avionics voltage 0 V | battery failsafe, power checks |
+| I2C EEPROM (Pixhawk 6C, I2C4 0x50) | 24LC64 with optional file backing | PX4 can read and write the `caldata`, `mft_rev` and `id` partitions | IMU calibration and board identification |
+| ADC (battery and board power) | Register storage by default. Optional [STM32 ADC](configuration.md#board-voltages-stm32-adc) for single software-started conversions | PX4 reads the 5 V rail on all three Pixhawks, 3.3 V sensor rails on 4 and 6X, and analog battery 1 on 4 and 6C with the overlays | Supply checks and battery failsafe. ArduPilot requires ADC DMA, which the model does not support. |
 | USB OTG (CDC-ACM) | register storage | no USB link; MAVLink and the shell use UARTs | MAVLink or console over USB |
 | IO co-processor (PX4IO) | absent | PX4IO start fails; main PWM outputs are used | IO-board outputs, IO-side RC input |
 | RC input (SBUS, PPM, DSM) | absent | no RC; control through MAVLink | RC-driven tests |
@@ -771,6 +771,7 @@ they may be split into plugins later without changing the DTB.
 | `bmi055` accelerometer die | v6C | `bosch,bma280` | athrill-device | Replace `sensor_source_sample`, `cpuemu_get_clock`, `stm32_gpio_drive`, STM32 SPI ops, and `DeviceClockType` with source, time, GPIO, SPI, and tick interfaces; supply an SPI bus variant of the binding |
 | `bmi055` gyro die | v6C | `bosch,bmg160` | athrill-device | Same replacements as the accelerometer; the two dies remain separate nodes and chip selects |
 | `icm42688p` | v6C | `invensense,icm42688`, `invensense,icm4268x` | athrill-device | Replace source, clock, GPIO, STM32 SPI, and `DeviceClockType` dependencies with common endpoints; preserve both compatible strings as required by current Zephyr binding practice |
+| `ina228` | v6C, v6X (optional) | `ti,ina228` | athrill-device | Use the I2C endpoint and target time for conversions, with fixed inputs or motor state from `value-source` |
 | `sensor_source` bench path | v5, v6C | `athrill,bench-sensor-source` | athrill-device | Replace `cpuemu_get_devcfg_*` and direct clock access with validated `athrill,*` properties/build options and virtual time |
 | `sensor_source` EXDEV/Hakoniwa path | v5, v6C | `hakoniwa,sensor-device` | athrill-device model/plugin | Replace scanning `mpu_address_map`, the `DEV` placement, and direct register-memory access with a normal model, MMIO if needed, and a typed sensor-source/actuator endpoint |
 | board PWM-to-actuator code | v5, v6C | `athrill,pwm-actuator-map` | athrill-device | Replace global timer/channel tables, `stm32_tim_pwm`, direct sensor-source calls, and target config file output with PWM phandles, ordered `pwms`, an actuator endpoint, and common host tracing |

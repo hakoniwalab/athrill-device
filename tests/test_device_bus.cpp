@@ -8,6 +8,7 @@
 #include <cstring>
 #include <map>
 #include <mutex>
+#include <random>
 #include <string>
 #include <thread>
 #include <vector>
@@ -652,6 +653,215 @@ void ports()
 	}
 }
 
+struct CanLine {
+	AthrillDeviceBus *bus;
+	Port a;
+	Port b;
+	Port c;
+
+	explicit CanLine(unsigned cycle = 40, bool shared = true)
+		: bus(create("{\"buses\":[{\"name\":\"line\",\"type\":\"can\",\"bits_per_second\":250000,"
+			"\"delay_us\":0,\"cycle_us\":" + std::to_string(cycle) + "}]}", 3, shared ? cycle : 0)),
+		  a(bus, 0, 1, ATHRILL_DEVICE_BUS_CAN), b(bus, 1, 1, ATHRILL_DEVICE_BUS_CAN),
+		  c(bus, 2, 1, ATHRILL_DEVICE_BUS_CAN)
+	{
+		TEST_CHECK(module->ready(bus) == 1);
+		TEST_CHECK(module->ops->bits_per_second(a.port) == 250000);
+		a.state(0, RECEIVES | ATHRILL_DEVICE_BUS_CAN_ACKNOWLEDGE);
+		b.state(0, RECEIVES | ATHRILL_DEVICE_BUS_CAN_ACKNOWLEDGE);
+		c.state(0, RECEIVES);
+	}
+	~CanLine() { module->destroy(bus); }
+	void work(uint64_t us) const { module->work(bus, {us * US}); }
+};
+
+uint64_t book(const Port &port, uint64_t from, uint32_t id, bool ext = false, bool remote = false, bool once = false)
+{
+	AthrillDeviceBusFrame frame{};
+	uint8_t byte = 42;
+
+	frame.as.can = {id, ext, remote, 0, 0, once, remote ? 3U : 0U};
+	if (!remote) {
+		frame.data = &byte;
+		frame.size = 1;
+	}
+	return module->ops->submit(port.port, {from * US}, {from * US}, 100 * US, &frame);
+}
+
+void db_41()
+{
+	CanLine line;
+	book(line.a, 1, 700);
+	book(line.b, 2, 400);
+	line.work(40);
+	expect(line.a.take(40), ATHRILL_DEVICE_BUS_STARTED, 1, 0);
+	line.work(80);
+	TEST_CHECK(line.b.nothing(80));
+	book(line.c, 85, 1);
+	line.work(120);
+	expect(line.a.take(120), ATHRILL_DEVICE_BUS_SENT, 101, 0);
+	expect(line.c.take(120), ATHRILL_DEVICE_BUS_RECEIVED, 101, 0);
+	expect(line.c.take(120), ATHRILL_DEVICE_BUS_STARTED, 101, 0);
+	expect(line.b.take(120), ATHRILL_DEVICE_BUS_RECEIVED, 101, 0);
+	expect(line.b.take(120), ATHRILL_DEVICE_BUS_ARBITRATION_LOST, 101, 0);
+	line.work(240);
+	expect(line.b.take(240), ATHRILL_DEVICE_BUS_STARTED, 201, 0);
+	expect(line.b.take(240), ATHRILL_DEVICE_BUS_RECEIVED, 201, 0);
+}
+
+void db_42()
+{
+	CanLine line(1000);
+	book(line.a, 1, 2, false, true);
+	book(line.b, 1, 2U << 18, true);
+	book(line.c, 1, 2);
+	book(line.c, 1, (1U << 18) | 0x3ffffU, true);
+	book(line.b, 1, 2U << 18, true, true);
+	line.work(1000);
+	const uint32_t expected[] = {0x7ffffU, 2, 2, 0x80000U, 0x80000U};
+	for (unsigned i = 0; i < 5; ++i) {
+		const Port &receiver = i < 2 ? line.a : line.c;
+		Seen seen = receiver.take(1000);
+		while (seen.event.kind != ATHRILL_DEVICE_BUS_RECEIVED) {
+			seen = receiver.take(1000);
+		}
+		TEST_CHECK(seen.event.frame.as.can.id == expected[i]);
+		TEST_CHECK(seen.event.frame.as.can.remote == (i == 2 || i == 4));
+		TEST_CHECK(seen.event.frame.as.can.extended == (i == 0 || i >= 3));
+		TEST_CHECK(seen.data == (i == 2 || i == 4 ? "" : "*"));
+	}
+}
+
+void db_43()
+{
+	CanLine line(1000);
+	book(line.a, 0, 10);
+	book(line.b, 0, 20, false, false, true);
+	book(line.c, 0, 30);
+	line.work(1000);
+	expect(line.b.take(1000), ATHRILL_DEVICE_BUS_ARBITRATION_LOST, 0, 0);
+	expect(line.c.take(1000), ATHRILL_DEVICE_BUS_ARBITRATION_LOST, 0, 0);
+	expect(line.c.take(1000), ATHRILL_DEVICE_BUS_RECEIVED, 100, 0);
+	expect(line.c.take(1000), ATHRILL_DEVICE_BUS_STARTED, 100, 0);
+	expect(line.c.take(1000), ATHRILL_DEVICE_BUS_SENT, 200, 0);
+	expect(line.b.take(1000), ATHRILL_DEVICE_BUS_RECEIVED, 100, 0);
+	expect(line.b.take(1000), ATHRILL_DEVICE_BUS_RECEIVED, 200, 0);
+	TEST_CHECK(line.b.nothing(1000));
+}
+
+void db_44()
+{
+	CanLine line(1000);
+	line.b.state(0, RECEIVES);
+	book(line.a, 10, 1);
+	line.b.state(11, ATHRILL_DEVICE_BUS_CAN_ACKNOWLEDGE);
+	book(line.a, 30, 2);
+	line.b.close(111);
+	book(line.a, 40, 3);
+	line.work(1000);
+	expect(line.a.take(1000), ATHRILL_DEVICE_BUS_STARTED, 10, 0);
+	expect(line.a.take(1000), ATHRILL_DEVICE_BUS_NOT_ACKNOWLEDGED, 110, 0);
+	expect(line.a.take(1000), ATHRILL_DEVICE_BUS_STARTED, 110, 1);
+	expect(line.a.take(1000), ATHRILL_DEVICE_BUS_SENT, 210, 1);
+	expect(line.a.take(1000), ATHRILL_DEVICE_BUS_STARTED, 210, 2);
+	expect(line.a.take(1000), ATHRILL_DEVICE_BUS_NOT_ACKNOWLEDGED, 310, 2);
+	expect(line.b.take(1000), ATHRILL_DEVICE_BUS_RECEIVED, 110, 0);
+	TEST_CHECK(line.b.nothing(1000));
+}
+
+void db_45()
+{
+	CanLine line;
+	book(line.b, 0, 10);
+	book(line.a, 0, 10);
+	line.work(40);
+	expect(line.a.take(40), ATHRILL_DEVICE_BUS_STARTED, 0, 0);
+	expect(line.b.take(40), ATHRILL_DEVICE_BUS_ARBITRATION_LOST, 0, 0);
+	line.work(120);
+	expect(line.b.take(120), ATHRILL_DEVICE_BUS_RECEIVED, 100, 0);
+	expect(line.b.take(120), ATHRILL_DEVICE_BUS_STARTED, 100, 0);
+}
+
+void can_life()
+{
+	CanLine line;
+	book(line.a, 0, 1);
+	book(line.b, 1, 2);
+	book(line.c, 1, 3);
+	line.work(40);
+	line.a.reset(45);
+	line.b.cancel(100, 0);
+	line.c.close(99);
+	book(line.a, 100, 4);
+	line.work(120);
+	expect(line.b.take(120), ATHRILL_DEVICE_BUS_RECEIVED, 100, 0);
+	expect(line.b.take(120), ATHRILL_DEVICE_BUS_CANCELLED, 100, 0);
+	expect(line.a.take(120), ATHRILL_DEVICE_BUS_STARTED, 100, 1);
+	line.a.cancel(125, 1);
+	line.work(240);
+	expect(line.a.take(240), ATHRILL_DEVICE_BUS_SENT, 200, 1);
+	expect(line.b.take(240), ATHRILL_DEVICE_BUS_RECEIVED, 200, 1);
+	TEST_CHECK(line.a.nothing(240));
+}
+
+void can_immediate()
+{
+	CanLine line(40, false);
+	book(line.b, 1, 1);
+	book(line.a, 1, 2);
+	expect(line.c.take(0), ATHRILL_DEVICE_BUS_RECEIVED, 0, 0);
+	expect(line.c.take(0), ATHRILL_DEVICE_BUS_RECEIVED, 0, 0);
+	expect(line.a.take(0), ATHRILL_DEVICE_BUS_RECEIVED, 0, 0);
+	expect(line.a.take(101), ATHRILL_DEVICE_BUS_STARTED, 101, 0);
+	expect(line.a.take(201), ATHRILL_DEVICE_BUS_SENT, 201, 0);
+}
+
+std::string can_run(unsigned cycle, unsigned shake)
+{
+	CanLine line(cycle);
+	Meeting meeting(line.bus, 3);
+	std::string records[3];
+	auto machine = [&](const Port &port, unsigned n) {
+		std::mt19937 random(15U + n);
+		uint64_t next = random() % 80U;
+
+		for (uint64_t now = 0; now <= 30000; now += cycle) {
+			if (now != 0) {
+				for (unsigned i = 0; i < (shake + n + now) % 7; i++) {
+					std::this_thread::yield();
+				}
+				meeting.at(now);
+			}
+			while (next < now + cycle && next < 12000) {
+				book(port, next, random() % 2048U, false, false, random() % 4U == 0);
+				next += 80U + random() % 450U;
+			}
+			AthrillDeviceBusEvent e;
+			while (module->ops->take(port.port, {now * US}, &e)) {
+				records[n] += std::to_string(e.sender) + " " + std::to_string(e.request) + " " +
+					std::to_string(e.kind) + " " + std::to_string(e.time.ns) + " " +
+					std::to_string(e.frame.as.can.id) + "\n";
+			}
+		}
+	};
+	std::thread a(machine, std::cref(line.a), 0);
+	std::thread b(machine, std::cref(line.b), 1);
+	machine(line.c, 2);
+	a.join();
+	b.join();
+	return records[0] + records[1] + records[2];
+}
+
+void can_random()
+{
+	const auto reference = can_run(40, 0);
+	TEST_CHECK(reference.size() > 4000U);
+	for (unsigned i = 1; i <= 10; i++) {
+		TEST_CHECK(can_run(40, i) == reference);
+		TEST_CHECK(can_run(1000, i) == reference);
+	}
+}
+
 void config()
 {
 	const char *const wrong[] = {
@@ -661,7 +871,7 @@ void config()
 		"{\"buses\": [{\"type\": \"serial\"}]}",
 		"{\"buses\": [{\"name\": \"\", \"type\": \"serial\"}]}",
 		"{\"buses\": [{\"name\": \"a\", \"type\": \"spi\"}]}",
-		"{\"buses\": [{\"name\": \"a\", \"type\": \"can\"}]}",
+		"{\"buses\": [{\"name\": \"a\", \"type\": \"can\", \"bits_per_second\": 0}]}",
 		"{\"buses\": [{\"name\": \"a\", \"type\": \"serial\", \"cycle\": 10}]}",
 		"{\"buses\": [{\"name\": \"a\", \"type\": \"serial\", \"cycle_us\": 0}]}",
 		"{\"buses\": [{\"name\": \"a\", \"type\": \"serial\", \"cycle_us\": 15}]}",	// the window is 10 us
@@ -669,6 +879,7 @@ void config()
 		"{\"buses\": [{\"name\": \"a\", \"type\": \"serial\", \"delay_us\": 1.5}]}",
 		"{\"buses\": [{\"name\": \"a\", \"type\": \"serial\", \"delay_us\": 99999999999999999999}]}",
 		"{\"buses\": [{\"name\": \"a\", \"type\": \"serial\", \"delay_us\": 1, \"delay_us\": 2}]}",
+		"{\"buses\": [{\"name\": \"a\", \"type\": \"ethernet\", \"bits_per_second\": 10}]}",
 		"{\"buses\": [{\"name\": \"a\", \"type\": \"serial\", \"speed_mbps\": 10}]}",
 		"{\"buses\": [{\"name\": \"a\", \"type\": \"serial\"}, {\"name\": \"a\", \"type\": \"serial\"}]}",
 	};
@@ -693,6 +904,8 @@ int main(int argc, char **argv)
 		{"DB-21", db_21}, {"DB-22", db_22}, {"DB-24", db_24}, {"DB-25", db_25}, {"DB-27", db_27},
 		{"DB-28", db_28}, {"DB-29", db_29}, {"DB-30", db_30}, {"DB-30-threads", db_30_threads},
 		{"DB-24-ethernet", db_24_ethernet}, {"DB-17-ethernet", db_17_ethernet},
+		{"DB-41", db_41}, {"DB-42", db_42}, {"DB-43", db_43}, {"DB-44", db_44}, {"DB-45", db_45},
+		{"can-life", can_life}, {"can-immediate", can_immediate}, {"can-random", can_random},
 		{"cycle", cycle}, {"ports", ports}, {"config", config},
 	};
 
