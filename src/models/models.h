@@ -68,6 +68,8 @@ extern const AthrillDeviceModelOps athrill_device_bcm2835_i2c_model;
 extern const AthrillDeviceModelOps athrill_device_bcm2835_mailbox_model;
 extern const AthrillDeviceModelOps athrill_device_bcm2835_dma_model;
 extern const AthrillDeviceModelOps athrill_device_bcm2835_sdhost_model;
+extern const AthrillDeviceModelOps athrill_device_bcm2835_sdhci_model;
+extern const AthrillDeviceModelOps athrill_device_sdio_card_model;
 extern const AthrillDeviceModelOps athrill_device_bcm2835_pm_model;
 extern const AthrillDeviceModelOps athrill_device_bcm2835_usb_model;
 extern const AthrillDeviceModelOps athrill_device_w5500_model;
