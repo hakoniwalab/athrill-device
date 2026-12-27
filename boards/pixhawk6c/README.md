@@ -34,6 +34,40 @@ their values from the bench sensor source of `pixhawk6c.dts` (the vehicle at res
 is loaded. The board runs from the open-source parts only, for headless regression runs that check the frames
 the ESC receives (`DEVICE_CONFIG_DSHOT_ESC_FILE`).
 
+## INA228 on power port 1
+
+To add the monitor, put these includes in your own DTS. The first can be any
+Pixhawk 6C Hakoniwa DTS.
+
+```dts
+#include "pixhawk6c-hakoniwa-dshot.dts"
+#include "pixhawk6c-ina228.dtsi"
+```
+
+The physical 6C uses analog power inputs. For simulated power port 1 the
+overlay uses STM32 I2C1, which PX4 v1.17.0 lists as external bus 1 in
+`fmu-v6c/src/i2c.cpp`. On the 6C, start the driver manually in the PX4
+shell for battery 1 at address `0x45` (69).
+
+```sh
+ina228 -X -b 1 -a 69 -t 1 -k start
+```
+
+The 500 µΩ shunt matches PX4's default `INA228_SHUNT`. The monitor sums
+the rotor currents as the aircraft's battery model does and adds a fixed
+0.5 A for the electronics. The fallback bus voltage is 16 V.
+
+With a monitor PX4 judges the battery before arming. Its default for the number
+of cells is 0, unknown, and counts as empty, so set `BAT1_N_CELLS` once. The x500
+of Hakoniwa Drone has 14.8 V, four cells.
+
+```sh
+param set BAT1_N_CELLS 4
+param save
+```
+
+## DTBs
+
 The reviewed DTB hashes are filled in after compilation:
 
 ```text

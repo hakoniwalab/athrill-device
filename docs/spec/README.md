@@ -26,6 +26,7 @@
 - [fram](model-chips-fram.md)
 - [gnss](model-chips-gnss.md)
 - [imu](model-chips-imu.md)
+- [ina228](model-chips-ina228.md)
 - [magnetometer](model-chips-magnetometer.md)
 - [sensor-source](model-chips-sensor-source.md)
 - [dma-controller](model-dma-controller.md)

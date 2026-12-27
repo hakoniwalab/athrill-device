@@ -223,6 +223,33 @@ interrupt status and time-resolved data/FIFO behavior where applicable:
 | RM3100 | revision ID `0x36=0x22`; cycle counts `0x04..0x09`, rate `0x0b`, poll/continuous controls, status `0x34`, BIST/handshake and 24-bit XYZ `0x24..0x2c` |
 | 24LC64 | I2C address phase, 16-bit word address, page write/busy acknowledgement polling and sequential reads for the base/IMU manifest partitions |
 
+## INA228 on power port 1
+
+To add the monitor, put these includes in your own DTS. The first can be any
+Pixhawk 6X Hakoniwa DTS, including the revision 6 and 8 variants.
+
+```dts
+#include "pixhawk6x-hakoniwa-dshot.dts"
+#include "pixhawk6x-ina228.dtsi"
+```
+
+PX4 v1.17.0 assigns power port 1 to external STM32 I2C1. With the board
+defaults, `rc.board_sensors` starts `i2c_launcher` on bus 1. It finds the
+INA228 at `0x45` and starts the driver for battery 1 automatically.
+
+The 500 µΩ shunt matches PX4's default `INA228_SHUNT`. The monitor sums
+the rotor currents as the aircraft's battery model does and adds a fixed
+0.5 A for the electronics. The fallback bus voltage is 16 V.
+
+With a monitor PX4 judges the battery before arming. Its default for the number
+of cells is 0, unknown, and counts as empty, so set `BAT1_N_CELLS` once. The x500
+of Hakoniwa Drone has 14.8 V, four cells.
+
+```sh
+param set BAT1_N_CELLS 4
+param save
+```
+
 ## DTBs
 
 The revision-0 family remains `pixhawk6x.dts`, `pixhawk6x-hakoniwa.dts`,

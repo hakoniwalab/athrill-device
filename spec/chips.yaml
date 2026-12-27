@@ -804,3 +804,127 @@
   - id: ADV-CHIP-24LC64-007.T1
     stimulus: Write 0xA5 at 0x1234 with AUTOEND, try to set the read address one tick before 5 ms, clear the flags and retry at 5 ms.
     expect: The first attempt sets NACKF and STOPF and clears BUSY, the retry sets TXIS and a repeated START reads FF A5 FF from 0x1233.
+- id: ADV-CHIP-INA228-001
+  statement: The INA228 retains a single register pointer across transactions and returns the selected register most significant byte first.
+  source:
+    devicetree: ti,ina228 reg
+    manual: TI SLYS021A sections 7.5.1.1 and 7.6.1
+  scope: Device identification, configuration and register readback.
+  verification: unit
+  applies_to: chip:ti,ina228
+  tests:
+  - id: ADV-CHIP-INA228-001.T1
+    stimulus: Read the initial pointer and every defined register immediately after reset, including an extra byte per read.
+    expect: The pointer selects CONFIG and the IDs are 0x5449 and 0x2281. ADC_CONFIG is 0xFB68, SHUNT_CAL is 0x1000,
+      DIAG_ALRT is 1 and the six limits in address order are 0x7FFF, 0x8000, 0x7FFF, 0, 0x7FFF and 0xFFFF.
+      All other registers read zero. Each extra byte is 0xFF.
+  - id: ADV-CHIP-INA228-001.T2
+    stimulus: Select DEVICE_ID, issue STOP and read one then four bytes. Read VBUS at 16 V with a combined transfer
+      and repeat the read without selecting a register. Write 0xABCD to 0x12 and read 0x12 and 0xFF.
+    expect: The ID reads 22 then 22 81 FF FF. VBUS reads 14 00 00 FF FF then 14 00 00. Both unlisted addresses return 00 00 FF.
+  - id: ADV-CHIP-INA228-001.T3
+    stimulus: End a one-byte SHUNT_CAL write with STOP or repeated START, then write 0x9234 before a repeated START
+      and send 56 78 9A BC in one transfer and 12 34 in another. Write reserved bits, limits, measurements and IDs.
+    expect: A single byte leaves 0x1000 intact. The second byte sets 0x1234 immediately and the two transfers set 0x5678 and 0x1234.
+      Reserved bits read zero, limit fields retain their values and the read-only registers keep their reset values.
+- id: ADV-CHIP-INA228-002
+  statement: Each conversion reports the quantized bus voltage, shunt voltage and temperature with current and power scaled by the programmed calibration.
+  source:
+    devicetree: ti,ina228 shunt-resistor-micro-ohms, athrill,bus-microvolt, athrill,current-microamp and athrill,temperature-millicelsius
+    manual: TI SLYS021A sections 7.6.1.5 through 7.6.1.12, 8.1.2 and 8.2.2.5, equations 2, 4 and 5 and table 8-4
+  scope: Battery voltage, signed current, temperature and power readings.
+  verification: unit
+  applies_to: chip:ti,ina228
+  tests:
+  - id: ADV-CHIP-INA228-002.T1
+    stimulus: Set 48 V, 6 A, 16200 micro-ohms and 25 degrees C with SHUNT_CAL 4050 and wait 3156 us.
+    expect: VBUS, VSHUNT, DIETEMP and CURRENT give 245760, 311040, 3200 and 314572 counts. POWER gives 4718580
+      from 314572 times 245760 divided by 16384 using whole register counts.
+  - id: ADV-CHIP-INA228-002.T2
+    stimulus: Use 12 V, -1 A, 10000 micro-ohms and -10 degrees C with ADCRANGE 1 and SHUNT_CAL 0x4000.
+      Separately apply -125 microamps through 1250 micro-ohms at the default range, then 293 and 292 microvolts.
+    expect: VSHUNT, CURRENT and DIETEMP give -128000, -32000 and -1280 counts. POWER gives 120000.
+      The half-count shunt voltage rounds to -1. VBUS rounds 293 microvolts to 2 counts and 292 to 1.
+  - id: ADV-CHIP-INA228-002.T3
+    stimulus: Apply 1 A through 1 ohm with SHUNT_CAL 0 then 1. Read DIAG_ALRT twice, clear with RSTACC,
+      enter shutdown after another conversion and restart. Repeat with -1 A and reset.
+    expect: VSHUNT clips at 524287 or -524288. Zero calibration gives zero current and power.
+      Calibration 1 clips CURRENT at the same limits and sets MATHOF. Reading DIAG_ALRT or selecting shutdown
+      preserves MATHOF. RSTACC, starting a conversion and RST clear it.
+- id: ADV-CHIP-INA228-003
+  statement: The INA228 updates enabled measurements and sets CNVRF when a conversion cycle completes on the target clock.
+  source:
+    devicetree: ti,ina228
+    manual: TI SLYS021A sections 7.3.4.2, 7.6.1.1, 7.6.1.2 and 7.6.1.12, tables 7-5 and 7-6
+  scope: Conversion timing, readiness polling and single-shot measurements.
+  verification: unit
+  applies_to: chip:ti,ina228
+  tests:
+  - id: ADV-CHIP-INA228-003.T1
+    stimulus: Start at clock 2^60 at 480 MHz. Read one clock before and at the first two default deadlines
+      with changing motor values and a read spanning the second deadline. Repeat with 0xF923 and skip ten million cycles.
+    expect: Results and CNVRF appear at 1514880 clocks for 3156 us and at 49766400 clocks for 540 us times three times 64.
+      Between deadlines the values hold. A read keeps its initial bytes and the next read starts with the new value.
+      Each observation of one or more completed cycles samples the motors once.
+  - id: ADV-CHIP-INA228-003.T2
+    stimulus: Write DIAG_ALRT after a conversion, restart a read before its first byte and select shutdown with CNVRF set.
+      Write ADC_CONFIG 0xFB68 one clock before a deadline, issue STOP at the deadline and repeat the write at a later deadline.
+    expect: Only the first read reports the pending conversion. The START of that read clears CNVRF, so the restarted read shows it clear.
+      Shutdown preserves CNVRF and DIAG_ALRT writes affect only the upper four bits. A new conversion clears CNVRF
+      and starts its timing on the second data byte.
+  - id: ADV-CHIP-INA228-003.T3
+    stimulus: Trigger with 0x7000, change the input after 150 us, wait until 10 ms and repeat the same write.
+    expect: The first result appears at 150 us and holds with ADC_CONFIG still 0x7000. The second write starts
+      one new cycle with a fresh result and CNVRF after another 150 us.
+  - id: ADV-CHIP-INA228-003.T4
+    stimulus: Select bus, shunt, temperature and bus alone for 50 us each with changing motor inputs, repeat the bus with SHUNT_CAL 0, then select shutdown.
+    expect: Disabled inputs retain their results. The shunt updates CURRENT and the bus updates POWER using the last
+      CURRENT, giving 10000 counts on the second bus conversion and zero with SHUNT_CAL 0. Shutdown retains the results and CNVRF.
+  - id: ADV-CHIP-INA228-003.T5
+    stimulus: At 1000001 Hz write CONFIG 0x0050 during a cycle, restart with ADC_CONFIG 0xFB68,
+      write CONFIG 0xFFFF and later reset the device during a partial write.
+    expect: The range changes at the original deadline. The next start takes 2001 delay clocks plus 3157 conversion clocks
+      once, then 3157 clocks per cycle. Both resets restore the register defaults and restart the 3157-clock cycle.
+      Device reset also selects CONFIG and clears the partial transaction.
+  - id: ADV-CHIP-INA228-003.T6
+    stimulus: Convert one input at a time with each conversion time while the other two times are 4120 us, use each averaging count
+      with 50 us, then convert all inputs with three different times. Repeat with ADC_CONFIG 0xFFFF at 480 MHz. Poll DIAG_ALRT without selecting it again.
+    expect: CNVRF appears after exactly the times and counts of table 7-6 and after 2438 us for 84, 280 and 2074 us, not 1 us before. The longest cycle takes 6075187200 clocks.
+- id: ADV-CHIP-INA228-004
+  statement: A valid INA228 node supplies fixed inputs with optional motor current and voltage from its value-source.
+  source:
+    devicetree: ti,ina228 reg, shunt-resistor-micro-ohms, athrill,bus-microvolt, athrill,current-microamp, athrill,temperature-millicelsius and value-source
+    manual: TI SLYS021A sections 7.5.1 and 7.6.1.5 through 7.6.1.8, athrill-device ABI 1.21 motor_status for simulated inputs
+  scope: Selection of the power supply and load, with validation before the driver probes the chip.
+  verification: unit
+  applies_to: chip:ti,ina228
+  tests:
+  - id: ADV-CHIP-INA228-004.T1
+    stimulus: Add three motors to a fixed 0.5 A load and 16 V bus. Supply -1, 12 and 20 V with currents 0.25, 100
+      and 1.25 A, the middle motor without current status. Try non-finite inputs, no motors, 16 motors,
+      extreme inputs, then two 0.6 microamp readings with no fixed load and a 1 ohm shunt.
+    expect: The first sample gives 12 V and 2 A. Non-finite inputs and no motors give the fixed values.
+      The provider is called once per index through the first failure or 16 motors. Extreme values saturate
+      and the two small currents round separately to a total of 2 microamps.
+  - id: ADV-CHIP-INA228-004.T2
+    stimulus: Resolve a value-source without motor status with 16 V, 0.5 A and 30 degrees C, then try an unresolved source.
+    expect: The first source gives the fixed readings with no motor calls. The unresolved source fails connection.
+  - id: ADV-CHIP-INA228-004.T3
+    stimulus: Validate missing reg and 0x3F through 0x50. Omit each required input and try shunt, bus and temperature
+      values at and just outside their limits. Give each of the four numeric properties three bytes.
+    expect: Only 0x40 through 0x4F validate. Creation returns -1 for missing required inputs, out-of-range values and properties that are not one cell.
+      The endpoints are accepted and absent current reads zero.
+- id: ADV-CHIP-INA228-005
+  statement: The STM32 I2C controller carries the PX4 INA228 configuration sequence and repeated-start reads at the configured address.
+  source:
+    devicetree: ti,ina228 reg under st,stm32-i2c-v2
+    manual: TI SLYS021A sections 7.5.1.1, 7.6.1 and 8.1.2, STM32 RM0410 sections 33.4.7 and 33.4.9 and PX4 v1.17.0 INA228 driver defaults
+  scope: PX4 battery monitor initialization and measurement through the controller registers.
+  verification: unit
+  applies_to: chip:ti,ina228
+  tests:
+  - id: ADV-CHIP-INA228-005.T1
+    stimulus: At 0x45 with a 500 micro-ohm shunt, 16 V, 6 A and 25 degrees C, write CONFIG 0x8000, SHUNT_CAL 0x1000,
+      CONFIG 0 and ADC_CONFIG 0xF923 through STM32 I2C. Read VBUS, CURRENT and DIETEMP after 103680 us.
+    expect: Each write and read ends with STOPF and no NACKF. The three readings give 81920, 9600 and 3200 counts,
+      corresponding to 16 V, 6 A and 25 degrees C. The PX4 voltage scale of 195 microvolts per count gives 15.9744 V.
