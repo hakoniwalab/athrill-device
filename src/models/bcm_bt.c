@@ -5,6 +5,7 @@
 #include "bcm_bt_patch.h"
 #include "athrill_clock_rate.h"
 
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -19,6 +20,7 @@ typedef struct {
 	uint64 next_byte;
 	uint32 baud, next_baud;
 	std_bool powered;
+	std_bool on_bus;
 	std_bool wrong_baud;
 	Hci hci;
 	H4 h4;
@@ -90,8 +92,10 @@ static sint32 receive(void *instance, uint8 data)
 		return -1;
 	}
 	chip->wrong_baud = FALSE;
+	const uint32 waiting = chip->h4.count;
+
 	h4_receive(&chip->h4, data, command, chip);
-	if (chip->h4.count) {
+	if (chip->h4.count > waiting) {
 		chip->flow->set_cts(chip->flow->controller, FALSE);
 		chip->resources->request_tick(chip->context);
 	}
@@ -111,10 +115,70 @@ static void power(void *instance, std_bool level)
 	memset(&chip->h4, 0, sizeof(chip->h4));
 	memset(&chip->patch, 0, sizeof(chip->patch));
 	hci_reset(&chip->hci);
+	if (chip->on_bus) {
+		chip->resources->bus_set_state(chip->context, level ? ATHRILL_DEVICE_BUS_CAN_RECEIVE : 0U);
+	}
 	chip->flow->set_cts(chip->flow->controller, FALSE);
 	chip->ready = level ? chip->ops->time_now(chip->target) + athrill_clock_at_usec_up(rate, 1000U) : 0U;
 	chip->resources->request_tick(chip->context);
 }
+
+static uint64 radio_now(void *context)
+{
+	const Chip *chip = context;
+
+	return chip->ops->time_now(chip->target);
+}
+
+static void radio_send(void *context, const uint8 *data, uint32 size, uint32 usec)
+{
+	Chip *chip = context;
+	const AthrillDeviceBusFrame frame = {.data = data, .size = size};
+	const AthrillClockRate rate = chip->hci.le.port.rate;
+
+	if (chip->on_bus) {
+		(void)chip->resources->bus_submit(chip->context, radio_now(chip),
+			athrill_clocks_of_counts_up(rate, usec, ATHRILL_USEC_PER_SECOND), &frame);
+	}
+}
+
+static std_bool host_event(void *context, const uint8 *event, uint32 size)
+{
+	Chip *chip = context;
+
+	if (!hci_event_enabled(&chip->hci, event[0])) {
+		return TRUE;
+	}
+	if (!h4_event(&chip->h4, event, size)) {
+		return FALSE;
+	}
+	chip->resources->request_tick(chip->context);
+	return TRUE;
+}
+
+static void radio_wake(void *context)
+{
+	Chip *chip = context;
+
+	chip->resources->request_tick(chip->context);
+}
+
+static const LePortOps radio = {radio_now, radio_send, host_event, radio_wake};
+
+/* What the radio hears. The bus gives it at its end, or later. */
+static void radio_received(void *instance, uint64 now, const AthrillDeviceBusFrame *frame)
+{
+	Chip *chip = instance;
+
+	(void)now;
+	if (chip->powered && !chip->ready) {
+		le_link_receive(&chip->hci.le, chip->resources->bus_frame_start(chip->context), frame->data, frame->size);
+	}
+}
+
+static const AthrillDeviceBusListenerOps bus_listener = {
+	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR, sizeof(AthrillDeviceBusListenerOps), radio_received, NULL
+};
 
 static void send_byte(Chip *chip)
 {
@@ -153,6 +217,13 @@ static sint32 tick(void *instance, uint64 now, AthrillDeviceTickResult *result)
 	if (chip->next_byte) {
 		result->next_event_interval = chip->next_byte - now;
 	}
+	if (chip->powered) {
+		const uint64 next = le_link_tick(&chip->hci.le, now);
+
+		if (next != ATHRILL_DEVICE_NO_EVENT && next - now < result->next_event_interval) {
+			result->next_event_interval = next - now;
+		}
+	}
 	return 0;
 }
 
@@ -176,8 +247,26 @@ static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 	if (!memcmp(chip->hci.address, (uint8[6]){0}, 6U)) {
 		memcpy(chip->hci.address, (uint8[6]){1, 0, 0, 0, 0, 2}, 6U);
 	}
+	chip->hci.le.port.ops = &radio;
+	chip->hci.le.port.context = chip;
+	chip->hci.le.port.rate.hz = chip->ops->time_frequency_hz(chip->target);
 	*instance = chip;
 	return 0;
+}
+
+/* The air between machines: a bus of the kind radio */
+static sint32 connect_bus(Chip *chip)
+{
+	const AthrillDeviceResourceOps *resources = chip->resources;
+	sint32 connected;
+
+	if (resources->struct_size < offsetof(AthrillDeviceResourceOps, bus_frame_start) + sizeof(resources->bus_frame_start) ||
+	    resources->bus_connect == NULL) {
+		return 0;
+	}
+	connected = resources->bus_connect(chip->context, ATHRILL_DEVICE_BUS_RADIO, &bus_listener, chip);
+	chip->on_bus = connected == 1;
+	return connected < 0 ? -1 : 0;
 }
 
 static sint32 connect(void *instance, const AthrillDeviceConnectArgs *args)
@@ -187,7 +276,8 @@ static sint32 connect(void *instance, const AthrillDeviceConnectArgs *args)
 
 	chip->resources = args->resources;
 	chip->context = args->context;
-	if (!chip->flow || chip->resources->get_gpio(chip->context, "shutdown-gpios", 0U, &line) != 0) {
+	if (!chip->flow || chip->resources->get_gpio(chip->context, "shutdown-gpios", 0U, &line) != 0 ||
+	    connect_bus(chip) != 0) {
 		return -1;
 	}
 	return chip->resources->watch_gpio(chip->context, line, power, chip);

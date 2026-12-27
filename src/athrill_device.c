@@ -2267,7 +2267,8 @@ static sint32 resource_get_range_scan(void *context, const char *property,
 
 /* [ADV-UART-002] expose only enabled children bound to this controller */
 /* SPI children have a chip select instead of a memory window. Use the
- * controller's address and the select in a separate address space. */
+ * controller's address and the select in a separate address space. The
+ * only child of a UART has another one. */
 static int port_address(NodeRecord *node, uint64 *address)
 {
 	if (node->window_count != 0U) {
@@ -2281,6 +2282,14 @@ static int port_address(NodeRecord *node, uint64 *address)
 		if (parent->window_count != 0U && parent->windows[0].address <= UINT32_MAX &&
 		    node_get_u32(node, "reg", 0U, &select) == 0 && select <= UINT16_MAX) {
 			*address = (1ULL << 63) | (parent->windows[0].address << 16) | select;
+			return 0;
+		}
+	}
+	if (node->uart_bound) {
+		const NodeRecord *parent = &node->runtime->nodes[node->parent_index];
+
+		if (parent->window_count != 0U && parent->windows[0].address <= UINT32_MAX) {
+			*address = (1ULL << 62) | parent->windows[0].address;
 			return 0;
 		}
 	}

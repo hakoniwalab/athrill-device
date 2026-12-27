@@ -39,7 +39,8 @@ typedef struct AthrillDeviceBusPort AthrillDeviceBusPort;
 typedef enum {
 	ATHRILL_DEVICE_BUS_SERIAL = 1,
 	ATHRILL_DEVICE_BUS_ETHERNET = 2,
-	ATHRILL_DEVICE_BUS_CAN = 3
+	ATHRILL_DEVICE_BUS_CAN = 3,
+	ATHRILL_DEVICE_BUS_RADIO = 4		/* the device ABI 1.33 */
 } AthrillDeviceBusKind;
 
 typedef struct {
@@ -61,7 +62,8 @@ typedef struct {
 } AthrillDeviceBusCan;
 
 typedef struct {
-	const uint8_t *data;		/* Ethernet: from the MAC addresses to the payload */
+	/* Ethernet: from the MAC addresses to the payload. Radio: the devices agree on the form */
+	const uint8_t *data;
 	uint32_t size;
 	union {
 		AthrillDeviceBusSerial serial;

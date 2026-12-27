@@ -1,6 +1,7 @@
 # athrill-device-bus: a communication bus with virtual time
 
-Status: built for serial lines (`stm32_uart`, `pl011_uart`), Ethernet (`virtio_net`) and CAN (`mcp2515`). The C interface is
+Status: built for serial lines (`stm32_uart`, `pl011_uart`), Ethernet (`virtio_net`), CAN (`mcp2515`)
+and radio (`bcm_bt`). The C interface is
 described in [its design](design/device-bus-interface.md). Issue: hakoniwalab/athrill-device#227.
 
 ## What it is
@@ -180,6 +181,18 @@ How long a frame is on the line and which one wins comes from [athrill_can_frame
 With no common time, the lock orders submissions immediately and the bus keeps a single end time for the line.
 The sender still gets the start and the result at their times. The receivers get the frame immediately (DB-30).
 
+### Radio
+
+All ports on a radio bus are on one air. Added in ABI 1.33.
+
+- **DB-46** radio: every port has a line of its own, and a frame goes to all other ports that listen when it starts. So
+  frames of two ports at once do not disturb each other. Collisions, lost frames and distance are not modelled.
+- **DB-47** radio: it needs a common time, and `cycle_us` and `delay_us` are at most 5000 together. Otherwise the run does
+  not start. Two radios agree on the time of their next meeting, and have to hear of it before.
+
+The bus does not know what is in a frame, not even the channel. The devices decide what they hear, from
+`bus_frame_start`. What they send is in [bluetooth.md](bluetooth.md).
+
 Later: CTS and RTS and the link state of Ethernet.
 
 ## One bus for all machines
@@ -205,7 +218,7 @@ One JSON file defines the buses:
 }
 ```
 
-The defaults are 1000 for `cycle_us`, `delay_us` and `speed_mbps`. `speed_mbps` is for Ethernet only. For CAN, `bits_per_second` defaults to 500000 and applies only to a device without its own speed.
+The defaults are 1000 for `cycle_us`, `delay_us` and `speed_mbps`; for a radio `delay_us` is 0. `speed_mbps` is for Ethernet only. For CAN, `bits_per_second` defaults to 500000 and applies only to a device without its own speed.
 The MCP2515 uses its oscillator and CNF registers. The user chooses
 the cycle; the bus does not guess or adapt it. The conductor's window must divide every cycle, or the run does not
 start.
@@ -255,6 +268,7 @@ device books its frame with the length:
 | `pl011_uart` | Built. Books a character when it is written. Neither console nor input file. Needs the `clock-frequency` of its clock |
 | `shakti_uart` | Later |
 | `mcp2515` | Built. Normal mode receives and acknowledges. Listen-only receives, sleep monitors for wake-up, and loopback stays inside the chip. |
+| `bcm_bt` | Built. Bluetooth LE: advertising and scanning. Without a bus nobody is there |
 | `virtio_net` | Built. The link is up from the start. A notify books a frame at bus speed. The TCP port is ignored |
 
 The time on Ethernet includes 8 bytes of preamble, at least 60 bytes for the frame, 4 for the check sequence and 12

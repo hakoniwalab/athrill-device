@@ -396,6 +396,52 @@ void db_30_threads()
 	other.join();
 }
 
+// Every port has a line of its own, and all others that listen receive.
+void db_46()
+{
+	AthrillDeviceBus *bus = create("{\"buses\": [{\"name\": \"line\", \"type\": \"radio\", \"cycle_us\": 1000}]}", 3, 1000);
+	TEST_CHECK(bus != nullptr);
+	const Port a(bus, 0, 1, ATHRILL_DEVICE_BUS_RADIO);
+	const Port b(bus, 1, 1, ATHRILL_DEVICE_BUS_RADIO);
+	const Port c(bus, 2, 1, ATHRILL_DEVICE_BUS_RADIO);
+
+	TEST_CHECK(module->ready(bus) == 1);
+	for (const Port *port : {&a, &b, &c}) {
+		port->state(0, RECEIVES);
+	}
+	a.submit(0, 1, 300, "a1");
+	a.submit(0, 1, 300, "a2");
+	b.submit(0, 100, 300, "b");
+	c.state(200, 0);
+	module->work(bus, {1000 * US});
+	const Seen first = b.take(1000), second = b.take(1000), own = b.take(1000);
+	expect(first, ATHRILL_DEVICE_BUS_RECEIVED, 301, 0);
+	expect(own, ATHRILL_DEVICE_BUS_RECEIVED, 601, 1);
+	expect(second, ATHRILL_DEVICE_BUS_SENT, 400, 0);
+	TEST_CHECK(first.data == "a1" && own.data == "a2" && own.event.start.ns == 301 * US && b.nothing(1000));
+	TEST_CHECK(c.take(1000).data == "a1" && c.take(1000).data == "b" && c.nothing(1000));
+	TEST_CHECK(a.take(1000).event.kind == ATHRILL_DEVICE_BUS_SENT && a.take(1000).data == "b");
+	module->destroy(bus);
+}
+
+// A radio needs a common time and a short cycle.
+void db_47()
+{
+	const auto radio = [](const std::string &rest, uint64_t window_us) {
+		AthrillDeviceBus *bus = create("{\"buses\": [{\"name\": \"line\", \"type\": \"radio\"" + rest + "}]}", 2, window_us);
+
+		if (bus != nullptr) {
+			module->destroy(bus);
+		}
+		return bus != nullptr;
+	};
+
+	TEST_CHECK(radio("", 1000) && !radio("", 0));
+	TEST_CHECK(radio(", \"cycle_us\": 5000", 1000) && !radio(", \"cycle_us\": 6000", 1000));
+	TEST_CHECK(radio(", \"delay_us\": 4000", 1000) && !radio(", \"delay_us\": 4001", 1000));
+	TEST_CHECK(!radio(", \"speed_mbps\": 1", 1000) && !radio(", \"bits_per_second\": 1", 1000));
+}
+
 // All threads wait here, and the last one lets the bus work, as the conductor does.
 class Meeting {
 public:
@@ -905,6 +951,7 @@ int main(int argc, char **argv)
 		{"DB-28", db_28}, {"DB-29", db_29}, {"DB-30", db_30}, {"DB-30-threads", db_30_threads},
 		{"DB-24-ethernet", db_24_ethernet}, {"DB-17-ethernet", db_17_ethernet},
 		{"DB-41", db_41}, {"DB-42", db_42}, {"DB-43", db_43}, {"DB-44", db_44}, {"DB-45", db_45},
+		{"DB-46", db_46}, {"DB-47", db_47},
 		{"can-life", can_life}, {"can-immediate", can_immediate}, {"can-random", can_random},
 		{"cycle", cycle}, {"ports", ports}, {"config", config},
 	};

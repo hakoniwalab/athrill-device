@@ -2,18 +2,13 @@
 #ifndef HCI_H
 #define HCI_H
 
-#include "athrill_device_if.h"
-
-typedef struct {
-	uint8 event_mask[8];
-	uint8 random_address[6];
-} HciLe;
+#include "le_link.h"
 
 typedef struct {
 	uint8 address[6];
 	uint8 name[248];
 	uint8 event_mask[8];
-	HciLe le;
+	LeLink le;
 	uint8 device_class[3];
 	uint8 le_host[2];
 	uint8 page_timeout[2];
@@ -37,8 +32,11 @@ enum {
 	HCI_INVALID = 0x12
 };
 
+/* Everything but the address and the port of le */
 void hci_reset(Hci *hci);
+/* Does the host want events with this code? */
+std_bool hci_event_enabled(const Hci *hci, uint8 code);
 void hci_command(Hci *hci, uint16 opcode, const uint8 *data, uint8 length, HciReply *reply);
-void hci_le_command(HciLe *le, uint16 opcode, const uint8 *data, uint8 length, HciReply *reply);
+void hci_le_command(LeLink *link, uint16 opcode, const uint8 *data, uint8 length, HciReply *reply);
 
 #endif

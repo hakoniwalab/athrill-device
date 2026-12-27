@@ -12,6 +12,7 @@
 #include <yaml.h>
 
 namespace {
+constexpr uint64_t LONGEST_RADIO_CYCLE = 5000U;	// the shortest connection interval of Bluetooth LE is 7.5 ms
 constexpr uint64_t LARGEST_NUMBER = 1000000000U;	// 1000 s in us: far from an overflow in ns
 
 // The file while it is read, and where to tell what is wrong with it.
@@ -117,7 +118,11 @@ bool Reader::read_kind(const yaml_node_t *value, AthrillDeviceBusKind &kind) con
 		kind = ATHRILL_DEVICE_BUS_CAN;
 		return true;
 	}
-	return fail(value, "type needs serial, ethernet or can");
+	if (name == "radio") {
+		kind = ATHRILL_DEVICE_BUS_RADIO;
+		return true;
+	}
+	return fail(value, "type needs serial, ethernet, can or radio");
 }
 
 bool Reader::read_entry(const std::string &key, const yaml_node_t *value, BusConfig &bus) const
@@ -169,6 +174,18 @@ bool Reader::read_bus(yaml_node_t *mapping, BusConfig &bus)
 	}
 	if (keys.count("speed_mbps") != 0U && bus.kind != ATHRILL_DEVICE_BUS_ETHERNET) {
 		return fail(mapping, "bus " + bus.name + ": speed_mbps is for ethernet only");
+	}
+	if (bus.kind == ATHRILL_DEVICE_BUS_RADIO) {
+		if (keys.count("delay_us") == 0U) {
+			bus.delay_us = 0U;
+		}
+		if (window_ns == 0U) {
+			return fail(mapping, "bus " + bus.name + ": a radio needs a common time, not --max-delay-usec 0");
+		}
+		if (bus.cycle_us + bus.delay_us > LONGEST_RADIO_CYCLE) {
+			return fail(mapping, "bus " + bus.name + ": cycle_us and delay_us of a radio are at most " +
+				std::to_string(LONGEST_RADIO_CYCLE) + " together");
+		}
 	}
 	if (window_ns != 0U && (bus.cycle_us * 1000U) % window_ns != 0U) {
 		return fail(mapping, "bus " + bus.name + ": cycle_us must be a multiple of the conductor's window, " +

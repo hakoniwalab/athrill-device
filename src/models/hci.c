@@ -8,16 +8,28 @@
 
 void hci_reset(Hci *hci)
 {
+	const LeLink le = hci->le;
 	uint8 address[6];
 
 	memcpy(address, hci->address, sizeof(address));
 	memset(hci, 0, sizeof(*hci));
 	memcpy(hci->address, address, sizeof(address));
+	hci->le = le;
+	memcpy(hci->le.public_address, address, sizeof(address));
+	le_link_reset(&hci->le);
+	memcpy(hci->event_mask, (uint8[]){0xff, 0xff, 0xff, 0xff, 0xff, 0x1f}, 6);
 	memcpy(hci->name, "BCM43430A1", sizeof("BCM43430A1"));
 	hci->page_timeout[1] = 0x20U;
 	memcpy(hci->accept_timeout, (uint8[]){0x00, 0x1f}, 2);
 	memcpy(hci->iac, (uint8[]){1, 0x33, 0x8b, 0x9e}, 4);
 	memcpy(hci->page_scan, (uint8[]){0, 8, 0x12, 0}, 4);
+}
+
+std_bool hci_event_enabled(const Hci *hci, uint8 code)
+{
+	const uint32 bit = code - 1U;
+
+	return bit < 64U && (hci->event_mask[bit / 8U] & (1U << (bit % 8U))) != 0U;
 }
 
 static void read_value(HciReply *reply, const uint8 *value, uint8 length)
@@ -49,11 +61,11 @@ static void information(Hci *hci, uint16 opcode, HciReply *reply)
 		[14] = 0xb8,	/* version, commands, features, buffer size */
 		[15] = 0x02,	/* address */
 		[24] = 0x60,	/* LE host support */
-		[25] = 0x17,	/* LE mask, buffer, features, random address */
-		[26] = 0x40,	/* LE filter accept list size */
+		[25] = 0xf7,	/* LE mask, buffer, features, random address, advertising */
+		[26] = 0x4f,	/* LE advertising, scanning, filter accept list size */
 		[28] = 0x08,	/* LE states */
 	};
-	static const uint8 features[8] = {[4] = 0x40};	/* LE and BR/EDR */
+	static const uint8 features[8] = {[4] = 0x60};	/* LE; no BR/EDR, though the real chip has it */
 	static const uint8 buffers[] = {0xfb, 0, 0, 1, 0, 0, 0};
 
 	switch (opcode) {

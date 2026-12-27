@@ -6,6 +6,30 @@
 #include <stdio.h>
 #include <string.h>
 
+/* Moves the packets to the start of the buffer. Returns the place after them. */
+static uint8 *output_end(H4 *h4)
+{
+	if (h4->head) {
+		memmove(h4->output, h4->output + h4->head, h4->count);
+		h4->head = 0U;
+	}
+	return h4->output + h4->count;
+}
+
+std_bool h4_event(H4 *h4, const uint8 *event, uint32 size)
+{
+	uint8 *packet;
+
+	if (h4->count + 1U + size > sizeof(h4->output) - 2U * H4_REPLY) {
+		return FALSE;
+	}
+	packet = output_end(h4);
+	packet[0] = 4U;
+	memcpy(packet + 1, event, size);
+	h4->count += 1U + size;
+	return TRUE;
+}
+
 static void complete(H4 *h4, H4Command command, void *context)
 {
 	const uint8 *packet = h4->packet;
@@ -13,16 +37,12 @@ static void complete(H4 *h4, H4Command command, void *context)
 	HciReply reply = {0};
 	uint8 *event;
 
-	if (h4->count > sizeof(h4->output) - 258U) {
+	if (h4->count > sizeof(h4->output) - H4_REPLY) {
 		fprintf(stderr, "INFO: Bluetooth command with no credit\n");
 		return;
 	}
-	if (h4->head) {
-		memmove(h4->output, h4->output + h4->head, h4->count);
-		h4->head = 0U;
-	}
-	event = h4->output + h4->count;
 	command(context, opcode, packet + 4U, packet[3], &reply);
+	event = output_end(h4);
 	event[0] = 4U;
 	event[1] = 0x0eU;
 	event[2] = (uint8)(4U + reply.length);

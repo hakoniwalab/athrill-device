@@ -55,6 +55,7 @@ add_library(athrill_device STATIC
   src/models/h4.c
   src/models/hci.c
   src/models/hci_le.c
+  src/models/le_link.c
   src/models/ethernet_link.c
   src/models/virtio_mmio.c
   src/models/virtio_block.c
@@ -252,7 +253,7 @@ if(BUILD_TESTING)
     add_dependencies(test_device_bus athrill_device_bus)
     # The numbers are those of the rules in docs/device-bus.md.
     foreach(_case IN ITEMS DB-03 DB-04 DB-10 DB-13 DB-14 DB-16 DB-21 DB-22 DB-24 DB-25 DB-27 DB-28 DB-29
-        DB-30 DB-30-threads DB-41 DB-42 DB-43 DB-44 DB-45 can-life can-immediate can-random
+        DB-30 DB-30-threads DB-41 DB-42 DB-43 DB-44 DB-45 DB-46 DB-47 can-life can-immediate can-random
         DB-24-ethernet DB-17-ethernet cycle ports config)
       add_test(NAME device-bus-${_case} COMMAND test_device_bus $<TARGET_FILE:athrill_device_bus> ${_case})
       set_tests_properties(device-bus-${_case} PROPERTIES TIMEOUT 60)
@@ -306,6 +307,19 @@ if(BUILD_TESTING)
     endif()
     target_link_libraries(test_mcp2515_bus PRIVATE athrill_device ${CMAKE_DL_LIBS})
     add_dependencies(test_mcp2515_bus athrill_device_bus)
+    add_executable(test_bcm_bt_bus tests/test_bcm_bt_bus.cpp)
+    target_compile_features(test_bcm_bt_bus PRIVATE cxx_std_17)
+    target_compile_definitions(test_bcm_bt_bus PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+    target_include_directories(test_bcm_bt_bus PRIVATE src src/models)
+    if(WIN32)
+      target_include_directories(test_bcm_bt_bus BEFORE PRIVATE compat/windows)
+    endif()
+    target_link_libraries(test_bcm_bt_bus PRIVATE athrill_device ${CMAKE_DL_LIBS} Threads::Threads)
+    add_dependencies(test_bcm_bt_bus athrill_device_bus)
+    foreach(_case IN ITEMS find every-event cycles repeat power)
+      add_test(NAME bcm-bt-bus-${_case} COMMAND test_bcm_bt_bus $<TARGET_FILE:athrill_device_bus> ${_case})
+      set_tests_properties(bcm-bt-bus-${_case} PROPERTIES TIMEOUT 60 FAIL_REGULAR_EXPRESSION "told late [1-9]")
+    endforeach()
     add_test(NAME device-bus-mcp2515
       COMMAND test_mcp2515_bus $<TARGET_FILE:athrill_device_bus> mcp2515-bus.json)
     set_tests_properties(device-bus-mcp2515 PROPERTIES TIMEOUT 60)
@@ -559,7 +573,7 @@ if(BUILD_TESTING)
   target_include_directories(test_pl011_uart PRIVATE src/models)
   target_link_libraries(test_pl011_uart PRIVATE athrill_device)
   add_test(NAME pl011-uart COMMAND test_pl011_uart)
-  foreach(model bcm2835_aux uart_flow bcm_bt bcm_bt_patch hci hci_init)
+  foreach(model bcm2835_aux uart_flow bcm_bt bcm_bt_patch hci hci_init le_link)
     add_executable(test_${model} tests/test_${model}.c)
     target_compile_definitions(test_${model} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
     target_include_directories(test_${model} PRIVATE src/models)

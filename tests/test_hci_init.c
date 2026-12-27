@@ -19,14 +19,14 @@ static void initialize(uint8 mask)
 	uint8 name[248] = "Test controller";
 
 	command(0x0c03, NULL, 0, 0);
-	TEST_CHECK(!hci.event_mask[0] && !hci.le.event_mask[0]);
+	TEST_CHECK(hci.event_mask[0] == 0xff && hci.le.event_mask[0] == 0x1f);
 	command(0x1003, NULL, 0, 8);
-	TEST_CHECK(reply.data[4] == 0x40 && reply.data[7] == 0);
+	TEST_CHECK(reply.data[4] == 0x60 && reply.data[7] == 0);
 	command(0x1001, NULL, 0, 8);
 	TEST_CHECK(reply.data[4] == 15);
 	command(0x1002, NULL, 0, 64);
 	TEST_CHECK(reply.data[14] == 0xb8 && reply.data[15] == 2);
-	TEST_CHECK(reply.data[25] == 0x17 && !reply.data[27]);
+	TEST_CHECK(reply.data[25] == 0xf7 && reply.data[26] == 0x4f && !reply.data[27]);
 	command(0x1009, NULL, 0, 6);
 	TEST_CHECK(!memcmp(reply.data, (uint8[]){5, 4, 3, 2, 1, 2}, 6));
 	command(0x1005, NULL, 0, 7);
@@ -54,7 +54,7 @@ static void initialize(uint8 mask)
 	command(0x200f, NULL, 0, 1);
 	TEST_CHECK(!reply.data[0]);
 	command(0x201c, NULL, 0, 8);
-	TEST_CHECK(!memcmp(reply.data, (uint8[8]){0}, 8));
+	TEST_CHECK(!memcmp(reply.data, (uint8[8]){0x37, 0x77}, 8));
 	command(0x0c6d, (uint8[]){1, 0}, 2, 0);
 	command(0x0c6c, NULL, 0, 2);
 	TEST_CHECK(reply.data[0] == 1 && !reply.data[1]);
