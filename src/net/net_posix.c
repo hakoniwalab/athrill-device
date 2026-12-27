@@ -13,6 +13,7 @@
 #include <poll.h>
 #include <stdio.h>
 #include <sys/socket.h>
+#include <sys/time.h>
 #include <sys/uio.h>
 #include <time.h>
 #include <unistd.h>
@@ -27,6 +28,8 @@ static int os_error(int error)
 {
 	last_os_error = error;
 	switch (error) {
+	case EAGAIN:
+		return -NET_ETIMEDOUT;
 	case EADDRINUSE:
 		return -NET_EADDRINUSE;
 	case ECONNRESET:
@@ -354,6 +357,19 @@ int net_set_rcvbuf(NetSocket s, int bytes)
 		return -NET_EINVAL;
 	}
 	return set_socket_option((int)s.h, SOL_SOCKET, SO_RCVBUF, bytes);
+}
+
+int net_set_send_timeout(NetSocket s, uint32_t timeout_ms)
+{
+	struct timeval timeout = { timeout_ms / 1000u, (timeout_ms % 1000u) * 1000u };
+
+	if (!net_socket_valid(s) || timeout_ms == 0u) {
+		return -NET_EINVAL;
+	}
+	if (setsockopt((int)s.h, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout)) < 0) {
+		return os_error(errno);
+	}
+	return NET_OK;
 }
 
 static int monotonic_ns(uint64_t *ns)

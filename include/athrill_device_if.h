@@ -31,7 +31,7 @@ typedef int std_bool; /* same size as Athrill std_types.h */
 #include "athrill_device_bus.h"
 
 #define ATHRILL_DEVICE_ABI_MAJOR       1U
-#define ATHRILL_DEVICE_ABI_MINOR       29U
+#define ATHRILL_DEVICE_ABI_MINOR       30U
 #define ATHRILL_DEVICE_NO_EVENT        ((uint64)-1)
 #define ATHRILL_DEVICE_MAX_SPEC_CELLS  8U
 #define ATHRILL_DEVICE_PLUGIN_MAGIC    0x41544450U /* "ATDP" */
@@ -363,6 +363,20 @@ typedef struct AthrillDeviceAnalogInputOps {
 	uint32 struct_size;
 	sint32 (*analog_input)(void *instance, uint32 channel, uint32 *microvolts);
 } AthrillDeviceAnalogInputOps;
+
+/*
+ * Added in ABI 1.30. Called on the CPU thread. Keyboard usages are from
+ * HID page 7. The pointer's origin is at the top left, x and y are in
+ * 0..32767, bits 0..2 are left, right and middle, and wheel is relative
+ * (positive up).
+ */
+typedef struct AthrillDeviceInputOps {
+	uint32 abi_major;
+	uint32 abi_minor;
+	uint32 struct_size;
+	void (*key)(void *instance, uint8 usage, std_bool pressed);
+	void (*pointer)(void *instance, sint32 x, sint32 y, uint8 buttons, sint32 wheel);
+} AthrillDeviceInputOps;
 
 /*
  * Added in ABI 1.28: one scan of a LiDAR, with the fields and units of LidarScan
@@ -741,6 +755,13 @@ typedef struct AthrillDeviceResourceOps {
 	/* Added in ABI 1.29: the speed of the bus after bus_connect returned 1.
 	 * Check struct_size before calling. */
 	uint64 (*bus_bits_per_second)(void *context);
+	/* Added in ABI 1.30. From connect, offer an input destination once
+	 * or get the one named by a single phandle. -1 if unavailable.
+	 * Check struct_size before calling. */
+	sint32 (*input_provide)(void *context, const AthrillDeviceInputOps *ops,
+	                        void *instance);
+	sint32 (*get_input)(void *context, const char *property,
+	                    const AthrillDeviceInputOps **ops, void **instance);
 } AthrillDeviceResourceOps;
 
 typedef struct {

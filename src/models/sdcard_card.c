@@ -145,6 +145,40 @@ static void register_read(SdcardType *card, uint32 len, SdcardResponse *response
 	response->data = SDCARD_DATA_READ;
 }
 
+/*
+ * SWITCH_FUNC (4.3.10): group 1 has the default and the high speed, the other
+ * groups only their default. The 64 bytes tell what there is and what would be
+ * chosen, or with bit 31 of the argument is chosen from now on.
+ */
+static void switch_function(SdcardType *card, uint32 arg, SdcardResponse *response)
+{
+	uint32 speed = arg & 0xFU;
+	uint32 group;
+
+	if (speed == 0xFU) {		/* as it is */
+		speed = card->high_speed ? 1U : 0U;
+	}
+	else if (speed > 1U) {
+		speed = 0xFU;		/* there is none */
+	}
+	if (((arg >> 31) != 0U) && (speed != 0xFU)) {
+		card->high_speed = (speed == 1U);
+	}
+	memset(card->reg, 0, sizeof(card->reg));
+	card->reg[1] = 100U;		/* mA */
+	for (group = 1U; group <= 6U; group++) {
+		uint32 wanted = (arg >> (4U * (group - 1U))) & 0xFU;
+		uint32 chosen = ((wanted == 0U) || (wanted == 0xFU)) ? 0U : 0xFU;
+
+		if (group == 1U) {
+			chosen = speed;
+		}
+		card->reg[15U - (2U * group)] = (group == 1U) ? 0x03U : 0x01U;
+		card->reg[16U - ((group - 1U) / 2U)] |= (uint8)(chosen << (((group % 2U) == 0U) ? 4U : 0U));
+	}
+	register_read(card, 64U, response);
+}
+
 static void app_command(SdcardType *card, uint32 index, uint32 arg, SdcardResponse *response)
 {
 	switch (index) {
@@ -195,6 +229,7 @@ void sdcard_command(SdcardType *card, uint32 index, uint32 arg, SdcardResponse *
 	case 0U:	/* GO_IDLE_STATE */
 		card->state = STATE_IDLE;
 		card->app_cmd = FALSE;
+		card->high_speed = FALSE;
 		break;
 	case 2U:	/* ALL_SEND_CID */
 		response->kind = SDCARD_RESP_LONG;
@@ -205,6 +240,9 @@ void sdcard_command(SdcardType *card, uint32 index, uint32 arg, SdcardResponse *
 		card->rca = CARD_RCA;
 		short_response(response, ((uint32)card->rca << 16) | (card->state << 9) | R1_READY_FOR_DATA, TRUE);
 		card->state = STATE_STBY;
+		break;
+	case 6U:	/* SWITCH_FUNC */
+		switch_function(card, arg, response);
 		break;
 	case 7U:	/* SELECT/DESELECT_CARD */
 		if ((arg >> 16) == card->rca) {

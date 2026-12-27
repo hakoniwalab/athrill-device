@@ -4,7 +4,7 @@
  * and their responses, and the data of block reads and writes, kept in a
  * host image file (a raw disk image, e.g. FAT32 formatted on the host).
  *
- * Commands: CMD0, 2, 3, 7, 8, 9, 12, 13, 16, 17, 18, 24, 25, 55 and ACMD6,
+ * Commands: CMD0, 2, 3, 6, 7, 8, 9, 12, 13, 16, 17, 18, 24, 25, 55 and ACMD6,
  * 13, 23, 41, 42, 51. Any other command gets no response (a timeout), as
  * SDIO (CMD5) and MMC (CMD1) probes expect from an SD memory card.
  * Lightweight: no CRCs, no erase, no write protection, no card removal;
@@ -41,6 +41,7 @@ typedef struct {
 	uint64 size;		/* bytes, a multiple of 512 KiB */
 	uint32 state;		/* R1 CURRENT_STATE */
 	std_bool app_cmd;	/* the next command is an application command (after CMD55) */
+	std_bool high_speed;	/* chosen with CMD6; without effect */
 	uint16 rca;
 	uint64 offset;		/* the next byte of a block read or write */
 	uint8 reg[64];		/* the register a data command sends (SCR, SD status) */

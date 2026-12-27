@@ -186,8 +186,8 @@ not board interfaces.
 | STM32 on-chip models | `st,stm32-gpio`; `st,stm32-exti`; `st,stm32f7-syscfg`; `st,stm32h7-syscfg`; `st,stm32-dma-v1`; `st,stm32-dmamux`; `st,stm32-spi-fifo`; `st,stm32-spi`; `st,stm32h7-spi`; `st,stm32-i2c-v2`; `st,stm32-timers`; `st,stm32-usart`; `st,stm32-uart`; `st,stm32-sdmmc` |
 | Register blocks (start-up registers whose read rules are in the DTS) | `athrill,register-block`; `st,stm32f4-rcc`; `st,stm32h7-rcc`; `st,stm32h7-pwr`; `st,stm32-flash-controller`; `st,stm32f7-flash-controller`; `st,stm32h7-flash-controller`; `zephyr,flash-controller`; `st,stm32-rtc`; `st,stm32-adc`; `st,stm32f4-adc`; `st,stm32-rng`; `zephyr,entropy`; `st,stm32-otgfs`; `st,stm32-watchdog`; `zephyr,crc`; `openhwgroup,erbium-mram-controller` |
 | RISC-V (Erbium) on-chip models | `riscv,machine-timer`; `openhwgroup,shakti-uart-v1` |
-| Armv8-A on-chip models | `arm,pl011`; `brcm,bcm2711-gpio` and `brcm,bcm2835-gpio` (functions and levels of the pins; no events and no pull resistors); `brcm,bcm2835-spi` (SPI 0; chips selected by `cs-gpios`; no DMA); `brcm,bcm2835-i2c`; `brcm,bcm2835-pwm` with its clock (mark-space mode only; its outputs reach the pins through the GPIO node's `athrill,alternate-gpios`); `virtio,mmio` (a network card, whatever the board: [its cable](configuration.md#network-card)) |
-| Off-chip chip models | `invensense,icm20689`; `invensense,icm42688`; `invensense,icm4268x`; `bosch,bma280` (BMI055 accelerometer); `bosch,bmg160` (BMI055 gyroscope); `infineon,fm25xxx`; `ramtron,fm25v02a`; `isentek,ist8310`; `meas,ms5611`; `u-blox,m8`; `zephyr,sdmmc-disk`; `microchip,mcp3204` (its `value-source` gives the voltages, `athrill,vref-microvolt` the reference); `athrill,raspimouse-pulse-counter` (counts the edges of `pulse-gpios`) |
+| Armv8-A on-chip models | `arm,pl011`; `brcm,bcm2711-gpio` and `brcm,bcm2835-gpio` (functions and levels of the pins, and events where the node has `interrupts`; no pull resistors); `brcm,bcm2835-spi` (SPI 0; chips selected by `cs-gpios`; DMA where the node has `dmas`); `brcm,bcm2835-i2c`; `brcm,bcm2835-pwm` with its clock (mark-space mode only; its outputs reach the pins through the GPIO node's `athrill,alternate-gpios`); `brcm,bcm2835-dma` (no 2D mode); `brcm,bcm2835-sdhost` with a `zephyr,sdmmc-disk` below it; `brcm,bcm2835-usb` (DWC2 host with [optional USB input](#raspberry-pi-usb)); `brcm,bcm2835-mbox` (the properties that the Raspberry Pi's firmware gives: the board, clocks, power, and the GPIO expander, `vcgencmd` and an [optional display](#raspberry-pi-mailbox)); `brcm,bcm2835-pm` (the watchdog, which restarts the computer and switches it off); `virtio,mmio` (a network card, whatever the board: [its cable](configuration.md#network-card)) |
+| Off-chip chip models | `invensense,icm20689`; `invensense,icm42688`; `invensense,icm4268x`; `bosch,bma280` (BMI055 accelerometer); `bosch,bmg160` (BMI055 gyroscope); `infineon,fm25xxx`; `ramtron,fm25v02a`; `isentek,ist8310`; `meas,ms5611`; `u-blox,m8`; `zephyr,sdmmc-disk` ([image settings](configuration.md#sd-card)); `wiznet,w5500` (an Ethernet chip on SPI, as a network card without the chip's own TCP/IP: [its cable](configuration.md#network-card)); `microchip,mcp3204` (its `value-source` gives the voltages, `athrill,vref-microvolt` the reference); `athrill,raspimouse-pulse-counter` (counts the edges of `pulse-gpios`) |
 | Virtual disk | `athrill,virtio-block` with `virtio,mmio` as the second compatible ([image settings](configuration.md#virtual-disk)) |
 | Value sources and sinks | `athrill,bench-sensor-source`; `athrill,pwm-actuator-map`; `athrill,raspimouse-light-sensors` (the voltages of the Raspberry Pi Mouse's distance sensors: fixed by the node, or from the analog inputs of its `value-source`) |
 | Plugin (not built in) | `hakoniwa,sensor-device` (STM32 boards) and `hakoniwa,sensor-registers` (Erbium), from the `board/common/` library (`libhako_sensor_device`) |
@@ -215,6 +215,83 @@ or, for a node without registers of its own, add the empty property
 `athrill,structural`. Otherwise switch it off with `status = "disabled"`; an
 enabled node that matches nothing stops the start-up with
 `DEVICE_TREE_ERROR code=unmodelled`.
+
+### Raspberry Pi mailbox
+
+On the `brcm,bcm2835-mbox` node, give the firmware the revision, the Arm's
+memory range and any clocks the guest uses. Each clock takes four cells
+in the order id, initial rate, minimum and maximum, with rates in Hz.
+This example gives a Zero 2 W 448 MiB of its 512 MiB for the Arm and
+reserves the next 16 MiB for the screen.
+
+```dts
+athrill,board-revision = <0x902120>;
+athrill,arm-memory = <0x00000000 0x1c000000>;
+athrill,clock-rates = <3 600000000 600000000 1000000000>;
+athrill,framebuffer-memory = <0x1c000000 0x01000000>;
+athrill,framebuffer-size = <1280 720>;
+```
+
+Include the reserved range in the target's RAM and keep it outside
+`athrill,arm-memory`. The framebuffer uses a physical address below 1 GiB.
+Choose a base that meets the guest's alignment request. The firmware returns
+that address with the GPU alias `0xc0000000` and the number of bytes in use.
+Allow space for the entire virtual height, including any extra pages. Pitch
+is the virtual row size rounded up to a multiple of four bytes.
+
+Omit `athrill,framebuffer-memory` for zero displays. With it there is one
+display, number and id 0. The optional `athrill,framebuffer-size` sets the
+initial and maximum physical dimensions, 1280 by 720 by default. The initial
+format is 32-bit RGB with alpha ignored. The guest can choose 16-bit 565,
+24-bit or 32-bit pixels and RGB or BGR order. In RGB order, red occupies the
+high five bits of a 16-bit word or the first byte of a 24- or 32-bit pixel.
+The guest can pan within the virtual buffer. Overscan leaves black margins.
+Use an allocation tag in the same message as a change to the allocated
+buffer's size. An allocation tag's value below 0xc0000000 is the alignment.
+From 0xc0000000 it is the bus address of memory that the guest provides, as
+Raspberry Pi's Linux driver does. See [screen configuration](configuration.md#raspberry-pi-screen)
+for the optional viewer.
+
+The property channel also answers `vcgencmd` with or without a framebuffer.
+`measure_clock` uses the current clock rates. `get_mem arm` uses the Arm range
+and `get_mem gpu` gives the remainder of the memory indicated by the revision.
+`measure_temp`, `measure_volts` and `get_throttled` report fixed model values.
+Use `commands` for the list and `version` to identify the model.
+
+The tag layouts follow the [Mailbox property interface](https://github.com/raspberrypi/firmware/wiki/Mailbox-property-interface).
+See also [Raspberry Pi revision codes](https://www.raspberrypi.com/documentation/computers/raspberry-pi.html#raspberry-pi-revision-codes).
+
+### Raspberry Pi USB
+
+Use `brcm,bcm2835-usb` for the DWC2 host. On the Zero 2 W the register
+window is 0x10000 bytes at CPU address 0x3f980000. Give the node one
+interrupt using the board's interrupt controller. The host uses buffer DMA
+and maps bus address 0xc0000000 to the start of physical memory.
+
+The port is empty by default. To attach the full-speed keyboard and absolute
+pointer, add the boolean property to the existing controller node in the
+board DTS.
+
+```dts
+&usb {
+    status = "okay";
+    athrill,usb-input;
+};
+
+&mailbox {
+    athrill,screen-input = <&usb>;
+};
+```
+
+The device has a boot keyboard on interface 0 (interrupt IN endpoint 0x81)
+and a pointer on interface 1 (0x82). The optional mailbox property connects
+the [VNC viewer](configuration.md#raspberry-pi-screen) to this controller.
+Use the mailbox label from your board DTS.
+
+The host completes DMA transfers when the channel is enabled. A port reset
+starts the frame clock when the driver releases reset with power on. Masking
+SOF removes its tick deadline. Slave FIFO mode and isochronous transfers
+halt the channel and print a warning once per controller.
 
 ### Add a missing built-in chip model
 

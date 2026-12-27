@@ -10,8 +10,12 @@
  * (stm32_spi_bus.c, which has nothing of an STM32 in it), as Linux does. The
  * controller's own chip selects (the CS field) are kept without effect.
  *
- * Left out: DMA (a message tells when firmware enables it), LoSSI, and the
- * bidirectional mode (REN).
+ * With DMA (DMAEN) a transfer has DLEN bytes, and the FIFOs are accessed with
+ * words of four of them. The node's dmas "tx" and "rx" are asked while there is
+ * room for a word, and while there is one; without dmas a message tells when
+ * firmware enables DMA.
+ *
+ * Left out: LoSSI, and the bidirectional mode (REN).
  *
  * Copyright 2026 Hakoniwa Laboratory
  * SPDX-License-Identifier: MIT
@@ -48,6 +52,7 @@
 #define LTOH_RESET 1U
 #define DC_RESET 0x30201020U
 #define FIFO_SIZE 64U
+#define WORD 4U
 #define RXR_LEVEL 48U			/* three quarters */
 
 typedef struct {
@@ -71,7 +76,14 @@ typedef struct {
 	Fifo tx;
 	Fifo rx;
 	Stm32SpiBus bus;
+	const AthrillDeviceResourceOps *resources;
+	void *context;
+	std_bool has_dma;
 	std_bool told_dma;
+	uint32 tx_left;			/* with DMA: bytes that are still to come from the memory */
+	uint32 rx_left;			/* and those that are still to go there, with the ones in the FIFO */
+	std_bool tx_request;
+	std_bool rx_request;
 } Bcm2835Spi;
 
 /* A byte into a FIFO; it is lost when there is no room. */
@@ -138,6 +150,28 @@ static void update_irq(Bcm2835Spi *s)
 	}
 }
 
+static std_bool uses_dma(const Bcm2835Spi *s)
+{
+	return (s->has_dma && ((s->cs & CS_DMAEN) != 0U)) ? TRUE : FALSE;
+}
+
+/* The requests to the DMA, which may access the FIFOs before this returns. */
+static void update_requests(Bcm2835Spi *s)
+{
+	std_bool active = (uses_dma(s) && ((s->cs & CS_TA) != 0U)) ? TRUE : FALSE;
+	std_bool rx = (active && (s->rx.count != 0U) && ((s->rx.count >= WORD) || (s->rx.count >= s->rx_left))) ? TRUE : FALSE;
+	std_bool tx = (active && (s->tx_left != 0U) && (s->tx.count <= (FIFO_SIZE - WORD))) ? TRUE : FALSE;
+
+	if (rx != s->rx_request) {
+		s->rx_request = rx;
+		(void)s->resources->dma_request(s->context, "rx", rx);
+	}
+	if (tx != s->tx_request) {
+		s->tx_request = tx;
+		(void)s->resources->dma_request(s->context, "tx", tx);
+	}
+}
+
 /* Exchanges what can be exchanged now. */
 static void transfer(Bcm2835Spi *s)
 {
@@ -147,6 +181,39 @@ static void transfer(Bcm2835Spi *s)
 		fifo_push(&s->rx, stm32_spi_bus_exchange(&s->bus, mosi));
 	}
 	update_irq(s);
+	if (s->has_dma) {
+		update_requests(s);
+	}
+}
+
+/* The FIFO is accessed: a byte, or with DMA up to four as long as there are some. */
+static uint32 read_fifo(Bcm2835Spi *s)
+{
+	uint32 value = 0U;
+	uint32 i;
+
+	if (!uses_dma(s)) {
+		return fifo_pop(&s->rx);
+	}
+	for (i = 0U; (i < WORD) && (s->rx.count != 0U); i++) {
+		value |= (uint32)fifo_pop(&s->rx) << (8U * i);
+		s->rx_left -= (s->rx_left != 0U) ? 1U : 0U;
+	}
+	return value;
+}
+
+static void write_fifo(Bcm2835Spi *s, uint32 value)
+{
+	uint32 i;
+
+	if (!uses_dma(s)) {
+		fifo_push(&s->tx, (uint8)value);
+		return;
+	}
+	for (i = 0U; (i < WORD) && (s->tx_left != 0U); i++) {
+		fifo_push(&s->tx, (uint8)(value >> (8U * i)));
+		s->tx_left--;
+	}
 }
 
 static void write_control(Bcm2835Spi *s, uint32 value)
@@ -155,12 +222,13 @@ static void write_control(Bcm2835Spi *s, uint32 value)
 		s->tx.count = 0U;
 	}
 	if ((value & CS_CLEAR_RX) != 0U) {
+		s->rx_left -= (s->rx.count < s->rx_left) ? s->rx.count : s->rx_left;
 		s->rx.count = 0U;
 	}
 	s->cs = value & CS_KEPT;
-	if (((value & CS_DMAEN) != 0U) && !s->told_dma) {
+	if (((value & CS_DMAEN) != 0U) && !s->has_dma && !s->told_dma) {
 		s->told_dma = TRUE;
-		fprintf(stderr, "WARNING: %s: firmware enables DMA, which this model does not have\n", s->node->path);
+		fprintf(stderr, "WARNING: %s: firmware enables DMA, for which the node has no dmas\n", s->node->path);
 	}
 	transfer(s);
 }
@@ -173,7 +241,7 @@ static uint32 read_register(Bcm2835Spi *s, uint32 offset)
 	case SPI_CS:
 		return status(s);
 	case SPI_FIFO:
-		value = fifo_pop(&s->rx);
+		value = read_fifo(s);
 		transfer(s);
 		return value;
 	case SPI_CLK:
@@ -194,7 +262,7 @@ static void write_register(Bcm2835Spi *s, uint32 offset, uint32 value)
 		write_control(s, value);
 		break;
 	case SPI_FIFO:
-		fifo_push(&s->tx, (uint8)value);
+		write_fifo(s, value);
 		transfer(s);
 		break;
 	case SPI_CLK:
@@ -202,6 +270,9 @@ static void write_register(Bcm2835Spi *s, uint32 offset, uint32 value)
 		break;
 	case SPI_DLEN:
 		s->dlen = value & 0xFFFFU;
+		s->tx_left = s->dlen;
+		s->rx_left = s->dlen;
+		transfer(s);
 		break;
 	case SPI_LTOH:
 		s->ltoh = value & 0xFU;
@@ -284,7 +355,12 @@ static void spi_destroy(void *instance)
 static sint32 spi_connect(void *instance, const AthrillDeviceConnectArgs *args)
 {
 	Bcm2835Spi *s = instance;
+	uint32 cell;
 
+	s->resources = args->resources;
+	s->context = args->context;
+	s->has_dma = ((s->node->ops->get_u32 != NULL) &&
+		(s->node->ops->get_u32(s->node->context, "dmas", 0U, &cell) == 0)) ? TRUE : FALSE;
 	if (args->resources->get_interrupt(args->context, NULL, 0U, &s->irq) != 0) {
 		return -1;
 	}
@@ -302,8 +378,10 @@ static sint32 spi_reset(void *instance)
 	s->dc = DC_RESET;
 	memset(&s->tx, 0, sizeof(s->tx));
 	memset(&s->rx, 0, sizeof(s->rx));
+	s->tx_left = 0U;
+	s->rx_left = 0U;
 	stm32_spi_bus_reset(&s->bus);
-	update_irq(s);
+	transfer(s);
 	return 0;
 }
 

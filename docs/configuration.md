@@ -44,17 +44,57 @@ A PL011 on `athrill,bus` uses the bus alone.
 
 The file follows the virtual clock, so each run gets the same input at the same time.
 
+## Raspberry Pi screen
+
+The `brcm,bcm2835-mbox` node needs [framebuffer memory](adding-a-board.md#raspberry-pi-mailbox)
+for the guest to have a display. To see it, add a line to `device_config.txt`.
+
+```text
+DEVICE_CONFIG_SCREEN_VNC_PORT 5900
+```
+
+Use a decimal port from 1 through 65535. Connect one VNC viewer at a time to
+`127.0.0.1` on that port. Athrill speaks RFB 3.8 with security type None and
+Raw encoding. Any local user who can connect can see the screen. The default
+format is 32 bits per pixel. The viewer can ask for 8, 16 or 32 bits per pixel
+with true colour and either byte order.
+
+The CPU thread reads the visible part of the guest's framebuffer only for a
+pending update request, at most 20 times per second of host time. The server
+sends the requested area for a full update and only changed rows for an
+incremental one. The desktop keeps the size given by the board. A smaller
+picture starts at the top left, with black outside it. The screen is black
+before allocation, after release and while blanked.
+
+The viewer is read-only by default. With [USB input](adding-a-board.md#raspberry-pi-usb)
+and `athrill,screen-input` on the mailbox, any connected viewer can use the
+US keyboard and absolute pointer. The viewer sends Shift separately. The
+mailbox passes input on its next tick and releases held keys and buttons
+on disconnect. Without the port key the guest can still use its display
+and Athrill starts no server or screen capture.
+
 ## Network card
 
 `virtio,mmio` is a network card that Linux and others have a driver for: VIRTIO 1.2's
-device 1, without offloads. Its cable is a TCP connection:
+device 1, without offloads. `wiznet,w5500` is a chip on SPI, for systems that have no
+driver for the former, such as Raspberry Pi OS (there with `dtoverlay=w5500`). The cable
+of either is a TCP connection:
 
 | Key | Meaning |
 | --- | --- |
-| `DEVICE_CONFIG_ETHERNET_TCP_PORT` | Decimal port from 1 through 65535. Athrill listens on `127.0.0.1` and accepts one client at a time; the link is up while one is connected. Without the key the link is always down. |
+| `DEVICE_CONFIG_ETHERNET_TCP_PORT` (`virtio,mmio`), `DEVICE_CONFIG_W5500_TCP_PORT` (`wiznet,w5500`) | Decimal port from 1 through 65535. Athrill listens on `127.0.0.1` and accepts one client at a time; the link is up while one is connected. Without the key the link is always down. |
 
 Each Ethernet frame has its size in front, 4 bytes with the highest first, as with
-QEMU's `-netdev socket`. `tools/ethernet_tap.py` connects a Linux machine, such as a
+QEMU's `-netdev socket`. `tools/ethernet_user.py` is a small network of its own at the other
+end, on Linux, macOS and Windows, without special rights: a router (192.168.77.1) with DHCP
+and DNS. The machine gets 192.168.77.2 and reaches what the host reaches by TCP and UDP, and
+the host's programs reach the machine by forwarded ports, here ssh by 2222:
+
+```text
+python3 tools/ethernet_user.py 127.0.0.1:7700 --forward 2222:22
+```
+
+With `--closed` the machine reaches nothing outside. `tools/ethernet_tap.py` connects a Linux machine, such as a
 container, to it: it makes a network interface there, and the two are in one network,
 with multicast. In Docker Desktop, with a program in the container:
 
@@ -66,6 +106,17 @@ docker run --rm --cap-add NET_ADMIN --device /dev/net/tun -v "$PWD/tools:/t:ro" 
 Set `DEBUG_FUNC_REAL_TIME 1` when the other end works in real time: without it, Athrill's
 clock runs ahead of the other end's and timeouts come too early. When a frame arrives
 depends on the host, so runs with a client are not the same as each other.
+
+## SD card
+
+`zephyr,sdmmc-disk` below the SD controller's node is the card:
+
+| Key | Meaning |
+| --- | --- |
+| `DEVICE_CONFIG_SDCARD_IMAGE` | The image of the whole card, of 512 KB or more; what is beyond the last whole 512 KB is not used. What the system writes goes into the file, so give it a copy of an image that you want to keep. Without the key the slot is empty. |
+
+`DEVICE_CONFIG_STM32_SDCARD_IMAGE` is the older name of the key and means the same on
+every board.
 
 ## Virtual disk
 
