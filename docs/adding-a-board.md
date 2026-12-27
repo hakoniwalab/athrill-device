@@ -247,7 +247,9 @@ format is 32-bit RGB with alpha ignored. The guest can choose 16-bit 565,
 high five bits of a 16-bit word or the first byte of a 24- or 32-bit pixel.
 The guest can pan within the virtual buffer. Overscan leaves black margins.
 Use an allocation tag in the same message as a change to the allocated
-buffer's size. See [screen configuration](configuration.md#raspberry-pi-screen)
+buffer's size. An allocation tag's value below 0xc0000000 is the alignment.
+From 0xc0000000 it is the bus address of memory that the guest provides, as
+Raspberry Pi's Linux driver does. See [screen configuration](configuration.md#raspberry-pi-screen)
 for the optional viewer.
 
 The property channel also answers `vcgencmd` with or without a framebuffer.
