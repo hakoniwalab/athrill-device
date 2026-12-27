@@ -1,5 +1,5 @@
 /*
- * athrill-device-bus: what the devices of different machines send to each other. Serial lines, Ethernet and CAN.
+ * athrill-device-bus: what the devices of different machines send to each other. Serial lines, Ethernet, CAN and radio.
  * The rules (DB-..) are in docs/device-bus.md, the interface in include/athrill_device_bus.h.
  * Copyright 2026 Hakoniwa Laboratory
  * SPDX-License-Identifier: MIT
@@ -129,6 +129,8 @@ const char *kind_name(AthrillDeviceBusKind kind)
 		return "ethernet";
 	case ATHRILL_DEVICE_BUS_CAN:
 		return "can";
+	case ATHRILL_DEVICE_BUS_RADIO:
+		return "radio";
 	}
 	return "unknown";
 }
