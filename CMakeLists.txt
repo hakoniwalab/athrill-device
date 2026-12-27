@@ -44,6 +44,10 @@ add_library(athrill_device STATIC
   src/models/riscv_mtimer.c
   src/models/wdt_timer.c
   src/models/stm32_iwdg.c
+  src/models/stm32_bxcan.c
+  src/models/stm32_bxcan_filter.c
+  src/models/stm32_fdcan.c
+  src/models/stm32_fdcan_filter.c
   src/models/pl011_uart.c
   src/models/ethernet_link.c
   src/models/virtio_mmio.c
@@ -61,6 +65,8 @@ add_library(athrill_device STATIC
   src/models/bcm2835_pm.c
   src/models/bcm2835_usb.c
   src/models/usb_input.c
+  src/can_frame.c
+  src/models/mcp2515.c
   src/models/w5500.c
   src/models/raspimouse_pulse_counter.c
   src/models/mcp3204.c
@@ -212,7 +218,7 @@ endif()
 option(ATHRILL_DEVICE_BUILD_BUS "Build athrill-device-bus" ${_athrill_device_bus_default})
 if(ATHRILL_DEVICE_BUILD_BUS)
   enable_language(CXX)
-  add_library(athrill_device_bus MODULE src/bus/bus_config.cpp src/bus/device_bus.cpp)
+  add_library(athrill_device_bus MODULE src/bus/bus_config.cpp src/bus/device_bus.cpp src/can_frame.c)
   target_compile_features(athrill_device_bus PRIVATE cxx_std_17)
   target_include_directories(athrill_device_bus PRIVATE include)
   target_include_directories(athrill_device_bus PRIVATE ${YAML_INCLUDE_DIRS})
@@ -240,7 +246,8 @@ if(BUILD_TESTING)
     add_dependencies(test_device_bus athrill_device_bus)
     # The numbers are those of the rules in docs/device-bus.md.
     foreach(_case IN ITEMS DB-03 DB-04 DB-10 DB-13 DB-14 DB-16 DB-21 DB-22 DB-24 DB-25 DB-27 DB-28 DB-29
-        DB-30 DB-30-threads DB-24-ethernet DB-17-ethernet cycle ports config)
+        DB-30 DB-30-threads DB-41 DB-42 DB-43 DB-44 DB-45 can-life can-immediate can-random
+        DB-24-ethernet DB-17-ethernet cycle ports config)
       add_test(NAME device-bus-${_case} COMMAND test_device_bus $<TARGET_FILE:athrill_device_bus> ${_case})
       set_tests_properties(device-bus-${_case} PROPERTIES TIMEOUT 60)
     endforeach()
@@ -259,10 +266,43 @@ if(BUILD_TESTING)
       # Every frame has to be told before the boundary (DB-27), and every rule of the bus holds for the models too.
       set_tests_properties(device-bus-uart-${_case} PROPERTIES TIMEOUT 60 FAIL_REGULAR_EXPRESSION "told late [1-9]")
     endforeach()
+    foreach(_model IN ITEMS bxcan fdcan)
+      add_executable(test_stm32_${_model}_bus tests/test_stm32_${_model}_bus.cpp)
+      target_compile_features(test_stm32_${_model}_bus PRIVATE cxx_std_17)
+      target_compile_definitions(test_stm32_${_model}_bus PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+      target_include_directories(test_stm32_${_model}_bus PRIVATE src)
+      if(WIN32)
+        target_include_directories(test_stm32_${_model}_bus BEFORE PRIVATE compat/windows)
+      endif()
+      target_link_libraries(test_stm32_${_model}_bus PRIVATE athrill_device ${CMAKE_DL_LIBS})
+      add_dependencies(test_stm32_${_model}_bus athrill_device_bus)
+    endforeach()
+    foreach(_test IN ITEMS bxcan:two bxcan:same-machine bxcan:late bxcan:mcp2515 bxcan:repeat
+                           fdcan:two fdcan:same-machine fdcan:bxcan fdcan:mcp2515 fdcan:repeat)
+      string(REPLACE ":" ";" _parts ${_test})
+      list(GET _parts 0 _model)
+      list(GET _parts 1 _case)
+      add_test(NAME stm32-${_model}-bus-${_case}
+        COMMAND test_stm32_${_model}_bus $<TARGET_FILE:athrill_device_bus> ${_case})
+      set_tests_properties(stm32-${_model}-bus-${_case} PROPERTIES TIMEOUT 60
+        FAIL_REGULAR_EXPRESSION "told late [1-9]")
+    endforeach()
     foreach(_case IN ITEMS ethernet ethernet-loss ethernet-alone)
       add_test(NAME device-bus-${_case} COMMAND test_device_bus_uart $<TARGET_FILE:athrill_device_bus> ${_case})
       set_tests_properties(device-bus-${_case} PROPERTIES TIMEOUT 60 FAIL_REGULAR_EXPRESSION "told late [1-9]")
     endforeach()
+    add_executable(test_mcp2515_bus tests/test_mcp2515_bus.cpp)
+    target_compile_features(test_mcp2515_bus PRIVATE cxx_std_17)
+    target_compile_definitions(test_mcp2515_bus PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+    target_include_directories(test_mcp2515_bus PRIVATE src src/models)
+    if(WIN32)
+      target_include_directories(test_mcp2515_bus BEFORE PRIVATE compat/windows)
+    endif()
+    target_link_libraries(test_mcp2515_bus PRIVATE athrill_device ${CMAKE_DL_LIBS})
+    add_dependencies(test_mcp2515_bus athrill_device_bus)
+    add_test(NAME device-bus-mcp2515
+      COMMAND test_mcp2515_bus $<TARGET_FILE:athrill_device_bus> mcp2515-bus.json)
+    set_tests_properties(device-bus-mcp2515 PROPERTIES TIMEOUT 60)
     set_tests_properties(device-bus-DB-17-ethernet PROPERTIES
       PASS_REGULAR_EXPRESSION "other not receiving 1, .*too short 1")
     set_tests_properties(device-bus-ethernet-loss PROPERTIES
@@ -501,6 +541,13 @@ if(BUILD_TESTING)
   target_include_directories(test_iwdg PRIVATE src/models)
   target_link_libraries(test_iwdg PRIVATE athrill_device)
   add_test(NAME iwdg COMMAND test_iwdg)
+  foreach(_model IN ITEMS bxcan fdcan)
+    add_executable(test_stm32_${_model} tests/test_stm32_${_model}.c)
+    target_compile_definitions(test_stm32_${_model} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+    target_include_directories(test_stm32_${_model} PRIVATE src/models)
+    target_link_libraries(test_stm32_${_model} PRIVATE athrill_device)
+    add_test(NAME stm32-${_model} COMMAND test_stm32_${_model})
+  endforeach()
   add_executable(test_pl011_uart tests/test_pl011_uart.c)
   target_compile_definitions(test_pl011_uart PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
   target_include_directories(test_pl011_uart PRIVATE src/models)
@@ -561,6 +608,15 @@ if(BUILD_TESTING)
   add_dependencies(test_bcm2835_usb generate-test-dtbs)
   add_test(NAME bcm2835-usb COMMAND test_bcm2835_usb)
   set_tests_properties(bcm2835-usb PROPERTIES TIMEOUT 30)
+  # The helper alone, as a target with CAN controllers of its own uses it.
+  add_executable(test_can_frame tests/test_can_frame.c src/can_frame.c)
+  target_include_directories(test_can_frame PRIVATE include)
+  add_test(NAME can-frame COMMAND test_can_frame)
+  add_executable(test_mcp2515 tests/test_mcp2515.c)
+  target_compile_definitions(test_mcp2515 PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_include_directories(test_mcp2515 PRIVATE src/models)
+  target_link_libraries(test_mcp2515 PRIVATE athrill_device)
+  add_test(NAME mcp2515 COMMAND test_mcp2515)
   add_executable(test_w5500 tests/test_w5500.c)
   target_compile_definitions(test_w5500 PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
   target_include_directories(test_w5500 PRIVATE src/models src/net)

@@ -129,7 +129,7 @@ static sint32 input_provide(void *context, const AthrillDeviceInputOps *ops, voi
 {
 	(void)context;
 	TEST_CHECK(attached && input == NULL && instance != NULL);
-	TEST_CHECK(ops->abi_major == ATHRILL_DEVICE_ABI_MAJOR && ops->abi_minor == 30U);
+	TEST_CHECK(ops->abi_major == ATHRILL_DEVICE_ABI_MAJOR && ops->abi_minor == ATHRILL_DEVICE_ABI_MINOR);
 	TEST_CHECK(ops->struct_size == sizeof(*ops) && ops->key != NULL && ops->pointer != NULL);
 	input = ops;
 	input_instance = instance;

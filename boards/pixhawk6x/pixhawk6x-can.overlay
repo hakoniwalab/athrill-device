@@ -1,0 +1,33 @@
+/* SPDX-License-Identifier: MIT */
+/*
+ * Pixhawk 6X with the FDCAN model on FDCAN1 and FDCAN2, in place of the register blocks (docs/design/stm32-fdcan.md).
+ * An overlay on the committed pixhawk6x*.dtb. For a bus between machines, add athrill,bus to a node.
+ */
+/ {
+	/* PX4 selects HSE as the kernel clock; the crystal of the board has 16 MHz. */
+	can_clock: can-clock {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <16000000>;
+	};
+	soc {
+		/* 2560 words, shared by both controllers and the CPU */
+		message-ram@4000ac00 {
+			compatible = "athrill,register-block";
+			reg = <0x4000ac00 0x2800>;
+		};
+		can@4000a000 {
+			compatible = "st,stm32h7-fdcan";
+			reg = <0x4000a000 0x400>;
+			reg-names = "m_can";
+			message-ram-reg = <0x4000ac00>;
+			clocks = <&can_clock>;
+		};
+		can@4000a400 {
+			compatible = "st,stm32h7-fdcan";
+			reg-names = "m_can";
+			message-ram-reg = <0x4000ac00>;
+			clocks = <&can_clock>;
+		};
+	};
+};
