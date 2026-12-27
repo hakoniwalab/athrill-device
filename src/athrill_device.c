@@ -514,6 +514,7 @@ static const char *const raspimouse_pulse_counter_compatibles[] = { "athrill,ras
 static const char *const virtio_net_compatibles[] = { "virtio,mmio" };
 static const char *const virtio_block_compatibles[] = { "athrill,virtio-block" };
 static const char *const bcm2835_pm_compatibles[] = { "brcm,bcm2835-pm" };
+static const char *const stm32_bxcan_compatibles[] = { "st,stm32-bxcan" };
 static const char *const mcp2515_compatibles[] = { "microchip,mcp2515" };
 static const char *const w5500_compatibles[] = { "wiznet,w5500" };
 static const char *const mcp3204_compatibles[] = { "microchip,mcp3204" };
@@ -583,6 +584,7 @@ static const AthrillDeviceModelRegistration builtin_models[] = {
 	{ bcm2835_usb_compatibles, 1U, &athrill_device_bcm2835_usb_model },
 	{ raspimouse_pulse_counter_compatibles, 1U, &athrill_device_raspimouse_pulse_counter_model },
 	{ bcm2835_pm_compatibles, 1U, &athrill_device_bcm2835_pm_model },
+	{ stm32_bxcan_compatibles, 1U, &athrill_device_stm32_bxcan_model },
 	{ mcp2515_compatibles, 1U, &athrill_device_mcp2515_model },
 	{ w5500_compatibles, 1U, &athrill_device_w5500_model },
 	{ mcp3204_compatibles, 1U, &athrill_device_mcp3204_model },
