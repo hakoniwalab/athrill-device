@@ -17,10 +17,13 @@ add_library(athrill_device STATIC
   src/bus_ports.c
   src/athrill_device.c
   src/models/adis16470.c
+  src/models/battery_source.c
   src/models/bmi055.c
   src/models/bmm150.c
   src/models/chip_rates.c
   src/models/fm25v02.c
+  src/models/eeprom_24lc64.c
+  src/models/ina228.c
   src/models/icm20689.c
   src/models/icm42688p.c
   src/models/icm45686.c
@@ -32,6 +35,7 @@ add_library(athrill_device STATIC
   src/models/pwm_actuator.c
   src/bindings.c
   src/bindings_v1.c
+  src/models/stm32_adc.c
   src/models/stm32_gpio.c
   src/models/stm32_exti.c
   src/models/stm32_dmamux.c
@@ -82,6 +86,7 @@ add_library(athrill_device STATIC
   src/models/shakti_uart_tcp.c
   src/models/bench_sensor.c
   src/models/esc_fault_bypass.c
+  src/models/gpio_high.c
   src/models/dshot_esc.c
   src/models/esc_fault_schedule.c
   src/models/stm32_i2c.c
@@ -976,6 +981,117 @@ if(BUILD_TESTING)
   target_include_directories(test_fm25v02 PRIVATE src/models)
   target_link_libraries(test_fm25v02 PRIVATE athrill_device)
   add_test(NAME fm25v02 COMMAND test_fm25v02)
+  add_executable(test_eeprom_24lc64 tests/test_eeprom_24lc64.c)
+  target_compile_definitions(test_eeprom_24lc64 PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_include_directories(test_eeprom_24lc64 PRIVATE src/models tests)
+  target_link_libraries(test_eeprom_24lc64 PRIVATE athrill_device)
+  add_test(NAME ADV-CHIP-24LC64-002.T1
+    COMMAND test_eeprom_24lc64 byte-write)
+  add_test(NAME ADV-CHIP-24LC64-002.T2
+    COMMAND test_eeprom_24lc64 upper-bits)
+  add_test(NAME ADV-CHIP-24LC64-003.T1
+    COMMAND test_eeprom_24lc64 page-wrap)
+  add_test(NAME ADV-CHIP-24LC64-003.T2
+    COMMAND test_eeprom_24lc64 page-overwrite)
+  add_test(NAME ADV-CHIP-24LC64-004.T1
+    COMMAND test_eeprom_24lc64 read-wrap)
+  add_test(NAME ADV-CHIP-24LC64-004.T2
+    COMMAND test_eeprom_24lc64 current-address)
+  add_test(NAME ADV-CHIP-24LC64-005.T1
+    COMMAND test_eeprom_24lc64 busy)
+  add_test(NAME ADV-CHIP-24LC64-005.T2
+    COMMAND test_eeprom_24lc64 address-only)
+  add_test(NAME ADV-CHIP-24LC64-005.T3
+    COMMAND test_eeprom_24lc64 repeated-start)
+  add_test(NAME ADV-CHIP-24LC64-006.T1
+    COMMAND test_eeprom_24lc64 persistence)
+  add_test(NAME ADV-CHIP-24LC64-006.T2
+    COMMAND test_eeprom_24lc64 two-files)
+  add_test(NAME ADV-CHIP-24LC64-006.T3
+    COMMAND test_eeprom_24lc64 invalid-file)
+  add_test(NAME ADV-CHIP-24LC64-007.T1
+    COMMAND test_eeprom_24lc64 stm32)
+  add_executable(test_ina228 tests/test_ina228.c)
+  target_compile_definitions(test_ina228 PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_include_directories(test_ina228 PRIVATE src/models tests)
+  target_link_libraries(test_ina228 PRIVATE athrill_device)
+  add_test(NAME ADV-CHIP-INA228-001.T1
+    COMMAND test_ina228 reset-values)
+  add_test(NAME ADV-CHIP-INA228-001.T2
+    COMMAND test_ina228 pointer)
+  add_test(NAME ADV-CHIP-INA228-001.T3
+    COMMAND test_ina228 writes)
+  add_test(NAME ADV-CHIP-INA228-002.T1
+    COMMAND test_ina228 table-8-4)
+  add_test(NAME ADV-CHIP-INA228-002.T2
+    COMMAND test_ina228 signed-range)
+  add_test(NAME ADV-CHIP-INA228-002.T3
+    COMMAND test_ina228 limits)
+  add_test(NAME ADV-CHIP-INA228-003.T1
+    COMMAND test_ina228 cycle-timing)
+  add_test(NAME ADV-CHIP-INA228-003.T2
+    COMMAND test_ina228 conversion-ready)
+  add_test(NAME ADV-CHIP-INA228-003.T3
+    COMMAND test_ina228 triggered)
+  add_test(NAME ADV-CHIP-INA228-003.T4
+    COMMAND test_ina228 enabled-inputs)
+  add_test(NAME ADV-CHIP-INA228-003.T5
+    COMMAND test_ina228 delay-reset)
+  add_test(NAME ADV-CHIP-INA228-003.T6
+    COMMAND test_ina228 settings)
+  add_test(NAME ADV-CHIP-INA228-004.T1
+    COMMAND test_ina228 motors)
+  add_test(NAME ADV-CHIP-INA228-004.T2
+    COMMAND test_ina228 fixed-fallback)
+  add_test(NAME ADV-CHIP-INA228-004.T3
+    COMMAND test_ina228 properties)
+  add_test(NAME ADV-CHIP-INA228-005.T1
+    COMMAND test_ina228 stm32)
+  add_executable(test_gpio_high tests/test_gpio_high.c)
+  target_compile_definitions(test_gpio_high PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_include_directories(test_gpio_high PRIVATE src/models tests)
+  target_link_libraries(test_gpio_high PRIVATE athrill_device)
+  add_test(NAME ADV-GPIO-003.T1
+    COMMAND test_gpio_high held)
+  add_test(NAME ADV-GPIO-003.T2
+    COMMAND test_gpio_high refused)
+
+  add_executable(test_stm32_adc tests/test_stm32_adc.c)
+  target_compile_definitions(test_stm32_adc PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_include_directories(test_stm32_adc PRIVATE src/models tests)
+  target_link_libraries(test_stm32_adc PRIVATE athrill_device)
+  add_test(NAME ADV-ADC-001.T1
+    COMMAND test_stm32_adc h7-registers)
+  add_test(NAME ADV-ADC-001.T2
+    COMMAND test_stm32_adc f7-registers)
+  add_test(NAME ADV-ADC-001.T3
+    COMMAND test_stm32_adc h7-control)
+  add_test(NAME ADV-ADC-001.T4
+    COMMAND test_stm32_adc f7-control)
+  add_test(NAME ADV-ADC-002.T1
+    COMMAND test_stm32_adc h7-flags)
+  add_test(NAME ADV-ADC-002.T2
+    COMMAND test_stm32_adc f7-flags)
+  add_test(NAME ADV-ADC-002.T3
+    COMMAND test_stm32_adc common-status)
+  add_test(NAME ADV-ADC-002.T4
+    COMMAND test_stm32_adc modes)
+  add_test(NAME ADV-ADC-003.T1
+    COMMAND test_stm32_adc h7-resolution)
+  add_test(NAME ADV-ADC-003.T2
+    COMMAND test_stm32_adc f7-resolution)
+  add_test(NAME ADV-ADC-003.T3
+    COMMAND test_stm32_adc limits)
+  add_test(NAME ADV-ADC-004.T1
+    COMMAND test_stm32_adc motors)
+  add_test(NAME ADV-ADC-004.T2
+    COMMAND test_stm32_adc fixed-fallback)
+  add_test(NAME ADV-ADC-004.T3
+    COMMAND test_stm32_adc properties)
+  add_test(NAME ADV-ADC-005.T1
+    COMMAND test_stm32_adc px4-h7)
+  add_test(NAME ADV-ADC-005.T2
+    COMMAND test_stm32_adc px4-f7)
   add_executable(test_ublox tests/test_ublox.c)
   target_compile_definitions(test_ublox PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
   target_include_directories(test_ublox PRIVATE src/models)

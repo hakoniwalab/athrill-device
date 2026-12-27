@@ -46,15 +46,25 @@
 # the same delay; default 110) and no longer SYS_AUTOCFG_CAL, so the seeds and
 # the run changed. Two runs, each with its own first boot, gave identical
 # values ("armed and took off"); the tick order is unchanged.
-seed_sha256 fram.bin cdfca323cb1000e675f4797749684368f0e43d26fff590204ca01096d2d657a4
-seed_sha256 sd.img 5316b7f32d8b311b33af2c1996c38987515da4debcb3e17c9c577c0b1035b316
+# Re-recorded 2026-12-27 with the 24LC64 EEPROM on I2C4 (#116) and Hakoniwa
+# Drone 5.2.0 with simulation.randomSeed 12345 added to x500-px4-sitl. The
+# values of 2026-11-14 no longer matched before the EEPROM was added: the first
+# boot, which has no aircraft and no random numbers, already gave other seeds.
+# The versions of 2026-11-14 still give the earlier seeds, so the later model
+# changes moved them.
+# With the EEPROM, PX4 reads caldata instead of retrying, its start-up is
+# shorter, and the first boot saves the parameters before the gyro offsets are
+# set, so the seeds and the run change. Two runs, each with its own first boot,
+# gave identical values ("armed and took off"); the tick order is unchanged.
+seed_sha256 fram.bin b9eaa6eecd2bfde2959ace670ee9e9692d747f931affa545b8d69d3adc440595
+seed_sha256 sd.img 71ab3b5d0fea718bfb2c5c0a7a87c64797570715df48a703fde3088161c89cf4
 firmware_sha256 e192cd7937ae03252969b12f9339c9a7af2dd4725189235119ed2ddc4c2bd2c4
-instructions 5191900207
-sha256 console.raw a1ade8e8ace1ea0c03a1c843a7f6b132fc4848d1dde6d9a5ae7b1c11e96a7791
-sha256 pwm.trace fc3ef906e81b197e9464f1c216e23074cf4e8bc9f73981c35ac98f0c8dd9ca9a
-sha256 sensor-device.trace c4285b4188f1371490865042fb90b69f9f0582841f91384f040e25385d6c444f
-sha256 fram.bin 58a924fa40a76aac0ce1b757c9427c21d265b9c444836abee989f2002c1d9422
-sha256 sd.img 33f16fa97ef0890fa0ace67ec2435648b3d3fe30938236923ddb9cd857232c42
+instructions 5334237474
+sha256 console.raw 0f2f24289033a5749ae6612462f4a06de1470cf6da4a3cf34bb824c3a4dcb4e9
+sha256 pwm.trace 4eb476400c37f6ed71ac33841897f6d93b917d89715dd551234a659872de5dea
+sha256 sensor-device.trace 609e200a56f9869990b592b5e3d9fc6c339c016a8fbe082ca5605d60409bec4e
+sha256 fram.bin 3e17fea8126db450e229aec074eb20a7d88e864d8c9c48747f2c1d6fea603723
+sha256 sd.img 308f0c5409620de13a1ab51991e85234d2db6ec0eaaa96ee805f714366a189c5
 # tick: the order the devices are ticked in (target TARGET_TICK lines, with
 # "devicetree" replaced by athrill-device's DEVICE_TICK lines); recorded
 # 2026-11-08 with athrill-target-stm32 0050bb4 + the tick-order log.

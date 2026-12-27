@@ -1,0 +1,14 @@
+/* SPDX-License-Identifier: MIT */
+
+/* Simulate power port 1 on external I2C1 (PX4 v1.17.0 fmu-v6c/src/i2c.cpp). */
+&i2c1 {
+	power-monitor@45 {
+		compatible = "ti,ina228";
+		reg = <0x45>;
+		shunt-resistor-micro-ohms = <500>;
+		athrill,bus-microvolt = <16000000>;
+		athrill,current-microamp = <500000>;
+		/* [ADV-CHIP-INA228-004] Use the aircraft's motor state. */
+		value-source = <&hakoniwa_sensor>;
+	};
+};

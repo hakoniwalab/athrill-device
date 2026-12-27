@@ -217,61 +217,10 @@
         "bosch,bmg160": 1,
         "invensense,icm42688": 1,
         "isentek,ist8310": 1,
-        "meas,ms5611": 1
+        "meas,ms5611": 1,
+        "microchip,24lc64": 1
       },
-      "chip_nodes": 5,
-      "dma_controllers": 5,
-      "dma_references": 19,
-      "dt_boards": 1,
-      "dt_irq_nodes": 34,
-      "dt_mmio_nodes": 54,
-      "dt_negative_nodes": 1,
-      "dt_nodes": 84,
-      "gpio_chip_selects": 4,
-      "gpio_interrupt_consumers": 3,
-      "pwm_entries": 0,
-      "pwm_maps": 0,
-      "sd_cards": 1,
-      "uart_children": 2,
-      "uart_controllers": 7,
-      "uart_controllers_with_dmas": 7
-    },
-    {
-      "board": "pixhawk6c/pixhawk6c-hakoniwa-dshot-sensors.dtb",
-      "chip_compatibles": {
-        "bosch,bma280": 1,
-        "bosch,bmg160": 1,
-        "invensense,icm42688": 1,
-        "isentek,ist8310": 1,
-        "meas,ms5611": 1
-      },
-      "chip_nodes": 5,
-      "dma_controllers": 5,
-      "dma_references": 19,
-      "dt_boards": 1,
-      "dt_irq_nodes": 34,
-      "dt_mmio_nodes": 54,
-      "dt_negative_nodes": 1,
-      "dt_nodes": 90,
-      "gpio_chip_selects": 4,
-      "gpio_interrupt_consumers": 3,
-      "pwm_entries": 0,
-      "pwm_maps": 0,
-      "sd_cards": 1,
-      "uart_children": 2,
-      "uart_controllers": 7,
-      "uart_controllers_with_dmas": 7
-    },
-    {
-      "board": "pixhawk6c/pixhawk6c-hakoniwa-dshot.dtb",
-      "chip_compatibles": {
-        "bosch,bma280": 1,
-        "bosch,bmg160": 1,
-        "invensense,icm42688": 1,
-        "isentek,ist8310": 1,
-        "meas,ms5611": 1
-      },
-      "chip_nodes": 5,
+      "chip_nodes": 6,
       "dma_controllers": 5,
       "dma_references": 19,
       "dt_boards": 1,
@@ -289,22 +238,77 @@
       "uart_controllers_with_dmas": 7
     },
     {
-      "board": "pixhawk6c/pixhawk6c-hakoniwa.dtb",
+      "board": "pixhawk6c/pixhawk6c-hakoniwa-dshot-sensors.dtb",
       "chip_compatibles": {
         "bosch,bma280": 1,
         "bosch,bmg160": 1,
         "invensense,icm42688": 1,
         "isentek,ist8310": 1,
-        "meas,ms5611": 1
+        "meas,ms5611": 1,
+        "microchip,24lc64": 1
       },
-      "chip_nodes": 5,
+      "chip_nodes": 6,
       "dma_controllers": 5,
       "dma_references": 19,
       "dt_boards": 1,
       "dt_irq_nodes": 34,
       "dt_mmio_nodes": 54,
       "dt_negative_nodes": 1,
-      "dt_nodes": 84,
+      "dt_nodes": 91,
+      "gpio_chip_selects": 4,
+      "gpio_interrupt_consumers": 3,
+      "pwm_entries": 0,
+      "pwm_maps": 0,
+      "sd_cards": 1,
+      "uart_children": 2,
+      "uart_controllers": 7,
+      "uart_controllers_with_dmas": 7
+    },
+    {
+      "board": "pixhawk6c/pixhawk6c-hakoniwa-dshot.dtb",
+      "chip_compatibles": {
+        "bosch,bma280": 1,
+        "bosch,bmg160": 1,
+        "invensense,icm42688": 1,
+        "isentek,ist8310": 1,
+        "meas,ms5611": 1,
+        "microchip,24lc64": 1
+      },
+      "chip_nodes": 6,
+      "dma_controllers": 5,
+      "dma_references": 19,
+      "dt_boards": 1,
+      "dt_irq_nodes": 34,
+      "dt_mmio_nodes": 54,
+      "dt_negative_nodes": 1,
+      "dt_nodes": 86,
+      "gpio_chip_selects": 4,
+      "gpio_interrupt_consumers": 3,
+      "pwm_entries": 0,
+      "pwm_maps": 0,
+      "sd_cards": 1,
+      "uart_children": 2,
+      "uart_controllers": 7,
+      "uart_controllers_with_dmas": 7
+    },
+    {
+      "board": "pixhawk6c/pixhawk6c-hakoniwa.dtb",
+      "chip_compatibles": {
+        "bosch,bma280": 1,
+        "bosch,bmg160": 1,
+        "invensense,icm42688": 1,
+        "isentek,ist8310": 1,
+        "meas,ms5611": 1,
+        "microchip,24lc64": 1
+      },
+      "chip_nodes": 6,
+      "dma_controllers": 5,
+      "dma_references": 19,
+      "dt_boards": 1,
+      "dt_irq_nodes": 34,
+      "dt_mmio_nodes": 54,
+      "dt_negative_nodes": 1,
+      "dt_nodes": 85,
       "gpio_chip_selects": 4,
       "gpio_interrupt_consumers": 3,
       "pwm_entries": 8,
@@ -321,16 +325,17 @@
         "bosch,bmg160": 1,
         "invensense,icm42688": 1,
         "isentek,ist8310": 1,
-        "meas,ms5611": 1
+        "meas,ms5611": 1,
+        "microchip,24lc64": 1
       },
-      "chip_nodes": 5,
+      "chip_nodes": 6,
       "dma_controllers": 5,
       "dma_references": 19,
       "dt_boards": 1,
       "dt_irq_nodes": 34,
       "dt_mmio_nodes": 54,
       "dt_negative_nodes": 1,
-      "dt_nodes": 83,
+      "dt_nodes": 84,
       "gpio_chip_selects": 4,
       "gpio_interrupt_consumers": 3,
       "pwm_entries": 8,
@@ -21559,8 +21564,9 @@
     {
       "board": "pixhawk6c/pixhawk6c-dshot.dtb",
       "derived_properties": {
-        "child_count": 2,
+        "child_count": 3,
         "reg": [
+          80,
           119,
           12
         ]
@@ -21571,6 +21577,19 @@
       "node_path": "/soc/i2c@58001c00",
       "source_file": "tests/gen/test_gen_pixhawk6c__pixhawk6c_dshot.c",
       "test_spec_id": "ADV-I2C-002.T1",
+      "will_fail": false
+    },
+    {
+      "board": "pixhawk6c/pixhawk6c-dshot.dtb",
+      "derived_properties": {
+        "reg": 80
+      },
+      "item_id": "ADV-I2C-001",
+      "known_defect": null,
+      "name": "pixhawk6c__pixhawk6c-dshot__soc__i2c@58001c00__eeprom@50__ADV-I2C-001.T1",
+      "node_path": "/soc/i2c@58001c00/eeprom@50",
+      "source_file": "tests/gen/test_gen_pixhawk6c__pixhawk6c_dshot.c",
+      "test_spec_id": "ADV-I2C-001.T1",
       "will_fail": false
     },
     {
@@ -22043,6 +22062,7 @@
           "/soc/flash-controller@52002000/flash@8000000",
           "/soc/interrupt-controller@58000000",
           "/soc/i2c@58001c00",
+          "/soc/i2c@58001c00/eeprom@50",
           "/soc/i2c@58001c00/pressure@77",
           "/soc/i2c@58001c00/magnetometer@c",
           "/soc/rtc@58004000",
@@ -24078,7 +24098,7 @@
     {
       "board": "pixhawk6c/pixhawk6c-dshot.dtb",
       "derived_properties": {
-        "dtb_size": 31696
+        "dtb_size": 31795
       },
       "item_id": "ADV-DT-005",
       "known_defect": null,
@@ -24660,6 +24680,24 @@
       "board": "pixhawk6c/pixhawk6c-dshot.dtb",
       "derived_properties": {
         "bus": "i2c",
+        "compatible": "microchip,24lc64",
+        "controller": "/soc/i2c@58001c00",
+        "expected": 165,
+        "register": 0,
+        "selector": 80
+      },
+      "item_id": "ADV-CHIP-24LC64-001",
+      "known_defect": null,
+      "name": "pixhawk6c__pixhawk6c-dshot__soc__i2c@58001c00__eeprom@50__ADV-CHIP-24LC64-001.T1",
+      "node_path": "/soc/i2c@58001c00/eeprom@50",
+      "source_file": "tests/gen/test_gen_pixhawk6c__pixhawk6c_dshot.c",
+      "test_spec_id": "ADV-CHIP-24LC64-001.T1",
+      "will_fail": false
+    },
+    {
+      "board": "pixhawk6c/pixhawk6c-dshot.dtb",
+      "derived_properties": {
+        "bus": "i2c",
         "compatible": "meas,ms5611",
         "controller": "/soc/i2c@58001c00",
         "expected": null,
@@ -24913,8 +24951,9 @@
     {
       "board": "pixhawk6c/pixhawk6c-hakoniwa-dshot-sensors.dtb",
       "derived_properties": {
-        "child_count": 2,
+        "child_count": 3,
         "reg": [
+          80,
           119,
           12
         ]
@@ -24925,6 +24964,19 @@
       "node_path": "/soc/i2c@58001c00",
       "source_file": "tests/gen/test_gen_pixhawk6c__pixhawk6c_hakoniwa_dshot_sensors.c",
       "test_spec_id": "ADV-I2C-002.T1",
+      "will_fail": false
+    },
+    {
+      "board": "pixhawk6c/pixhawk6c-hakoniwa-dshot-sensors.dtb",
+      "derived_properties": {
+        "reg": 80
+      },
+      "item_id": "ADV-I2C-001",
+      "known_defect": null,
+      "name": "pixhawk6c__pixhawk6c-hakoniwa-dshot-sensors__soc__i2c@58001c00__eeprom@50__ADV-I2C-001.T1",
+      "node_path": "/soc/i2c@58001c00/eeprom@50",
+      "source_file": "tests/gen/test_gen_pixhawk6c__pixhawk6c_hakoniwa_dshot_sensors.c",
+      "test_spec_id": "ADV-I2C-001.T1",
       "will_fail": false
     },
     {
@@ -25397,6 +25449,7 @@
           "/soc/flash-controller@52002000/flash@8000000",
           "/soc/interrupt-controller@58000000",
           "/soc/i2c@58001c00",
+          "/soc/i2c@58001c00/eeprom@50",
           "/soc/i2c@58001c00/pressure@77",
           "/soc/i2c@58001c00/magnetometer@c",
           "/soc/rtc@58004000",
@@ -27438,7 +27491,7 @@
     {
       "board": "pixhawk6c/pixhawk6c-hakoniwa-dshot-sensors.dtb",
       "derived_properties": {
-        "dtb_size": 32125
+        "dtb_size": 32224
       },
       "item_id": "ADV-DT-005",
       "known_defect": null,
@@ -28020,6 +28073,24 @@
       "board": "pixhawk6c/pixhawk6c-hakoniwa-dshot-sensors.dtb",
       "derived_properties": {
         "bus": "i2c",
+        "compatible": "microchip,24lc64",
+        "controller": "/soc/i2c@58001c00",
+        "expected": 165,
+        "register": 0,
+        "selector": 80
+      },
+      "item_id": "ADV-CHIP-24LC64-001",
+      "known_defect": null,
+      "name": "pixhawk6c__pixhawk6c-hakoniwa-dshot-sensors__soc__i2c@58001c00__eeprom@50__ADV-CHIP-24LC64-001.T1",
+      "node_path": "/soc/i2c@58001c00/eeprom@50",
+      "source_file": "tests/gen/test_gen_pixhawk6c__pixhawk6c_hakoniwa_dshot_sensors.c",
+      "test_spec_id": "ADV-CHIP-24LC64-001.T1",
+      "will_fail": false
+    },
+    {
+      "board": "pixhawk6c/pixhawk6c-hakoniwa-dshot-sensors.dtb",
+      "derived_properties": {
+        "bus": "i2c",
         "compatible": "meas,ms5611",
         "controller": "/soc/i2c@58001c00",
         "expected": null,
@@ -28273,8 +28344,9 @@
     {
       "board": "pixhawk6c/pixhawk6c-hakoniwa-dshot.dtb",
       "derived_properties": {
-        "child_count": 2,
+        "child_count": 3,
         "reg": [
+          80,
           119,
           12
         ]
@@ -28285,6 +28357,19 @@
       "node_path": "/soc/i2c@58001c00",
       "source_file": "tests/gen/test_gen_pixhawk6c__pixhawk6c_hakoniwa_dshot.c",
       "test_spec_id": "ADV-I2C-002.T1",
+      "will_fail": false
+    },
+    {
+      "board": "pixhawk6c/pixhawk6c-hakoniwa-dshot.dtb",
+      "derived_properties": {
+        "reg": 80
+      },
+      "item_id": "ADV-I2C-001",
+      "known_defect": null,
+      "name": "pixhawk6c__pixhawk6c-hakoniwa-dshot__soc__i2c@58001c00__eeprom@50__ADV-I2C-001.T1",
+      "node_path": "/soc/i2c@58001c00/eeprom@50",
+      "source_file": "tests/gen/test_gen_pixhawk6c__pixhawk6c_hakoniwa_dshot.c",
+      "test_spec_id": "ADV-I2C-001.T1",
       "will_fail": false
     },
     {
@@ -28757,6 +28842,7 @@
           "/soc/flash-controller@52002000/flash@8000000",
           "/soc/interrupt-controller@58000000",
           "/soc/i2c@58001c00",
+          "/soc/i2c@58001c00/eeprom@50",
           "/soc/i2c@58001c00/pressure@77",
           "/soc/i2c@58001c00/magnetometer@c",
           "/soc/rtc@58004000",
@@ -30793,7 +30879,7 @@
     {
       "board": "pixhawk6c/pixhawk6c-hakoniwa-dshot.dtb",
       "derived_properties": {
-        "dtb_size": 31821
+        "dtb_size": 31920
       },
       "item_id": "ADV-DT-005",
       "known_defect": null,
@@ -31375,6 +31461,24 @@
       "board": "pixhawk6c/pixhawk6c-hakoniwa-dshot.dtb",
       "derived_properties": {
         "bus": "i2c",
+        "compatible": "microchip,24lc64",
+        "controller": "/soc/i2c@58001c00",
+        "expected": 165,
+        "register": 0,
+        "selector": 80
+      },
+      "item_id": "ADV-CHIP-24LC64-001",
+      "known_defect": null,
+      "name": "pixhawk6c__pixhawk6c-hakoniwa-dshot__soc__i2c@58001c00__eeprom@50__ADV-CHIP-24LC64-001.T1",
+      "node_path": "/soc/i2c@58001c00/eeprom@50",
+      "source_file": "tests/gen/test_gen_pixhawk6c__pixhawk6c_hakoniwa_dshot.c",
+      "test_spec_id": "ADV-CHIP-24LC64-001.T1",
+      "will_fail": false
+    },
+    {
+      "board": "pixhawk6c/pixhawk6c-hakoniwa-dshot.dtb",
+      "derived_properties": {
+        "bus": "i2c",
         "compatible": "meas,ms5611",
         "controller": "/soc/i2c@58001c00",
         "expected": null,
@@ -31628,8 +31732,9 @@
     {
       "board": "pixhawk6c/pixhawk6c-hakoniwa.dtb",
       "derived_properties": {
-        "child_count": 2,
+        "child_count": 3,
         "reg": [
+          80,
           119,
           12
         ]
@@ -31640,6 +31745,19 @@
       "node_path": "/soc/i2c@58001c00",
       "source_file": "tests/gen/test_gen_pixhawk6c__pixhawk6c_hakoniwa.c",
       "test_spec_id": "ADV-I2C-002.T1",
+      "will_fail": false
+    },
+    {
+      "board": "pixhawk6c/pixhawk6c-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": 80
+      },
+      "item_id": "ADV-I2C-001",
+      "known_defect": null,
+      "name": "pixhawk6c__pixhawk6c-hakoniwa__soc__i2c@58001c00__eeprom@50__ADV-I2C-001.T1",
+      "node_path": "/soc/i2c@58001c00/eeprom@50",
+      "source_file": "tests/gen/test_gen_pixhawk6c__pixhawk6c_hakoniwa.c",
+      "test_spec_id": "ADV-I2C-001.T1",
       "will_fail": false
     },
     {
@@ -32096,6 +32214,7 @@
           "/soc/flash-controller@52002000/flash@8000000",
           "/soc/interrupt-controller@58000000",
           "/soc/i2c@58001c00",
+          "/soc/i2c@58001c00/eeprom@50",
           "/soc/i2c@58001c00/pressure@77",
           "/soc/i2c@58001c00/magnetometer@c",
           "/soc/rtc@58004000",
@@ -34132,7 +34251,7 @@
     {
       "board": "pixhawk6c/pixhawk6c-hakoniwa.dtb",
       "derived_properties": {
-        "dtb_size": 31493
+        "dtb_size": 31592
       },
       "item_id": "ADV-DT-005",
       "known_defect": null,
@@ -34784,6 +34903,24 @@
       "board": "pixhawk6c/pixhawk6c-hakoniwa.dtb",
       "derived_properties": {
         "bus": "i2c",
+        "compatible": "microchip,24lc64",
+        "controller": "/soc/i2c@58001c00",
+        "expected": 165,
+        "register": 0,
+        "selector": 80
+      },
+      "item_id": "ADV-CHIP-24LC64-001",
+      "known_defect": null,
+      "name": "pixhawk6c__pixhawk6c-hakoniwa__soc__i2c@58001c00__eeprom@50__ADV-CHIP-24LC64-001.T1",
+      "node_path": "/soc/i2c@58001c00/eeprom@50",
+      "source_file": "tests/gen/test_gen_pixhawk6c__pixhawk6c_hakoniwa.c",
+      "test_spec_id": "ADV-CHIP-24LC64-001.T1",
+      "will_fail": false
+    },
+    {
+      "board": "pixhawk6c/pixhawk6c-hakoniwa.dtb",
+      "derived_properties": {
+        "bus": "i2c",
         "compatible": "meas,ms5611",
         "controller": "/soc/i2c@58001c00",
         "expected": null,
@@ -35037,8 +35174,9 @@
     {
       "board": "pixhawk6c/pixhawk6c.dtb",
       "derived_properties": {
-        "child_count": 2,
+        "child_count": 3,
         "reg": [
+          80,
           119,
           12
         ]
@@ -35049,6 +35187,19 @@
       "node_path": "/soc/i2c@58001c00",
       "source_file": "tests/gen/test_gen_pixhawk6c__pixhawk6c.c",
       "test_spec_id": "ADV-I2C-002.T1",
+      "will_fail": false
+    },
+    {
+      "board": "pixhawk6c/pixhawk6c.dtb",
+      "derived_properties": {
+        "reg": 80
+      },
+      "item_id": "ADV-I2C-001",
+      "known_defect": null,
+      "name": "pixhawk6c__pixhawk6c__soc__i2c@58001c00__eeprom@50__ADV-I2C-001.T1",
+      "node_path": "/soc/i2c@58001c00/eeprom@50",
+      "source_file": "tests/gen/test_gen_pixhawk6c__pixhawk6c.c",
+      "test_spec_id": "ADV-I2C-001.T1",
       "will_fail": false
     },
     {
@@ -35505,6 +35656,7 @@
           "/soc/flash-controller@52002000/flash@8000000",
           "/soc/interrupt-controller@58000000",
           "/soc/i2c@58001c00",
+          "/soc/i2c@58001c00/eeprom@50",
           "/soc/i2c@58001c00/pressure@77",
           "/soc/i2c@58001c00/magnetometer@c",
           "/soc/rtc@58004000",
@@ -37540,7 +37692,7 @@
     {
       "board": "pixhawk6c/pixhawk6c.dtb",
       "derived_properties": {
-        "dtb_size": 31380
+        "dtb_size": 31479
       },
       "item_id": "ADV-DT-005",
       "known_defect": null,
@@ -38186,6 +38338,24 @@
       "node_path": "/soc/spi@40013000/imu@2",
       "source_file": "tests/gen/test_gen_pixhawk6c__pixhawk6c.c",
       "test_spec_id": "ADV-CHIP-ICM42688-001.T1",
+      "will_fail": false
+    },
+    {
+      "board": "pixhawk6c/pixhawk6c.dtb",
+      "derived_properties": {
+        "bus": "i2c",
+        "compatible": "microchip,24lc64",
+        "controller": "/soc/i2c@58001c00",
+        "expected": 165,
+        "register": 0,
+        "selector": 80
+      },
+      "item_id": "ADV-CHIP-24LC64-001",
+      "known_defect": null,
+      "name": "pixhawk6c__pixhawk6c__soc__i2c@58001c00__eeprom@50__ADV-CHIP-24LC64-001.T1",
+      "node_path": "/soc/i2c@58001c00/eeprom@50",
+      "source_file": "tests/gen/test_gen_pixhawk6c__pixhawk6c.c",
+      "test_spec_id": "ADV-CHIP-24LC64-001.T1",
       "will_fail": false
     },
     {

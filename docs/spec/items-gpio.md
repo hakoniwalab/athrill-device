@@ -7,6 +7,7 @@
 |---|---|---|---|---|
 | ADV-GPIO-001 | A chip's int-gpios line raises the EXTI line of that pin, which raises the interrupt the board connects to it. | generated | gpio-int-consumer | Devicetree Specification v0.4; Zephyr gpio binding (int-gpios); RM0410 Rev 5 sections 11.8, 11.9 and 7.2.4-7.2.7 (EXTI line mapping, EXTI and SYSCFG EXTICR registers); RM0433 Rev 8 sections 20.4 and 12.3 |
 | ADV-GPIO-002 | A cs-gpios entry drives the chip select of the child at the same index, with the declared active level. | generated | spi-cs-gpio | Devicetree Specification v0.4; Zephyr spi-controller binding (cs-gpios); RM0410 section 6.4; RM0433 section 11.4 |
+| ADV-GPIO-003 | The board holds the lines in gpios of an athrill,gpio-high node high. | unit | gpio-high | Devicetree Specification v0.4; Zephyr gpio binding (gpios); RM0410 Rev 5 section 6.4.5 (GPIO input data register) |
 
 ## Test specifications
 
@@ -14,3 +15,5 @@
 |---|---|---|
 | ADV-GPIO-001.T1 | Build the board; toggle each chip's int-gpios line with EXTI configured for that pin. | The EXTI line of that pin number is pending and its interrupt is raised. |
 | ADV-GPIO-002.T1 | Write the GPIO pin of each cs-gpios entry to its active level. | Exactly the child at that index is selected. |
+| ADV-GPIO-003.T1 | Name two pins of a port, connect the port last and reset twice. Then make one of the pins an output. | The port reads both pins high and all others low. The output reads its own level. |
+| ADV-GPIO-003.T2 | Leave out gpios, give it no entry, an incomplete entry, 17 entries, an entry that is no GPIO line, and 16 good entries. | Only the 16 good entries are accepted. |

@@ -480,6 +480,7 @@ static const char *const stm32_syscfg_compatibles[] = {
 static const char *const stm32_dma_compatibles[] = { "st,stm32-dma-v1" };
 static const char *const stm32f7_spi_compatibles[] = { "st,stm32-spi-fifo", "st,stm32-spi" };
 static const char *const stm32f7_i2c_compatibles[] = { "st,stm32-i2c-v2" };
+static const char *const stm32_adc_compatibles[] = { "athrill,stm32h7-adc", "athrill,stm32f7-adc" };
 static const char *const stm32f7_timer_compatibles[] = { "st,stm32-timers" };
 static const char *const stm32f7_pwm_compatibles[] = { "st,stm32-pwm" };
 static const char *const stm32f7_uart_compatibles[] = { "st,stm32-usart", "st,stm32-uart" };
@@ -525,6 +526,8 @@ static const char *const raspimouse_light_sensors_compatibles[] = { "athrill,ras
 static const char *const icm20689_compatibles[] = { "invensense,icm20689" };
 static const char *const adis16470_compatibles[] = { "adi,adis16470" };
 static const char *const fm25v02_compatibles[] = { "infineon,fm25xxx", "ramtron,fm25v02a" };
+static const char *const eeprom_24lc64_compatibles[] = { "microchip,24lc64" };
+static const char *const ina228_compatibles[] = { "ti,ina228" };
 static const char *const ist8310_compatibles[] = { "isentek,ist8310" };
 static const char *const bmm150_compatibles[] = { "bosch,bmm150" };
 static const char *const ms5611_compatibles[] = { "meas,ms5611" };
@@ -536,6 +539,7 @@ static const char *const sdcard_compatibles[] = { "zephyr,sdmmc-disk" };
 static const char *const pwm_actuator_compatibles[] = { "athrill,pwm-actuator-map" };
 static const char *const bench_sensor_compatibles[] = { "athrill,bench-sensor-source" };
 static const char *const esc_fault_bypass_compatibles[] = { "athrill,esc-fault-bypass" };
+static const char *const gpio_high_compatibles[] = { "athrill,gpio-high" };
 static const char *const dshot_esc_compatibles[] = { "athrill,dshot-esc" };
 static const char *const esc_fault_schedule_compatibles[] = { "athrill,esc-fault-schedule" };
 static const char *const stm32h7_spi_compatibles[] = { "st,stm32h7-spi" };
@@ -565,6 +569,7 @@ static const AthrillDeviceModelRegistration builtin_models[] = {
 	{ stm32_dma_compatibles, 1U, &athrill_device_stm32_dma_model },
 	{ stm32f7_spi_compatibles, 2U, &athrill_device_stm32_spi_model },
 	{ stm32f7_i2c_compatibles, 1U, &athrill_device_stm32_i2c_model },
+	{ stm32_adc_compatibles, 2U, &athrill_device_stm32_adc_model },
 	{ stm32f7_timer_compatibles, 1U, &athrill_device_stm32_tim_model },
 	{ stm32f7_pwm_compatibles, 1U, &structural_model },
 	{ stm32f7_uart_compatibles, 2U, &athrill_device_stm32_uart_model },
@@ -598,6 +603,8 @@ static const AthrillDeviceModelRegistration builtin_models[] = {
 	{ adis16470_compatibles, 1U, &athrill_device_adis16470_model },
 	{ icm20689_compatibles, 1U, &athrill_device_icm20689_model },
 	{ fm25v02_compatibles, 2U, &athrill_device_fm25v02_model },
+	{ eeprom_24lc64_compatibles, 1U, &athrill_device_eeprom_24lc64_model },
+	{ ina228_compatibles, 1U, &athrill_device_ina228_model },
 	{ ist8310_compatibles, 1U, &athrill_device_ist8310_model },
 	{ bmm150_compatibles, 1U, &athrill_device_bmm150_model },
 	{ ms5611_compatibles, 1U, &athrill_device_ms5611_model },
@@ -608,6 +615,7 @@ static const AthrillDeviceModelRegistration builtin_models[] = {
 	{ sdcard_compatibles, 1U, &athrill_device_sdcard_model },
 	{ pwm_actuator_compatibles, 1U, &athrill_device_pwm_actuator_model },
 	{ bench_sensor_compatibles, 1U, &athrill_device_bench_sensor_model },
+	{ gpio_high_compatibles, 1U, &athrill_device_gpio_high_model },
 	{ esc_fault_bypass_compatibles, 1U, &athrill_device_esc_fault_bypass_model },
 	{ dshot_esc_compatibles, 1U, &athrill_device_dshot_esc_model },
 	{ esc_fault_schedule_compatibles, 1U, &athrill_device_esc_fault_schedule_model },

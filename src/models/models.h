@@ -18,6 +18,8 @@ struct Stm32ExtiFabric;
 struct Stm32ExtiFabric **athrill_device_exti_fabrics(const AthrillDeviceNode *node);
 
 extern const AthrillDeviceModelOps athrill_device_fm25v02_model;
+extern const AthrillDeviceModelOps athrill_device_eeprom_24lc64_model;
+extern const AthrillDeviceModelOps athrill_device_ina228_model;
 extern const AthrillDeviceModelOps athrill_device_bmi055_model;
 extern const AthrillDeviceModelOps athrill_device_adis16470_model;
 extern const AthrillDeviceModelOps athrill_device_icp201xx_model;
@@ -80,9 +82,11 @@ extern const AthrillDeviceModelOps athrill_device_raspimouse_pulse_counter_model
 extern const AthrillDeviceModelOps athrill_device_mcp3204_model;
 extern const AthrillDeviceModelOps athrill_device_raspimouse_light_sensors_model;
 extern const AthrillDeviceModelOps athrill_device_bench_sensor_model;
+extern const AthrillDeviceModelOps athrill_device_gpio_high_model;
 extern const AthrillDeviceModelOps athrill_device_esc_fault_bypass_model;
 extern const AthrillDeviceModelOps athrill_device_dshot_esc_model;
 extern const AthrillDeviceModelOps athrill_device_esc_fault_schedule_model;
+extern const AthrillDeviceModelOps athrill_device_stm32_adc_model;
 extern const AthrillDeviceModelOps athrill_device_stm32_i2c_model;
 extern const AthrillDeviceModelOps athrill_device_stm32_spi_model;
 extern const AthrillDeviceModelOps athrill_device_stm32h7_spi_model;
