@@ -9,7 +9,7 @@ board | \[bsondump\] open '/fs/mtd_caldata' failed | fmu-v5 has no caldata parti
 board | \[SPI_I2C\] ist8310: no instance started | ist8310 -X -b 1 probes for an external compass on the GPS1 bus; none is attached.
 firstboot | Preflight Fail: (Compass|Gyro|Accel) [01] uncalibrated | Before the parameter script writes the calibration IDs (two IMUs: ICM-20689 and BMI055).
 firstboot | \[parameters\] BSON document size \(0\) doesn't match bytes decoded | The F-RAM is empty before the first parameter save.
-gap athrill-device#118 | Preflight Fail: Avionics Power low: +0\.00 Volt | The board ADC reads 0 V; the parameters set CBRK_SUPPLY_CHK, so it shows only before them.
+firstboot | \[health_and_arming_checks\] Emergency battery level | BAT1_N_CELLS is 0 (unknown) by default, and PX4 then counts battery 1 as empty; shown until the parameter script sets CBRK_SUPPLY_CHK.
 transient | Preflight Fail: height estimate not stable|MAG #0 failed: +STALE!|Arming denied: Resolve system health failures first | EKF settling before arming.
 firstboot | \[param\] importing from '/fs/mtd_params' failed|\[init\] param import failed | The F-RAM holds no parameters before the first boot writes them.
 firstboot | \[init\] No airframe file found for SYS_AUTOSTART value | SYS_AUTOSTART is 0 until the parameter script sets it.

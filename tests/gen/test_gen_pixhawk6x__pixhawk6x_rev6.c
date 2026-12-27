@@ -434,8 +434,10 @@ static const char *const target_compatibles[] = {
 	"arm,itcm",
 	"arm,v7m-nvic",
 	"athrill,bench-sensor-source",
+	"athrill,gpio-high",
 	"athrill,pwm-actuator-map",
 	"athrill,register-block",
+	"athrill,stm32h7-adc",
 	"bosch,bmm150",
 	"fixed-layout",
 	"holybro,pixhawk6x",
@@ -1666,7 +1668,7 @@ static int case_pixhawk6x__pixhawk6x_rev6__root__ADV_DT_002_T1(void)
 {
 	uint32 index;
 	CHECK(build_board() == 0);
-	CHECK(count_lines(captured_stderr, "DEVICE_MODEL path=") == 90U);
+	CHECK(count_lines(captured_stderr, "DEVICE_MODEL path=") == 91U);
 	CHECK(count_model_path(captured_stderr, "/") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc/timers@40000000") == 1U);
@@ -1757,6 +1759,7 @@ static int case_pixhawk6x__pixhawk6x_rev6__root__ADV_DT_002_T1(void)
 	CHECK(count_model_path(captured_stderr, "/memory@30040000") == 1U);
 	CHECK(count_model_path(captured_stderr, "/bench-sensor-source") == 1U);
 	CHECK(count_model_path(captured_stderr, "/pwm-actuator-map") == 1U);
+	CHECK(count_model_path(captured_stderr, "/power-switches-ok") == 1U);
 	destroy_board();
 	return 0;
 }

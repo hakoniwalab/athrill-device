@@ -230,29 +230,31 @@ motor currents to the fixed current. If the sensor source lacks motor
 state, the model logs one message and uses the fixed values. It rounds
 the scaled pin voltage down to whole microvolts.
 
-For example, save this as your own DTS and compile it as in
-[Adding a board](adding-a-board.md). The Pixhawk 4 overlay supplies the
-5 V and 3.3 V rails and battery 1 with a 16 V fallback and 0.5 A fixed load.
-The battery scales of 55,249 µV/V and 27,497 µV/A match PX4 v1.17.0's
-defaults for Pixhawk 4 and 6C.
+Pixhawk 4, 6C and 6X use it for the 5 V supply, and Pixhawk 4 and 6X also for
+the 3.3 V sensor rails. Pixhawk 4 and 6C also have battery 1, with a 16 V
+fallback and a 0.5 A fixed load. The battery scales of 55,249 µV/V and
+27,497 µV/A match PX4 v1.17.0's defaults for these two boards. The 6X uses the
+INA228 for battery 1. See the notes for
+[Pixhawk 4](../boards/pixhawk4/README.md#board-voltages-stm32-adc),
+[6C](../boards/pixhawk6c/README.md#board-voltages-stm32-adc) and
+[6X](../boards/pixhawk6x/README.md#board-voltages-stm32-adc).
+
+To change a value, override it in your own DTS and compile it as in
+[Adding a board](adding-a-board.md). This gives a weak 5 V supply of 4.5 V.
 
 ```dts
-#include "pixhawk4-hakoniwa-dshot.dts"
-#include "pixhawk4-adc.dtsi"
-```
+#include "pixhawk6c-hakoniwa-dshot.dts"
 
-For Pixhawk 6C or 6X, use the corresponding Hakoniwa DTS followed by
-`pixhawk6c-adc.dtsi` or `pixhawk6x-adc.dtsi`. The 6X uses the INA228 for
-battery 1. See the [6C](../boards/pixhawk6c/README.md#board-voltages-stm32-adc)
-and [6X](../boards/pixhawk6x/README.md#board-voltages-stm32-adc) setup notes.
+&adc12_common { athrill,adc-channel-microvolts = <18 2250000>; };
+```
 
 ## Input lines held high
 
 Use `athrill,gpio-high` for GPIO inputs that the board keeps high, such as
 active-low fault signals without a fault. An STM32 input that nothing drives
 reads low. List 1 to 16 lines in `gpios`. The pin level is high whatever the
-active flag says. The `*-adc.dtsi` files use it for the overcurrent signals of
-the 5 V power switches.
+active flag says. The Pixhawk boards use it for the overcurrent signals of the
+5 V power switches.
 
 ```dts
 / {

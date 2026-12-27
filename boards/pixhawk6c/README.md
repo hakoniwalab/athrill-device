@@ -36,20 +36,14 @@ the ESC receives (`DEVICE_CONFIG_DSHOT_ESC_FILE`).
 
 ## Board voltages (STM32 ADC)
 
-To simulate the 5 V supply and battery 1, include `pixhawk6c-adc.dtsi` after
-any Pixhawk 6C Hakoniwa DTS in your own board file.
-
-```dts
-#include "pixhawk6c-hakoniwa-dshot.dts"
-#include "pixhawk6c-adc.dtsi"
-```
+The board simulates the 5 V supply and battery 1.
 
 PX4 v1.17.0 reads the supply on ADC1 channel 18 and battery voltage and
-current on channels 8 and 4. The battery uses the aircraft's motor state
-with a 16 V fallback and 0.5 A for the electronics. Battery 2 (channels 5
-and 14) reads zero. ADC3 still identifies the board.
+current on channels 8 and 4. The battery gives 16 V and 0.5 A for
+the electronics. The Hakoniwa DTS files use the aircraft's motor state for it.
+Battery 2 (channels 5 and 14) reads zero. ADC3 still identifies the board.
 
-The file also holds the overcurrent signals of the two 5 V power switches
+The board also holds the overcurrent signals of the two 5 V power switches
 (PE3 and PC11, active low) high, which means no fault.
 
 These satisfy PX4's power check (4.7 V to 5.4 V, no overcurrent). Enable it by
@@ -67,8 +61,7 @@ Use one monitor for battery 1. With the default `BAT1_SOURCE=0` (Power Module),
 PX4 starts `battery_status` for the analog inputs. Both `battery_status` and
 the INA228 driver publish battery 1 as a power module, so `BAT1_SOURCE` cannot
 select between them. For the ADC, leave the INA228 driver stopped. To use the
-INA228 with the 5 V reading, include both files and run `battery_status stop`
-before starting `ina228` as shown below.
+INA228, run `battery_status stop` before starting `ina228` as shown below.
 
 ArduPilot reads the ADC by DMA, which this model does not support.
 

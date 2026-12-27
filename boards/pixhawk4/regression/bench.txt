@@ -51,10 +51,15 @@ firmware_sha256 f8a78a13f3a545305cce45eeef677e4d436325ee6a6065b1753c387283f3d05e
 # SPI1, as on the real Pixhawk 4), so PX4 runs two IMUs and the bench types
 # "bmi055 -A status" and "bmi055 -G status". Every bench check passes and
 # run1 = run2; the ICM-20689 still runs at 800 Hz.
-instructions 2957603820
-sha256 fram.bin 4aafa389df1bb92bf608283593194ddc98d4f6edeef4e82101c4ec704b9a1e16
-sha256 sd.img f5c31e0faf753b20fc0b402de4d64c4376dc2d62145e98da65288e20a0ac3302
-sha256 console.norm ac1a3105d3cc467c5f2505600fddd80ca008152bd0cf63882757199e67137e44
+# Re-recorded 2026-12-27 (instructions, F-RAM, SD card, console.norm): the
+# board has the STM32 ADC and the overcurrent signals of the 5 V power
+# switches (#118), so PX4 reads 5 V, 3.3 V and battery 1 instead of 0 V. With
+# the previous DTB the same athrill3 gives the old values. Every bench check
+# passes, run1 = run2, and the tick order is unchanged.
+instructions 2962012052
+sha256 fram.bin 0d5d2912cf52eabecd184f86076af3402bf3fe9dcf7efa1b931e31ae50c6c1b5
+sha256 sd.img b6b02c7f517ab5bd30c192d22c33a31263920815cb364acf4ec185c6ae923cfd
+sha256 console.norm e2740d36d33b3ce7cb94c3e2a024fcdc585c4b569cb0d6bbcdc5f073279003c4
 # tick: the order the devices are ticked in (target TARGET_TICK lines, with
 # "devicetree" replaced by athrill-device's DEVICE_TICK lines); recorded
 # 2026-11-08 with athrill-target-stm32 0050bb4 + the tick-order log.

@@ -63,7 +63,6 @@
 &dmamux1 { status = "okay"; };
 &bdma1 { status = "okay"; };
 &dmamux2 { status = "okay"; };
-&adc12_common { status = "okay"; };
 &adc1 { status = "okay"; };
 &adc3_common { status = "okay"; };
 &adc3 { status = "okay"; };
@@ -308,3 +307,21 @@
 /* ADC3 DR is forced low by stm32h7-athrill.dtsi. PX4 reads zero for both
  * PH3 (version) and PH4 (revision), recognizes no resistor ladder, and
  * selects V6X000: sensor-set revision 0 and base-board version 0. */
+
+/* PX4 v1.17.0 fmu-v6x/src/board_config.h. */
+&adc12_common {
+	status = "okay";
+	compatible = "athrill,stm32h7-adc", "st,stm32-adc";
+	/* [ADV-ADC-003] Half the 5 V rail voltage, then the four 3.3 V sensor rails. */
+	athrill,adc-channel-microvolts = <5 2500000>,
+					<16 1650000>, <18 1650000>,
+					<9 1650000>, <6 1650000>;
+};
+
+/* [ADV-GPIO-003] The 5 V power switches report no overcurrent (active low). */
+/ {
+	power-switches-ok {
+		compatible = "athrill,gpio-high";
+		gpios = <&gpioe 15 GPIO_ACTIVE_HIGH>, <&gpiof 13 GPIO_ACTIVE_HIGH>;
+	};
+};

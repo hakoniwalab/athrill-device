@@ -46,3 +46,6 @@
 	value-source = <&hakoniwa_sensor>;
 	athrill,tick-before-value-source;
 };
+
+/* [ADV-ADC-004] Battery 1 follows the aircraft's motor state. */
+&adc123_common { value-source = <&hakoniwa_sensor>; };

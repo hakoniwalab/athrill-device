@@ -5,7 +5,7 @@ board | \[SPI_I2C\] ist8310: no instance started | ist8310 -X probes for an exte
 board | nsh: (rc_input|payload_deliverer|icm20948_i2c_passthrough): command not found | rcS and rc.sensors start these; the fmu-v6c default build does not contain them.
 firstboot | Preflight Fail: (Compass|Gyro|Accel) [01] uncalibrated | Before the parameter script writes the calibration IDs.
 firstboot | \[parameters\] BSON document size \(0\) doesn't match bytes decoded | The F-RAM is empty before the first parameter save.
-gap athrill-device#118 | Preflight Fail: Avionics Power low: +0\.00 Volt | The board ADC reads 0 V; the parameters set CBRK_SUPPLY_CHK, so it shows only before them.
+firstboot | \[health_and_arming_checks\] Emergency battery level | BAT1_N_CELLS is 0 (unknown) by default, and PX4 then counts battery 1 as empty; shown until the parameter script sets CBRK_SUPPLY_CHK.
 transient | Preflight Fail: height estimate not stable|MAG #0 failed: +STALE!|Arming denied: Resolve system health failures first | EKF settling before arming.
 board | WARNING: invalid sea-level atmosphere; keeping previous values | Printed by the Hakoniwa Drone barometer model, not by Athrill or PX4.
 firstboot | \[param\] importing from '/fs/mtd_params' failed|\[init\] param import failed | The F-RAM holds no parameters before the first boot writes them.
