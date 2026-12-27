@@ -1,7 +1,8 @@
-/* The link layer of Bluetooth LE, without a connection so far. Clocks are of the machine.
+/* The link layer of Bluetooth LE outside of a connection. Clocks are of the machine.
  *
  * An advertising event is one frame for each channel. The frame carries the answer to a scan request too, as nobody can
- * ask and be answered within 150 us between two machines.
+ * ask and be answered within 150 us between two machines. For the same reason a request to connect may come when the
+ * advertiser has done other things. It is valid as long as the advertising goes on.
  * SPDX-License-Identifier: MIT
  */
 #include "le_link.h"
@@ -10,10 +11,13 @@
 #include <string.h>
 
 enum {
-	FRAME_VERSION = 1,
-	FRAME_ADVERTISING = 1,
 	/* version, kind, channel, type, address type, address, length of the data, length of the scan response */
 	FRAME_HEADER = 13,
+	/* version, kind, channel, both addresses with their types, access address, offset, interval, latency, timeout */
+	CONNECT_SIZE = 29,
+	/* From the end of the request to the first event: 1.25 ms and the offset, in 1.25 ms. The peer hears of it up to
+	 * 5 ms late (DB-47). */
+	CONNECT_OFFSET = 4,
 
 	ADV_IND = 0,
 	ADV_SCAN_IND = 2,
@@ -28,23 +32,19 @@ enum {
 
 void le_link_reset(LeLink *link)
 {
-	const LePort port = link->port;
+	LePort port = link->port;
 	uint8 address[6];
 
 	memcpy(address, link->public_address, sizeof(address));
 	memset(link, 0, sizeof(*link));
+	port.event_mask = link->event_mask;
 	link->port = port;
 	memcpy(link->public_address, address, sizeof(address));
 	link->event_mask[0] = 0x1fU;
 	link->advertiser.interval = 0x800U;
 	link->advertiser.channels = 7U;
-	link->scanner.interval = 0x10U;
-	link->scanner.window = 0x10U;
-}
-
-static uint64 clocks_of(const LeLink *link, uint64 usec)
-{
-	return athrill_clocks_of_counts_up(link->port.rate, usec, ATHRILL_USEC_PER_SECOND);
+	link->scanner.listening.interval = 0x10U;
+	link->scanner.listening.window = 0x10U;
 }
 
 static LeAddress own_address(const LeLink *link, uint8 type)
@@ -94,7 +94,7 @@ static void send_advertising(LeLink *link)
 	const uint32 response = advertiser->type == ADV_NONCONN_IND ? 0U : advertiser->response.length;
 	/* 1 Mbit/s: preamble, access address, header, address, data, check sequence */
 	const uint32 usec = 8U * (1U + 4U + 2U + 6U + length + 3U);
-	uint8 frame[FRAME_HEADER + 2U * LE_DATA_MAX] = {FRAME_VERSION, FRAME_ADVERTISING, 0U, advertiser->type, own.type};
+	uint8 frame[FRAME_HEADER + 2U * LE_DATA_MAX] = {LE_FRAME_VERSION, LE_FRAME_ADVERTISING, 0U, advertiser->type, own.type};
 
 	memcpy(frame + 5, own.value, sizeof(own.value));
 	frame[11] = (uint8)length;
@@ -104,12 +104,12 @@ static void send_advertising(LeLink *link)
 	for (uint32 i = 0; i < CHANNELS; i++) {
 		if (advertiser->channels & (1U << i)) {
 			frame[2] = (uint8)(FIRST_CHANNEL + i);
-			link->port.ops->send(link->port.context, frame, FRAME_HEADER + length + response, usec);
+			(void)link->port.ops->send(link->port.context, frame, FRAME_HEADER + length + response, usec);
 		}
 	}
 }
 
-uint64 le_link_tick(LeLink *link, uint64 now)
+static uint64 advertising_tick(LeLink *link, uint64 now)
 {
 	LeAdvertiser *advertiser = &link->advertiser;
 
@@ -118,9 +118,30 @@ uint64 le_link_tick(LeLink *link, uint64 now)
 	}
 	if (now >= advertiser->next) {
 		send_advertising(link);
-		advertiser->next += clocks_of(link, (uint64)advertiser->interval * UNIT_USEC + advertising_delay(advertiser));
+		advertiser->next += le_clocks(&link->port, (uint64)advertiser->interval * UNIT_USEC + advertising_delay(advertiser));
 	}
 	return advertiser->next;
+}
+
+/* An attempt to connect that ended without a connection: LE Connection Complete with the reason */
+static void not_connected(LeLink *link, uint8 reason)
+{
+	uint8 event[21] = {0x3e, 19, 1, reason};
+
+	le_meta_event(&link->port, event);
+}
+
+uint64 le_link_tick(LeLink *link, uint64 now)
+{
+	uint64 next, other;
+
+	if (link->initiator.cancelled) {
+		link->initiator.cancelled = FALSE;
+		not_connected(link, 0x02U);
+	}
+	next = advertising_tick(link, now);
+	other = le_connection_tick(&link->connection, &link->port, now);
+	return next < other ? next : other;
 }
 
 void le_link_scan(LeLink *link, std_bool enable, std_bool filter)
@@ -128,7 +149,7 @@ void le_link_scan(LeLink *link, std_bool enable, std_bool filter)
 	LeScanner *scanner = &link->scanner;
 
 	if (enable && !scanner->enabled) {
-		scanner->since = link->port.ops->now(link->port.context);
+		scanner->listening.since = link->port.ops->now(link->port.context);
 	}
 	if (enable) {
 		scanner->seen_count = 0U;
@@ -137,18 +158,33 @@ void le_link_scan(LeLink *link, std_bool enable, std_bool filter)
 	scanner->filter = filter;
 }
 
-/* The scanner takes the channels in turn, one in each interval, and listens at the beginning of the interval. */
-static std_bool hears(const LeLink *link, uint64 start, uint8 channel)
+void le_link_connect(LeLink *link)
 {
-	const LeScanner *scanner = &link->scanner;
-	const uint64 interval = clocks_of(link, (uint64)scanner->interval * UNIT_USEC);
-	uint64 clocks;
+	link->initiator.enabled = TRUE;
+	link->initiator.listening.since = link->port.ops->now(link->port.context);
+}
 
-	if (!scanner->enabled || start < scanner->since) {
+std_bool le_link_cancel(LeLink *link)
+{
+	if (!link->initiator.enabled) {
 		return FALSE;
 	}
-	clocks = start - scanner->since;
-	return clocks % interval < clocks_of(link, (uint64)scanner->window * UNIT_USEC) &&
+	link->initiator.enabled = FALSE;
+	link->initiator.cancelled = TRUE;
+	link->port.ops->wake(link->port.context);
+	return TRUE;
+}
+
+static std_bool hears(const LeLink *link, const LeListening *listening, uint64 start, uint8 channel)
+{
+	const uint64 interval = le_clocks(&link->port, (uint64)listening->interval * UNIT_USEC);
+	uint64 clocks;
+
+	if (start < listening->since) {
+		return FALSE;
+	}
+	clocks = start - listening->since;
+	return clocks % interval < le_clocks(&link->port, (uint64)listening->window * UNIT_USEC) &&
 		(clocks / interval) % CHANNELS == (uint64)channel - FIRST_CHANNEL;
 }
 
@@ -183,7 +219,7 @@ static void report(LeLink *link, const LeAddress *address, uint8 event, const ui
 	out[12] = length;
 	memcpy(out + 13, data, length);
 	out[13U + length] = (uint8)RSSI;
-	if (!link->port.ops->event(link->port.context, out, 14U + length)) {
+	if (!link->port.ops->to_host(link->port.context, 4U, out, 14U + length, TRUE)) {
 		link->lost_reports++;
 	}
 }
@@ -195,23 +231,115 @@ static std_bool advertising_is_valid(const uint8 *frame, uint32 size)
 		frame[11] <= LE_DATA_MAX && frame[12] <= LE_DATA_MAX && size == FRAME_HEADER + (uint32)frame[11] + frame[12];
 }
 
-void le_link_receive(LeLink *link, uint64 start, const uint8 *frame, uint32 size)
+/* The first event of the connection, for both sides from the end of the request */
+static uint64 first_anchor(const LeLink *link, uint64 end, uint32 offset)
 {
+	return end + le_clocks(&link->port, (1U + offset) * 1250U);
+}
+
+/* Asks the advertiser for a connection. It does not answer: the connection begins, and may turn out to be none. */
+static void request_connection(LeLink *link, uint8 channel)
+{
+	LeInitiator *initiator = &link->initiator;
+	const LeAddress own = own_address(link, initiator->own_type);
+	const LeTiming *timing = &initiator->timing;
+	uint8 frame[CONNECT_SIZE] = {LE_FRAME_VERSION, LE_FRAME_CONNECT, channel, own.type};
+	uint32 access = 2166136261U + initiator->connections++;
+	uint64 end;
+
+	memcpy(frame + 4, own.value, 6);
+	frame[10] = initiator->peer.type;
+	memcpy(frame + 11, initiator->peer.value, 6);
+	for (uint32 i = 3; i < 17U; i++) {
+		access = (access ^ frame[i]) * 16777619U;
+	}
+	le_put16(frame + 17, (uint16)access);
+	le_put16(frame + 19, (uint16)(access >> 16U));
+	le_put16(frame + 21, CONNECT_OFFSET);
+	le_put16(frame + 23, timing->interval);
+	le_put16(frame + 25, timing->latency);
+	le_put16(frame + 27, timing->timeout);
+	/* 1 Mbit/s: preamble, access address, header, 34 bytes, check sequence */
+	end = link->port.ops->send(link->port.context, frame, sizeof(frame), 8U * (1U + 4U + 2U + 34U + 3U));
+	initiator->enabled = FALSE;
+	le_connection_open(&link->connection, &link->port, 0U, &initiator->peer, access, timing,
+		first_anchor(link, end, CONNECT_OFFSET));
+}
+
+static std_bool same_address(const LeAddress *address, uint8 type, const uint8 *value)
+{
+	return address->type == type && !memcmp(address->value, value, sizeof(address->value));
+}
+
+static std_bool receive_request(LeLink *link, uint64 start, const uint8 *frame, uint32 size)
+{
+	LeAdvertiser *advertiser = &link->advertiser;
+	const LeAddress own = own_address(link, advertiser->own_type);
+	LeTiming timing;
+	LeAddress peer;
+
+	if (size != CONNECT_SIZE || frame[3] > 1U || frame[10] > 1U) {
+		return FALSE;
+	}
+	timing = (LeTiming){le_get16(frame + 23), le_get16(frame + 25), le_get16(frame + 27)};
+	if (!le_timing_is_valid(&timing) || le_get16(frame + 21) > timing.interval) {
+		return FALSE;
+	}
+	/* hci_le.c does not let it advertise so with a connection. */
+	if (!advertiser->enabled || advertiser->type != ADV_IND || !same_address(&own, frame[10], frame + 11)) {
+		return TRUE;
+	}
+	advertiser->enabled = FALSE;
+	peer.type = frame[3];
+	memcpy(peer.value, frame + 4, sizeof(peer.value));
+	le_connection_open(&link->connection, &link->port, 1U, &peer, le_get16(frame + 17) | (uint32)le_get16(frame + 19) << 16U,
+		&timing, first_anchor(link, start + le_clocks(&link->port, 8U * 44U), le_get16(frame + 21)));
+	return TRUE;
+}
+
+static std_bool receive_advertising(LeLink *link, uint64 start, const uint8 *frame, uint32 size)
+{
+	const LeInitiator *initiator = &link->initiator;
 	LeAddress address;
 
-	if (size < 2U || frame[0] != FRAME_VERSION || frame[1] != FRAME_ADVERTISING || !advertising_is_valid(frame, size)) {
-		if (!link->bad_frames++) {
-			fprintf(stderr, "WARNING: Bluetooth: a frame on the air that is not of this version\n");
-		}
-		return;
-	}
-	if (!hears(link, start, frame[2])) {
-		return;
+	if (!advertising_is_valid(frame, size)) {
+		return FALSE;
 	}
 	address.type = frame[4];
 	memcpy(address.value, frame + 5, sizeof(address.value));
-	report(link, &address, frame[3], frame + FRAME_HEADER, frame[11]);
-	if (link->scanner.active && frame[3] != ADV_NONCONN_IND) {
-		report(link, &address, SCAN_RSP, frame + FRAME_HEADER + frame[11], frame[12]);
+	if (link->scanner.enabled && hears(link, &link->scanner.listening, start, frame[2])) {
+		report(link, &address, frame[3], frame + FRAME_HEADER, frame[11]);
+		if (link->scanner.active && frame[3] != ADV_NONCONN_IND) {
+			report(link, &address, SCAN_RSP, frame + FRAME_HEADER + frame[11], frame[12]);
+		}
+	}
+	if (initiator->enabled && frame[3] == ADV_IND && same_address(&initiator->peer, frame[4], frame + 5) &&
+	    hears(link, &initiator->listening, start, frame[2])) {
+		request_connection(link, frame[2]);
+	}
+	return TRUE;
+}
+
+void le_link_receive(LeLink *link, uint64 start, const uint8 *frame, uint32 size)
+{
+	std_bool valid = FALSE;
+
+	if (size >= 2U && frame[0] == LE_FRAME_VERSION) {
+		switch (frame[1]) {
+		case LE_FRAME_ADVERTISING:
+			valid = receive_advertising(link, start, frame, size);
+			break;
+		case LE_FRAME_CONNECT:
+			valid = receive_request(link, start, frame, size);
+			break;
+		case LE_FRAME_CONNECTION:
+			valid = le_connection_receive(&link->connection, &link->port, start, frame, size);
+			break;
+		default:
+			break;
+		}
+	}
+	if (!valid && !link->bad_frames++) {
+		fprintf(stderr, "WARNING: Bluetooth: a frame on the air that is not of this version\n");
 	}
 }

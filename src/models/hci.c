@@ -51,6 +51,8 @@ static void information(Hci *hci, uint16 opcode, HciReply *reply)
 {
 	static const uint8 version[] = {6, 0, 0x10, 6, 15, 0, 9, 0x22};
 	static const uint8 commands[64] = {
+		[0] = 0x20,	/* Disconnect */
+		[2] = 0x80,	/* remote version */
 		[5] = 0xc0,	/* Set Event Mask, Reset */
 		[6] = 0x01,	/* Set Event Filter */
 		[7] = 0xff,	/* local name, timeouts, scan enable */
@@ -62,7 +64,8 @@ static void information(Hci *hci, uint16 opcode, HciReply *reply)
 		[15] = 0x02,	/* address */
 		[24] = 0x60,	/* LE host support */
 		[25] = 0xf7,	/* LE mask, buffer, features, random address, advertising */
-		[26] = 0x4f,	/* LE advertising, scanning, filter accept list size */
+		[26] = 0x7f,	/* LE advertising, scanning, connecting, filter accept list size */
+		[27] = 0x24,	/* LE connection update, remote features */
 		[28] = 0x08,	/* LE states */
 	};
 	static const uint8 features[8] = {[4] = 0x60};	/* LE; no BR/EDR, though the real chip has it */
@@ -219,6 +222,10 @@ void hci_command(Hci *hci, uint16 opcode, const uint8 *data, uint8 length, HciRe
 	case 0x0c47:
 	case 0x0c6d:
 		configure(hci, opcode, data, length, reply);
+		break;
+	case 0x0406:
+	case 0x041d:
+		hci_link_command(&hci->le, opcode, data, length, reply);
 		break;
 	default:
 		if ((opcode & 0xfc00U) == 0x2000U) {

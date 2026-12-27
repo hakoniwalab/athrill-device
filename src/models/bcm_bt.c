@@ -18,6 +18,7 @@ typedef struct {
 	UartFlow *flow;
 	uint64 ready;
 	uint64 next_byte;
+	uint64 air_end;			/* of the last frame of this radio */
 	uint32 baud, next_baud;
 	std_bool powered;
 	std_bool on_bus;
@@ -73,6 +74,18 @@ static void command(void *instance, uint16 opcode, const uint8 *data, uint8 leng
 	hci_command(&chip->hci, opcode, data, length, reply);
 }
 
+static void data_packet(void *instance, const uint8 *packet, uint32 size)
+{
+	Chip *chip = instance;
+
+	/* The host may send one just before it hears of the end of the connection. */
+	if (!le_connection_send(&chip->hci.le.connection, packet, size) && chip->hci.le.connection.open) {
+		fprintf(stderr, "INFO: Bluetooth: a data packet that is not possible now\n");
+	}
+}
+
+static const H4Host host = {command, data_packet};
+
 static sint32 receive(void *instance, uint8 data)
 {
 	Chip *chip = instance;
@@ -94,7 +107,7 @@ static sint32 receive(void *instance, uint8 data)
 	chip->wrong_baud = FALSE;
 	const uint32 waiting = chip->h4.count;
 
-	h4_receive(&chip->h4, data, command, chip);
+	h4_receive(&chip->h4, data, &host, chip);
 	if (chip->h4.count > waiting) {
 		chip->flow->set_cts(chip->flow->controller, FALSE);
 		chip->resources->request_tick(chip->context);
@@ -115,6 +128,7 @@ static void power(void *instance, std_bool level)
 	memset(&chip->h4, 0, sizeof(chip->h4));
 	memset(&chip->patch, 0, sizeof(chip->patch));
 	hci_reset(&chip->hci);
+	chip->air_end = 0U;
 	if (chip->on_bus) {
 		chip->resources->bus_set_state(chip->context, level ? ATHRILL_DEVICE_BUS_CAN_RECEIVE : 0U);
 	}
@@ -130,26 +144,28 @@ static uint64 radio_now(void *context)
 	return chip->ops->time_now(chip->target);
 }
 
-static void radio_send(void *context, const uint8 *data, uint32 size, uint32 usec)
+static uint64 radio_send(void *context, const uint8 *data, uint32 size, uint32 usec)
 {
 	Chip *chip = context;
 	const AthrillDeviceBusFrame frame = {.data = data, .size = size};
-	const AthrillClockRate rate = chip->hci.le.port.rate;
+	const uint64 now = radio_now(chip), start = chip->air_end > now ? chip->air_end : now;
+	const uint64 length = le_clocks(&chip->hci.le.port, usec);
 
 	if (chip->on_bus) {
-		(void)chip->resources->bus_submit(chip->context, radio_now(chip),
-			athrill_clocks_of_counts_up(rate, usec, ATHRILL_USEC_PER_SECOND), &frame);
+		(void)chip->resources->bus_submit(chip->context, start, length, &frame);
 	}
+	chip->air_end = start + length;
+	return chip->air_end;
 }
 
-static std_bool host_event(void *context, const uint8 *event, uint32 size)
+static std_bool to_host(void *context, uint8 type, const uint8 *packet, uint32 size, std_bool may_be_lost)
 {
 	Chip *chip = context;
 
-	if (!hci_event_enabled(&chip->hci, event[0])) {
+	if (type == 4U && !hci_event_enabled(&chip->hci, packet[0])) {
 		return TRUE;
 	}
-	if (!h4_event(&chip->h4, event, size)) {
+	if (!h4_to_host(&chip->h4, type, packet, size, may_be_lost)) {
 		return FALSE;
 	}
 	chip->resources->request_tick(chip->context);
@@ -163,7 +179,7 @@ static void radio_wake(void *context)
 	chip->resources->request_tick(chip->context);
 }
 
-static const LePortOps radio = {radio_now, radio_send, host_event, radio_wake};
+static const LePortOps radio = {radio_now, radio_send, to_host, radio_wake};
 
 /* What the radio hears. The bus gives it at its end, or later. */
 static void radio_received(void *instance, uint64 now, const AthrillDeviceBusFrame *frame)

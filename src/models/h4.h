@@ -6,7 +6,8 @@
 
 enum {
 	H4_REPLY = 1 + 2 + 255,
-	H4_OUTPUT = 4096
+	H4_OUTPUT = 4096,
+	H4_SPARE = 1024		/* for what must not be lost */
 };
 
 typedef struct {
@@ -16,11 +17,15 @@ typedef struct {
 	uint32 head, count;
 } H4;
 
-typedef void (*H4Command)(void *context, uint16 opcode, const uint8 *data, uint8 length, HciReply *reply);
+typedef struct {
+	void (*command)(void *context, uint16 opcode, const uint8 *data, uint8 length, HciReply *reply);
+	/* A packet with data: handle, length, bytes */
+	void (*data)(void *context, const uint8 *packet, uint32 size);
+} H4Host;
 
-/* An event for the host: code, length, parameters. It leaves room for the replies to two commands.
- * FALSE: there is no room. */
-std_bool h4_event(H4 *h4, const uint8 *event, uint32 size);
-void h4_receive(H4 *h4, uint8 data, H4Command command, void *context);
+/* A packet for the host: 4 an event, 2 data. It leaves room for the replies to two commands, and one that may be lost
+ * leaves more. FALSE: there is no room. */
+std_bool h4_to_host(H4 *h4, uint8 type, const uint8 *bytes, uint32 size, std_bool may_be_lost);
+void h4_receive(H4 *h4, uint8 data, const H4Host *host, void *context);
 
 #endif

@@ -55,7 +55,7 @@ add_library(athrill_device STATIC
   src/models/h4.c
   src/models/hci.c
   src/models/hci_le.c
-  src/models/le_link.c
+  src/models/le_link.c src/models/le_connection.c
   src/models/ethernet_link.c
   src/models/virtio_mmio.c
   src/models/virtio_block.c
@@ -316,7 +316,7 @@ if(BUILD_TESTING)
     endif()
     target_link_libraries(test_bcm_bt_bus PRIVATE athrill_device ${CMAKE_DL_LIBS} Threads::Threads)
     add_dependencies(test_bcm_bt_bus athrill_device_bus)
-    foreach(_case IN ITEMS find every-event cycles repeat power)
+    foreach(_case IN ITEMS find every-event cycles repeat power connect connection-power connection-repeat)
       add_test(NAME bcm-bt-bus-${_case} COMMAND test_bcm_bt_bus $<TARGET_FILE:athrill_device_bus> ${_case})
       set_tests_properties(bcm-bt-bus-${_case} PROPERTIES TIMEOUT 60 FAIL_REGULAR_EXPRESSION "told late [1-9]")
     endforeach()
@@ -573,7 +573,7 @@ if(BUILD_TESTING)
   target_include_directories(test_pl011_uart PRIVATE src/models)
   target_link_libraries(test_pl011_uart PRIVATE athrill_device)
   add_test(NAME pl011-uart COMMAND test_pl011_uart)
-  foreach(model bcm2835_aux uart_flow bcm_bt bcm_bt_patch hci hci_init le_link)
+  foreach(model bcm2835_aux uart_flow bcm_bt bcm_bt_patch hci hci_init le_link le_connection)
     add_executable(test_${model} tests/test_${model}.c)
     target_compile_definitions(test_${model} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
     target_include_directories(test_${model} PRIVATE src/models)

@@ -1,4 +1,4 @@
-/* Bluetooth Core, Vol 4 Part A. Consume unsupported data packets to their end.
+/* Bluetooth Core, Vol 4 Part A. Consume unsupported packets to their end.
  * SPDX-License-Identifier: MIT
  */
 #include "h4.h"
@@ -16,21 +16,21 @@ static uint8 *output_end(H4 *h4)
 	return h4->output + h4->count;
 }
 
-std_bool h4_event(H4 *h4, const uint8 *event, uint32 size)
+std_bool h4_to_host(H4 *h4, uint8 type, const uint8 *bytes, uint32 size, std_bool may_be_lost)
 {
 	uint8 *packet;
 
-	if (h4->count + 1U + size > sizeof(h4->output) - 2U * H4_REPLY) {
+	if (h4->count + 1U + size > sizeof(h4->output) - 2U * H4_REPLY - (may_be_lost ? H4_SPARE : 0U)) {
 		return FALSE;
 	}
 	packet = output_end(h4);
-	packet[0] = 4U;
-	memcpy(packet + 1, event, size);
+	packet[0] = type;
+	memcpy(packet + 1, bytes, size);
 	h4->count += 1U + size;
 	return TRUE;
 }
 
-static void complete(H4 *h4, H4Command command, void *context)
+static void complete(H4 *h4, const H4Host *host, void *context)
 {
 	const uint8 *packet = h4->packet;
 	uint16 opcode = (uint16)(packet[1] | (packet[2] << 8U));
@@ -41,9 +41,14 @@ static void complete(H4 *h4, H4Command command, void *context)
 		fprintf(stderr, "INFO: Bluetooth command with no credit\n");
 		return;
 	}
-	command(context, opcode, packet + 4U, packet[3], &reply);
+	host->command(context, opcode, packet + 4U, packet[3], &reply);
 	event = output_end(h4);
 	event[0] = 4U;
+	if (reply.only_status) {
+		memcpy(event + 1, (uint8[]){0x0f, 4, reply.status, 1, packet[1], packet[2]}, 6);
+		h4->count += 7U;
+		return;
+	}
 	event[1] = 0x0eU;
 	event[2] = (uint8)(4U + reply.length);
 	event[3] = 1U;
@@ -69,7 +74,7 @@ static uint32 payload(const uint8 *packet)
 	}
 }
 
-void h4_receive(H4 *h4, uint8 data, H4Command command, void *context)
+void h4_receive(H4 *h4, uint8 data, const H4Host *host, void *context)
 {
 	static const uint8 sizes[] = {0, 4, 5, 4, 3, 5};
 
@@ -89,7 +94,10 @@ void h4_receive(H4 *h4, uint8 data, H4Command command, void *context)
 	}
 	if (h4->used == h4->needed) {
 		if (h4->packet[0] == 1U) {
-			complete(h4, command, context);
+			complete(h4, host, context);
+		}
+		else if (h4->packet[0] == 2U && h4->used <= sizeof(h4->packet)) {
+			host->data(context, h4->packet + 1, h4->used - 1U);
 		}
 		else {
 			fprintf(stderr, "INFO: Bluetooth unexpected H4 packet %02x\n", h4->packet[0]);

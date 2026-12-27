@@ -26,7 +26,7 @@ static uint64 now(void *context)
 	return clock_now;
 }
 
-static void send(void *context, const uint8 *frame, uint32 size, uint32 usec)
+static uint64 send(void *context, const uint8 *frame, uint32 size, uint32 usec)
 {
 	(void)context;
 	TEST_CHECK(frame_count < KEPT && size <= sizeof(frames[0].bytes));
@@ -34,11 +34,13 @@ static void send(void *context, const uint8 *frame, uint32 size, uint32 usec)
 	frames[frame_count].size = size;
 	frames[frame_count].usec = usec;
 	frames[frame_count++].at = clock_now;
+	return clock_now + usec;
 }
 
-static std_bool event(void *context, const uint8 *data, uint32 size)
+static std_bool event(void *context, uint8 type, const uint8 *data, uint32 size, std_bool may_be_lost)
 {
 	(void)context;
+	TEST_CHECK(type == 4U && may_be_lost);
 	TEST_CHECK(size == data[1] + 2U && size <= sizeof(events[0]));
 	if (event_count >= room) {
 		return FALSE;

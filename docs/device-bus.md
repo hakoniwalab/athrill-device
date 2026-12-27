@@ -268,7 +268,7 @@ device books its frame with the length:
 | `pl011_uart` | Built. Books a character when it is written. Neither console nor input file. Needs the `clock-frequency` of its clock |
 | `shakti_uart` | Later |
 | `mcp2515` | Built. Normal mode receives and acknowledges. Listen-only receives, sleep monitors for wake-up, and loopback stays inside the chip. |
-| `bcm_bt` | Built. Bluetooth LE: advertising and scanning. Without a bus nobody is there |
+| `bcm_bt` | Built. Bluetooth LE: advertising, scanning and one connection. Without a bus nobody is there |
 | `virtio_net` | Built. The link is up from the start. A notify books a frame at bus speed. The TCP port is ignored |
 
 The time on Ethernet includes 8 bytes of preamble, at least 60 bytes for the frame, 4 for the check sequence and 12

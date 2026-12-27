@@ -21,6 +21,7 @@ typedef struct {
 
 typedef struct {
 	uint8 status;
+	std_bool only_status;		/* Command Status, not Command Complete. What was asked for is an event later. */
 	uint8 length;
 	uint8 data[251];
 } HciReply;
@@ -28,6 +29,7 @@ typedef struct {
 enum {
 	HCI_OK = 0,
 	HCI_UNKNOWN = 1,
+	HCI_NO_CONNECTION = 2,
 	HCI_DISALLOWED = 0x0c,
 	HCI_INVALID = 0x12
 };
@@ -37,6 +39,8 @@ void hci_reset(Hci *hci);
 /* Does the host want events with this code? */
 std_bool hci_event_enabled(const Hci *hci, uint8 code);
 void hci_command(Hci *hci, uint16 opcode, const uint8 *data, uint8 length, HciReply *reply);
+/* Disconnect and Read Remote Version Information */
+void hci_link_command(LeLink *link, uint16 opcode, const uint8 *data, uint8 length, HciReply *reply);
 void hci_le_command(LeLink *link, uint16 opcode, const uint8 *data, uint8 length, HciReply *reply);
 
 #endif

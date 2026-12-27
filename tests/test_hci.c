@@ -9,10 +9,18 @@ static void dispatch(void *context, uint16 opcode, const uint8 *data, uint8 leng
 	hci_command(context, opcode, data, length, reply);
 }
 
+static void no_data(void *context, const uint8 *packet, uint32 size)
+{
+	(void)context;
+	TEST_CHECK(size == 8U && packet[2] == 4U && packet[7] == 0U);
+}
+
+static const H4Host host = {dispatch, no_data};
+
 static void feed(H4 *wire, Hci *hci, const uint8 *bytes, uint32 count)
 {
 	for (uint32 i = 0; i < count; i++) {
-		h4_receive(wire, bytes[i], dispatch, hci);
+		h4_receive(wire, bytes[i], &host, hci);
 	}
 }
 

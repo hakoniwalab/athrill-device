@@ -89,6 +89,43 @@ public:
 		command(ns, 0x200b, {1, 18, 0, window, 0, 0, 0});
 		command(ns + 5 * MS, 0x200c, {1, filter});
 	}
+	// connects to machine other: 50 ms, 420 ms without the other are the end
+	void connect(uint64_t ns, uint8_t other)
+	{
+		command(ns, 0x200d, {18, 0, 18, 0, 0, 0, static_cast<uint8_t>(other + 1U), 0, 0, 0, 0, 2, 0, 40, 0, 40, 0, 0, 0, 42, 0, 0, 0, 0, 0});
+	}
+	// A packet with data, of the length of L2CAP's smallest fragment
+	void data(uint64_t ns, const std::string &text)
+	{
+		Bytes bytes = {2, 0x40, 0, static_cast<uint8_t>(text.size()), 0};
+
+		bytes.insert(bytes.end(), text.begin(), text.end());
+		plan[athrill_clock_at_time_up({hz}, {ns})] = [this, bytes] {
+			for (const uint8_t byte : bytes) {
+				TEST_CHECK(model.uart->receive_byte(chip, byte) == 0);
+			}
+		};
+	}
+	// what happened to the connection: C with the role, D with the reason, and the data
+	std::string story() const
+	{
+		std::string all;
+
+		for (const Packet &packet : seen) {
+			const Bytes &b = packet.bytes;
+
+			if (b[0] == 2U) {
+				all += std::string(b.begin() + 5, b.end()) + " ";
+			}
+			else if (b[1] == 0x3eU && b[3] == 1U) {
+				all += "C" + std::to_string(b[7]) + " ";
+			}
+			else if (b[1] == 5U) {
+				all += "D" + std::to_string(b[6]) + " ";
+			}
+		}
+		return all;
+	}
 	void run_to(uint64_t boundary_ns)
 	{
 		const uint64_t end = athrill_clock_at_time_up({hz}, {boundary_ns});
@@ -118,7 +155,7 @@ public:
 		std::string all;
 
 		for (const Packet &packet : seen) {
-			if (packet.bytes[1] == 0x3eU) {
+			if (packet.bytes[1] == 0x3eU && packet.bytes[3] == 2U) {
 				all += std::to_string(packet.bytes[5]) + ":" + std::to_string(packet.bytes[7]) + ":" +
 					std::string(packet.bytes.begin() + 14, packet.bytes.end() - 1) + " ";
 			}
@@ -151,12 +188,16 @@ private:
 	void from_chip(uint8_t byte)
 	{
 		if (packet.empty()) {
-			TEST_CHECK(byte == 4U);
+			TEST_CHECK(byte == 4U || byte == 2U);
 		}
 		packet.push_back(byte);
-		if (packet.size() >= 3U && packet.size() == packet[2] + 3U) {
-			if (packet[1] == 0x0eU) {
+		const size_t header = packet[0] == 2U ? 5U : 3U;
+		if (packet.size() >= header && packet.size() == packet[header == 5U ? 3U : 2U] + header) {
+			if (packet[0] == 4U && packet[1] == 0x0eU) {
 				TEST_CHECK(packet[6] == 0U);
+			}
+			if (packet[0] == 4U && packet[1] == 0x0fU) {
+				TEST_CHECK(packet[3] == 0U);
 			}
 			seen.push_back({now, packet});
 			packet.clear();
@@ -391,6 +432,86 @@ void repeat()
 	}
 }
 
+void talk(const Air &air)
+{
+	Machine &a = *air.machines[0], &b = *air.machines[1];
+
+	a.advertise(20 * MS, 32, {'a'}, {});
+	b.connect(50 * MS, 0);
+	for (unsigned i = 0; i < 20U; i++) {
+		a.data((300 + 55 * i) * MS, "a" + std::to_string(i));
+		b.data((305 + 60 * i) * MS, "b" + std::to_string(i));
+	}
+	b.command(1800 * MS, 0x0406, {0x40, 0, 0x13});
+}
+
+void connect()
+{
+	std::string from_a, from_b;
+
+	for (unsigned i = 0; i < 20U; i++) {
+		from_a += "a" + std::to_string(i) + " ";
+		from_b += "b" + std::to_string(i) + " ";
+	}
+	for (const uint64_t cycle : {100U, 1000U, 5000U}) {
+		Air air(cycle, {300000000, 19200000});
+
+		talk(air);
+		air.run(2200 * MS);
+		TEST_CHECK(air.machines[0]->story() == "C1 " + from_b + "D19 ");
+		TEST_CHECK(air.machines[1]->story() == "C0 " + from_a + "D22 ");
+	}
+}
+
+// The power of one ends: the other hears nothing any more, and both can connect again.
+void connection_power()
+{
+	Air air(1000, {300000000, 300000000});
+	Machine &a = *air.machines[0], &b = *air.machines[1];
+
+	a.advertise(20 * MS, 32, {'a'}, {});
+	b.connect(50 * MS, 0);
+	a.power(400 * MS, false);
+	a.power(1000 * MS, true);
+	a.command(1010 * MS, 0x0c01, {0xff, 0xff, 0xff, 0xff, 0xff, 0x1f, 0, 0x20});
+	a.advertise(1020 * MS, 32, {'a'}, {});
+	b.connect(1100 * MS, 0);
+	a.data(1500 * MS, "again");
+	air.run(1700 * MS);
+	TEST_CHECK(a.story() == "C1 C1 ");
+	TEST_CHECK(b.story() == "C0 D8 C0 again ");
+}
+
+// Two pairs at once, each machine in a thread of its own
+void connection_repeat()
+{
+	std::string reference;
+
+	for (unsigned i = 0; i <= 10U; i++) {
+		Air air(1000, {300000000, 19200000, 300000000, 54000000});
+		std::string record;
+
+		talk(air);
+		air.machines[2]->advertise(25 * MS, 50, {'c'}, {});
+		air.machines[3]->connect(60 * MS, 2);
+		air.machines[3]->data(500 * MS, "other");
+		if (i == 0U) {
+			air.run(2200 * MS);
+		}
+		else {
+			air.run_threads(2200 * MS, i);
+		}
+		for (const auto &machine : air.machines) {
+			record += machine->record() + "--\n";
+		}
+		if (i == 0U) {
+			reference = record;
+			TEST_CHECK(air.machines[2]->story() == "C1 other " && air.machines[3]->story() == "C0 ");
+		}
+		TEST_CHECK(record == reference);
+	}
+}
+
 // A chip without power neither sends nor hears, and starts anew.
 void power()
 {
@@ -411,7 +532,8 @@ void power()
 int main(int argc, char **argv)
 {
 	const std::map<std::string, void (*)()> cases = {
-		{"find", find}, {"every-event", every_event}, {"cycles", cycles}, {"repeat", repeat}, {"power", power}
+		{"find", find}, {"every-event", every_event}, {"cycles", cycles}, {"repeat", repeat}, {"power", power},
+		{"connect", connect}, {"connection-power", connection_power}, {"connection-repeat", connection_repeat}
 	};
 
 	TEST_CHECK(argc == 3 && cases.count(argv[2]) == 1U);
