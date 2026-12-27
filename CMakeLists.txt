@@ -54,9 +54,12 @@ add_library(athrill_device STATIC
   src/models/bcm2835_i2c.c
   src/models/bcm2835_pwm.c
   src/models/bcm2835_mailbox.c
+  src/models/screen_vnc.c
   src/models/bcm2835_dma.c
   src/models/bcm2835_sdhost.c
   src/models/bcm2835_pm.c
+  src/models/bcm2835_usb.c
+  src/models/usb_input.c
   src/models/w5500.c
   src/models/raspimouse_pulse_counter.c
   src/models/mcp3204.c
@@ -537,11 +540,22 @@ if(BUILD_TESTING)
   target_include_directories(test_bcm2835_mailbox PRIVATE src/models)
   target_link_libraries(test_bcm2835_mailbox PRIVATE athrill_device)
   add_test(NAME bcm2835-mailbox COMMAND test_bcm2835_mailbox)
+  add_executable(test_screen_vnc tests/test_screen_vnc.c)
+  target_compile_definitions(test_screen_vnc PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES ATHRILL_DEVICE_NET_TESTING)
+  target_include_directories(test_screen_vnc PRIVATE src/models src/net tests)
+  target_link_libraries(test_screen_vnc PRIVATE athrill_device)
+  add_test(NAME screen-vnc COMMAND test_screen_vnc)
+  set_tests_properties(screen-vnc PROPERTIES TIMEOUT 30)
   add_executable(test_bcm2835_sdhost tests/test_bcm2835_sdhost.c)
   target_compile_definitions(test_bcm2835_sdhost PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
   target_include_directories(test_bcm2835_sdhost PRIVATE src/models)
   target_link_libraries(test_bcm2835_sdhost PRIVATE athrill_device)
   add_test(NAME bcm2835-sdhost COMMAND test_bcm2835_sdhost)
+  add_executable(test_bcm2835_usb tests/test_bcm2835_usb.c)
+  target_compile_definitions(test_bcm2835_usb PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_include_directories(test_bcm2835_usb PRIVATE src/models)
+  target_link_libraries(test_bcm2835_usb PRIVATE athrill_device)
+  add_test(NAME bcm2835-usb COMMAND test_bcm2835_usb)
   add_executable(test_w5500 tests/test_w5500.c)
   target_compile_definitions(test_w5500 PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
   target_include_directories(test_w5500 PRIVATE src/models src/net)

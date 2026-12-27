@@ -73,6 +73,8 @@ int net_tcp_connect(const NetAddr *to, unsigned flags, NetSocket *out);
 
 /* Use immediately after opening, before sharing the socket with a thread. */
 int net_set_rcvbuf(NetSocket s, int bytes);
+/* Bound a blocking send when the peer stops reading. */
+int net_set_send_timeout(NetSocket s, uint32_t timeout_ms);
 
 /* Returns 1 when a read or accept can proceed, or -NET_ETIMEDOUT if idle.
  * To stop a receiver, set its stop flag and join it before closing. */

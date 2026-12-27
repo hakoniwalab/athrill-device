@@ -44,6 +44,32 @@ A PL011 on `athrill,bus` uses the bus alone.
 
 The file follows the virtual clock, so each run gets the same input at the same time.
 
+## Raspberry Pi screen
+
+The `brcm,bcm2835-mbox` node needs [framebuffer memory](adding-a-board.md#raspberry-pi-mailbox)
+for the guest to have a display. To see it, add a line to `device_config.txt`.
+
+```text
+DEVICE_CONFIG_SCREEN_VNC_PORT 5900
+```
+
+Use a decimal port from 1 through 65535. Connect one VNC viewer at a time to
+`127.0.0.1` on that port. Athrill speaks RFB 3.8 with security type None and
+Raw encoding. Any local user who can connect can see the screen. The default
+format is 32 bits per pixel. The viewer can ask for 8, 16 or 32 bits per pixel
+with true colour and either byte order.
+
+The CPU thread reads the visible part of the guest's framebuffer only for a
+pending update request, at most 20 times per second of host time. The server
+sends the requested area for a full update and only changed rows for an
+incremental one. The desktop keeps the size given by the board. A smaller
+picture starts at the top left, with black outside it. The screen is black
+before allocation, after release and while blanked.
+
+The mailbox leaves the key and pointer callback unset. The viewer can only
+observe the guest. Without the port key the guest can still use its display
+and Athrill starts no server or screen capture.
+
 ## Network card
 
 `virtio,mmio` is a network card that Linux and others have a driver for: VIRTIO 1.2's

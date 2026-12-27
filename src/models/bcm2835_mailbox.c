@@ -5,27 +5,29 @@
  * channel (8) with its tags. Written from Raspberry Pi's public description of
  * the "Mailbox property interface" and the numbers of the tags that Linux uses.
  *
- * A message is answered as soon as it is written. The firmware is a table of
- * what the board has; nothing behind it changes: a clock, a power domain or a
- * pin of the GPIO expander remembers what it was set to, and that is all.
+ * A message is answered as soon as it is written. The firmware remembers the
+ * settings of the clocks, power domains, GPIO expander and optional display.
  *
  *   reg, interrupts
  *   athrill,board-revision = <code>            0 without it
  *   athrill,board-serial = <high low>          0
  *   athrill,firmware-revision = <seconds>      0
  *   athrill,arm-memory = <base size>           0 0
+ *   athrill,framebuffer-memory = <base size>   no display without it
+ *   athrill,framebuffer-size = <width height>  1280 720
  *   athrill,dma-channels = <mask>              those that are free for the Arm
  *   athrill,clock-rates = <id rate min max>... in Hz; the clocks there are
  *   local-mac-address = [..]                   02:00:00:00:00:01
  *
- * Left out: the other channels (a message tells when one is used), displays
- * (there is none), sound, video, and running code on the GPU. A tag that is not
+ * Left out: the other channels (a message tells when one is used),
+ * sound, video, and running code on the GPU. A tag that is not
  * known is left unanswered, as the firmware does, and a message names it.
  *
  * Copyright 2026 Hakoniwa Laboratory
  * SPDX-License-Identifier: MIT
  */
 #include "models.h"
+#include "screen_vnc.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -68,6 +70,14 @@
 #define VOLTAGE_MICROVOLT 1200000U
 #define TEMPERATURE_MILLIDEGREE 45000U
 #define TEMPERATURE_MAX_MILLIDEGREE 85000U
+#define PALETTE_ENTRIES 256U
+#define GPU_ALIAS 0xC0000000U
+#define FB_DISPLAYS 0x00040013U
+
+typedef struct {
+	ScreenFrame frame;
+	uint32 size;			/* zero when released */
+} Framebuffer;
 
 typedef struct {
 	uint32 id;
@@ -92,6 +102,12 @@ typedef struct {
 	uint32 firmware_revision;
 	uint32 serial[2];		/* low, high */
 	uint32 arm_memory[2];
+	uint32 framebuffer_memory[2];
+	uint32 screen_width;
+	uint32 screen_height;
+	Framebuffer fb;
+	uint32 palette[PALETTE_ENTRIES];
+	ScreenVnc *screen;
 	uint32 dma_channels;
 	uint8 mac[MAC_SIZE];
 	uint32 clock_count;
@@ -109,6 +125,7 @@ typedef struct {
 typedef struct {
 	uint32 *values;
 	uint32 count;			/* words that there is room for */
+	uint32 bytes;			/* without the padding of the last word */
 } TagValues;
 
 /*
@@ -267,7 +284,7 @@ static uint32 answer_temperature(Bcm2835Mailbox *m, uint32 tag, TagValues *v)
 	return 8U;
 }
 
-/* Never too hot, no turbo, no flags for the next start, no display */
+/* Never too hot, no turbo, no flags for the next start */
 static uint32 answer_zero(Bcm2835Mailbox *m, uint32 tag, TagValues *v)
 {
 	(void)m;
@@ -310,6 +327,107 @@ static uint32 answer_expander(Bcm2835Mailbox *m, uint32 tag, TagValues *v)
 	return 4U + (4U * values);
 }
 
+/* New revision codes give the memory in powers of two from 256 MiB. */
+static uint32 board_megabytes(uint32 revision)
+{
+	uint32 code = (revision >> 20) & 7U;
+
+	if ((revision & 0x800000U) != 0U) {
+		return (code < 7U) ? (256U << code) : 0U;
+	}
+	revision &= 0xFFFFU;
+	if (((revision >= 2U) && (revision <= 9U)) || (revision == 0x12U)) {
+		return 256U;
+	}
+	if ((revision >= 0xDU) && (revision <= 0x15U)) {
+		return 512U;
+	}
+	return 0U;
+}
+
+/* The number printed by measure_clock is different from the property id. */
+static std_bool measure_clock(Bcm2835Mailbox *m, const char *name, char *out, uint32 room)
+{
+	static const struct {
+		const char *name;
+		uint32 number;
+		uint32 id;
+	} clocks[] = {
+		{ "arm", 48U, 3U }, { "core", 1U, 4U }, { "h264", 28U, 6U },
+		{ "isp", 42U, 7U }, { "v3d", 43U, 5U }, { "uart", 22U, 2U },
+		{ "pwm", 25U, 10U }, { "emmc", 47U, 1U }, { "pixel", 29U, 9U },
+		{ "vec", 10U, 0U }, { "hdmi", 9U, 0U }, { "dpi", 4U, 0U }
+	};
+	uint32 i;
+
+	for (i = 0U; i < sizeof(clocks) / sizeof(clocks[0]); i++) {
+		if (strcmp(name, clocks[i].name) == 0) {
+			FirmwareClock *clock = (clocks[i].id != 0U) ? find_clock(m, clocks[i].id) : NULL;
+
+			snprintf(out, room, "frequency(%u)=%u", clocks[i].number, (clock != NULL) ? clock->rate : 0U);
+			return TRUE;
+		}
+	}
+	return FALSE;
+}
+
+static std_bool run_command(Bcm2835Mailbox *m, const char *command, char *out, uint32 room)
+{
+	uint32 arm = m->arm_memory[1] >> 20;
+	uint64 total = (uint64)board_megabytes(m->board_revision) << 20;
+
+	if (strcmp(command, "measure_temp") == 0) {
+		snprintf(out, room, "temp=%u.%u'C", TEMPERATURE_MILLIDEGREE / 1000U, (TEMPERATURE_MILLIDEGREE / 100U) % 10U);
+	} else if (strncmp(command, "measure_clock ", 14U) == 0) {
+		return measure_clock(m, command + 14U, out, room);
+	} else if ((strcmp(command, "measure_volts") == 0) || (strcmp(command, "measure_volts core") == 0) ||
+		   (strcmp(command, "measure_volts sdram_c") == 0) || (strcmp(command, "measure_volts sdram_i") == 0) ||
+		   (strcmp(command, "measure_volts sdram_p") == 0)) {
+		snprintf(out, room, "volt=%u.%04uV", VOLTAGE_MICROVOLT / 1000000U, (VOLTAGE_MICROVOLT / 100U) % 10000U);
+	} else if (strcmp(command, "get_throttled") == 0) {
+		snprintf(out, room, "throttled=0x0");
+	} else if (strcmp(command, "get_mem arm") == 0) {
+		snprintf(out, room, "arm=%uM", arm);
+	} else if (strcmp(command, "get_mem gpu") == 0) {
+		uint64 gpu = (total > m->arm_memory[1]) ? total - m->arm_memory[1] : 0U;
+
+		snprintf(out, room, "gpu=%uM", (uint32)(gpu >> 20));
+	} else if (strcmp(command, "version") == 0) {
+		snprintf(out, room, "Athrill Raspberry Pi firmware model");
+	} else if (strcmp(command, "commands") == 0) {
+		snprintf(out, room, "commands=\"measure_temp, measure_clock, measure_volts, get_throttled, get_mem, version, commands\"");
+	} else {
+		return FALSE;
+	}
+	return TRUE;
+}
+
+static uint32 answer_command(Bcm2835Mailbox *m, uint32 tag, TagValues *v)
+{
+	char *command = (char *)v->values + 4U;
+	uint32 room;
+
+	(void)tag;
+	if (v->bytes < 4U) {
+		return v->bytes;
+	}
+	room = v->bytes - 4U;
+	if ((memchr(command, '\0', room) != NULL) && run_command(m, command, command, room)) {
+		v->values[0] = 0U;
+	} else {
+		v->values[0] = 1U;
+		snprintf(command, room, "error=1 error_msg=\"Command not registered\"");
+	}
+	return v->bytes;
+}
+
+static uint32 answer_displays(Bcm2835Mailbox *m, uint32 tag, TagValues *v)
+{
+	(void)tag;
+	set_value(v, 0U, (m->framebuffer_memory[1] != 0U) ? 1U : 0U);
+	return 4U;
+}
+
 static const struct {
 	uint32 tag;
 	TagHandler answer;
@@ -346,10 +464,225 @@ static const struct {
 	{ 0x00038043U, answer_expander },
 	{ 0x00030046U, answer_zero },		/* throttled */
 	{ 0x00030064U, answer_zero },		/* the flags for the next start */
-	{ 0x00040013U, answer_zero },		/* the number of displays */
+	{ 0x00030080U, answer_command },
+	{ FB_DISPLAYS, answer_displays },
 	{ 0x00030048U, answer_nothing },	/* the system is about to restart */
 	{ 0x00060001U, answer_revisions }	/* the DMA channels */
 };
+
+/* The framebuffer tags in one message describe a single operation. */
+#define FB_ALLOCATE 0x00040001U
+#define FB_BLANK 0x00040002U
+#define FB_PITCH 0x00040008U
+#define FB_PALETTE 0x0004800BU
+#define FB_RELEASE 0x00048001U
+#define FB_SETTINGS 0x00040014U
+#define FB_ID 0x00040016U
+#define FB_SELECT 0x00048013U
+#define FB_TEST 0x4000U
+#define FB_SET 0x8000U
+
+static std_bool framebuffer_tag(uint32 tag)
+{
+	uint32 property = tag & ~(FB_TEST | FB_SET);
+
+	if ((property >= 0x00040003U) && (property <= 0x0004000AU) && (property != FB_PITCH)) {
+		return ((tag & (FB_TEST | FB_SET)) != (FB_TEST | FB_SET));
+	}
+	return (tag == FB_ALLOCATE) || (tag == FB_BLANK) || (tag == FB_PITCH) ||
+	       (tag == FB_PALETTE) || (tag == FB_RELEASE) ||
+	       (tag == FB_SETTINGS) || (tag == FB_ID) || (tag == FB_SELECT);
+}
+
+/* The same fields go in both directions for GET, TEST and SET. */
+static uint32 frame_fields(ScreenFrame *f, uint32 tag, TagValues *v, std_bool read)
+{
+	uint32 *fields[4];
+	uint32 count = 1U;
+	uint32 i;
+
+	switch (tag & 0xFFU) {
+	case 3U:
+		fields[0] = &f->width;
+		fields[1] = &f->height;
+		count = 2U;
+		break;
+	case 4U:
+		fields[0] = &f->virtual_width;
+		fields[1] = &f->virtual_height;
+		count = 2U;
+		break;
+	case 5U:
+		fields[0] = &f->depth;
+		break;
+	case 6U:
+		fields[0] = &f->order;
+		break;
+	case 7U:
+		fields[0] = &f->alpha;
+		break;
+	case 8U:
+		fields[0] = &f->pitch;
+		break;
+	case 9U:
+		fields[0] = &f->x;
+		fields[1] = &f->y;
+		count = 2U;
+		break;
+	default:
+		count = 4U;
+		for (i = 0U; i < count; i++) {
+			fields[i] = &f->overscan[i];
+		}
+		break;
+	}
+	for (i = 0U; i < count; i++) {
+		if (read) {
+			*fields[i] = get_value(v, i);
+		} else {
+			set_value(v, i, *fields[i]);
+		}
+	}
+	return 4U * count;
+}
+
+static uint32 frame_bytes(const Bcm2835Mailbox *m, ScreenFrame *f)
+{
+	uint64 pitch;
+
+	if ((f->width == 0U) || (f->height == 0U) || (f->width > m->screen_width) || (f->height > m->screen_height) ||
+	    (f->virtual_width < f->width) || (f->virtual_height < f->height) ||
+	    (f->x > f->virtual_width - f->width) || (f->y > f->virtual_height - f->height) ||
+	    ((f->depth != 16U) && (f->depth != 24U) && (f->depth != 32U)) || (f->order > 1U) || (f->alpha > 2U) ||
+	    ((uint64)f->overscan[0] + f->overscan[1] >= f->height) ||
+	    ((uint64)f->overscan[2] + f->overscan[3] >= f->width)) {
+		return 0U;
+	}
+	pitch = (((uint64)f->virtual_width * (f->depth / 8U)) + 3U) & ~3ULL;
+	if (pitch > m->framebuffer_memory[1] / f->virtual_height) {
+		return 0U;
+	}
+	f->pitch = (uint32)pitch;
+	return f->pitch * f->virtual_height;
+}
+
+static uint32 bus_address(const Framebuffer *fb)
+{
+	return (fb->size != 0U) ? GPU_ALIAS | fb->frame.address : 0U;
+}
+
+static uint32 display_settings(const Framebuffer *fb, TagValues *v)
+{
+	const ScreenFrame *f = &fb->frame;
+
+	set_value(v, 0U, 0U);
+	set_value(v, 1U, f->width);
+	set_value(v, 2U, f->height);
+	set_value(v, 3U, f->depth);
+	set_value(v, 4U, f->pitch);
+	set_value(v, 5U, f->virtual_width);
+	set_value(v, 6U, f->virtual_height);
+	set_value(v, 7U, f->x);
+	set_value(v, 8U, f->y);
+	set_value(v, 9U, bus_address(fb));
+	return 40U;
+}
+
+static uint32 answer_palette(Bcm2835Mailbox *m, TagValues *v, std_bool accepted)
+{
+	uint32 first = get_value(v, 0U);
+	uint32 count = get_value(v, 1U);
+
+	if (!accepted || (first >= PALETTE_ENTRIES) || (count == 0U) ||
+	    (count > PALETTE_ENTRIES - first) || (count + 2U > v->count)) {
+		set_value(v, 0U, 1U);
+	} else {
+		memcpy(&m->palette[first], &v->values[2], count * 4U);
+		set_value(v, 0U, 0U);
+	}
+	return 4U;
+}
+
+static uint32 answer_frame(Bcm2835Mailbox *m, Framebuffer *fb, uint32 tag, TagValues *v, std_bool accepted)
+{
+	switch (tag) {
+	case FB_ALLOCATE:
+		set_value(v, 0U, bus_address(fb));
+		set_value(v, 1U, fb->size);
+		return 8U;
+	case FB_RELEASE:
+		return 0U;
+	case FB_BLANK:
+		set_value(v, 0U, fb->frame.blank);
+		return 4U;
+	case FB_PALETTE:
+		return answer_palette(m, v, accepted);
+	case FB_SETTINGS:
+		return display_settings(fb, v);
+	case FB_SELECT:
+	case FB_ID:
+		set_value(v, 0U, 0U);	/* the only display */
+		return 4U;
+	default:
+		return frame_fields(&fb->frame, tag, v, FALSE);
+	}
+}
+
+typedef struct {
+	Framebuffer fb;
+	std_bool test;
+	std_bool other;
+	std_bool allocate;
+	std_bool release;
+	std_bool valid;
+} FrameRequest;
+
+static void read_frame_tag(FrameRequest *request, uint32 tag, TagValues *v)
+{
+	ScreenFrame *f = &request->fb.frame;
+
+	if ((tag & FB_TEST) != 0U) {
+		request->test = TRUE;
+	} else {
+		request->other = TRUE;
+	}
+	if (tag == FB_ALLOCATE) {
+		uint32 alignment = get_value(v, 0U);
+
+		request->allocate = TRUE;
+		if ((alignment == 0U) || ((alignment & (alignment - 1U)) != 0U) || ((f->address % alignment) != 0U)) {
+			request->valid = FALSE;
+		}
+	} else if (tag == FB_RELEASE) {
+		request->release = TRUE;
+	} else if (tag == FB_BLANK) {
+		f->blank = (get_value(v, 0U) & 1U) != 0U;
+	} else if (((tag & (FB_SET | FB_TEST)) != 0U) && (tag != FB_PALETTE) && (tag != FB_SELECT)) {
+		if (frame_fields(f, tag, v, TRUE) > v->bytes) {
+			request->valid = FALSE;
+		}
+	}
+}
+
+static std_bool apply_frame(Bcm2835Mailbox *m, FrameRequest *request)
+{
+	uint32 bytes = frame_bytes(m, &request->fb.frame);
+
+	if (!request->valid || (bytes == 0U) || (request->allocate && request->release)) {
+		return FALSE;
+	}
+	if (request->allocate) {
+		request->fb.size = bytes;
+	} else if (request->release) {
+		request->fb.size = 0U;
+	} else if (!request->test && (m->fb.size != 0U) && (bytes != m->fb.size)) {
+		return FALSE;
+	}
+	if (!request->test) {
+		m->fb = request->fb;
+	}
+	return TRUE;
+}
 
 static void tell_unknown(Bcm2835Mailbox *m, uint32 tag)
 {
@@ -367,16 +700,15 @@ static void tell_unknown(Bcm2835Mailbox *m, uint32 tag)
 	}
 }
 
-/* Answers one tag, whose header is at `at`, with room for `words` values. */
-static void answer_tag(Bcm2835Mailbox *m, uint32 at, uint32 words)
+/* Answers one tag whose header is at `at`. */
+static void answer_tag(Bcm2835Mailbox *m, uint32 at, TagValues *values)
 {
 	uint32 tag = m->message[at];
-	TagValues values = { &m->message[at + TAG_HEADER], words };
 	uint32 i;
 
 	for (i = 0U; i < (sizeof(tags) / sizeof(tags[0])); i++) {
 		if (tags[i].tag == tag) {
-			m->message[at + 2U] = TAG_ANSWERED | tags[i].answer(m, tag, &values);
+			m->message[at + 2U] = TAG_ANSWERED | tags[i].answer(m, tag, values);
 			return;
 		}
 	}
@@ -389,21 +721,56 @@ static void answer_tag(Bcm2835Mailbox *m, uint32 at, uint32 words)
  */
 static std_bool answer_tags(Bcm2835Mailbox *m, uint32 words)
 {
+	FrameRequest request = { .fb = m->fb, .valid = TRUE };
+	std_bool display = (m->framebuffer_memory[1] != 0U);
+	std_bool accepted = FALSE;
 	uint32 at = MESSAGE_HEADER;
+	uint32 end;
 
 	while ((at < words) && (m->message[at] != 0U)) {
-		uint32 room = 0U;
-		std_bool fits = ((words - at) > TAG_HEADER) ? TRUE : FALSE;
+		uint32 bytes;
+		uint32 room;
 
-		if (fits) {
-			room = (m->message[at + 1U] / 4U) + (((m->message[at + 1U] % 4U) != 0U) ? 1U : 0U);
-			fits = (room <= (words - at - TAG_HEADER)) ? TRUE : FALSE;
+		if ((words - at) <= TAG_HEADER) {
+			break;
 		}
-		if (!fits) {
-			return (at != MESSAGE_HEADER) ? TRUE : FALSE;
+		bytes = m->message[at + 1U];
+		room = (bytes / 4U) + ((bytes % 4U) != 0U);
+		if (room > words - at - TAG_HEADER) {
+			break;
 		}
-		answer_tag(m, at, room);
+		if (display && (m->message[at] == FB_DISPLAYS)) {
+			request.other = TRUE;
+		} else if (display && framebuffer_tag(m->message[at])) {
+			TagValues v = { &m->message[at + TAG_HEADER], bytes / 4U, bytes };
+
+			read_frame_tag(&request, m->message[at], &v);
+		}
 		at += TAG_HEADER + room;
+	}
+	if ((at == MESSAGE_HEADER) && (m->message[at] != 0U)) {
+		return FALSE;
+	}
+	if (request.test && request.other) {
+		return FALSE;
+	}
+	if (request.test || request.other) {
+		accepted = apply_frame(m, &request);
+	}
+	end = at;
+	for (at = MESSAGE_HEADER; at < end; at += TAG_HEADER + (m->message[at + 1U] + 3U) / 4U) {
+		uint32 tag = m->message[at];
+		uint32 bytes = m->message[at + 1U];
+		TagValues v = { &m->message[at + TAG_HEADER], bytes / 4U, bytes };
+
+		if (display && framebuffer_tag(tag)) {
+			Framebuffer *fb = accepted ? &request.fb : &m->fb;
+
+			m->message[at + 2U] = TAG_ANSWERED | answer_frame(m, fb, tag, &v, accepted);
+		} else {
+			v.count = (bytes + 3U) / 4U;
+			answer_tag(m, at, &v);
+		}
 	}
 	return TRUE;
 }
@@ -559,6 +926,41 @@ static sint32 read_clocks(Bcm2835Mailbox *m)
 	return 0;
 }
 
+static sint32 read_display(Bcm2835Mailbox *m)
+{
+	const AthrillDeviceNode *node = m->node;
+	const char *memory = "athrill,framebuffer-memory";
+	const char *size = "athrill,framebuffer-size";
+	uint32 *base = &m->framebuffer_memory[0];
+	uint32 *length = &m->framebuffer_memory[1];
+	uint64 arm_end = (uint64)m->arm_memory[0] + m->arm_memory[1];
+	uint32 extra;
+
+	if (node->ops->get_u32(node->context, memory, 0U, base) != 0) {
+		return 0;
+	}
+	m->screen_width = 1280U;
+	m->screen_height = 720U;
+	if ((node->ops->get_u32(node->context, memory, 1U, length) != 0) ||
+	    (node->ops->get_u32(node->context, memory, 2U, &extra) == 0) ||
+	    (*length == 0U) || ((uint64)*base + *length > ARM_ADDRESS_MASK + 1U) ||
+	    ((*base < arm_end) && ((uint64)*base + *length > m->arm_memory[0]))) {
+		fprintf(stderr, "%s: %s needs a base and size outside the Arm's memory\n", node->path, memory);
+		return -1;
+	}
+	if (node->ops->get_u32(node->context, size, 0U, &m->screen_width) == 0) {
+		if ((node->ops->get_u32(node->context, size, 1U, &m->screen_height) != 0) ||
+		    (node->ops->get_u32(node->context, size, 2U, &extra) == 0) ||
+		    (m->screen_width == 0U) || (m->screen_height == 0U) ||
+		    (m->screen_width > 65535U) || (m->screen_height > 65535U) ||
+		    ((uint64)m->screen_width * m->screen_height > UINT32_MAX / 4U)) {
+			fprintf(stderr, "%s: %s has an invalid screen size\n", node->path, size);
+			return -1;
+		}
+	}
+	return 0;
+}
+
 static sint32 read_board(Bcm2835Mailbox *m)
 {
 	static const uint8 default_mac[MAC_SIZE] = { 0x02U, 0U, 0U, 0U, 0U, 1U };
@@ -579,6 +981,9 @@ static sint32 read_board(Bcm2835Mailbox *m)
 		return -1;
 	}
 	memcpy(m->mac, mac, MAC_SIZE);
+	if (read_display(m) != 0) {
+		return -1;
+	}
 	return read_clocks(m);
 }
 
@@ -613,11 +1018,41 @@ static sint32 mailbox_create(const AthrillDeviceCreateArgs *args, void **instanc
 	return 0;
 }
 
-static sint32 mailbox_connect(void *instance, const AthrillDeviceConnectArgs *args)
+static void mailbox_destroy(void *instance)
 {
 	Bcm2835Mailbox *m = instance;
 
-	return args->resources->get_interrupt(args->context, NULL, 0U, &m->irq);
+	screen_vnc_close(m->screen);
+	free(m);
+}
+
+static sint32 mailbox_connect(void *instance, const AthrillDeviceConnectArgs *args)
+{
+	Bcm2835Mailbox *m = instance;
+	const char *key = "DEVICE_CONFIG_SCREEN_VNC_PORT";
+	const char *text = NULL;
+	char *end;
+	unsigned long number;
+	uint16 port;
+
+	if (args->resources->get_interrupt(args->context, NULL, 0U, &m->irq) != 0) {
+		return -1;
+	}
+	if ((m->framebuffer_memory[1] == 0U) || (m->target_ops->host_value == NULL) ||
+	    (m->target_ops->host_value(m->target, key, &text) != 0)) {
+		return 0;
+	}
+	if (text == NULL) {
+		return -1;
+	}
+	number = strtoul(text, &end, 10);
+	if ((*text < '0') || (*text > '9') || (*end != '\0') || (number == 0U) || (number > 65535U)) {
+		fprintf(stderr, "%s: %s is not a port\n", m->node->path, key);
+		return -1;
+	}
+	port = (uint16)number;
+	m->screen = screen_vnc_open(&port, m->screen_width, m->screen_height, NULL, NULL);
+	return (m->screen != NULL) ? 0 : -1;
 }
 
 static sint32 mailbox_reset(void *instance)
@@ -630,6 +1065,17 @@ static sint32 mailbox_reset(void *instance)
 	m->count = 0U;
 	m->domains = 0U;
 	m->power = 0U;
+	memset(&m->fb, 0, sizeof(m->fb));
+	memset(m->palette, 0, sizeof(m->palette));
+	m->fb.frame.address = m->framebuffer_memory[0];
+	m->fb.frame.width = m->screen_width;
+	m->fb.frame.height = m->screen_height;
+	m->fb.frame.virtual_width = m->screen_width;
+	m->fb.frame.virtual_height = m->screen_height;
+	m->fb.frame.depth = 32U;
+	m->fb.frame.order = 1U;
+	m->fb.frame.alpha = 2U;
+	m->fb.frame.pitch = m->screen_width * 4U;
 	memset(m->expander, 0, sizeof(m->expander));
 	for (i = 0U; i < m->clock_count; i++) {
 		m->clocks[i].rate = m->clocks[i].rate_at_reset;
@@ -640,17 +1086,24 @@ static sint32 mailbox_reset(void *instance)
 
 static sint32 mailbox_tick(void *instance, uint64 now, AthrillDeviceTickResult *result)
 {
-	(void)instance;
+	Bcm2835Mailbox *m = instance;
+
 	(void)now;
 	result->next_event_interval = ATHRILL_DEVICE_NO_EVENT;
-	result->can_skip = TRUE;
-	result->contract = ATHRILL_DEVICE_TICK_NONE;
+	if (m->screen != NULL) {
+		screen_vnc_tick(m->screen, (m->fb.size != 0U) ? &m->fb.frame : NULL, m->target_ops, m->target);
+		result->can_skip = FALSE;
+		result->contract = ATHRILL_DEVICE_TICK_EVERY;
+	} else {
+		result->can_skip = TRUE;
+		result->contract = ATHRILL_DEVICE_TICK_NONE;
+	}
 	return 0;
 }
 
 const AthrillDeviceModelOps athrill_device_bcm2835_mailbox_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "bcm2835-mailbox", "1", NULL,
-	mailbox_create, free, &mailbox_mmio, NULL, NULL, NULL,
+	mailbox_create, mailbox_destroy, &mailbox_mmio, NULL, NULL, NULL,
 	mailbox_connect, mailbox_reset, mailbox_tick
 };

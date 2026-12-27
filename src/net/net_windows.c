@@ -334,6 +334,14 @@ int net_set_rcvbuf(NetSocket s, int bytes)
 	return set_socket_option((SOCKET)s.h, SOL_SOCKET, SO_RCVBUF, bytes);
 }
 
+int net_set_send_timeout(NetSocket s, uint32_t timeout_ms)
+{
+	if (!net_socket_valid(s) || timeout_ms == 0u || timeout_ms > INT_MAX) {
+		return -NET_EINVAL;
+	}
+	return set_socket_option((SOCKET)s.h, SOL_SOCKET, SO_SNDTIMEO, (int)timeout_ms);
+}
+
 int net_wait_readable(NetSocket s, uint32_t timeout_ms)
 {
 	if (!net_socket_valid(s)) {

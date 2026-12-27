@@ -2,6 +2,7 @@
  * The mailbox to the Raspberry Pi's firmware (src/models/bcm2835_mailbox.c).
  * Expected values are worked out from Raspberry Pi's description of the property
  * interface and the model's own, not from running it.
+ * Copyright 2026 Hakoniwa Laboratory
  * SPDX-License-Identifier: MIT
  */
 #include "models.h"
@@ -28,8 +29,22 @@ static const AthrillDeviceModelOps *m = &athrill_device_bcm2835_mailbox_model;
 static void *dev;
 static uint32 memory[0x2000];		/* 32 KB from 0 */
 static std_bool irq;
-static const uint32 clocks[] = { 3U, 1000U, 600U, 1000U, 4U, 400U, 250U, 400U };
+static const uint32 clocks[] = { 3U, 1000U, 600U, 1000U, 4U, 400U, 250U, 400U,
+	1U, 50000000U, 0U, 50000000U, 2U, 48000000U, 0U, 48000000U };
 static uint32 clock_cells = 8U;
+static uint32 framebuffer_base;
+static uint32 screen_width;
+static const char *vnc_port;
+
+static sint32 host_value(void *target, const char *key, const char **value)
+{
+	(void)target;
+	if ((vnc_port == NULL) || (strcmp(key, "DEVICE_CONFIG_SCREEN_VNC_PORT") != 0)) {
+		return -1;
+	}
+	*value = vnc_port;
+	return 0;
+}
 
 static sint32 memory_read(void *t, uint64 address, void *data, uint32 size)
 {
@@ -82,6 +97,14 @@ static sint32 get_u32(void *c, const char *name, uint32 index, uint32 *value)
 	}
 	if ((strcmp(name, "athrill,arm-memory") == 0) && (index < 2U)) {
 		*value = (index == 0U) ? 0U : 0x1C000000U;
+		return 0;
+	}
+	if ((framebuffer_base != 0U) && (strcmp(name, "athrill,framebuffer-memory") == 0) && (index < 2U)) {
+		*value = (index == 0U) ? framebuffer_base : 0x400000U;
+		return 0;
+	}
+	if ((screen_width != 0U) && (strcmp(name, "athrill,framebuffer-size") == 0) && (index < 2U)) {
+		*value = (index == 0U) ? screen_width : 6U;
 		return 0;
 	}
 	return -1;
@@ -187,7 +210,9 @@ static void test_board(void)
 	TEST_CHECK(ask(0x00010007U, 3U, v, v) == (OK | 16U) && v[0] == 0U && v[1] == 3U && v[2] == 0U && v[4] == 7U);
 	v[0] = 5U;
 	v[1] = 6U;
-	TEST_CHECK(ask(0x00030080U, 2U, v, v) == 0U && v[0] == 5U && v[1] == 6U);	/* not known */
+	TEST_CHECK(ask(0x00040013U, 1U, v, v) == (OK | 4U) && v[0] == 0U);
+	TEST_CHECK(ask(0x00040003U, 2U, v, v) == 0U && v[0] == 0U && v[1] == 6U);
+	TEST_CHECK(ask(0x00040001U, 2U, v, v) == 0U);
 }
 
 static void test_clocks_and_power(void)
@@ -213,6 +238,178 @@ static void test_clocks_and_power(void)
 	TEST_CHECK(v[0] == 5U);			/* no such pin */
 }
 
+static void command(const char *name, uint32 result, const char *expected)
+{
+	uint32 v[40] = { 0U };
+
+	strcpy((char *)&v[1], name);
+	TEST_CHECK(ask(0x00030080U, 40U, v, v) == (OK | sizeof(v)));
+	TEST_CHECK(v[0] == result && strcmp((char *)&v[1], expected) == 0);
+}
+
+static void test_commands(void)
+{
+	uint32 *p = &memory[MESSAGE / 4U];
+	char *text = (char *)&p[6];
+
+	command("measure_temp", 0U, "temp=45.0'C");
+	command("measure_clock arm", 0U, "frequency(48)=1000");
+	command("measure_clock core", 0U, "frequency(1)=400");
+	command("measure_clock uart", 0U, "frequency(22)=0");
+	command("measure_clock emmc", 0U, "frequency(47)=0");
+	command("measure_clock h264", 0U, "frequency(28)=0");
+	command("measure_clock isp", 0U, "frequency(42)=0");
+	command("measure_clock v3d", 0U, "frequency(43)=0");
+	command("measure_clock pwm", 0U, "frequency(25)=0");
+	command("measure_clock pixel", 0U, "frequency(29)=0");
+	command("measure_clock vec", 0U, "frequency(10)=0");
+	command("measure_clock hdmi", 0U, "frequency(9)=0");
+	command("measure_clock dpi", 0U, "frequency(4)=0");
+	TEST_CHECK(ask2(0x00038002U, 3U, 700U) == 700U);
+	command("measure_clock arm", 0U, "frequency(48)=700");
+	command("measure_volts", 0U, "volt=1.2000V");
+	command("measure_volts core", 0U, "volt=1.2000V");
+	command("measure_volts sdram_c", 0U, "volt=1.2000V");
+	command("measure_volts sdram_i", 0U, "volt=1.2000V");
+	command("measure_volts sdram_p", 0U, "volt=1.2000V");
+	command("get_throttled", 0U, "throttled=0x0");
+	command("get_mem arm", 0U, "arm=448M");
+	command("get_mem gpu", 0U, "gpu=64M");
+	command("version", 0U, "Athrill Raspberry Pi firmware model");
+	command("commands", 0U, "commands=\"measure_temp, measure_clock, measure_volts, get_throttled, get_mem, version, commands\"");
+	command("unknown", 1U, "error=1 error_msg=\"Command not registered\"");
+	command("measure_clock unknown", 1U, "error=1 error_msg=\"Command not registered\"");
+
+	/* Eight bytes for the string and one for its terminator. */
+	p[0] = 40U;
+	p[1] = 0U;
+	p[2] = 0x00030080U;
+	p[3] = 13U;
+	p[4] = 0U;
+	p[5] = 9U;
+	memset(text, '!', 12U);
+	strcpy(text, "version");
+	p[9] = 0U;
+	wr(WRITE, LETTER);
+	TEST_CHECK(rd(READ) == LETTER && p[1] == OK && p[4] == (OK | 13U) && p[5] == 0U);
+	TEST_CHECK(strcmp(text, "Athrill ") == 0 && text[9] == '!' && text[11] == '!');
+	memset(text, 'x', 9U);
+	wr(WRITE, LETTER);
+	TEST_CHECK(rd(READ) == LETTER && p[5] == 1U && strcmp(text, "error=1 ") == 0 && text[9] == '!');
+}
+
+static uint32 ask1(uint32 tag, uint32 value)
+{
+	TEST_CHECK(ask(tag, 1U, &value, &value) == (OK | 4U));
+	return value;
+}
+
+static void test_allocation(void)
+{
+	/* Allocate before the SETs and read the pitch before them too.
+	 * The virtual screen has 10 pixels of 3 bytes, padded to 32 per row. */
+	uint32 request[] = {
+		0U, 0U,
+		0x00040001U, 8U, 4U, 4096U, 0U,
+		0x00040008U, 4U, 0U, 0U,
+		0x00048003U, 8U, 8U, 8U, 6U,
+		0x00048004U, 8U, 8U, 10U, 12U,
+		0x00048005U, 4U, 4U, 24U,
+		0x00048009U, 8U, 8U, 2U, 6U,
+		0U
+	};
+	uint32 *p = &memory[MESSAGE / 4U];
+	uint32 settings[10] = { 0U };
+	const uint32 expected[] = { 0U, 8U, 6U, 24U, 32U, 10U, 12U, 2U, 6U, 0xDC000000U };
+
+	request[0] = sizeof(request);
+	memcpy(p, request, sizeof(request));
+	wr(WRITE, LETTER);
+	TEST_CHECK(rd(READ) == LETTER && p[1] == OK);
+	TEST_CHECK(p[4] == (OK | 8U) && p[5] == 0xDC000000U && p[6] == 384U);
+	TEST_CHECK(p[9] == (OK | 4U) && p[10] == 32U);
+	TEST_CHECK(ask(0x00040014U, 10U, settings, settings) == (OK | 40U));
+	TEST_CHECK(memcmp(settings, expected, sizeof(expected)) == 0);
+	TEST_CHECK(ask1(0x00048005U, 16U) == 24U);	/* needs another allocation */
+	TEST_CHECK(ask2(0x00048009U, 0U, 7U) == 6U);
+	TEST_CHECK(ask2(0x00048009U, 0U, 2U) == 2U);
+	TEST_CHECK(ask2(0x00044009U, 1U, 5U) == 5U);
+	TEST_CHECK(ask2(0x00040009U, 0U, 0U) == 2U);
+	TEST_CHECK(ask2(0x00040001U, 3U, 0U) == 384U);
+	TEST_CHECK(ask2(0x00048004U, 0xFFFFFFFFU, 0xFFFFFFFFU) == 12U);
+	TEST_CHECK(ask(0x00048001U, 0U, settings, settings) == OK);
+	TEST_CHECK(ask(0x00040014U, 10U, settings, settings) == (OK | 40U) && settings[9] == 0U);
+	TEST_CHECK(ask1(0x00048005U, 16U) == 16U);
+	TEST_CHECK(ask2(0x00040001U, 16U, 0U) == 240U);
+}
+
+static void test_frame_tags(void)
+{
+	uint32 v[4] = { 1U, 2U, 1U, 2U };
+	uint32 *p = &memory[MESSAGE / 4U];
+	const uint32 mixed[] = { 44U, 0U, 0x00044005U, 4U, 4U, 16U, 0x00040005U, 4U, 0U, 0U, 0U };
+
+	TEST_CHECK(ask1(0x00040013U, 0U) == 1U);
+	TEST_CHECK(ask1(0x00040016U, 0U) == 0U);
+	TEST_CHECK(ask1(0x00048013U, 0U) == 0U);
+	TEST_CHECK(ask2(0x00044003U, 4U, 5U) == 5U && ask2(0x00040003U, 0U, 0U) == 6U);
+	TEST_CHECK(ask2(0x00044004U, 16U, 12U) == 12U && ask2(0x00040004U, 0U, 0U) == 6U);
+	TEST_CHECK(ask1(0x00044005U, 16U) == 16U && ask1(0x00040005U, 0U) == 32U);
+	TEST_CHECK(ask1(0x00044005U, 8U) == 32U && ask1(0x00048005U, 8U) == 32U);
+	TEST_CHECK(ask1(0x00044006U, 0U) == 0U && ask1(0x00040006U, 0U) == 1U);
+	TEST_CHECK(ask1(0x00048006U, 0U) == 0U && ask1(0x00040006U, 1U) == 0U);
+	TEST_CHECK(ask1(0x00044007U, 1U) == 1U && ask1(0x00040007U, 0U) == 2U);
+	TEST_CHECK(ask1(0x00048007U, 0U) == 0U && ask1(0x00040007U, 2U) == 0U);
+	TEST_CHECK(ask1(0x00040002U, 1U) == 1U && ask1(0x00040002U, 0U) == 0U);
+	TEST_CHECK(ask(0x0004400AU, 4U, v, v) == (OK | 16U) && v[1] == 2U);
+	TEST_CHECK(ask(0x0004800AU, 4U, v, v) == (OK | 16U) && v[3] == 2U);
+	memset(v, 0, sizeof(v));
+	TEST_CHECK(ask(0x0004000AU, 4U, v, v) == (OK | 16U) && v[0] == 1U && v[1] == 2U && v[2] == 1U && v[3] == 2U);
+	v[0] = 254U;
+	v[1] = 2U;
+	TEST_CHECK(ask(0x0004800BU, 4U, v, v) == (OK | 4U) && v[0] == 0U);
+	v[0] = 255U;
+	TEST_CHECK(ask(0x0004800BU, 4U, v, v) == (OK | 4U) && v[0] == 1U);
+	v[0] = 0U;
+	TEST_CHECK(ask(0x0004800BU, 3U, v, v) == (OK | 4U) && v[0] == 1U);
+	memcpy(p, mixed, sizeof(mixed));
+	wr(WRITE, LETTER);
+	TEST_CHECK(rd(READ) == LETTER && p[1] == BAD && p[4] == 4U && p[8] == 0U);
+}
+
+static void test_display(AthrillDeviceCreateArgs *create, AthrillDeviceConnectArgs *connect)
+{
+	AthrillDeviceTickResult tick;
+	uint32 v[2] = { 0U };
+
+	framebuffer_base = 0x10000000U;
+	TEST_CHECK(m->create(create, &dev) != 0);	/* overlaps the Arm */
+	framebuffer_base = 0x1C000000U;
+	clock_cells = 16U;
+	TEST_CHECK(m->create(create, &dev) == 0);
+	TEST_CHECK(m->connect(dev, connect) == 0 && m->reset(dev) == 0);
+	TEST_CHECK(ask(0x00040003U, 2U, v, v) == (OK | 8U) && v[0] == 1280U && v[1] == 720U);
+	TEST_CHECK(ask2(0x00040001U, 4096U, 0U) == 3686400U);
+	TEST_CHECK(m->tick(dev, 0U, &tick) == 0 && tick.contract == ATHRILL_DEVICE_TICK_NONE);
+	command("measure_clock uart", 0U, "frequency(22)=48000000");
+	command("measure_clock emmc", 0U, "frequency(47)=50000000");
+	m->destroy(dev);
+
+	screen_width = 8U;
+	TEST_CHECK(m->create(create, &dev) == 0);
+	TEST_CHECK(m->connect(dev, connect) == 0 && m->reset(dev) == 0);
+	test_frame_tags();
+	test_allocation();
+	TEST_CHECK(m->reset(dev) == 0 && ask1(0x00040005U, 0U) == 32U);
+	TEST_CHECK(ask2(0x00040001U, 4096U, 0U) == 192U);
+	m->destroy(dev);
+
+	vnc_port = "65536";
+	TEST_CHECK(m->create(create, &dev) == 0);
+	TEST_CHECK(m->connect(dev, connect) != 0);
+	m->destroy(dev);
+}
+
 int main(void)
 {
 	static AthrillDeviceTargetOps target;
@@ -224,6 +421,7 @@ int main(void)
 	target.memory_read = memory_read;
 	target.memory_write = memory_write;
 	target.irq_set = irq_set;
+	target.host_value = host_value;
 	node_ops.get_u32 = get_u32;
 	node_ops.get_property = get_property;
 	node.path = "/mailbox";
@@ -244,9 +442,11 @@ int main(void)
 	test_wrong_messages();
 	test_board();
 	test_clocks_and_power();
+	test_commands();
 	TEST_CHECK(m->reset(dev) == 0);
 	TEST_CHECK(ask2(0x00030030U, 6U, 9U) == 0U && ask2(0x00030002U, 3U, 0U) == 1000U);
 	m->destroy(dev);
+	test_display(&create, &connect);
 	printf("test_bcm2835_mailbox: PASS\n");
 	return 0;
 }
