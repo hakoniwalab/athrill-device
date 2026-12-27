@@ -502,6 +502,8 @@ static const char *const stm32_iwdg_compatibles[] = { "st,stm32-watchdog" };
 static const char *const shakti_uart_compatibles[] = { "openhwgroup,shakti-uart-v1" };
 /* Armv8-A (Raspberry Pi 4) */
 static const char *const pl011_uart_compatibles[] = { "arm,pl011" };
+static const char *const aux_compatibles[] = { "brcm,bcm2835-aux" };
+static const char *const bt_compatibles[] = { "brcm,bcm43438-bt" };
 static const char *const bcm2835_gpio_compatibles[] = { "brcm,bcm2711-gpio", "brcm,bcm2835-gpio" };
 static const char *const bcm2835_spi_compatibles[] = { "brcm,bcm2835-spi" };
 static const char *const bcm2835_pwm_compatibles[] = { "brcm,bcm2835-pwm" };
@@ -570,6 +572,8 @@ static const AthrillDeviceModelRegistration builtin_models[] = {
 	{ stm32_iwdg_compatibles, 1U, &athrill_device_stm32_iwdg_model },
 	{ shakti_uart_compatibles, 1U, &athrill_device_shakti_uart_model },
 	{ pl011_uart_compatibles, 1U, &athrill_device_pl011_uart_model },
+	{ aux_compatibles, 1U, &athrill_device_bcm2835_aux_model },
+	{ bt_compatibles, 1U, &athrill_device_bcm_bt_model },
 	{ virtio_net_compatibles, 1U, &athrill_device_virtio_net_model },
 	{ virtio_block_compatibles, 1U, &athrill_device_virtio_block_model },
 	{ bcm2835_gpio_compatibles, 2U, &athrill_device_bcm2835_gpio_model },
@@ -2512,6 +2516,7 @@ static int is_uart_controller(const NodeRecord *node)
 {
 	return node_has_compatible(node, "st,stm32-usart") ||
 		node_has_compatible(node, "st,stm32-uart") ||
+		node_has_compatible(node, "arm,pl011") ||
 		node_has_compatible(node, "athrill,test-uart-controller");
 }
 

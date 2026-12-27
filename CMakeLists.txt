@@ -45,6 +45,12 @@ add_library(athrill_device STATIC
   src/models/wdt_timer.c
   src/models/stm32_iwdg.c
   src/models/pl011_uart.c
+  src/models/bcm2835_aux.c
+  src/models/bcm_bt.c
+  src/models/bcm_bt_patch.c
+  src/models/h4.c
+  src/models/hci.c
+  src/models/hci_le.c
   src/models/ethernet_link.c
   src/models/virtio_mmio.c
   src/models/virtio_block.c
@@ -506,6 +512,14 @@ if(BUILD_TESTING)
   target_include_directories(test_pl011_uart PRIVATE src/models)
   target_link_libraries(test_pl011_uart PRIVATE athrill_device)
   add_test(NAME pl011-uart COMMAND test_pl011_uart)
+  foreach(model bcm2835_aux uart_flow bcm_bt bcm_bt_patch hci hci_init)
+    add_executable(test_${model} tests/test_${model}.c)
+    target_compile_definitions(test_${model} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+    target_include_directories(test_${model} PRIVATE src/models)
+    target_link_libraries(test_${model} PRIVATE athrill_device)
+    string(REPLACE "_" "-" name "${model}")
+    add_test(NAME ${name} COMMAND test_${model})
+  endforeach()
   add_executable(test_virtio_net tests/test_virtio_net.c)
   target_compile_definitions(test_virtio_net PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
   target_include_directories(test_virtio_net PRIVATE src/models src/net)
