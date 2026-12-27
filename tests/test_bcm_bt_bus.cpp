@@ -463,6 +463,30 @@ void connect()
 	}
 }
 
+// The same two connect three times with other data each time. The central ends the first and the last connection, the
+// peripheral the second one.
+void connect_again()
+{
+	for (const uint64_t cycle : {100U, 1000U, 5000U}) {
+		Air air(cycle, {300000000, 19200000});
+		Machine &a = *air.machines[0], &b = *air.machines[1];
+
+		for (unsigned i = 0; i < 3U; i++) {
+			const uint64_t begin = (20U + 700U * i) * MS;
+			const std::string number = std::to_string(i);
+
+			a.advertise(begin, 32, {'a'}, {});
+			b.connect(begin + 30 * MS, 0);
+			a.data(begin + 300 * MS, "a" + number);
+			b.data(begin + 300 * MS, "b" + number);
+			(i == 1U ? a : b).command(begin + 450 * MS, 0x0406, {0x40, 0, 0x13});
+		}
+		air.run(2100 * MS);
+		TEST_CHECK(a.story() == "C1 b0 D19 C1 b1 D22 C1 b2 D19 ");
+		TEST_CHECK(b.story() == "C0 a0 D22 C0 a1 D19 C0 a2 D22 ");
+	}
+}
+
 // The power of one ends: the other hears nothing any more, and both can connect again.
 void connection_power()
 {
@@ -533,7 +557,8 @@ int main(int argc, char **argv)
 {
 	const std::map<std::string, void (*)()> cases = {
 		{"find", find}, {"every-event", every_event}, {"cycles", cycles}, {"repeat", repeat}, {"power", power},
-		{"connect", connect}, {"connection-power", connection_power}, {"connection-repeat", connection_repeat}
+		{"connect", connect}, {"connect-again", connect_again}, {"connection-power", connection_power},
+		{"connection-repeat", connection_repeat}
 	};
 
 	TEST_CHECK(argc == 3 && cases.count(argv[2]) == 1U);
