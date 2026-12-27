@@ -290,7 +290,7 @@ static AthrillDeviceBusFrame frame_of(uint32 id, std_bool extended, const void *
 	memset(&frame, 0, sizeof(frame));
 	frame.as.can.id = id;
 	frame.as.can.extended = extended ? 1U : 0U;
-	frame.as.can.length = size;
+	frame.as.can.length = 0U;			/* only of a remote frame (athrill_device_bus.h) */
 	frame.data = data;
 	frame.size = size;
 	return frame;

@@ -301,7 +301,7 @@ static AthrillDeviceBusFrame frame_of(const Transmit *t, uint8_t *data)
 	frame.as.can.extended = ((word[0] & ID_EXTENDED) != 0U) ? 1U : 0U;
 	frame.as.can.id = word[0] >> (frame.as.can.extended ? 3U : 21U);
 	frame.as.can.remote = ((word[0] & ID_REMOTE) != 0U) ? 1U : 0U;
-	frame.as.can.length = length;
+	frame.as.can.length = frame.as.can.remote ? length : 0U;
 	frame.as.can.single_shot = t->single_shot ? 1U : 0U;
 	frame.data = data;
 	frame.size = frame.as.can.remote ? 0U : length;

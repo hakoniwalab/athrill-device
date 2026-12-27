@@ -278,7 +278,7 @@ if(BUILD_TESTING)
       add_dependencies(test_stm32_${_model}_bus athrill_device_bus)
     endforeach()
     foreach(_test IN ITEMS bxcan:two bxcan:same-machine bxcan:late bxcan:mcp2515 bxcan:repeat
-                           fdcan:two fdcan:same-machine fdcan:bxcan fdcan:repeat)
+                           fdcan:two fdcan:same-machine fdcan:bxcan fdcan:mcp2515 fdcan:repeat)
       string(REPLACE ":" ";" _parts ${_test})
       list(GET _parts 0 _model)
       list(GET _parts 1 _case)

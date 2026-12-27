@@ -283,6 +283,19 @@ struct Line {
 	}
 };
 
+// The MCP2515, over its SPI commands (DS20001801J, chapter 12)
+uint8_t spi(Device &chip, std::vector<uint8_t> bytes)
+{
+	uint8_t last = 0;
+
+	chip.model->spi->set_chip_select(chip.instance, TRUE);
+	for (const uint8_t byte : bytes) {
+		last = chip.model->spi->exchange_byte(chip.instance, byte);
+	}
+	chip.model->spi->set_chip_select(chip.instance, FALSE);
+	return last;
+}
+
 std::string text(const Device &can)
 {
 	std::string all;

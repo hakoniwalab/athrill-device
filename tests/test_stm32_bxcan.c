@@ -259,7 +259,7 @@ static void receive(Can *can, uint32 identifier, uint32 size)
 	frame.as.can.extended = ((identifier & 4U) != 0U) ? 1U : 0U;
 	frame.as.can.id = frame.as.can.extended ? (identifier >> 3) : (identifier >> 21);
 	frame.as.can.remote = ((identifier & REMOTE) != 0U) ? 1U : 0U;
-	frame.as.can.length = size;
+	frame.as.can.length = frame.as.can.remote ? size : 0U;
 	frame.as.can.fd = next_is_fd;
 	frame.data = data;
 	frame.size = frame.as.can.remote ? 0U : size;

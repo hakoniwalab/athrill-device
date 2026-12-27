@@ -8,6 +8,7 @@
 extern "C" {
 extern const AthrillDeviceModelOps athrill_device_stm32_bxcan_model;
 extern const AthrillDeviceModelOps athrill_device_stm32_fdcan_model;
+extern const AthrillDeviceModelOps athrill_device_mcp2515_model;
 }
 
 namespace {
@@ -186,6 +187,29 @@ void bxcan()
 	TEST_CHECK(rd(h7, TXBTO) == 1U && rd(h7, ECR) == 0U && (rd(f7, 0x08) & 2U) != 0U && rd(f7, 0x18) == 0U);
 }
 
+// The controller at a Linux machine, from its registers
+void mcp2515()
+{
+	Line line(50, 2);
+	Device &h7 = line.machine(H7).add(athrill_device_stm32_fdcan_model, FDCAN1);
+	Device &chip = line.machine(1000000000).add(athrill_device_mcp2515_model, 1);
+
+	prepare(h7);
+	h7.to_send = {{100000, standard(0x7FF), "12345678"}};
+	chip.machine->plan[0] = [&] {
+		spi(chip, {2, 0x28, 1, 0xB5, 0});		// 500 kbit/s
+		spi(chip, {2, 0x60, 0x60});			// takes all
+		spi(chip, {2, 0x0F, 0});
+	};
+	chip.machine->plan[1000000] = [&] {
+		spi(chip, {2, 0x31, 0x24, 0x60, 0, 0, 3, 'm', 'c', 'p'});	// 0x123
+		spi(chip, {0x81});
+	};
+	line.run(5000);
+	TEST_CHECK(h7.seen.size() == 1U && h7.seen[0].identifier == standard(0x123) && h7.seen[0].data == "mcp");
+	TEST_CHECK((spi(chip, {3, 0x2C, 0}) & 1U) != 0U && spi(chip, {3, 0x65, 0}) == 8U && rd(h7, ECR) == 0U);
+}
+
 // Three senders at once. Ten runs give one record, whichever machine the host runs first.
 std::vector<std::vector<Frame>> traffic(bool backwards, uint64_t cycle)
 {
@@ -235,7 +259,7 @@ void repeat()
 int main(int argc, char **argv)
 {
 	const std::map<std::string, void (*)()> cases = {
-		{"two", two}, {"same-machine", same_machine}, {"bxcan", bxcan}, {"repeat", repeat}};
+		{"two", two}, {"same-machine", same_machine}, {"bxcan", bxcan}, {"mcp2515", mcp2515}, {"repeat", repeat}};
 
 	return run_case(argc, argv, "test_stm32_fdcan_bus", cases);
 }

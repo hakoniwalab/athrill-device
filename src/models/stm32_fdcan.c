@@ -511,6 +511,7 @@ static AthrillDeviceBusFrame frame_of(const Fdcan *c, const Transmit *t)
 {
 	const uint32 id = t->head[0] & 0x1FFFFFFFU;
 	AthrillDeviceBusFrame frame;
+	uint32 length;
 
 	memset(&frame, 0, sizeof(frame));
 	frame.as.can.extended = ((t->head[0] & ELEMENT_EXTENDED) != 0U) ? 1U : 0U;
@@ -519,10 +520,11 @@ static AthrillDeviceBusFrame frame_of(const Fdcan *c, const Transmit *t)
 	frame.as.can.fd = sends_fd(c, t) ? 1U : 0U;
 	frame.as.can.bit_rate_switch = (frame.as.can.fd && ((t->head[1] & ELEMENT_BRS) != 0U) &&
 		((value_of(c, FDCAN_CCCR) & CCCR_BRSE) != 0U)) ? 1U : 0U;
-	frame.as.can.length = athrill_can_length((uint8_t)((t->head[1] >> ELEMENT_DLC_SHIFT) & 0xFU), frame.as.can.fd);
+	length = athrill_can_length((uint8_t)((t->head[1] >> ELEMENT_DLC_SHIFT) & 0xFU), frame.as.can.fd);
+	frame.as.can.length = frame.as.can.remote ? length : 0U;
 	frame.as.can.single_shot = t->single_shot ? 1U : 0U;
 	frame.data = t->data;
-	frame.size = frame.as.can.remote ? 0U : frame.as.can.length;
+	frame.size = frame.as.can.remote ? 0U : length;
 	return frame;
 }
 
@@ -989,6 +991,7 @@ static void accept_frame(Fdcan *c, const AthrillDeviceBusFrame *frame, uint64 be
 		value_of(c, FDCAN_XIDAM), value_of(c, FDCAN_NDAT1) | ((uint64)value_of(c, FDCAN_NDAT2) << 32U) };
 	const AthrillDeviceBusCan *can = &frame->as.can;
 	Stm32FdcanMatch match;
+	const uint32 length = can->remote ? can->length : frame->size;
 	uint32 second, stored = 0U;
 
 	if (stm32_fdcan_filter(ram_read, c, &filters, can->id, can->extended, can->remote, &match) != 0) {
@@ -996,7 +999,7 @@ static void accept_frame(Fdcan *c, const AthrillDeviceBusFrame *frame, uint64 be
 		return;
 	}
 	second = (match.matched ? (match.index << 24U) : ELEMENT_NON_MATCHING) | (can->fd ? ELEMENT_FD : 0U) |
-		(can->bit_rate_switch ? ELEMENT_BRS : 0U) | ((uint32)athrill_can_dlc(can->length) << ELEMENT_DLC_SHIFT) |
+		(can->bit_rate_switch ? ELEMENT_BRS : 0U) | ((uint32)athrill_can_dlc(length) << ELEMENT_DLC_SHIFT) |
 		(uint32)(timestamp_at(c, begin) & 0xFFFFU);
 	if (match.action == FDCAN_TO_BUFFER) {
 		store_in_buffer(c, &match, frame, second);
