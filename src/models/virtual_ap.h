@@ -1,0 +1,21 @@
+/* SPDX-License-Identifier: MIT */
+#ifndef VIRTUAL_AP_H
+#define VIRTUAL_AP_H
+
+#include "athrill_device_if.h"
+
+typedef struct {
+	uint8 ssid[32];
+	uint8 length;
+	uint8 bssid[6];
+	uint8 channel;
+	int16_t signal;
+	uint8 rates[12];
+	uint8 elements[64];
+	uint8 element_size;
+} VirtualAp;
+
+sint32 virtual_ap_init(VirtualAp *ap, const uint8 *ssid, uint32 length);
+std_bool virtual_ap_matches(const VirtualAp *ap, const uint8 *ssid, uint32 length);
+
+#endif

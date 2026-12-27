@@ -3,8 +3,21 @@
 #define BRCM_FMAC_H
 
 #include "bcdc.h"
+#include "brcm_events.h"
 
 typedef struct {
+	uint16 sync;
+	uint32 result_ms;
+	uint32 end_ms;
+	uint64 start;
+	std_bool running;
+	std_bool started;
+	std_bool aborted;
+} BrcmScan;
+
+typedef struct {
+	VirtualAp ap;
+	BrcmScan scan;
 	uint8 mac[6];
 	uint8 events[27];
 	uint8 country[12];
@@ -35,6 +48,7 @@ typedef struct {
 } BrcmFmac;
 
 void brcm_fmac_reset(BrcmFmac *fmac, const uint8 *address);
+uint64 brcm_fmac_tick(BrcmFmac *fmac, Sdpcm *port, uint64 now, uint64 hz);
 sint32 brcm_fmac_request(void *context, const BcdcRequest *request, uint8 *answer, uint32 *size);
 
 #endif

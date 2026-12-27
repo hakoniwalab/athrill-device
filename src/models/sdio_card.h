@@ -19,6 +19,9 @@ typedef struct {
 typedef void (*SdioIrq)(void *context, std_bool level);
 
 typedef struct {
+	const AthrillDeviceResourceOps *resources;
+	void *context;
+	uint64 hz;
 	SdioIrq irq;
 	void *irq_context;
 	SdioTransfer transfer;

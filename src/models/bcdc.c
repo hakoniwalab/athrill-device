@@ -32,14 +32,12 @@ uint32 bcdc_exchange(const uint8 *data, uint32 size, uint8 *reply, uint32 capaci
 	};
 	uint32 output = 0;
 	sint32 status = -2;
-	/* Large queries advertise the result capacity, but the host only
-	 * transmits the first part of the input buffer. */
-	if (!request.set && request.size <= capacity - BCDC_HEADER &&
-	    request.size > size - BCDC_HEADER && size >= 1500) {
-		request.size = size - BCDC_HEADER;
-	}
-	if (request.size <= size - BCDC_HEADER && request.size <= capacity - BCDC_HEADER) {
-		output = request.size;
+	uint32 arrived = size - BCDC_HEADER;
+	if (request.set ? request.size <= arrived : request.size <= capacity - BCDC_HEADER) {
+		if (!request.set) {
+			output = request.size;
+			request.size = arrived;
+		}
 		memset(reply + BCDC_HEADER, 0, output);
 		status = handler(context, &request, reply + BCDC_HEADER, &output);
 	}

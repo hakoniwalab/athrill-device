@@ -107,6 +107,13 @@ int main(void)
 	TEST_CHECK(bcdc_exchange(large, sizeof(large), response, sizeof(response),
 	                         brcm_fmac_request, &fmac) == 64);
 	TEST_CHECK(response[16] == 11 && response[20] == 1 && response[21] == 0x10);
+	TEST_CHECK(bcdc_exchange(large, 26, response, sizeof(response),
+	                         brcm_fmac_request, &fmac) == 64);
+	TEST_CHECK(response[16] == 11 && response[60] == 11);
+	TEST_CHECK(bcdc_exchange(large, 25, response, sizeof(response),
+	                         brcm_fmac_request, &fmac) == 16 && (response[8] & 1));
+	TEST_CHECK(bcdc_exchange(large, 26, response, 64,
+	                         brcm_fmac_request, &fmac) == 16 && (response[8] & 1));
 	large[8] = 2;
 	TEST_CHECK(bcdc_exchange(large, sizeof(large), response, sizeof(response),
 	                         brcm_fmac_request, &fmac) == 16 && (response[8] & 1));

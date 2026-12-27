@@ -3,6 +3,7 @@
  */
 #include "sdio_card.h"
 #include "models.h"
+#include "tick_request.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -30,12 +31,21 @@ static void update_irq(SdioCard *card)
 	}
 }
 
+static void reset_fmac(SdioCard *card)
+{
+	VirtualAp ap = card->fmac.ap;
+	brcm_fmac_reset(&card->fmac, card->address);
+	if (ap.length) {
+		card->fmac.ap = ap;
+	}
+}
+
 static void update_ready(SdioCard *card)
 {
 	uint8 ready = card->cccr[2] & (card->chip.boot.ready ? 6 : 2);
 	if ((ready ^ card->cccr[3]) & 4) {
 		sdpcm_reset(&card->port);
-		brcm_fmac_reset(&card->fmac, card->address);
+		reset_fmac(card);
 		if (ready & 4) {
 			card->chip.host_mailbox = (4U << 16) | 8U;
 			card->chip.status |= 0x80;
@@ -70,9 +80,13 @@ void sdio_card_reset(SdioCard *card)
 	if (!memcmp(address, (uint8[6]){0}, 6)) {
 		memcpy(address, default_address, sizeof(address));
 	}
-	memset(card, 0, sizeof(*card));
+	card->transfer = (SdioTransfer){0};
+	memset(card->cccr, 0, sizeof(card->cccr));
+	memset(card->block_size, 0, sizeof(card->block_size));
+	card->selected = FALSE;
+	card->card_control = 0;
 	memcpy(card->address, address, sizeof(address));
-	brcm_fmac_reset(&card->fmac, address);
+	reset_fmac(card);
 	brcm_backplane_reset(&card->chip);
 	sdpcm_reset(&card->port);
 	sdio_card_irq(card, irq, context);
@@ -242,7 +256,11 @@ static uint32 extended(SdioCard *card, uint32 arg)
 static sint32 packet_port(SdioCard *card, uint8 *to, const uint8 *from, uint32 size)
 {
 	if (to) {
+		uint32 count = card->port.count;
 		sdpcm_read(&card->port, to, size);
+		if (card->fmac.scan.running && card->port.count < count) {
+			athrill_model_request_tick(card->resources, card->context);
+		}
 		return 0;
 	}
 	SdpcmPacket packet;
@@ -258,6 +276,9 @@ static sint32 packet_port(SdioCard *card, uint8 *to, const uint8 *from, uint32 s
 		return -1;
 	}
 	card->chip.status |= 0x40;
+	if (card->fmac.scan.running) {
+		athrill_model_request_tick(card->resources, card->context);
+	}
 	return 0;
 }
 
@@ -393,6 +414,20 @@ static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 		return -1;
 	}
 	const AthrillDeviceNode *node = args->node;
+	if (!args->target_ops || !args->target_ops->time_frequency_hz ||
+	    !(card->hz = args->target_ops->time_frequency_hz(args->target))) {
+		free(card);
+		return -1;
+	}
+	const void *ssid;
+	uint32 length;
+	if (node->ops->get_property(node->context, "athrill,ssid", &ssid, &length) == 0) {
+		if (length < 2 || length > 33 || ((const uint8 *)ssid)[length - 1] ||
+		    memchr(ssid, 0, length - 1) || virtual_ap_init(&card->fmac.ap, ssid, length - 1)) {
+			free(card);
+			return -1;
+		}
+	}
 	const void *address;
 	uint32 size;
 	if (node->ops->get_property(node->context, "local-mac-address", &address, &size) == 0) {
@@ -408,7 +443,23 @@ static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 
 static sint32 connect(void *instance, const AthrillDeviceConnectArgs *args)
 {
+	SdioCard *card = instance;
+	card->resources = args->resources;
+	card->context = args->context;
 	return args->resources->sd_card_provide(args->context, &sdio_card_ops, instance);
+}
+
+static sint32 tick(void *instance, uint64 now, AthrillDeviceTickResult *result)
+{
+	SdioCard *card = instance;
+	uint32 count = card->port.count;
+	result->contract = ATHRILL_DEVICE_TICK_DEADLINE;
+	result->next_event_interval = brcm_fmac_tick(&card->fmac, &card->port, now, card->hz);
+	if (card->port.count != count) {
+		card->chip.status |= 0x40;
+		update_irq(card);
+	}
+	return 0;
 }
 
 static sint32 reset(void *instance)
@@ -420,5 +471,5 @@ static sint32 reset(void *instance)
 const AthrillDeviceModelOps athrill_device_sdio_card_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "sdio-card", "1", NULL,
-	create, free, NULL, NULL, NULL, NULL, connect, reset, NULL
+	create, free, NULL, NULL, NULL, NULL, connect, reset, tick
 };
