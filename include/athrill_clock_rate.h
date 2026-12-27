@@ -57,6 +57,12 @@ static inline uint64_t athrill_clock_at_time_up(AthrillClockRate rate, AthrillSi
 	return athrill_clock_at_units_up(rate, time.ns, ATHRILL_NS_PER_SECOND);
 }
 
+/* The last clock that does not begin after a time */
+static inline uint64_t athrill_clock_at_time(AthrillClockRate rate, AthrillSimTime time)
+{
+	return athrill_clock_at_units_up(rate, time.ns + 1U, ATHRILL_NS_PER_SECOND) - 1U;
+}
+
 /* The same in microseconds and milliseconds */
 static inline uint64_t athrill_clock_to_usec(AthrillClockRate rate, uint64_t clock)
 {

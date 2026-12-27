@@ -114,7 +114,8 @@ bool Reader::read_kind(const yaml_node_t *value, AthrillDeviceBusKind &kind) con
 		return true;
 	}
 	if (name == "can") {
-		return fail(value, "a bus of type " + name + " is not built yet");
+		kind = ATHRILL_DEVICE_BUS_CAN;
+		return true;
 	}
 	return fail(value, "type needs serial, ethernet or can");
 }
@@ -133,6 +134,9 @@ bool Reader::read_entry(const std::string &key, const yaml_node_t *value, BusCon
 	}
 	if (key == "delay_us") {
 		return read_number(key, value, 0U, bus.delay_us);
+	}
+	if (key == "bits_per_second") {
+		return read_number(key, value, 1U, bus.bits_per_second);
 	}
 	if (key == "speed_mbps") {
 		return read_number(key, value, 1U, bus.speed_mbps);
@@ -159,6 +163,9 @@ bool Reader::read_bus(yaml_node_t *mapping, BusConfig &bus)
 	}
 	if (keys.count("name") == 0U || keys.count("type") == 0U) {
 		return fail(mapping, "a bus needs name and type");
+	}
+	if (keys.count("bits_per_second") != 0U && bus.kind != ATHRILL_DEVICE_BUS_CAN) {
+		return fail(mapping, "bus " + bus.name + ": bits_per_second is for can only");
 	}
 	if (keys.count("speed_mbps") != 0U && bus.kind != ATHRILL_DEVICE_BUS_ETHERNET) {
 		return fail(mapping, "bus " + bus.name + ": speed_mbps is for ethernet only");

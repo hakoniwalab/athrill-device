@@ -1,0 +1,20 @@
+/* SPDX-License-Identifier: MIT */
+/*
+ * Pixhawk 4 with the bxCAN model on CAN1 and CAN2, in place of the register blocks (docs/design/stm32-bxcan.md).
+ * An overlay on the committed pixhawk4.dtb. For a bus between machines, add athrill,bus to a node.
+ */
+/ {
+	soc {
+		can@40006400 {
+			compatible = "st,stm32-bxcan";
+			/delete-property/ athrill,read-follow;
+			/delete-property/ athrill,read-set;
+		};
+		can@40006800 {
+			compatible = "st,stm32-bxcan";
+			master-can-reg = <0x40006400>;	/* CAN1 has the filters */
+			/delete-property/ athrill,read-follow;
+			/delete-property/ athrill,read-set;
+		};
+	};
+};

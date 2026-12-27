@@ -99,6 +99,29 @@ the SD card below SDMMC2, and eight ordered PWM references to TIM1, TIM4, and
 TIM5. Record mounting orientation and interrupt GPIOs on the corresponding
 chip nodes, not on the bus.
 
+For the MCP2515, use the SPI child at the chip select connected to the device. For example, on the Zero 2 W
+the second entry in `cs-gpios` is GPIO 7. GPIO 24 carries INT. The clock has no argument cells.
+
+```dts
+can_osc: can-osc {
+    compatible = "fixed-clock";
+    #clock-cells = <0>;
+    clock-frequency = <16000000>;
+};
+
+&spi0 {
+    cs-gpios = <&gpio 8 1>, <&gpio 7 1>;
+    mcp2515@1 {
+        compatible = "microchip,mcp2515";
+        reg = <1>;
+        spi-max-frequency = <10000000>;
+        clocks = <&can_osc>;
+        int-gpios = <&gpio 24 1>;
+        athrill,bus = "can1";
+    };
+};
+```
+
 The loader ignores disabled nodes and nodes without a `compatible` property.
 It also knows a limited set of structural compatibles and target-owned Arm
 architectural nodes. If an enabled topology-only node has another compatible,
@@ -187,7 +210,7 @@ not board interfaces.
 | Register blocks (start-up registers whose read rules are in the DTS) | `athrill,register-block`; `st,stm32f4-rcc`; `st,stm32h7-rcc`; `st,stm32h7-pwr`; `st,stm32-flash-controller`; `st,stm32f7-flash-controller`; `st,stm32h7-flash-controller`; `zephyr,flash-controller`; `st,stm32-rtc`; `st,stm32-adc`; `st,stm32f4-adc`; `st,stm32-rng`; `zephyr,entropy`; `st,stm32-otgfs`; `st,stm32-watchdog`; `zephyr,crc`; `openhwgroup,erbium-mram-controller` |
 | RISC-V (Erbium) on-chip models | `riscv,machine-timer`; `openhwgroup,shakti-uart-v1` |
 | Armv8-A on-chip models | `arm,pl011`; `brcm,bcm2711-gpio` and `brcm,bcm2835-gpio` (functions and levels of the pins, and events where the node has `interrupts`; no pull resistors); `brcm,bcm2835-spi` (SPI 0; chips selected by `cs-gpios`; DMA where the node has `dmas`); `brcm,bcm2835-i2c`; `brcm,bcm2835-pwm` with its clock (mark-space mode only; its outputs reach the pins through the GPIO node's `athrill,alternate-gpios`); `brcm,bcm2835-dma` (no 2D mode); `brcm,bcm2835-sdhost` with a `zephyr,sdmmc-disk` below it; `brcm,bcm2835-usb` (DWC2 host with [optional USB input](#raspberry-pi-usb)); `brcm,bcm2835-mbox` (the properties that the Raspberry Pi's firmware gives: the board, clocks, power, and the GPIO expander, `vcgencmd` and an [optional display](#raspberry-pi-mailbox)); `brcm,bcm2835-pm` (the watchdog, which restarts the computer and switches it off); `virtio,mmio` (a network card, whatever the board: [its cable](configuration.md#network-card)) |
-| Off-chip chip models | `invensense,icm20689`; `invensense,icm42688`; `invensense,icm4268x`; `bosch,bma280` (BMI055 accelerometer); `bosch,bmg160` (BMI055 gyroscope); `infineon,fm25xxx`; `ramtron,fm25v02a`; `isentek,ist8310`; `meas,ms5611`; `u-blox,m8`; `zephyr,sdmmc-disk` ([image settings](configuration.md#sd-card)); `wiznet,w5500` (an Ethernet chip on SPI, as a network card without the chip's own TCP/IP: [its cable](configuration.md#network-card)); `microchip,mcp3204` (its `value-source` gives the voltages, `athrill,vref-microvolt` the reference); `athrill,raspimouse-pulse-counter` (counts the edges of `pulse-gpios`) |
+| Off-chip chip models | `invensense,icm20689`; `invensense,icm42688`; `invensense,icm4268x`; `bosch,bma280` (BMI055 accelerometer); `bosch,bmg160` (BMI055 gyroscope); `infineon,fm25xxx`; `ramtron,fm25v02a`; `isentek,ist8310`; `meas,ms5611`; `u-blox,m8`; `zephyr,sdmmc-disk` ([image settings](configuration.md#sd-card)); `wiznet,w5500` (an Ethernet chip on SPI, as a network card without the chip's own TCP/IP: [its cable](configuration.md#network-card)); `microchip,mcp2515` ([CAN](configuration.md#can)); `microchip,mcp3204` (its `value-source` gives the voltages, `athrill,vref-microvolt` the reference); `athrill,raspimouse-pulse-counter` (counts the edges of `pulse-gpios`) |
 | Virtual disk | `athrill,virtio-block` with `virtio,mmio` as the second compatible ([image settings](configuration.md#virtual-disk)) |
 | Value sources and sinks | `athrill,bench-sensor-source`; `athrill,pwm-actuator-map`; `athrill,raspimouse-light-sensors` (the voltages of the Raspberry Pi Mouse's distance sensors: fixed by the node, or from the analog inputs of its `value-source`) |
 | Plugin (not built in) | `hakoniwa,sensor-device` (STM32 boards) and `hakoniwa,sensor-registers` (Erbium), from the `board/common/` library (`libhako_sensor_device`) |

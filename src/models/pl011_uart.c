@@ -748,7 +748,8 @@ static sint32 connect_bus(Pl011 *u, const AthrillDeviceConnectArgs *args)
 {
 	sint32 connected;
 
-	if ((args->resources->struct_size < sizeof(AthrillDeviceResourceOps)) || (args->resources->bus_connect == NULL)) {
+	if ((args->resources->struct_size < offsetof(AthrillDeviceResourceOps, get_fixed_clock) +
+	     sizeof(args->resources->get_fixed_clock)) || (args->resources->bus_connect == NULL)) {
 		return 0;
 	}
 	connected = args->resources->bus_connect(args->context, ATHRILL_DEVICE_BUS_SERIAL, &bus_listener, u);
@@ -800,7 +801,9 @@ static sint32 pl011_connect(void *instance, const AthrillDeviceConnectArgs *args
 		u->flow.set_cts = set_cts;
 		u->child_ops->bind(u->child, &u->flow);
 	}
-	if (u->private_uart || u->on_bus || (args->resources->struct_size < sizeof(AthrillDeviceResourceOps))) {
+	if (u->private_uart || u->on_bus ||
+	    (args->resources->struct_size < offsetof(AthrillDeviceResourceOps, console_listen) +
+	     sizeof(args->resources->console_listen))) {
 		return 0;
 	}
 	if ((args->resources->console_listen != NULL) &&
