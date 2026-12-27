@@ -31,20 +31,14 @@ the in-process sensor host (`docs/sensor-host.md`): `icm20689`, `bmi055` (shared
 
 ## Board voltages (STM32 ADC)
 
-To simulate the 5 V supply, the 3.3 V sensor rail and battery 1, include
-`pixhawk4-adc.dtsi` after any Pixhawk 4 Hakoniwa DTS in your own board file.
-
-```dts
-#include "pixhawk4-hakoniwa-dshot.dts"
-#include "pixhawk4-adc.dtsi"
-```
+The board simulates the 5 V supply, the 3.3 V sensor rail and battery 1.
 
 PX4 v1.17.0 reads the rails on ADC1 channels 10 and 11 and battery voltage
-and current on channels 0 and 1. The battery uses the aircraft's motor state
-with a 16 V fallback and 0.5 A for the electronics. Battery 2 (2 and 3),
-RSSI (8) and the spare inputs (4 and 14) read zero.
+and current on channels 0 and 1. The battery gives 16 V and 0.5 A for
+the electronics. The Hakoniwa DTS files use the aircraft's motor state for it.
+Battery 2 (2 and 3), RSSI (8) and the spare inputs (4 and 14) read zero.
 
-The file also holds the overcurrent signals of the two 5 V power switches
+The board also holds the overcurrent signals of the two 5 V power switches
 (PE15 and PF13, active low) high, which means no fault.
 
 These satisfy PX4's power check (4.7 V to 5.4 V, no overcurrent). Enable it by
@@ -66,11 +60,11 @@ ArduPilot reads the ADC by DMA, which this model does not support.
 The checked-in blobs have SHA-256:
 
 ```text
-8f74cfa490e65ea82cfa160cf61a5a9fca7853b2b6ad7f9c1ef57c54698f75b4  pixhawk4.dtb
-2c0dfcc6102752ba0b0c7c0f53d1653ce0b8ecdc8b395c8aecd79b9be21a5f18  pixhawk4-hakoniwa.dtb
-136059ed6dbb3ae74a9444044cd196e547678b17f6bdcc3ca63a035596957838  pixhawk4-hakoniwa-dshot.dtb
-9f90732e622c208d03eccaff354ad554ff4196df76c9d2c4a5cd1ca38a48179d  pixhawk4-hakoniwa-dshot-asset.dtb
-2b3e5a66cafdf242f7e7051f8ad04f2367dabc11ec056f223323be2bc8ab22e4  pixhawk4-hakoniwa-dshot-sensors.dtb
+eeffa743c4bfee5ad42ead23036aa3553f1a7b23beea0b2281b4a833910477ea  pixhawk4.dtb
+2ae66bea307a06767a451f180dd86d0abdb42e30e529568f9b6e1b1a9843c9ff  pixhawk4-hakoniwa.dtb
+3dd183d797c9a83e0b1f26fd6f9410834cd9958922a4e5069740b930bab97dff  pixhawk4-hakoniwa-dshot.dtb
+7484c9c34400f97c2a986cb9d5918646de837d3dda0527a5898a8a9dd51285b6  pixhawk4-hakoniwa-dshot-asset.dtb
+59222ceb9f56b0a51e0c873e86f78e855e1246b9514aeb46c25459b187a8b5f2  pixhawk4-hakoniwa-dshot-sensors.dtb
 ```
 
 It was made with GNU cpp and dtc 1.7.x from a Linux container (Ubuntu

@@ -225,22 +225,16 @@ interrupt status and time-resolved data/FIFO behavior where applicable:
 
 ## Board voltages (STM32 ADC)
 
-Include `pixhawk6x-adc.dtsi` after any Pixhawk 6X Hakoniwa DTS, including
-revisions 6 and 8. PX4 v1.17.0 reads the 5 V supply on ADC1 channel 5 and
+The board, including revisions 6 and 8, simulates the 5 V supply and the
+3.3 V sensor rails. PX4 v1.17.0 reads the 5 V supply on ADC1 channel 5 and
 the four 3.3 V sensor rails on channels 16, 18, 9 and 6. It also samples
 channels 12 and 13 (6.6 V and 3.3 V inputs) but uses neither in
 `system_power`, so they read zero. ADC3 still identifies the board.
 
-PX4 uses digital battery monitors on the 6X. Add `pixhawk6x-ina228.dtsi`
-for battery 1.
+PX4 uses digital battery monitors on the 6X. For battery 1 add the
+[INA228](#ina228-on-power-port-1).
 
-```dts
-#include "pixhawk6x-hakoniwa-dshot.dts"
-#include "pixhawk6x-adc.dtsi"
-#include "pixhawk6x-ina228.dtsi"
-```
-
-The file also holds the overcurrent signals of the two 5 V power switches
+The board also holds the overcurrent signals of the two 5 V power switches
 (PE15 and PF13, active low) high, which means no fault.
 
 These satisfy PX4's power check (4.7 V to 5.4 V, no overcurrent). Enable it by

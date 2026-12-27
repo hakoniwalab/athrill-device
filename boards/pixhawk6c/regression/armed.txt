@@ -56,15 +56,23 @@
 # shorter, and the first boot saves the parameters before the gyro offsets are
 # set, so the seeds and the run change. Two runs, each with its own first boot,
 # gave identical values ("armed and took off"); the tick order is unchanged.
+# Re-recorded 2026-12-27 (instructions, console, traces, F-RAM and SD card
+# after the run) with the STM32 ADC and the overcurrent signals of the 5 V
+# power switches (#118): PX4 reads 5 V and battery 1 instead of 0 V. With the
+# previous DTB the same athrill3 gives the old values. The instruction count
+# falls by 3 % because PX4 now stays on its first IMU (BMI055, 667 Hz). Before,
+# it changed to the second (ICM-42688-P, 800 Hz) 15.7 s after the start. Both
+# IMUs are healthy in both runs. The seeds and the tick order are unchanged.
+# Two runs gave identical values ("armed and took off").
 seed_sha256 fram.bin b9eaa6eecd2bfde2959ace670ee9e9692d747f931affa545b8d69d3adc440595
 seed_sha256 sd.img 71ab3b5d0fea718bfb2c5c0a7a87c64797570715df48a703fde3088161c89cf4
 firmware_sha256 e192cd7937ae03252969b12f9339c9a7af2dd4725189235119ed2ddc4c2bd2c4
-instructions 5334237474
-sha256 console.raw 0f2f24289033a5749ae6612462f4a06de1470cf6da4a3cf34bb824c3a4dcb4e9
-sha256 pwm.trace 4eb476400c37f6ed71ac33841897f6d93b917d89715dd551234a659872de5dea
-sha256 sensor-device.trace 609e200a56f9869990b592b5e3d9fc6c339c016a8fbe082ca5605d60409bec4e
-sha256 fram.bin 3e17fea8126db450e229aec074eb20a7d88e864d8c9c48747f2c1d6fea603723
-sha256 sd.img 308f0c5409620de13a1ab51991e85234d2db6ec0eaaa96ee805f714366a189c5
+instructions 5177630499
+sha256 console.raw 439193b9de9af6df480ad0e70a8ebd1d6265d6a550c6dcb930e6e10b8be98222
+sha256 pwm.trace d8ad4b71c6bbbd857aeb4f42bf67b73f915380340507b07ef7c8c99b556c0aae
+sha256 sensor-device.trace 67118f8bdbb97e8f8c3ae90f7a5dd96d68fd703368e0092572694a942dbd8306
+sha256 fram.bin 4c4026d0a1aafc34308c7a99aa5948850b63e7a9fa09654d632e46912e2df7af
+sha256 sd.img 1378e3681cac9aecbce6b064ca6f2cd6d6599948c985bb754e0274f8617218fd
 # tick: the order the devices are ticked in (target TARGET_TICK lines, with
 # "devicetree" replaced by athrill-device's DEVICE_TICK lines); recorded
 # 2026-11-08 with athrill-target-stm32 0050bb4 + the tick-order log.

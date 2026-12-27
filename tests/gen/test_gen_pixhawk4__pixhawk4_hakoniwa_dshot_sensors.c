@@ -434,7 +434,9 @@ static const char *const target_compatibles[] = {
 	"athrill,bench-sensor-source",
 	"athrill,dshot-esc",
 	"athrill,esc-fault-schedule",
+	"athrill,gpio-high",
 	"athrill,register-block",
+	"athrill,stm32f7-adc",
 	"bosch,bma280",
 	"bosch,bmg160",
 	"fixed-layout",
@@ -1728,7 +1730,7 @@ static int case_pixhawk4__pixhawk4_hakoniwa_dshot_sensors__root__ADV_DT_002_T1(v
 {
 	uint32 index;
 	CHECK(build_board() == 0);
-	CHECK(count_lines(captured_stderr, "DEVICE_MODEL path=") == 82U);
+	CHECK(count_lines(captured_stderr, "DEVICE_MODEL path=") == 83U);
 	CHECK(count_model_path(captured_stderr, "/") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc/timers@40000000") == 1U);
@@ -1810,6 +1812,7 @@ static int case_pixhawk4__pixhawk4_hakoniwa_dshot_sensors__root__ADV_DT_002_T1(v
 	CHECK(count_model_path(captured_stderr, "/sensor-device/barometer") == 1U);
 	CHECK(count_model_path(captured_stderr, "/sensor-device/magnetometer") == 1U);
 	CHECK(count_model_path(captured_stderr, "/sensor-device/gps1") == 1U);
+	CHECK(count_model_path(captured_stderr, "/power-switches-ok") == 1U);
 	CHECK(count_model_path(captured_stderr, "/esc-fault") == 1U);
 	destroy_board();
 	return 0;
