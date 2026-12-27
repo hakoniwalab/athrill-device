@@ -29,6 +29,8 @@ PROPERTY_NAMES = [
     "athrill,stm32h7-timer", "dma-channels", "dma-masters", "dma-requests",
     "value-source", "fault-model",
     "athrill,test-chip-only",
+    "athrill,usb-input", "athrill,screen-input", "athrill,framebuffer-memory",
+    "athrill,framebuffer-size",
 ]
 STRING_BLOCK = strings(*PROPERTY_NAMES)
 STRING_OFFSETS: dict[str, int] = {}
@@ -565,6 +567,17 @@ def main() -> None:
             device("device@3000", 0x3000, 0x100,
                    compatible="vendor,range-source",
                    extra=[("phandle", be32(9))]),
+        ]),
+        "screen-input.dtb": board([
+            provider("intc", 2, "#interrupt-cells", 1),
+            device("mailbox@3f00b880", 0x3f00b880, 0x40, compatible="brcm,bcm2835-mbox",
+                   extra=[("interrupt-parent", be32(2)), ("interrupts", be32(1)),
+                          ("athrill,framebuffer-memory", be32(0x100000, 4096)),
+                          ("athrill,framebuffer-size", be32(5, 3)),
+                          ("athrill,screen-input", be32(3))]),
+            device("usb@3f980000", 0x3f980000, 0x10000, compatible="brcm,bcm2835-usb",
+                   extra=[("interrupt-parent", be32(2)), ("interrupts", be32(9)),
+                          ("phandle", be32(3)), ("athrill,usb-input", b"")]),
         ]),
         "plugin.dtb": board([clock("clock", 1),
                              device("device@1000", 0x1000, 0x100, 1,

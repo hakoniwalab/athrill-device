@@ -8,10 +8,15 @@
  * SPDX-License-Identifier: MIT
  */
 #include "models.h"
-#include "usb_device.h"
+#include "net.h"
+#include "screen_vnc.h"
 #include "test_check.h"
 
 #include <string.h>
+#ifndef _WIN32
+#include <errno.h>
+#include <sys/socket.h>
+#endif
 
 #define USB 0x3F980000ULL
 #define CH(n) (0x500U + 0x20U * (n))
@@ -45,6 +50,8 @@ static uint64 now;
 static std_bool irq;
 static std_bool attached;
 static std_bool requested;
+static const AthrillDeviceInputOps *input;
+static void *input_instance;
 
 static uint64 time_now(void *target)
 {
@@ -118,6 +125,17 @@ static void request_tick(void *context)
 	requested = TRUE;
 }
 
+static sint32 input_provide(void *context, const AthrillDeviceInputOps *ops, void *instance)
+{
+	(void)context;
+	TEST_CHECK(attached && input == NULL && instance != NULL);
+	TEST_CHECK(ops->abi_major == ATHRILL_DEVICE_ABI_MAJOR && ops->abi_minor == 30U);
+	TEST_CHECK(ops->struct_size == sizeof(*ops) && ops->key != NULL && ops->pointer != NULL);
+	input = ops;
+	input_instance = instance;
+	return 0;
+}
+
 static void make(std_bool with_input)
 {
 	static AthrillDeviceTargetOps target;
@@ -128,6 +146,8 @@ static void make(std_bool with_input)
 	AthrillDeviceConnectArgs connect = { &resources, NULL };
 
 	attached = with_input;
+	input = NULL;
+	input_instance = NULL;
 	now = 0U;
 	target.time_now = time_now;
 	target.time_frequency_hz = frequency;
@@ -142,8 +162,10 @@ static void make(std_bool with_input)
 	resources.struct_size = sizeof(resources);
 	resources.get_interrupt = get_interrupt;
 	resources.request_tick = request_tick;
+	resources.input_provide = input_provide;
 	TEST_CHECK(model->create(&create, &dev) == 0);
 	TEST_CHECK(model->connect(dev, &connect) == 0 && model->reset(dev) == 0);
+	TEST_CHECK((input != NULL) == with_input);
 }
 
 static uint32 rd(uint32 offset)
@@ -396,9 +418,9 @@ static void test_hid(void)
 	control_write(0x21U, 10U, 0U, 0U);
 	TEST_CHECK(poll(1U, 0U) == (NAK | HALTED));
 	TEST_CHECK(rd(CH(2U) + 0x10U) == (PACKETS(1U) | 8U) && rd(CH(2U) + 0x14U) == BUS + DATA);
-	usb_input_key(0xE1U, TRUE);
-	usb_input_key(4U, TRUE);
-	usb_input_key(4U, FALSE);
+	input->key(input_instance, 0xE1U, TRUE);
+	input->key(input_instance, 4U, TRUE);
+	input->key(input_instance, 4U, FALSE);
 	TEST_CHECK(poll(1U, 0U) == (DONE | HALTED) && d[0] == 2U && d[2] == 0U);
 	TEST_CHECK(rd(CH(2U) + 0x10U) == DATA1);
 	TEST_CHECK(poll(1U, DATA1) == (DONE | HALTED));
@@ -422,7 +444,7 @@ static void test_hid(void)
 
 	wr(CH(3U) + 4U, 0x8001C081U);		/* complete split, all, hub 1 port 1 */
 	TEST_CHECK(rd(CH(3U) + 4U) == 0x8001C081U);
-	usb_input_pointer(0x1234, 32768, 5U, -2);
+	input->pointer(input_instance, 0x1234, 32768, 5U, -2);
 	TEST_CHECK(poll(2U, 0U) == (HALTED | DONE));
 	TEST_CHECK(memcmp(d, "\x05\x34\x12\xff\x7f\xfe", 6U) == 0);
 	TEST_CHECK(poll(2U, DATA1) == (HALTED | NAK));
@@ -435,13 +457,37 @@ static void test_hid(void)
 	TEST_CHECK(poll(2U, DATA1) == (HALTED | DONE) && d[5] == 0U);
 }
 
+static void test_pointer_burst(void)
+{
+	const uint8 *d = &memory[DATA];
+	uint32 i;
+
+	control_write(0x21U, 10U, 0U, 1U);
+	for (i = 0U; i < 100U; i++) {
+		input->pointer(input_instance, (sint32)i, 0, 5U, 0);
+	}
+	input->pointer(input_instance, 100, 0, 1U, 0);
+	input->pointer(input_instance, 101, 0, 1U, 1);
+	input->pointer(input_instance, 102, 0, 1U, 0);
+	input->pointer(input_instance, 103, 0, 0U, 0);
+	for (i = 0U; i < 13U; i++) {
+		TEST_CHECK(poll(2U, (i & 1U) ? DATA1 : 0U) == (HALTED | DONE));
+		TEST_CHECK(d[0] == 5U && d[5] == 0U);
+	}
+	TEST_CHECK(d[1] == 99U);
+	TEST_CHECK(poll(2U, DATA1) == (HALTED | DONE) && d[0] == 1U && d[1] == 100U);
+	TEST_CHECK(poll(2U, 0U) == (HALTED | DONE) && d[0] == 1U && d[1] == 102U && d[5] == 1U);
+	TEST_CHECK(poll(2U, DATA1) == (HALTED | DONE) && d[0] == 0U && d[1] == 103U && d[5] == 0U);
+	TEST_CHECK(poll(2U, 0U) == (HALTED | NAK));
+}
+
 static void test_packets(void)
 {
 	uint32 key;
 	uint32 base = CH(2U);
 
 	/* A single report followed by NAK leaves the second packet outstanding. */
-	usb_input_key(4U, TRUE);
+	input->key(input_instance, 4U, TRUE);
 	wr(base + 12U, HALTED);
 	wr(0x418U, 4U);
 	wr(0x18U, CHANNEL_IRQ);
@@ -458,7 +504,7 @@ static void test_packets(void)
 	wr(0x18U, 0U);
 
 	for (key = 5U; key <= 10U; key++) {
-		usb_input_key((uint8)key, TRUE);
+		input->key(input_instance, (uint8)key, TRUE);
 	}
 	wr(base, rd(base) | ENABLE);
 	TEST_CHECK(rd(base + 8U) == (DONE | HALTED) && memory[DATA + 11U] == 5U);
@@ -467,7 +513,7 @@ static void test_packets(void)
 		TEST_CHECK(poll(1U, (key & 1U) ? DATA1 : 0U) == (HALTED | DONE));
 	}
 	TEST_CHECK(memcmp(&memory[DATA], "\x02\x00\x01\x01\x01\x01\x01\x01", 8U) == 0);
-	usb_input_key(4U, FALSE);
+	input->key(input_instance, 4U, FALSE);
 	TEST_CHECK(poll(1U, DATA1) == (HALTED | DONE));
 	TEST_CHECK(memcmp(&memory[DATA], "\x02\x00\x05\x06\x07\x08\x09\x0a", 8U) == 0);
 }
@@ -515,6 +561,173 @@ static void test_empty(void)
 	model->destroy(dev);
 }
 
+static void test_instances(void)
+{
+	void *first;
+	void *keyboard;
+
+	make(TRUE);
+	wr(0x08U, 0x21U);
+	reset_port();
+	enumerate();
+	first = dev;
+	keyboard = input_instance;
+	make(TRUE);
+	wr(0x08U, 0x21U);
+	reset_port();
+	enumerate();
+	input->key(keyboard, 4U, TRUE);
+	TEST_CHECK(poll(1U, 0U) == (HALTED | NAK));
+	model->destroy(dev);
+	dev = first;
+	TEST_CHECK(poll(1U, 0U) == (HALTED | DONE) && memory[DATA + 2U] == 4U);
+	model->destroy(dev);
+}
+
+static sint32 register_mmio(void *target, uint64 address, uint64 size,
+	const AthrillDeviceMmioOps *ops, void *instance, AthrillDeviceMmioToken *token)
+{
+	(void)size;
+	token->value = address;
+	if (address == USB) {
+		TEST_CHECK(ops == model->mmio);
+		dev = instance;
+	} else {
+		TEST_CHECK(ops == athrill_device_bcm2835_mailbox_model.mmio);
+		*(void **)target = instance;
+	}
+	return 0;
+}
+
+static void unregister_mmio(void *target, AthrillDeviceMmioToken token)
+{
+	(void)target;
+	(void)token;
+}
+
+static sint32 resolve_irq(void *target, const AthrillDeviceSpecifier *spec, AthrillDeviceIrqLine *line)
+{
+	(void)target;
+	line->value = spec->cells[0];
+	return 0;
+}
+
+static char port[6];
+
+static sint32 host_value(void *target, const char *name, const char **value)
+{
+	(void)target;
+	if ((port[0] == 0) || (strcmp(name, "DEVICE_CONFIG_SCREEN_VNC_PORT") != 0)) {
+		return -1;
+	}
+	*value = port;
+	return 0;
+}
+
+static NetSocket connect_viewer(AthrillDeviceRuntime **runtime)
+{
+	static const AthrillDeviceTargetOps target = {
+		.abi_major = ATHRILL_DEVICE_ABI_MAJOR, .abi_minor = ATHRILL_DEVICE_ABI_MINOR,
+		.struct_size = sizeof(target), .mmio_register = register_mmio,
+		.mmio_unregister = unregister_mmio, .irq_resolve = resolve_irq, .irq_set = irq_set,
+		.time_now = time_now, .time_frequency_hz = frequency, .host_value = host_value,
+		.memory_read = memory_read, .memory_write = memory_write
+	};
+	AthrillDeviceBuildOptions options = { .dtb_path = TEST_DTB_DIR "/screen-input.dtb" };
+	NetAddr address = { NET_LOOPBACK, 0U };
+	NetSocket socket;
+	static void *mailbox;
+
+	TEST_CHECK(net_init() == NET_OK);
+	if (net_tcp_listen(&address, 1, &socket) == NET_OK) {
+		net_close(&socket);
+		snprintf(port, sizeof(port), "%u", address.port);
+	}
+#ifndef _WIN32
+	if (address.port == 0U) {
+		TEST_CHECK(net_last_os_error() == EPERM || net_last_os_error() == EACCES);
+	}
+#endif
+	dev = NULL;
+	TEST_CHECK(athrill_device_build(&options, &target, &mailbox, runtime) == 0);
+	TEST_CHECK(dev != NULL && mailbox != NULL);
+#ifndef _WIN32
+	if (address.port == 0U) {
+		int pair[2];
+
+		TEST_CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, pair) == 0);
+		TEST_CHECK(mailbox_test_open_screen(mailbox, (NetSocket){ (uintptr_t)pair[1] }) == 0);
+		return (NetSocket){ (uintptr_t)pair[0] };
+	}
+#endif
+	TEST_CHECK(net_tcp_connect(&address, NET_TCP_NODELAY, &socket) == NET_OK);
+	return socket;
+}
+
+static void receive(NetSocket socket, uint32 size)
+{
+	uint8 data[31];
+	uint32 count = 0U;
+
+	while (count < size) {
+		long got;
+
+		TEST_CHECK(net_wait_readable(socket, 1000U) == 1);
+		got = net_recv(socket, data + count, size - count);
+		TEST_CHECK(got > 0);
+		count += (uint32)got;
+	}
+}
+
+static void test_viewer(void)
+{
+	static const uint8 messages[] = {
+		4, 1, 0, 0, 0, 0, 0xFF, 0xE1,	/* Shift */
+		4, 1, 0, 0, 0, 0, 0, '!',
+		4, 0, 0, 0, 0, 0, 0, '1',
+		4, 1, 0, 0, 0, 0, 0, 0xE9,
+		5, 10, 0, 4, 0, 1,		/* middle, wheel up */
+		5, 10, 0, 4, 0, 1,
+		5, 4, 0, 0, 0, 2,		/* right */
+		5, 21, 0, 0, 0, 2,		/* left and right, wheel down */
+		255				/* end the session */
+	};
+	AthrillDeviceRuntime *runtime;
+	AthrillDeviceTickResult result;
+	NetSocket socket = connect_viewer(&runtime);
+	const uint8 *d = &memory[DATA];
+	uint8 byte;
+
+	wr(0x08U, 0x21U);
+	reset_port();
+	enumerate();
+	control_write(0x21U, 10U, 0U, 0U);
+	receive(socket, 12U);
+	TEST_CHECK(net_send(socket, "RFB 003.008\n", 12U) == 12);
+	receive(socket, 2U);
+	TEST_CHECK(net_send(socket, "\1", 1U) == 1);
+	receive(socket, 4U);
+	TEST_CHECK(net_send(socket, "\1", 1U) == 1);
+	receive(socket, 31U);
+	TEST_CHECK(net_send(socket, messages, sizeof(messages)) == sizeof(messages));
+	TEST_CHECK(net_wait_readable(socket, 1000U) == 1 && net_recv(socket, &byte, 1U) == 0);
+	net_close(&socket);
+	TEST_CHECK(poll(1U, 0U) == (HALTED | NAK) && poll(2U, 0U) == (HALTED | NAK));
+	TEST_CHECK(athrill_device_tick(runtime, now, &result) == 0);
+	TEST_CHECK(poll(1U, 0U) == (HALTED | DONE) && d[0] == 2U && d[2] == 0U);
+	TEST_CHECK(poll(1U, DATA1) == (HALTED | DONE) && d[0] == 2U && d[2] == 0x1EU);
+	TEST_CHECK(poll(1U, 0U) == (HALTED | DONE) && d[0] == 2U && d[2] == 0U);
+	TEST_CHECK(poll(1U, DATA1) == (HALTED | DONE) && d[0] == 0U && d[2] == 0U);
+	TEST_CHECK(poll(1U, 0U) == (HALTED | NAK));
+	TEST_CHECK(poll(2U, 0U) == (HALTED | DONE) && memcmp(d, "\x04\xff\x7f\xff\x3f\x01", 6U) == 0);
+	TEST_CHECK(poll(2U, DATA1) == (HALTED | DONE) && memcmp(d, "\x02\x00\x00\xff\x7f\x00", 6U) == 0);
+	TEST_CHECK(poll(2U, 0U) == (HALTED | DONE) && d[0] == 3U && d[5] == 0xFFU);
+	TEST_CHECK(poll(2U, DATA1) == (HALTED | DONE) && d[0] == 0U && d[5] == 0U);
+	TEST_CHECK(poll(2U, 0U) == (HALTED | NAK));
+	athrill_device_destroy(runtime);
+	net_fini();
+}
+
 int main(void)
 {
 	make(TRUE);
@@ -524,10 +737,13 @@ int main(void)
 	test_masks();
 	enumerate();
 	test_hid();
+	test_pointer_burst();
 	test_packets();
 	test_errors();
 	model->destroy(dev);
 	test_empty();
+	test_instances();
+	test_viewer();
 	printf("test_bcm2835_usb: PASS\n");
 	return 0;
 }

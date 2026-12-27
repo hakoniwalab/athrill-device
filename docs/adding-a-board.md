@@ -275,15 +275,16 @@ board DTS.
     status = "okay";
     athrill,usb-input;
 };
+
+&mailbox {
+    athrill,screen-input = <&usb>;
+};
 ```
 
 The device has a boot keyboard on interface 0 (interrupt IN endpoint 0x81)
-and a pointer on interface 1 (0x82). The CPU thread can call
-`usb_input_key(usage, pressed)` and `usb_input_pointer(x, y, buttons, wheel)`
-from `src/models/usb_device.h`. Use HID keyboard usages, coordinates from 0
-to 32767, button bits 0 to 2 for left, right and middle, and a signed wheel
-step from -127 to 127. Each CPU thread has one input destination, selected
-when the device resets.
+and a pointer on interface 1 (0x82). The optional mailbox property connects
+the [VNC viewer](configuration.md#raspberry-pi-screen) to this controller.
+Use the mailbox label from your board DTS.
 
 The host completes DMA transfers when the channel is enabled. A port reset
 starts the frame clock when the driver releases reset with power on. Masking

@@ -21,8 +21,6 @@ struct UsbDevice {
 UsbDevice *usb_input_create(void);
 void usb_input_destroy(UsbDevice *device);
 
-/* The input device on the calling CPU thread. Wheel is a relative step. */
-void usb_input_key(uint8 usage, std_bool pressed);
-void usb_input_pointer(sint32 x, sint32 y, uint8 buttons, sint32 wheel);
+extern const AthrillDeviceInputOps usb_input_ops;
 
 #endif

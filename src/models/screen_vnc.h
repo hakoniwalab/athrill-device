@@ -1,5 +1,5 @@
 /*
- * A read-only view of the Raspberry Pi's framebuffer (screen_vnc.c).
+ * A view of the Raspberry Pi's framebuffer (screen_vnc.c).
  * Copyright 2026 Hakoniwa Laboratory
  * SPDX-License-Identifier: MIT
  */
@@ -35,7 +35,7 @@ typedef struct {
 	uint32 y;
 } ScreenEvent;
 
-/* Called on the server thread. */
+/* Called on the server thread. A NULL event ends the viewer's session. */
 typedef void (*ScreenInput)(void *context, const ScreenEvent *event);
 
 /* The desktop has a fixed size. A zero port lets the OS choose one. */
@@ -47,6 +47,7 @@ void screen_vnc_tick(ScreenVnc *screen, const ScreenFrame *frame, const AthrillD
 #if defined(ATHRILL_DEVICE_NET_TESTING) && !defined(_WIN32)
 #include "net.h"
 ScreenVnc *screen_vnc_test_open(NetSocket socket, uint32 width, uint32 height, ScreenInput input, void *context);
+sint32 mailbox_test_open_screen(void *instance, NetSocket socket);
 #endif
 
 #endif

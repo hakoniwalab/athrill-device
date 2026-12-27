@@ -4,7 +4,7 @@
  * Copyright 2026 Hakoniwa Laboratory
  * SPDX-License-Identifier: MIT
  */
-#include "screen_vnc.h"
+#include "screen_input.h"
 #include "net.h"
 #include "test_check.h"
 
@@ -68,6 +68,9 @@ static void tick(void)
 static void input(void *context, const ScreenEvent *event)
 {
 	(void)context;
+	if (event == NULL) {
+		return;
+	}
 	if (event->key) {
 		TEST_CHECK(event->keysym == 0xFF0DU && event->down);
 	} else {
@@ -282,8 +285,103 @@ static void test_invalid(void)
 	expect("\0\0\0\0", 4U);
 }
 
+typedef struct {
+	uint8 usage;
+	std_bool down;
+	uint32 keys;
+	uint32 moves;
+	uint32 changes;
+	uint8 buttons;
+	sint32 x;
+	sint32 y;
+} Reports;
+
+static void report_key(void *instance, uint8 usage, std_bool down)
+{
+	Reports *r = instance;
+
+	r->usage = usage;
+	r->down = down;
+	r->keys++;
+}
+
+static void report_pointer(void *instance, sint32 x, sint32 y, uint8 buttons, sint32 wheel)
+{
+	Reports *r = instance;
+
+	TEST_CHECK(wheel == 0);
+	r->moves++;
+	if (buttons != r->buttons) {
+		r->changes++;
+	}
+	r->buttons = buttons;
+	r->x = x;
+	r->y = y;
+}
+
+static void test_keys(ScreenInputQueue *queue, Reports *r)
+{
+	static const struct {
+		uint32 keysym;
+		uint8 usage;
+	} keys[] = {
+		{ 'A', 4 }, { 'z', 29 }, { '?', 0x38 }, { '/', 0x38 }, { '~', 0x35 },
+		{ 0xFF08, 0x2A }, { 0xFF0D, 0x28 }, { 0xFE20, 0x2B }, { 0xFFFF, 0x4C },
+		{ 0xFF50, 0x4A }, { 0xFF51, 0x50 }, { 0xFF54, 0x51 }, { 0xFF63, 0x49 },
+		{ 0xFFBE, 0x3A }, { 0xFFC9, 0x45 }, { 0xFFCA, 0x68 }, { 0xFFD5, 0x73 },
+		{ 0xFF8D, 0x58 }, { 0xFF95, 0x5F }, { 0xFFB7, 0x5F }, { 0xFFAF, 0x54 },
+		{ 0xFFE3, 0xE0 }, { 0xFFE4, 0xE4 }, { 0xFFEA, 0xE6 }, { 0xFFEC, 0xE7 }
+	};
+	uint32 i;
+
+	for (i = 0U; i < sizeof(keys) / sizeof(keys[0]); i++) {
+		ScreenEvent event = { .key = TRUE, .keysym = keys[i].keysym, .down = TRUE };
+
+		screen_input_event(queue, &event);
+		screen_input_tick(queue);
+		TEST_CHECK(r->keys == 2U * i + 1U && r->usage == keys[i].usage && r->down);
+		event.down = FALSE;
+		screen_input_event(queue, &event);
+		screen_input_tick(queue);
+		TEST_CHECK(r->keys == 2U * i + 2U && !r->down);
+	}
+}
+
+static void test_queue(void)
+{
+	static const AthrillDeviceInputOps ops = { .key = report_key, .pointer = report_pointer };
+	Reports reports = { 0 };
+	ScreenInputQueue queue = { .ops = &ops, .instance = &reports, .width = 101U, .height = 1U };
+	ScreenEvent key = { .key = TRUE, .keysym = 'a', .down = TRUE };
+	ScreenEvent move = { .buttons = 1U, .y = 42U };
+
+	TEST_CHECK(pthread_mutex_init(&queue.mutex, NULL) == 0);
+	atomic_init(&queue.pending, 0);
+	atomic_init(&queue.ends, 0);
+	test_keys(&queue, &reports);
+	reports = (Reports){ 0 };
+	screen_input_event(&queue, &key);
+	screen_input_event(&queue, &move);
+	screen_input_tick(&queue);
+	TEST_CHECK(reports.down && reports.buttons == 1U);
+	for (move.x = 1U; move.x <= 100U; move.x++) {
+		screen_input_event(&queue, &move);
+	}
+	key.down = FALSE;
+	screen_input_event(&queue, &key);
+	move.buttons = 4U;
+	screen_input_event(&queue, &move);
+	screen_input_event(&queue, NULL);
+	screen_input_tick(&queue);
+	TEST_CHECK(reports.keys == 2U && !reports.down);
+	TEST_CHECK(reports.changes == 3U && reports.buttons == 0U);
+	TEST_CHECK(reports.moves < 100U && reports.x == 32767 && reports.y == 0);
+	TEST_CHECK(pthread_mutex_destroy(&queue.mutex) == 0);
+}
+
 int main(void)
 {
+	test_queue();
 	screen = screen_vnc_open(&address.port, 3U, 3U, input, NULL);
 #ifndef _WIN32
 	if ((screen == NULL) && ((net_last_os_error() == EPERM) || (net_last_os_error() == EACCES))) {

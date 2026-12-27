@@ -584,10 +584,21 @@ static void usb_destroy(void *instance)
 static sint32 usb_connect(void *instance, const AthrillDeviceConnectArgs *args)
 {
 	Bcm2835Usb *u = instance;
+	const AthrillDeviceResourceOps *resources = args->resources;
 
-	u->resources = args->resources;
+	u->resources = resources;
 	u->context = args->context;
-	return args->resources->get_interrupt(args->context, NULL, 0U, &u->irq);
+	if (resources->get_interrupt(args->context, NULL, 0U, &u->irq) != 0) {
+		return -1;
+	}
+	if (u->device == NULL) {
+		return 0;
+	}
+	if ((resources->struct_size < offsetof(AthrillDeviceResourceOps, input_provide) + sizeof(resources->input_provide)) ||
+	    (resources->input_provide == NULL)) {
+		return -1;
+	}
+	return resources->input_provide(args->context, &usb_input_ops, u->device);
 }
 
 static sint32 usb_reset(void *instance)

@@ -15,6 +15,7 @@
  *   athrill,arm-memory = <base size>           0 0
  *   athrill,framebuffer-memory = <base size>   no display without it
  *   athrill,framebuffer-size = <width height>  1280 720
+ *   athrill,screen-input = <&usb>              view only without it
  *   athrill,dma-channels = <mask>              those that are free for the Arm
  *   athrill,clock-rates = <id rate min max>... in Hz; the clocks there are
  *   local-mac-address = [..]                   02:00:00:00:00:01
@@ -27,7 +28,7 @@
  * SPDX-License-Identifier: MIT
  */
 #include "models.h"
-#include "screen_vnc.h"
+#include "screen_input.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -108,6 +109,7 @@ typedef struct {
 	Framebuffer fb;
 	uint32 palette[PALETTE_ENTRIES];
 	ScreenVnc *screen;
+	ScreenInputQueue input;
 	uint32 dma_channels;
 	uint8 mac[MAC_SIZE];
 	uint32 clock_count;
@@ -1022,10 +1024,12 @@ static sint32 mailbox_create(const AthrillDeviceCreateArgs *args, void **instanc
 		free(m);
 		return -1;
 	}
-	if (read_board(m) != 0) {
+	if ((read_board(m) != 0) || (pthread_mutex_init(&m->input.mutex, NULL) != 0)) {
 		free(m);
 		return -1;
 	}
+	atomic_init(&m->input.pending, 0);
+	atomic_init(&m->input.ends, 0);
 	*instance = m;
 	return 0;
 }
@@ -1034,8 +1038,33 @@ static void mailbox_destroy(void *instance)
 {
 	Bcm2835Mailbox *m = instance;
 
+	atomic_store(&m->input.ends, 1);
 	screen_vnc_close(m->screen);
+	pthread_mutex_destroy(&m->input.mutex);
 	free(m);
+}
+
+static sint32 connect_input(Bcm2835Mailbox *m, const AthrillDeviceConnectArgs *args)
+{
+	const char *name = "athrill,screen-input";
+	const AthrillDeviceResourceOps *resources = args->resources;
+	const AthrillDeviceNode *node = m->node;
+	const void *property;
+	uint32 size;
+
+	if ((node->ops->get_property == NULL) ||
+	    (node->ops->get_property(node->context, name, &property, &size) != 0)) {
+		return 0;
+	}
+	if ((resources->struct_size < offsetof(AthrillDeviceResourceOps, get_input) + sizeof(resources->get_input)) ||
+	    (resources->get_input == NULL) ||
+	    (resources->get_input(args->context, name, &m->input.ops, &m->input.instance) != 0)) {
+		fprintf(stderr, "%s: %s needs an input provider\n", node->path, name);
+		return -1;
+	}
+	m->input.width = m->screen_width;
+	m->input.height = m->screen_height;
+	return 0;
 }
 
 static sint32 mailbox_connect(void *instance, const AthrillDeviceConnectArgs *args)
@@ -1047,7 +1076,8 @@ static sint32 mailbox_connect(void *instance, const AthrillDeviceConnectArgs *ar
 	unsigned long number;
 	uint16 port;
 
-	if (args->resources->get_interrupt(args->context, NULL, 0U, &m->irq) != 0) {
+	if ((args->resources->get_interrupt(args->context, NULL, 0U, &m->irq) != 0) ||
+	    (connect_input(m, args) != 0)) {
 		return -1;
 	}
 	if ((m->framebuffer_memory[1] == 0U) || (m->target_ops->host_value == NULL) ||
@@ -1063,9 +1093,21 @@ static sint32 mailbox_connect(void *instance, const AthrillDeviceConnectArgs *ar
 		return -1;
 	}
 	port = (uint16)number;
-	m->screen = screen_vnc_open(&port, m->screen_width, m->screen_height, NULL, NULL);
+	m->screen = screen_vnc_open(&port, m->screen_width, m->screen_height,
+		m->input.ops != NULL ? screen_input_event : NULL, &m->input);
 	return (m->screen != NULL) ? 0 : -1;
 }
+
+#if defined(ATHRILL_DEVICE_NET_TESTING) && !defined(_WIN32)
+sint32 mailbox_test_open_screen(void *instance, NetSocket socket)
+{
+	Bcm2835Mailbox *m = instance;
+
+	m->screen = screen_vnc_test_open(socket, m->screen_width, m->screen_height,
+		m->input.ops != NULL ? screen_input_event : NULL, &m->input);
+	return (m->screen != NULL) ? 0 : -1;
+}
+#endif
 
 static sint32 mailbox_reset(void *instance)
 {
@@ -1103,6 +1145,7 @@ static sint32 mailbox_tick(void *instance, uint64 now, AthrillDeviceTickResult *
 	(void)now;
 	result->next_event_interval = ATHRILL_DEVICE_NO_EVENT;
 	if (m->screen != NULL) {
+		screen_input_tick(&m->input);
 		screen_vnc_tick(m->screen, (m->fb.size != 0U) ? &m->fb.frame : NULL, m->target_ops, m->target);
 		result->can_skip = FALSE;
 		result->contract = ATHRILL_DEVICE_TICK_EVERY;

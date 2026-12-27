@@ -35,6 +35,7 @@ static uint32 clock_cells = 8U;
 static uint32 framebuffer_base;
 static uint32 screen_width;
 static const char *vnc_port;
+static std_bool screen_input;
 
 static sint32 host_value(void *target, const char *key, const char **value)
 {
@@ -111,7 +112,14 @@ static sint32 get_u32(void *c, const char *name, uint32 index, uint32 *value)
 }
 static sint32 get_property(void *c, const char *name, const void **data, uint32 *size)
 {
-	(void)c; (void)name; (void)data; (void)size;
+	static const uint32 phandle = 1U;
+
+	(void)c;
+	if (screen_input && (strcmp(name, "athrill,screen-input") == 0)) {
+		*data = &phandle;
+		*size = sizeof(phandle);
+		return 0;
+	}
 	return -1;
 }
 static AthrillDeviceNodeOps node_ops = {
@@ -385,6 +393,23 @@ static void test_frame_tags(void)
 	TEST_CHECK(rd(READ) == LETTER && p[1] == BAD && p[4] == 4U && p[8] == 0U);
 }
 
+static void test_input_provider(AthrillDeviceCreateArgs *create, AthrillDeviceConnectArgs *connect)
+{
+	AthrillDeviceResourceOps resources = *connect->resources;
+	AthrillDeviceConnectArgs old = { &resources, NULL };
+
+	resources.struct_size = offsetof(AthrillDeviceResourceOps, input_provide);
+	TEST_CHECK(m->create(create, &dev) == 0);
+	TEST_CHECK(m->connect(dev, &old) == 0);
+	m->destroy(dev);
+	screen_input = TRUE;
+	TEST_CHECK(m->create(create, &dev) == 0);
+	TEST_CHECK(m->connect(dev, &old) != 0);
+	TEST_CHECK(m->connect(dev, connect) != 0);
+	m->destroy(dev);
+	screen_input = FALSE;
+}
+
 static void test_display(AthrillDeviceCreateArgs *create, AthrillDeviceConnectArgs *connect)
 {
 	AthrillDeviceTickResult tick;
@@ -454,6 +479,7 @@ int main(void)
 	TEST_CHECK(m->reset(dev) == 0);
 	TEST_CHECK(ask2(0x00030030U, 6U, 9U) == 0U && ask2(0x00030002U, 3U, 0U) == 1000U);
 	m->destroy(dev);
+	test_input_provider(&create, &connect);
 	test_display(&create, &connect);
 	printf("test_bcm2835_mailbox: PASS\n");
 	return 0;

@@ -57,6 +57,7 @@ static const uint8 configuration[] = {
 typedef struct {
 	uint8 current[REPORT_SIZE];
 	uint8 queue[QUEUE_SIZE][REPORT_SIZE];
+	std_bool move[QUEUE_SIZE];
 	uint32 head;
 	uint32 count;
 	uint64 last;
@@ -84,8 +85,6 @@ typedef struct {
 	std_bool expect_leds;
 } UsbInput;
 
-static _Thread_local UsbInput *input;
-
 static uint32 report_size(uint32 interface)
 {
 	return (interface == KEYBOARD) ? 8U : 6U;
@@ -93,7 +92,7 @@ static uint32 report_size(uint32 interface)
 
 /* Keep a press and release between two polls. If full, replace the newest
  * report so the last state still reaches the host. */
-static void queue_report(Hid *h, const uint8 *report)
+static void queue_report(Hid *h, const uint8 *report, std_bool move)
 {
 	uint32 at;
 
@@ -106,15 +105,17 @@ static void queue_report(Hid *h, const uint8 *report)
 	}
 	at = (h->head + h->count - 1U) % QUEUE_SIZE;
 	memcpy(h->queue[at], report, REPORT_SIZE);
+	h->move[at] = move;
 }
 
-void usb_input_key(uint8 usage, std_bool pressed)
+static void input_key(void *instance, uint8 usage, std_bool pressed)
 {
+	UsbInput *input = instance;
 	uint8 report[REPORT_SIZE] = { 0 };
 	uint32 key;
 	uint32 at = 2U;
 
-	if ((input == NULL) || (usage < 4U) || (usage >= 0xE8U)) {
+	if ((usage < 4U) || (usage >= 0xE8U)) {
 		return;
 	}
 	input->keys[usage] = pressed;
@@ -132,7 +133,7 @@ void usb_input_key(uint8 usage, std_bool pressed)
 			report[at++] = (uint8)key;
 		}
 	}
-	queue_report(&input->hid[KEYBOARD], report);
+	queue_report(&input->hid[KEYBOARD], report, FALSE);
 }
 
 static uint16 coordinate(sint32 value)
@@ -143,28 +144,64 @@ static uint16 coordinate(sint32 value)
 	return (value > 32767) ? 32767U : (uint16)value;
 }
 
-void usb_input_pointer(sint32 x, sint32 y, uint8 buttons, sint32 wheel)
+/* A burst of motion can fill the HID queue between guest polls. */
+static void make_room(Hid *h)
 {
+	uint32 i;
+
+	for (i = 0U; i < h->count; i++) {
+		if (h->move[(h->head + i) % QUEUE_SIZE]) {
+			break;
+		}
+	}
+	if (i == h->count) {
+		return;
+	}
+	for (; i + 1U < h->count; i++) {
+		uint32 at = (h->head + i) % QUEUE_SIZE;
+		uint32 next = (at + 1U) % QUEUE_SIZE;
+
+		memcpy(h->queue[at], h->queue[next], REPORT_SIZE);
+		h->move[at] = h->move[next];
+	}
+	h->count--;
+}
+
+static void input_pointer(void *instance, sint32 x, sint32 y, uint8 buttons, sint32 wheel)
+{
+	UsbInput *input = instance;
 	uint16 px = coordinate(x);
 	uint16 py = coordinate(y);
 	uint8 report[REPORT_SIZE] = {
 		buttons & 7U, (uint8)px, (uint8)(px >> 8), (uint8)py, (uint8)(py >> 8)
 	};
-	Hid *h;
+	Hid *h = &input->hid[POINTER];
+	std_bool move = (wheel == 0) && (report[0] == h->current[0]);
 
-	if (input == NULL) {
-		return;
-	}
-	h = &input->hid[POINTER];
 	if (wheel > 127) {
 		wheel = 127;
 	} else if (wheel < -127) {
 		wheel = -127;
 	}
 	report[5] = (uint8)wheel;
-	queue_report(h, report);
+	if (h->count == QUEUE_SIZE) {
+		if (move) {
+			uint32 last = (h->head + h->count - 1U) % QUEUE_SIZE;
+
+			memcpy(&h->queue[last][1], &report[1], 4U);
+			memcpy(h->current, report, REPORT_SIZE);
+			return;
+		}
+		make_room(h);
+	}
+	queue_report(h, report, move);
 	h->current[5] = 0U;		/* a relative step is sent only once */
 }
+
+const AthrillDeviceInputOps usb_input_ops = {
+	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
+	sizeof(AthrillDeviceInputOps), input_key, input_pointer
+};
 
 static void input_reset(UsbDevice *device)
 {
@@ -173,7 +210,6 @@ static void input_reset(UsbDevice *device)
 	*u = (UsbInput){ .device = *device };
 	u->protocol = 1U;
 	u->hid[KEYBOARD].idle = 125U;
-	input = u;
 }
 
 static uint8 input_address(const UsbDevice *device)
@@ -458,8 +494,5 @@ UsbDevice *usb_input_create(void)
 
 void usb_input_destroy(UsbDevice *device)
 {
-	if (device == (UsbDevice *)input) {
-		input = NULL;
-	}
 	free(device);
 }

@@ -483,6 +483,9 @@ static void disconnect(Client *c)
 {
 	ScreenVnc *s = c->screen;
 
+	if (s->input != NULL) {
+		s->input(s->context, NULL);
+	}
 	pthread_mutex_lock(&s->mutex);
 	atomic_store(&s->wanted, 0);
 	s->ready = FALSE;

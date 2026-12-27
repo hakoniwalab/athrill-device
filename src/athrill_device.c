@@ -111,6 +111,8 @@ struct NodeRecord {
 	/* ABI 1.26: the voltages a value source offers */
 	const AthrillDeviceAnalogInputOps *analog_input_ops;
 	void *analog_input_instance;
+	const AthrillDeviceInputOps *input_ops;
+	void *input_instance;
 	const AthrillDeviceRangeScanOps *range_scan_ops;
 	void *range_scan_instance;
 	std_bool uart_bound;
@@ -2165,6 +2167,51 @@ static sint32 resource_get_analog_input(void *context, const char *property,
 	return 0;
 }
 
+static sint32 resource_input_provide(void *context,
+	const AthrillDeviceInputOps *ops, void *instance)
+{
+	NodeRecord *node = context;
+
+	if (ops == NULL || node->input_ops != NULL ||
+	    !abi_header_ok(ops->abi_major, ops->abi_minor, ops->struct_size,
+	                   sizeof(AthrillDeviceInputOps)) ||
+	    ops->key == NULL || ops->pointer == NULL) {
+		return -1;
+	}
+	node->input_ops = ops;
+	node->input_instance = instance;
+	return 0;
+}
+
+static sint32 resource_get_input(void *context, const char *property,
+	const AthrillDeviceInputOps **ops, void **instance)
+{
+	NodeRecord *node = context;
+	const fdt32_t *cell;
+	NodeRecord *provider;
+	int length;
+	int index;
+
+	if (property == NULL || ops == NULL || instance == NULL) {
+		return -1;
+	}
+	cell = fdt_getprop(node->runtime->dtb, node->offset, property, &length);
+	if (cell == NULL || length != 4 || fdt32_to_cpu(*cell) == 0U) {
+		return -1;
+	}
+	index = node_index_by_phandle(node->runtime, fdt32_to_cpu(*cell));
+	if (index < 0) {
+		return -1;
+	}
+	provider = &node->runtime->nodes[index];
+	if (!provider->enabled || provider->input_ops == NULL) {
+		return -1;
+	}
+	*ops = provider->input_ops;
+	*instance = provider->input_instance;
+	return 0;
+}
+
 /* ABI 1.28: a value source offers the scans of a LiDAR (once, from connect). */
 static sint32 resource_range_scan_provide(void *context,
 	const AthrillDeviceRangeScanOps *ops, void *instance)
@@ -2363,7 +2410,8 @@ static const AthrillDeviceResourceOps resource_ops = {
 	resource_analog_input_provide, resource_get_analog_input,
 	resource_bus_connect, resource_bus_submit, resource_bus_set_state,
 	resource_get_fixed_clock, resource_range_scan_provide,
-	resource_get_range_scan, resource_bus_bits_per_second
+	resource_get_range_scan, resource_bus_bits_per_second,
+	resource_input_provide, resource_get_input
 };
 
 static int add_spec_dependencies(AthrillDeviceRuntime *runtime, NodeRecord *node,
@@ -2498,7 +2546,8 @@ static int build_dependencies(AthrillDeviceRuntime *runtime)
 				return -1;
 			}
 		if (add_phandle_dependency(runtime, node, "value-source") != 0 ||
-		    add_phandle_dependency(runtime, node, "fault-model") != 0) {
+		    add_phandle_dependency(runtime, node, "fault-model") != 0 ||
+		    add_phandle_dependency(runtime, node, "athrill,screen-input") != 0) {
 			return -1;
 		}
 		{

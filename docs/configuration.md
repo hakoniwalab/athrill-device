@@ -66,8 +66,11 @@ incremental one. The desktop keeps the size given by the board. A smaller
 picture starts at the top left, with black outside it. The screen is black
 before allocation, after release and while blanked.
 
-The mailbox leaves the key and pointer callback unset. The viewer can only
-observe the guest. Without the port key the guest can still use its display
+The viewer is read-only by default. With [USB input](adding-a-board.md#raspberry-pi-usb)
+and `athrill,screen-input` on the mailbox, any connected viewer can use the
+US keyboard and absolute pointer. The viewer sends Shift separately. The
+mailbox passes input on its next tick and releases held keys and buttons
+on disconnect. Without the port key the guest can still use its display
 and Athrill starts no server or screen capture.
 
 ## Network card

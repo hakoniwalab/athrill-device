@@ -54,6 +54,7 @@ add_library(athrill_device STATIC
   src/models/bcm2835_i2c.c
   src/models/bcm2835_pwm.c
   src/models/bcm2835_mailbox.c
+  src/models/screen_input.c
   src/models/screen_vnc.c
   src/models/bcm2835_dma.c
   src/models/bcm2835_sdhost.c
@@ -374,6 +375,7 @@ if(BUILD_TESTING)
       "${TEST_DTB_DIR}/esc-fault-not-fault.dtb"
       "${TEST_DTB_DIR}/dma-request.dtb"
       "${TEST_DTB_DIR}/range-scan.dtb"
+      "${TEST_DTB_DIR}/screen-input.dtb"
       "${TEST_DTB_DIR}/disabled-provider.dtb"
       "${TEST_DTB_DIR}/duplicate-phandle.dtb"
       "${TEST_DTB_DIR}/duplicate-spi.dtb"
@@ -552,10 +554,13 @@ if(BUILD_TESTING)
   target_link_libraries(test_bcm2835_sdhost PRIVATE athrill_device)
   add_test(NAME bcm2835-sdhost COMMAND test_bcm2835_sdhost)
   add_executable(test_bcm2835_usb tests/test_bcm2835_usb.c)
-  target_compile_definitions(test_bcm2835_usb PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
-  target_include_directories(test_bcm2835_usb PRIVATE src/models)
+  target_compile_definitions(test_bcm2835_usb PRIVATE
+    ATHRILL_DEVICE_STANDALONE_TYPES ATHRILL_DEVICE_NET_TESTING TEST_DTB_DIR="${TEST_DTB_DIR}")
+  target_include_directories(test_bcm2835_usb PRIVATE src/models src/net)
   target_link_libraries(test_bcm2835_usb PRIVATE athrill_device)
+  add_dependencies(test_bcm2835_usb generate-test-dtbs)
   add_test(NAME bcm2835-usb COMMAND test_bcm2835_usb)
+  set_tests_properties(bcm2835-usb PROPERTIES TIMEOUT 30)
   add_executable(test_w5500 tests/test_w5500.c)
   target_compile_definitions(test_w5500 PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
   target_include_directories(test_w5500 PRIVATE src/models src/net)
