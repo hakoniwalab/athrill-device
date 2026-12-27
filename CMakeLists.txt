@@ -56,6 +56,7 @@ add_library(athrill_device STATIC
   src/models/bcm2835_mailbox.c
   src/models/bcm2835_dma.c
   src/models/bcm2835_sdhost.c
+  src/models/bcm2835_pm.c
   src/models/w5500.c
   src/models/raspimouse_pulse_counter.c
   src/models/mcp3204.c
@@ -279,6 +280,9 @@ if(BUILD_TESTING)
   endif()
   add_test(NAME net COMMAND test_net)
   set_tests_properties(net PROPERTIES TIMEOUT 30)
+  add_test(NAME ethernet-user
+    COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_ethernet_user.py")
+  set_tests_properties(ethernet-user PROPERTIES TIMEOUT 60)
 
   set(TEST_DTB_DIR "${CMAKE_CURRENT_BINARY_DIR}/tests/dtb")
   execute_process(
@@ -543,6 +547,11 @@ if(BUILD_TESTING)
   target_include_directories(test_w5500 PRIVATE src/models src/net)
   target_link_libraries(test_w5500 PRIVATE athrill_device)
   add_test(NAME w5500 COMMAND test_w5500)
+  add_executable(test_bcm2835_pm tests/test_bcm2835_pm.c)
+  target_compile_definitions(test_bcm2835_pm PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_include_directories(test_bcm2835_pm PRIVATE src/models)
+  target_link_libraries(test_bcm2835_pm PRIVATE athrill_device)
+  add_test(NAME bcm2835-pm COMMAND test_bcm2835_pm)
   add_executable(test_raspimouse_sensors tests/test_raspimouse_sensors.c)
   target_compile_definitions(test_raspimouse_sensors PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
   target_include_directories(test_raspimouse_sensors PRIVATE src/models)

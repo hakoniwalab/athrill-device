@@ -56,7 +56,16 @@ of either is a TCP connection:
 | `DEVICE_CONFIG_ETHERNET_TCP_PORT` (`virtio,mmio`), `DEVICE_CONFIG_W5500_TCP_PORT` (`wiznet,w5500`) | Decimal port from 1 through 65535. Athrill listens on `127.0.0.1` and accepts one client at a time; the link is up while one is connected. Without the key the link is always down. |
 
 Each Ethernet frame has its size in front, 4 bytes with the highest first, as with
-QEMU's `-netdev socket`. `tools/ethernet_tap.py` connects a Linux machine, such as a
+QEMU's `-netdev socket`. `tools/ethernet_user.py` is a small network of its own at the other
+end, on Linux, macOS and Windows, without special rights: a router (192.168.77.1) with DHCP
+and DNS. The machine gets 192.168.77.2 and reaches what the host reaches by TCP and UDP, and
+the host's programs reach the machine by forwarded ports, here ssh by 2222:
+
+```text
+python3 tools/ethernet_user.py 127.0.0.1:7700 --forward 2222:22
+```
+
+With `--closed` the machine reaches nothing outside. `tools/ethernet_tap.py` connects a Linux machine, such as a
 container, to it: it makes a network interface there, and the two are in one network,
 with multicast. In Docker Desktop, with a program in the container:
 
