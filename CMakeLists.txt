@@ -22,6 +22,7 @@ add_library(athrill_device STATIC
   src/models/chip_rates.c
   src/models/fm25v02.c
   src/models/eeprom_24lc64.c
+  src/models/ina228.c
   src/models/icm20689.c
   src/models/icm42688p.c
   src/models/icm45686.c
@@ -979,6 +980,42 @@ if(BUILD_TESTING)
     COMMAND test_eeprom_24lc64 invalid-file)
   add_test(NAME ADV-CHIP-24LC64-007.T1
     COMMAND test_eeprom_24lc64 stm32)
+  add_executable(test_ina228 tests/test_ina228.c)
+  target_compile_definitions(test_ina228 PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_include_directories(test_ina228 PRIVATE src/models tests)
+  target_link_libraries(test_ina228 PRIVATE athrill_device)
+  add_test(NAME ADV-CHIP-INA228-001.T1
+    COMMAND test_ina228 reset-values)
+  add_test(NAME ADV-CHIP-INA228-001.T2
+    COMMAND test_ina228 pointer)
+  add_test(NAME ADV-CHIP-INA228-001.T3
+    COMMAND test_ina228 writes)
+  add_test(NAME ADV-CHIP-INA228-002.T1
+    COMMAND test_ina228 table-8-4)
+  add_test(NAME ADV-CHIP-INA228-002.T2
+    COMMAND test_ina228 signed-range)
+  add_test(NAME ADV-CHIP-INA228-002.T3
+    COMMAND test_ina228 limits)
+  add_test(NAME ADV-CHIP-INA228-003.T1
+    COMMAND test_ina228 cycle-timing)
+  add_test(NAME ADV-CHIP-INA228-003.T2
+    COMMAND test_ina228 conversion-ready)
+  add_test(NAME ADV-CHIP-INA228-003.T3
+    COMMAND test_ina228 triggered)
+  add_test(NAME ADV-CHIP-INA228-003.T4
+    COMMAND test_ina228 enabled-inputs)
+  add_test(NAME ADV-CHIP-INA228-003.T5
+    COMMAND test_ina228 delay-reset)
+  add_test(NAME ADV-CHIP-INA228-003.T6
+    COMMAND test_ina228 settings)
+  add_test(NAME ADV-CHIP-INA228-004.T1
+    COMMAND test_ina228 motors)
+  add_test(NAME ADV-CHIP-INA228-004.T2
+    COMMAND test_ina228 fixed-fallback)
+  add_test(NAME ADV-CHIP-INA228-004.T3
+    COMMAND test_ina228 properties)
+  add_test(NAME ADV-CHIP-INA228-005.T1
+    COMMAND test_ina228 stm32)
   add_executable(test_ublox tests/test_ublox.c)
   target_compile_definitions(test_ublox PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
   target_include_directories(test_ublox PRIVATE src/models)

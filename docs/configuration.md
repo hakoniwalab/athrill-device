@@ -167,6 +167,41 @@ configured file. The chip then declines read and write requests for 5 ms of
 target time. A reset keeps the contents, clears the write cycle and returns
 the address pointer to zero.
 
+## Power monitor (INA228)
+
+Add a `ti,ina228` child to an enabled I2C controller. Each numeric property
+uses one 32-bit cell.
+
+| Property | Value |
+| --- | --- |
+| `reg` | Required 7-bit I2C address from `0x40` through `0x4f`. |
+| `shunt-resistor-micro-ohms` | Required shunt resistance from 1 to 1,000,000 µΩ. PX4's default `INA228_SHUNT` is 500 µΩ. |
+| `athrill,bus-microvolt` | Required fixed bus voltage from 0 to 85,000,000 µV. |
+| `athrill,current-microamp` | Signed fixed current in µA, default 0. |
+| `athrill,temperature-millicelsius` | Signed die temperature from −40,000 to 125,000 millidegrees Celsius, default 25,000. |
+
+For fixed readings, omit `value-source`. To follow the aircraft, set it to
+a phandle such as `<&hakoniwa_sensor>` that provides `motor_status` (ABI 1.21).
+The monitor reads up to 16 motors in order. It uses the first positive motor
+voltage, falling back to the fixed voltage if none is available. As in the
+aircraft's battery model, it sums the rotor currents reported with
+`has_current` and adds the fixed current for the electronics. If the source
+gives sensor values but no `motor_status` (a build without the aircraft), the
+model logs a message and uses the fixed values. Any other node is an error.
+
+For example, save this as your own DTS and compile it as in
+[Adding a board](adding-a-board.md). The overlay adds the monitor at `0x45`
+on I2C1 with a 16 V fallback and 0.5 A for the electronics.
+
+```dts
+#include "pixhawk6x-hakoniwa-dshot.dts"
+#include "pixhawk6x-ina228.dtsi"
+```
+
+For Pixhawk 6C, include `pixhawk6c-hakoniwa-dshot.dts` followed by
+`pixhawk6c-ina228.dtsi`. Start the driver as shown in the
+[Pixhawk 6C README](../boards/pixhawk6c/README.md#ina228-on-power-port-1).
+
 ## STM32 UART host links
 
 Configure a UART link in `device_config.txt`. Use the STM32 UART or USART
