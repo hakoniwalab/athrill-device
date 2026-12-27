@@ -169,8 +169,11 @@ DB-24 does not hold then. Which of the two a bus uses is decided at the start an
   and warned about. On a real bus this is an error of the design, and the frames would destroy each other unless they
   are equal. This is not modelled.
 
-A CAN port with several requests ready offers the one with the highest arbitration priority. The controller can drive
-only one frame at a time. The bus counts lost arbitrations, equal fields and unacknowledged transmissions separately.
+A CAN port may have one or all of its waiting requests on the bus. Of these it offers the one with the highest priority
+by DB-42, as a controller can drive only one frame at a time. Requests with equal arbitration fields go in the order in
+which they were told. A controller that sends in another order than that of the priority gives its requests one at a time.
+Only the offered request can lose: the others get no event. The bus counts lost arbitrations (one for each port and
+start), equal fields of two ports and unacknowledged transmissions separately.
 How long a frame is on the line and which one wins comes from [athrill_can_frame.h](../include/athrill_can_frame.h) and
 `src/can_frame.c`. They need nothing else of athrill-device, so a target with CAN controllers of its own can use them.
 With no common time, the lock orders submissions immediately and the bus keeps a single end time for the line.
