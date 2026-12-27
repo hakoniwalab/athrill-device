@@ -22,6 +22,7 @@
 ## Behaviour model specifications
 
 - [barometer](model-chips-barometer.md)
+- [eeprom](model-chips-eeprom.md)
 - [fram](model-chips-fram.md)
 - [gnss](model-chips-gnss.md)
 - [imu](model-chips-imu.md)

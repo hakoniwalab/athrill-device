@@ -68,7 +68,7 @@ without them; they matter only when a vehicle or a test needs them.
 | Device | Today | Firmware sees | Needed for |
 |---|---|---|---|
 | CAN (STM32H7 FDCAN1/2, F7 bxCAN) | register storage, no bus | UAVCAN/DroneCAN starts with no nodes | CAN GPS, ESCs, power modules, smart batteries |
-| I2C EEPROM (Pixhawk 6C, I2C4 0x50) | absent | PX4 reports `mtd failure ... bus 4 address 80`; parameters stay in F-RAM | calibration/board data stored in EEPROM |
+| I2C EEPROM (Pixhawk 6C, I2C4 0x50) | 24LC64 with optional file backing | PX4 can read and write the `caldata`, `mft_rev` and `id` partitions | IMU calibration and board identification |
 | ADC (battery and board power) | register storage | battery and avionics voltage 0 V | battery failsafe, power checks |
 | USB OTG (CDC-ACM) | register storage | no USB link; MAVLink and the shell use UARTs | MAVLink or console over USB |
 | IO co-processor (PX4IO) | absent | PX4IO start fails; main PWM outputs are used | IO-board outputs, IO-side RC input |

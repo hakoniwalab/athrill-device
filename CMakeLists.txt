@@ -21,6 +21,7 @@ add_library(athrill_device STATIC
   src/models/bmm150.c
   src/models/chip_rates.c
   src/models/fm25v02.c
+  src/models/eeprom_24lc64.c
   src/models/icm20689.c
   src/models/icm42688p.c
   src/models/icm45686.c
@@ -948,6 +949,36 @@ if(BUILD_TESTING)
   target_include_directories(test_fm25v02 PRIVATE src/models)
   target_link_libraries(test_fm25v02 PRIVATE athrill_device)
   add_test(NAME fm25v02 COMMAND test_fm25v02)
+  add_executable(test_eeprom_24lc64 tests/test_eeprom_24lc64.c)
+  target_compile_definitions(test_eeprom_24lc64 PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_include_directories(test_eeprom_24lc64 PRIVATE src/models tests)
+  target_link_libraries(test_eeprom_24lc64 PRIVATE athrill_device)
+  add_test(NAME ADV-CHIP-24LC64-002.T1
+    COMMAND test_eeprom_24lc64 byte-write)
+  add_test(NAME ADV-CHIP-24LC64-002.T2
+    COMMAND test_eeprom_24lc64 upper-bits)
+  add_test(NAME ADV-CHIP-24LC64-003.T1
+    COMMAND test_eeprom_24lc64 page-wrap)
+  add_test(NAME ADV-CHIP-24LC64-003.T2
+    COMMAND test_eeprom_24lc64 page-overwrite)
+  add_test(NAME ADV-CHIP-24LC64-004.T1
+    COMMAND test_eeprom_24lc64 read-wrap)
+  add_test(NAME ADV-CHIP-24LC64-004.T2
+    COMMAND test_eeprom_24lc64 current-address)
+  add_test(NAME ADV-CHIP-24LC64-005.T1
+    COMMAND test_eeprom_24lc64 busy)
+  add_test(NAME ADV-CHIP-24LC64-005.T2
+    COMMAND test_eeprom_24lc64 address-only)
+  add_test(NAME ADV-CHIP-24LC64-005.T3
+    COMMAND test_eeprom_24lc64 repeated-start)
+  add_test(NAME ADV-CHIP-24LC64-006.T1
+    COMMAND test_eeprom_24lc64 persistence)
+  add_test(NAME ADV-CHIP-24LC64-006.T2
+    COMMAND test_eeprom_24lc64 two-files)
+  add_test(NAME ADV-CHIP-24LC64-006.T3
+    COMMAND test_eeprom_24lc64 invalid-file)
+  add_test(NAME ADV-CHIP-24LC64-007.T1
+    COMMAND test_eeprom_24lc64 stm32)
   add_executable(test_ublox tests/test_ublox.c)
   target_compile_definitions(test_ublox PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
   target_include_directories(test_ublox PRIVATE src/models)

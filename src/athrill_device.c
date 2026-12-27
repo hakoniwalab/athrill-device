@@ -523,6 +523,7 @@ static const char *const raspimouse_light_sensors_compatibles[] = { "athrill,ras
 static const char *const icm20689_compatibles[] = { "invensense,icm20689" };
 static const char *const adis16470_compatibles[] = { "adi,adis16470" };
 static const char *const fm25v02_compatibles[] = { "infineon,fm25xxx", "ramtron,fm25v02a" };
+static const char *const eeprom_24lc64_compatibles[] = { "microchip,24lc64" };
 static const char *const ist8310_compatibles[] = { "isentek,ist8310" };
 static const char *const bmm150_compatibles[] = { "bosch,bmm150" };
 static const char *const ms5611_compatibles[] = { "meas,ms5611" };
@@ -594,6 +595,7 @@ static const AthrillDeviceModelRegistration builtin_models[] = {
 	{ adis16470_compatibles, 1U, &athrill_device_adis16470_model },
 	{ icm20689_compatibles, 1U, &athrill_device_icm20689_model },
 	{ fm25v02_compatibles, 2U, &athrill_device_fm25v02_model },
+	{ eeprom_24lc64_compatibles, 1U, &athrill_device_eeprom_24lc64_model },
 	{ ist8310_compatibles, 1U, &athrill_device_ist8310_model },
 	{ bmm150_compatibles, 1U, &athrill_device_bmm150_model },
 	{ ms5611_compatibles, 1U, &athrill_device_ms5611_model },

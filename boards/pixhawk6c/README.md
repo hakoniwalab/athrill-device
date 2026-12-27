@@ -6,6 +6,11 @@ Zephyr's Apache-2.0 `stm32h743Xi.dtsi` at revision
 are retained in `stm32h743-athrill.dtsi`. Board wiring is recorded from the
 PX4-Autopilot v1.17.0 BSD-3-Clause FMUv6C board files listed in the DTS.
 
+The IMU board's 8 KiB 24LC64 EEPROM sits at address `0x50` on I2C4. PX4 uses
+its `caldata`, `mft_rev` and `id` partitions. Set `DEVICE_CONFIG_EEPROM_imu`
+to a file path to keep the contents across runs. By default the EEPROM starts
+in memory with every byte set to `0xff`.
+
 `pixhawk6c-hakoniwa.dts` enables the same explicit Hakoniwa sensor-source and
 actuator edges used by Pixhawk 4. Host paths, channel names and trace settings
 remain in `device_config.txt`.
@@ -32,9 +37,9 @@ the ESC receives (`DEVICE_CONFIG_DSHOT_ESC_FILE`).
 The reviewed DTB hashes are filled in after compilation:
 
 ```text
-df101d83cc918571884495d46ed861ee5a44ceaee5f4644fa3d268ac1e0ca262  pixhawk6c.dtb
-cc7359fda3d1c779ff7f63cc48d2ab96119553c8f74227c50a231fa6c80876c3  pixhawk6c-hakoniwa.dtb
-601acc6b14f87aa34ee6144ae7ddac251ff3b8c5fcc3ae119497266e4e5a594c  pixhawk6c-hakoniwa-dshot.dtb
-71fd1159e80cedb38fd68f2d5efb4207d7e7a5f013021e483d2571860c70a454  pixhawk6c-hakoniwa-dshot-sensors.dtb
-7899c6ce16cce27e5a9082663bd377389c411f58421415b44b94a2121565e7a9  pixhawk6c-dshot.dtb
+b7d74b33a3351da5466a888562e65ae9ed1f27c273e1d57a9d8acc97a9f7e435  pixhawk6c.dtb
+65bbe933c5fa9170ebf2680e6a38f925e92b46d71774b5356829c1a3ba1e8fa2  pixhawk6c-hakoniwa.dtb
+861cab02e664725abf220108e3d99be9d577ccce80bda1daa3bf646f6ce0c235  pixhawk6c-hakoniwa-dshot.dtb
+3db6a1d949a066bfdca52940f4809505c7daad739d67c05b37857a18fcbc610f  pixhawk6c-hakoniwa-dshot-sensors.dtb
+f3caf33c74493c6e7e293d7e41a8ba0d4d4f5292674755dfd2352f12393600f0  pixhawk6c-dshot.dtb
 ```

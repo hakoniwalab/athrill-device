@@ -18,6 +18,7 @@ struct Stm32ExtiFabric;
 struct Stm32ExtiFabric **athrill_device_exti_fabrics(const AthrillDeviceNode *node);
 
 extern const AthrillDeviceModelOps athrill_device_fm25v02_model;
+extern const AthrillDeviceModelOps athrill_device_eeprom_24lc64_model;
 extern const AthrillDeviceModelOps athrill_device_bmi055_model;
 extern const AthrillDeviceModelOps athrill_device_adis16470_model;
 extern const AthrillDeviceModelOps athrill_device_icp201xx_model;
