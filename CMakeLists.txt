@@ -73,6 +73,16 @@ add_library(athrill_device STATIC
   src/models/screen_vnc.c
   src/models/bcm2835_dma.c
   src/models/bcm2835_sdhost.c
+  src/models/bcm2835_sdhci.c
+  src/models/sdio_card.c
+  src/models/brcm_backplane.c
+  src/models/brcm_boot.c
+  src/models/sdpcm.c
+  src/models/bcdc.c
+  src/models/brcm_fmac.c
+  src/models/brcm_events.c
+  src/models/brcm_data.c
+  src/models/virtual_ap.c
   src/models/bcm2835_pm.c
   src/models/bcm2835_usb.c
   src/models/usb_input.c
@@ -628,11 +638,14 @@ if(BUILD_TESTING)
   target_link_libraries(test_screen_vnc PRIVATE athrill_device)
   add_test(NAME screen-vnc COMMAND test_screen_vnc)
   set_tests_properties(screen-vnc PROPERTIES TIMEOUT 30)
-  add_executable(test_bcm2835_sdhost tests/test_bcm2835_sdhost.c)
-  target_compile_definitions(test_bcm2835_sdhost PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
-  target_include_directories(test_bcm2835_sdhost PRIVATE src/models)
-  target_link_libraries(test_bcm2835_sdhost PRIVATE athrill_device)
-  add_test(NAME bcm2835-sdhost COMMAND test_bcm2835_sdhost)
+  foreach(model bcm2835_sdhost bcm2835_sdhci sdio_card sdio_transfer sdhci_dma brcm_backplane brcm_boot sdpcm bcdc brcm_scan brcm_join brcm_data)
+    string(REPLACE "_" "-" test_name ${model})
+    add_executable(test_${model} tests/test_${model}.c)
+    target_compile_definitions(test_${model} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+    target_include_directories(test_${model} PRIVATE src/models)
+    target_link_libraries(test_${model} PRIVATE athrill_device)
+    add_test(NAME ${test_name} COMMAND test_${model})
+  endforeach()
   add_executable(test_bcm2835_usb tests/test_bcm2835_usb.c)
   target_compile_definitions(test_bcm2835_usb PRIVATE
     ATHRILL_DEVICE_STANDALONE_TYPES ATHRILL_DEVICE_NET_TESTING TEST_DTB_DIR="${TEST_DTB_DIR}")
@@ -650,6 +663,18 @@ if(BUILD_TESTING)
   target_include_directories(test_mcp2515 PRIVATE src/models)
   target_link_libraries(test_mcp2515 PRIVATE athrill_device)
   add_test(NAME mcp2515 COMMAND test_mcp2515)
+  add_executable(test_wifi_cable tests/test_wifi_cable.c)
+  target_compile_definitions(test_wifi_cable PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_include_directories(test_wifi_cable PRIVATE src/models src/net)
+  target_link_libraries(test_wifi_cable PRIVATE athrill_device)
+  if(WIN32)
+    target_include_directories(test_wifi_cable BEFORE PRIVATE compat/windows)
+  endif()
+  if(MSVC)
+    target_compile_options(test_wifi_cable PRIVATE /experimental:c11atomics)
+  endif()
+  add_test(NAME wifi-cable COMMAND test_wifi_cable)
+  set_tests_properties(wifi-cable PROPERTIES TIMEOUT 30)
   add_executable(test_w5500 tests/test_w5500.c)
   target_compile_definitions(test_w5500 PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
   target_include_directories(test_w5500 PRIVATE src/models src/net)
