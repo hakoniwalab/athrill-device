@@ -341,6 +341,14 @@ static void test_allocation(void)
 	TEST_CHECK(ask(0x00040014U, 10U, settings, settings) == (OK | 40U) && settings[9] == 0U);
 	TEST_CHECK(ask1(0x00048005U, 16U) == 16U);
 	TEST_CHECK(ask2(0x00040001U, 16U, 0U) == 240U);
+
+	settings[0] = 0xD8500000U;		/* the Arm's own memory */
+	settings[1] = 240U;
+	TEST_CHECK(ask(0x00040001U, 2U, settings, settings) == (OK | 8U));
+	TEST_CHECK(settings[0] == 0xD8500000U && settings[1] == 240U);
+	TEST_CHECK(ask1(0x00048008U, 99U) == ask1(0x00040008U, 0U));
+	settings[0] = 16U;
+	TEST_CHECK(ask(0x00040001U, 2U, settings, settings) == (OK | 8U) && settings[0] == 0xDC000000U);
 }
 
 static void test_frame_tags(void)

@@ -489,7 +489,7 @@ static std_bool framebuffer_tag(uint32 tag)
 	if ((property >= 0x00040003U) && (property <= 0x0004000AU) && (property != FB_PITCH)) {
 		return ((tag & (FB_TEST | FB_SET)) != (FB_TEST | FB_SET));
 	}
-	return (tag == FB_ALLOCATE) || (tag == FB_BLANK) || (tag == FB_PITCH) ||
+	return (tag == FB_ALLOCATE) || (tag == FB_BLANK) || (property == FB_PITCH) ||
 	       (tag == FB_PALETTE) || (tag == FB_RELEASE) ||
 	       (tag == FB_SETTINGS) || (tag == FB_ID) || (tag == FB_SELECT);
 }
@@ -637,7 +637,21 @@ typedef struct {
 	std_bool valid;
 } FrameRequest;
 
-static void read_frame_tag(FrameRequest *request, uint32 tag, TagValues *v)
+/*
+ * The value is an alignment, or the bus address of memory that the Arm has for the
+ * picture: Raspberry Pi's driver for Linux gives it.
+ */
+static std_bool choose_address(const Bcm2835Mailbox *m, ScreenFrame *f, uint32 value)
+{
+	if ((value & GPU_ALIAS) == GPU_ALIAS) {
+		f->address = value & ARM_ADDRESS_MASK;
+		return TRUE;
+	}
+	f->address = m->framebuffer_memory[0];
+	return (value != 0U) && ((value & (value - 1U)) == 0U) && ((f->address % value) == 0U);
+}
+
+static void read_frame_tag(const Bcm2835Mailbox *m, FrameRequest *request, uint32 tag, TagValues *v)
 {
 	ScreenFrame *f = &request->fb.frame;
 
@@ -647,10 +661,8 @@ static void read_frame_tag(FrameRequest *request, uint32 tag, TagValues *v)
 		request->other = TRUE;
 	}
 	if (tag == FB_ALLOCATE) {
-		uint32 alignment = get_value(v, 0U);
-
 		request->allocate = TRUE;
-		if ((alignment == 0U) || ((alignment & (alignment - 1U)) != 0U) || ((f->address % alignment) != 0U)) {
+		if (!choose_address(m, f, get_value(v, 0U))) {
 			request->valid = FALSE;
 		}
 	} else if (tag == FB_RELEASE) {
@@ -744,7 +756,7 @@ static std_bool answer_tags(Bcm2835Mailbox *m, uint32 words)
 		} else if (display && framebuffer_tag(m->message[at])) {
 			TagValues v = { &m->message[at + TAG_HEADER], bytes / 4U, bytes };
 
-			read_frame_tag(&request, m->message[at], &v);
+			read_frame_tag(m, &request, m->message[at], &v);
 		}
 		at += TAG_HEADER + room;
 	}
