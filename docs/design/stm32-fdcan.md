@@ -1,8 +1,8 @@
 # Design: the FDCAN of the STM32H7 (`stm32_fdcan`)
 
-Status: proposal. Nothing is built. Issue: hakoniwalab/athrill-device#117. The rules of the bus (DB-..) are in
-[device-bus.md](../device-bus.md). The model follows the bxCAN's ([stm32-bxcan.md](stm32-bxcan.md)) where nothing else
-is said.
+Status: built, with its tests and an overlay for the Pixhawk 6X. The present boards do not use it. Issue:
+hakoniwalab/athrill-device#117. The rules of the bus (DB-..) are in [device-bus.md](../device-bus.md). The model follows
+the bxCAN's ([stm32-bxcan.md](stm32-bxcan.md)) where nothing else is said.
 
 **Sources.** RM0433 Rev 9, chapter 56; section numbers are in brackets. The error counters follow ISO 11898-1, to which
 the manual refers [56.4.2]. The controller is the M_CAN of Bosch. Where RM0433 is not clear, the M_CAN User's Manual
@@ -12,8 +12,8 @@ so the reset values are from the manual.
 
 ## What it replaces
 
-FDCAN1 and FDCAN2 are register blocks today that keep what is written. The message RAM of 10 KiB is the second `reg` of
-FDCAN1. The model takes the same nodes (`st,stm32h7-fdcan`).
+On the present boards FDCAN1 and FDCAN2 are register blocks that keep what is written. The message RAM of 10
+KiB is the second `reg` of FDCAN1. The model takes the same nodes (`st,stm32h7-fdcan`).
 
 ## Parts
 
@@ -53,6 +53,7 @@ RF0N, RF0F, RF1N, RF1F and BO on line 0. The kernel clock is HSE.
 | RXFnA, TXEFA | the get index becomes the written index + 1; no check for wrong values [56.4.4] |
 | TSCV | counts bit times by TCP + 1 with TSS = 1; a write clears it |
 
+PX4 reads CEL as a byte. A read of 8 or 16 bits has the effects of a read of the whole register; writes have 32 bits.
 Reading ECR or PSR changes it. So a debugger that reads them changes what the software sees, as on the chip.
 
 ## Message RAM
@@ -67,9 +68,8 @@ Today FDCAN1 has the RAM as a `reg`, and FDCAN2 only its registers. Choices:
 2. FDCAN1 keeps the RAM, and FDCAN2 reaches it through `memory_read` and `memory_write`. One node fewer, two ways in the
    model.
 
-Decision: 1, in the overlay for CAN only; the present boards keep the RAM as the second `reg` of FDCAN1. It depends on
-the same way that CAN2 of the bxCAN needs for its filters, so that test comes first. The way in the other direction,
-`memory_write` from a reception, needs a test too. The CPU can read and write the RAM with 8, 16 and 32 bits.
+Decision: 1, in the overlay for CAN only; the present boards keep the RAM as the second `reg` of FDCAN1. PX4 on
+the Pixhawk 6X uses it in both directions. The CPU can read and write the RAM with 8, 16 and 32 bits.
 
 A frame is read from the RAM when software requests it with TXBAR, not when it starts. Software must not change a
 buffer with a pending request, so there is no difference for a correct driver.
@@ -145,24 +145,19 @@ on the Pixhawk 6X sending NodeStatus. The records of all present boards are unch
 
 As for the Pixhawk 4: the present boards keep their register blocks, and the model gets an overlay for the Pixhawk 6X.
 
-## Steps
-
-1. This design.
-2. The way to the RAM, in a test with the STM32 target.
-3. Registers, modes, filters, reception, interrupts.
-4. Transmitter, events, errors.
-5. FD frames.
-6. The bus: two controllers.
-7. Overlay for the Pixhawk 6X, and PX4.
-
-The code begins after the bxCAN has sent its frames under PX4.
-
 ## Limits
 
 - **ESI.** The bus does not carry it, so a received frame shows 0.
 - **An FD frame on a line with a controller that does not know the format.** On a chip it is destroyed for all. Here the
   sender can see it as sent: the acknowledge depends on the state of the ports, not on the kind of the frame.
 - **The kernel clock** is the board's, whatever software selects in the RCC.
+- **The timestamp** from TIM3 (TSS = 2) reads 0. The timeout counter does not run.
+- **ACT** tells only synchronizing and idle, not receiver or transmitter.
+- **Frames of one FIFO** are booked at the bus one after another, so there can be a gap of up to one bus cycle between
+  them.
+- **INIT during a frame.** The bus finishes the frame, and the late result still counts.
+- **Classic frames with a DLC of 9 to 15** are stored with 8.
+- **Debug messages** are stored as in a receive buffer, without the state machine for the DMA.
 
 ## Open
 

@@ -57,6 +57,7 @@ extern const AthrillDeviceModelOps athrill_device_riscv_mtimer_model;
 extern const AthrillDeviceModelOps athrill_device_test_watchdog_model;
 extern const AthrillDeviceModelOps athrill_device_stm32_iwdg_model;
 extern const AthrillDeviceModelOps athrill_device_stm32_bxcan_model;
+extern const AthrillDeviceModelOps athrill_device_stm32_fdcan_model;
 extern const AthrillDeviceModelOps athrill_device_shakti_uart_model;
 extern const AthrillDeviceModelOps athrill_device_pl011_uart_model;
 void athrill_device_pl011_release_console(void *instance);

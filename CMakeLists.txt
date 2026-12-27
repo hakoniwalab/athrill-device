@@ -46,6 +46,8 @@ add_library(athrill_device STATIC
   src/models/stm32_iwdg.c
   src/models/stm32_bxcan.c
   src/models/stm32_bxcan_filter.c
+  src/models/stm32_fdcan.c
+  src/models/stm32_fdcan_filter.c
   src/models/pl011_uart.c
   src/models/ethernet_link.c
   src/models/virtio_mmio.c
@@ -264,18 +266,26 @@ if(BUILD_TESTING)
       # Every frame has to be told before the boundary (DB-27), and every rule of the bus holds for the models too.
       set_tests_properties(device-bus-uart-${_case} PROPERTIES TIMEOUT 60 FAIL_REGULAR_EXPRESSION "told late [1-9]")
     endforeach()
-    add_executable(test_stm32_bxcan_bus tests/test_stm32_bxcan_bus.cpp)
-    target_compile_features(test_stm32_bxcan_bus PRIVATE cxx_std_17)
-    target_compile_definitions(test_stm32_bxcan_bus PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
-    target_include_directories(test_stm32_bxcan_bus PRIVATE src)
-    if(WIN32)
-      target_include_directories(test_stm32_bxcan_bus BEFORE PRIVATE compat/windows)
-    endif()
-    target_link_libraries(test_stm32_bxcan_bus PRIVATE athrill_device ${CMAKE_DL_LIBS})
-    add_dependencies(test_stm32_bxcan_bus athrill_device_bus)
-    foreach(_case IN ITEMS two same-machine late mcp2515 repeat)
-      add_test(NAME stm32-bxcan-bus-${_case} COMMAND test_stm32_bxcan_bus $<TARGET_FILE:athrill_device_bus> ${_case})
-      set_tests_properties(stm32-bxcan-bus-${_case} PROPERTIES TIMEOUT 60 FAIL_REGULAR_EXPRESSION "told late [1-9]")
+    foreach(_model IN ITEMS bxcan fdcan)
+      add_executable(test_stm32_${_model}_bus tests/test_stm32_${_model}_bus.cpp)
+      target_compile_features(test_stm32_${_model}_bus PRIVATE cxx_std_17)
+      target_compile_definitions(test_stm32_${_model}_bus PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+      target_include_directories(test_stm32_${_model}_bus PRIVATE src)
+      if(WIN32)
+        target_include_directories(test_stm32_${_model}_bus BEFORE PRIVATE compat/windows)
+      endif()
+      target_link_libraries(test_stm32_${_model}_bus PRIVATE athrill_device ${CMAKE_DL_LIBS})
+      add_dependencies(test_stm32_${_model}_bus athrill_device_bus)
+    endforeach()
+    foreach(_test IN ITEMS bxcan:two bxcan:same-machine bxcan:late bxcan:mcp2515 bxcan:repeat
+                           fdcan:two fdcan:same-machine fdcan:bxcan fdcan:repeat)
+      string(REPLACE ":" ";" _parts ${_test})
+      list(GET _parts 0 _model)
+      list(GET _parts 1 _case)
+      add_test(NAME stm32-${_model}-bus-${_case}
+        COMMAND test_stm32_${_model}_bus $<TARGET_FILE:athrill_device_bus> ${_case})
+      set_tests_properties(stm32-${_model}-bus-${_case} PROPERTIES TIMEOUT 60
+        FAIL_REGULAR_EXPRESSION "told late [1-9]")
     endforeach()
     foreach(_case IN ITEMS ethernet ethernet-loss ethernet-alone)
       add_test(NAME device-bus-${_case} COMMAND test_device_bus_uart $<TARGET_FILE:athrill_device_bus> ${_case})
@@ -519,11 +529,13 @@ if(BUILD_TESTING)
   target_include_directories(test_iwdg PRIVATE src/models)
   target_link_libraries(test_iwdg PRIVATE athrill_device)
   add_test(NAME iwdg COMMAND test_iwdg)
-  add_executable(test_stm32_bxcan tests/test_stm32_bxcan.c)
-  target_compile_definitions(test_stm32_bxcan PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
-  target_include_directories(test_stm32_bxcan PRIVATE src/models)
-  target_link_libraries(test_stm32_bxcan PRIVATE athrill_device)
-  add_test(NAME stm32-bxcan COMMAND test_stm32_bxcan)
+  foreach(_model IN ITEMS bxcan fdcan)
+    add_executable(test_stm32_${_model} tests/test_stm32_${_model}.c)
+    target_compile_definitions(test_stm32_${_model} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+    target_include_directories(test_stm32_${_model} PRIVATE src/models)
+    target_link_libraries(test_stm32_${_model} PRIVATE athrill_device)
+    add_test(NAME stm32-${_model} COMMAND test_stm32_${_model})
+  endforeach()
   add_executable(test_pl011_uart tests/test_pl011_uart.c)
   target_compile_definitions(test_pl011_uart PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
   target_include_directories(test_pl011_uart PRIVATE src/models)
