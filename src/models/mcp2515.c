@@ -6,6 +6,7 @@
 #include "athrill_can_frame.h"
 #include "athrill_clock_rate.h"
 
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -49,6 +50,7 @@ typedef struct {
 	int active;
 	uint64 request;
 	uint64 deadline;
+	uint64 listening_since;	/* in normal or listen-only mode without a break */
 	std_bool started;
 	std_bool cancelling;
 	std_bool single_shot;
@@ -106,17 +108,25 @@ static void errors(Chip *c)
 	}
 }
 
+static std_bool listening(uint8 mode)
+{
+	return mode == NORMAL || mode == LISTEN;
+}
+
 static void set_mode(Chip *c, uint8 next)
 {
 	uint32 state = 0;
 
+	if (listening(next) && !listening(mode(c))) {
+		c->listening_since = c->target_ops->time_now(c->target);
+	}
 	c->reg[CANSTAT] = next;
 	if (next == CONFIG) {
 		c->reg[TEC] = 0;
 		c->reg[REC] = 0;
 		c->reg[EFLG] &= 0xc0U;
 	}
-	if (next == NORMAL || next == LISTEN || next == SLEEP) {
+	if (listening(next) || next == SLEEP) {
 		state = ATHRILL_DEVICE_BUS_CAN_RECEIVE;
 	}
 	if (next == NORMAL) {
@@ -278,13 +288,29 @@ static void receive(Chip *c, const AthrillDeviceBusFrame *f)
 	interrupt(c);
 }
 
+/*
+ * The bus asks only at a frame's start who receives it. The chip has to see all of it: a controller that begins to
+ * listen in the middle first waits for the line to become idle. For the model a frame lasts until it hears of it, so a
+ * break after the end and before the arrival loses it too. Without a known start the frame is taken.
+ */
+static std_bool heard_whole(const Chip *c)
+{
+	const AthrillDeviceResourceOps *r = c->resources;
+
+	if (r->struct_size < offsetof(AthrillDeviceResourceOps, bus_frame_start) + sizeof(r->bus_frame_start) ||
+	    r->bus_frame_start == NULL) {
+		return TRUE;
+	}
+	return r->bus_frame_start(c->context) >= c->listening_since;
+}
+
 static void received(void *instance, uint64 now, const AthrillDeviceBusFrame *f)
 {
 	Chip *c = instance;
 
 	if (mode(c) == SLEEP) {
 		wake(c, now);
-	} else if (mode(c) == NORMAL || mode(c) == LISTEN) {
+	} else if (listening(mode(c)) && heard_whole(c)) {
 		if (f->as.can.fd) {
 			/* The classic controller sees a format error at the FD bit. */
 			if (mode(c) == NORMAL && c->reg[REC] != 255U) {
@@ -723,7 +749,9 @@ static sint32 connect(void *instance, const AthrillDeviceConnectArgs *args)
 
 	c->resources = args->resources;
 	c->context = args->context;
-	if (c->resources->struct_size < sizeof(*c->resources) || c->resources->bus_cancel == NULL) {
+	if (c->resources->struct_size <
+	    offsetof(AthrillDeviceResourceOps, bus_cancel) + sizeof(c->resources->bus_cancel) ||
+	    c->resources->bus_cancel == NULL) {
 		fprintf(stderr, "%s: needs device resources with bus cancellation\n", c->node->path);
 		return -1;
 	}

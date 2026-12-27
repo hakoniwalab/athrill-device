@@ -976,7 +976,8 @@ static sint32 uart_read_link(const Uart *u, Stm32UartLink *link)
 
 static sint32 connect_bus(Uart *u, const AthrillDeviceConnectArgs *args)
 {
-	if (args->resources->struct_size < sizeof(AthrillDeviceResourceOps) || args->resources->bus_connect == NULL) {
+	if (args->resources->struct_size < offsetof(AthrillDeviceResourceOps, bus_set_state) +
+	    sizeof(args->resources->bus_set_state) || args->resources->bus_connect == NULL) {
 		return 0;
 	}
 	return args->resources->bus_connect(args->context, ATHRILL_DEVICE_BUS_SERIAL, &bus_listener, u);

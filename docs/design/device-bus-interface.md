@@ -54,6 +54,11 @@ uint64 (*bus_submit)(void *context, uint64 from, uint64 length, const AthrillDev
 void (*bus_set_state)(void *context, uint32 state);
 ```
 
+ABI 1.32 adds `bus_frame_start(context)`, for use inside `received`: the clock at which the frame started. The bus
+decides at the start who receives a frame (DB-14), but a receiver that stops and begins to listen again, or wakes up
+during the frame, has not seen all of it and must drop it. `now` minus the length is not the start, as the delay and the
+end of a bus cycle are in between.
+
 ABI 1.29 adds `bus_bits_per_second`. ABI 1.31 adds `bus_cancel(context, request)`, which passes the
 current clock and request to the existing bus operation. A chip on SPI has no memory window. Its port address
 uses bit 63, the controller's 32-bit address in bits 47–16 and the chip select in bits 15–0.

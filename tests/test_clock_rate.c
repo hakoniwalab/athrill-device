@@ -43,6 +43,9 @@ static void check_time(AthrillClockRate rate)
 		((((time.ns % 1000000000U) * hz) + 999999999U) / 1000000000U));
 	/* the clock found for a time does not begin before it, also when rounded to a nanosecond */
 	TEST_CHECK(athrill_clock_to_time(rate, athrill_clock_at_time_up(rate, time)).ns >= time.ns);
+	/* the last clock for a time does not begin after it, but the next one does */
+	TEST_CHECK(athrill_clock_to_time(rate, athrill_clock_at_time(rate, time)).ns <= time.ns);
+	TEST_CHECK(athrill_clock_to_time(rate, athrill_clock_at_time(rate, time) + 1U).ns > time.ns);
 	/* a clock comes back from its time, unless several begin in one nanosecond */
 	TEST_CHECK((mhz > 1000U) || (athrill_clock_at_time_up(rate, athrill_clock_to_time(rate, clock)) == clock));
 	/* crsf_receiver.c, mavlink_scenario.c */
