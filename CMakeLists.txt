@@ -291,6 +291,18 @@ if(BUILD_TESTING)
       add_test(NAME device-bus-${_case} COMMAND test_device_bus_uart $<TARGET_FILE:athrill_device_bus> ${_case})
       set_tests_properties(device-bus-${_case} PROPERTIES TIMEOUT 60 FAIL_REGULAR_EXPRESSION "told late [1-9]")
     endforeach()
+    add_executable(test_mcp2515_bus tests/test_mcp2515_bus.cpp)
+    target_compile_features(test_mcp2515_bus PRIVATE cxx_std_17)
+    target_compile_definitions(test_mcp2515_bus PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+    target_include_directories(test_mcp2515_bus PRIVATE src src/models)
+    if(WIN32)
+      target_include_directories(test_mcp2515_bus BEFORE PRIVATE compat/windows)
+    endif()
+    target_link_libraries(test_mcp2515_bus PRIVATE athrill_device ${CMAKE_DL_LIBS})
+    add_dependencies(test_mcp2515_bus athrill_device_bus)
+    add_test(NAME device-bus-mcp2515
+      COMMAND test_mcp2515_bus $<TARGET_FILE:athrill_device_bus> mcp2515-bus.json)
+    set_tests_properties(device-bus-mcp2515 PROPERTIES TIMEOUT 60)
     set_tests_properties(device-bus-DB-17-ethernet PROPERTIES
       PASS_REGULAR_EXPRESSION "other not receiving 1, .*too short 1")
     set_tests_properties(device-bus-ethernet-loss PROPERTIES
