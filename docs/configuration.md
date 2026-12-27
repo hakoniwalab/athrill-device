@@ -44,6 +44,19 @@ A PL011 on `athrill,bus` uses the bus alone.
 
 The file follows the virtual clock, so each run gets the same input at the same time.
 
+## CAN
+
+The MCP2515 gets its oscillator from the first fixed clock in `clocks`, and drives `int-gpios` low when an
+enabled interrupt is pending. The chip's `athrill,bus` names a CAN line in the [bus configuration](device-bus.md).
+Without this name or a bus module it runs alone. Normal transmissions then miss ACK, and unless one-shot is
+enabled they repeat. At TEC 128 the transmitter is error passive. Missing ACK alone leaves TEC at 128.
+
+The bit rate comes from the oscillator, prescaler and segments programmed in CNF1–3. The time includes the
+CRC-15, stuff bits and intermission. The model handles classic CAN frames, including extended IDs and remote
+requests. Its timing helper also handles ISO CAN FD with an error-active sender and optional bit rate switching.
+An FD frame at an MCP2515 raises a receive error. The bus decides ACK from the port state at the start.
+The bus passes complete frames and models neither electrical faults nor mismatched bit rates.
+
 ## Raspberry Pi screen
 
 The `brcm,bcm2835-mbox` node needs [framebuffer memory](adding-a-board.md#raspberry-pi-mailbox)

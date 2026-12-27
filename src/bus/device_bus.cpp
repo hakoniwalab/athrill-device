@@ -1,9 +1,10 @@
 /*
- * athrill-device-bus: what the devices of different machines send to each other. Serial lines and Ethernet.
+ * athrill-device-bus: what the devices of different machines send to each other. Serial lines, Ethernet and CAN.
  * The rules (DB-..) are in docs/device-bus.md, the interface in include/athrill_device_bus.h.
  * Copyright 2026 Hakoniwa Laboratory
  * SPDX-License-Identifier: MIT
  */
+#include "athrill_can_frame.h"
 #include "athrill_device_bus.h"
 
 #include <algorithm>
@@ -87,6 +88,9 @@ struct AthrillDeviceBusPort {
 		uint64_t cancelled = 0;		// by the device, a reset or the end of the machine
 		uint64_t overflow = 0;		// DB-31
 		uint64_t late = 0;		// DB-27
+		uint64_t lost = 0;
+		uint64_t ties = 0;
+		uint64_t unacknowledged = 0;
 		uint64_t short_frames = 0;	// Ethernet: less than a header
 	} count;
 };
@@ -95,6 +99,7 @@ namespace {
 struct Bus {
 	BusConfig config;
 	bool common_time = false;
+	uint64_t can_free = 0;		// CAN occupies the whole line
 	uint64_t worked = 0;		// the last boundary at which it worked
 	std::vector<std::unique_ptr<AthrillDeviceBusPort>> ports;
 	std::map<std::string, AthrillDeviceBusPort *> addresses;	// Ethernet: the last port to send from each MAC
@@ -165,21 +170,22 @@ AthrillDeviceBusPort *destination(AthrillDeviceBusPort &sender, const std::strin
 }
 
 // Who receives it is decided at the start (DB-14).
-void forward(AthrillDeviceBusPort &sender, const Request &request, uint64_t start, uint64_t end)
+bool forward(AthrillDeviceBusPort &sender, const Request &request, uint64_t start, uint64_t end)
 {
 	Bus &bus = *sender.bus;
 	const uint64_t arrival = end + bus.config.delay_us * 1000U;
 	AthrillDeviceBusPort *to = nullptr;
 	bool somebody = false;
+	bool ack = bus.config.kind != ATHRILL_DEVICE_BUS_CAN;
 
 	if (bus.config.kind == ATHRILL_DEVICE_BUS_ETHERNET) {
 		if (request.bytes.size() < 14U) {
 			sender.count.short_frames++;
-			return;
+			return true;
 		}
 		to = destination(sender, request.bytes);
 		if (to == &sender) {
-			return;
+			return true;
 		}
 	}
 	for (auto &port : bus.ports) {
@@ -187,6 +193,7 @@ void forward(AthrillDeviceBusPort &sender, const Request &request, uint64_t star
 			continue;
 		}
 		somebody = true;
+		ack |= (port->state & ATHRILL_DEVICE_BUS_CAN_ACKNOWLEDGE) != 0U;
 		if ((port->state & ATHRILL_DEVICE_BUS_CAN_RECEIVE) == 0U) {
 			sender.count.deaf++;
 		}
@@ -198,6 +205,7 @@ void forward(AthrillDeviceBusPort &sender, const Request &request, uint64_t star
 	if (!somebody) {
 		sender.count.nobody++;
 	}
+	return ack;
 }
 
 void send(AthrillDeviceBusPort &sender, const Request &request, uint64_t start)
@@ -205,9 +213,18 @@ void send(AthrillDeviceBusPort &sender, const Request &request, uint64_t start)
 	const uint64_t end = start + request.length;		// DB-11
 
 	sender.line_free = end;
-	sender.count.sent++;
-	forward(sender, request, start, end);
-	give(sender, sender, request, ATHRILL_DEVICE_BUS_SENT, end, start, end);
+	if (sender.bus->config.kind == ATHRILL_DEVICE_BUS_CAN) {
+		sender.bus->can_free = end;
+		give(sender, sender, request, ATHRILL_DEVICE_BUS_STARTED, start, start, end);
+	}
+	if (forward(sender, request, start, end)) {
+		sender.count.sent++;
+		give(sender, sender, request, ATHRILL_DEVICE_BUS_SENT, end, start, end);
+	}
+	else {
+		sender.count.unacknowledged++;
+		give(sender, sender, request, ATHRILL_DEVICE_BUS_NOT_ACKNOWLEDGED, end, start, end);
+	}
 }
 
 // The requests before number that have not started are cancelled, without an answer (DB-15).
@@ -258,12 +275,71 @@ void apply(AthrillDeviceBusPort &port, const Notice &notice)
 
 uint64_t next_start(const AthrillDeviceBusPort &port)
 {
-	return port.requests.empty() ? NEVER : std::max(port.requests.front().from, port.line_free);	// DB-10
+	if (port.requests.empty()) {
+		return NEVER;
+	}
+	if (port.bus->config.kind != ATHRILL_DEVICE_BUS_CAN) {
+		return std::max(port.requests.front().from, port.line_free);
+	}
+	uint64_t first = NEVER;
+	for (const auto &request : port.requests) {
+		first = std::min(first, request.from);
+	}
+	return std::max(first, port.bus->can_free);
 }
 
 uint64_t next_notice(const AthrillDeviceBusPort &port)
 {
 	return port.notices.empty() ? NEVER : port.notices.front().time;
+}
+
+// DB-42
+uint32_t arbitration(const Request &request)
+{
+	return athrill_can_priority(&request.frame.as.can);
+}
+
+// A controller can drive only one frame at a time. Its other bookings wait.
+auto contender(AthrillDeviceBusPort &port, uint64_t start)
+{
+	auto best = port.requests.end();
+	for (auto it = port.requests.begin(); it != port.requests.end(); ++it) {
+		if (it->from <= start && (best == port.requests.end() || arbitration(*it) < arbitration(*best))) {
+			best = it;
+		}
+	}
+	return best;
+}
+
+void arbitrate(Bus &bus, uint64_t start)
+{
+	AthrillDeviceBusPort *winner = nullptr;
+	std::deque<Request>::iterator first;
+	for (auto &port : bus.ports) {
+		auto request = contender(*port, start);
+		if (request != port->requests.end() && (winner == nullptr || arbitration(*request) < arbitration(*first))) {
+			first = request;
+			winner = port.get();
+		}
+	}
+	for (auto &port : bus.ports) {
+		auto request = contender(*port, start);
+		if (request == port->requests.end() || port.get() == winner) {
+			continue;
+		}
+		if (arbitration(*request) == arbitration(*first)) {
+			port->count.ties++;
+			std::fprintf(stderr, "WARNING: device bus: %s: equal CAN arbitration at %" PRIu64
+				" ns, port %u before port %u\n", bus.config.name.c_str(), start, winner->number, port->number);
+		}
+		port->count.lost++;
+		give(*port, *port, *request, ATHRILL_DEVICE_BUS_ARBITRATION_LOST, start, start, start);
+		if (request->frame.as.can.single_shot) {
+			port->requests.erase(request);
+		}
+	}
+	send(*winner, *first, start);
+	winner->requests.erase(first);
 }
 
 // Everything before the boundary, in the order of time; at the same time notices go first (DB-13), then lower ports.
@@ -289,6 +365,10 @@ void work_on(Bus &bus, uint64_t boundary)
 			apply(*teller, notice);
 		}
 		else if (start < boundary) {		// DB-21
+			if (bus.config.kind == ATHRILL_DEVICE_BUS_CAN) {
+				arbitrate(bus, start);
+				continue;
+			}
 			const Request request = std::move(sender->requests.front());
 
 			sender->requests.pop_front();
@@ -381,6 +461,9 @@ AthrillDeviceBusPort *open_port(AthrillDeviceBus *all, uint32_t machine, const c
 
 uint64_t bits_per_second(const AthrillDeviceBusPort *port)
 {
+	if (port->bus->config.kind == ATHRILL_DEVICE_BUS_CAN) {
+		return port->bus->config.bits_per_second;
+	}
 	return port->bus->config.speed_mbps * 1000000U;
 }
 
@@ -388,12 +471,16 @@ uint64_t submit(AthrillDeviceBusPort *port, AthrillSimTime, AthrillSimTime from,
 	const AthrillDeviceBusFrame *frame)
 {
 	const Guard guard(port);
-	Request request{port->next_request, from.ns, length_ns, *frame,
-		{reinterpret_cast<const char *>(frame->data), frame->size}};
+	Request request{port->next_request, from.ns, length_ns, *frame, {}};
+	if (frame->size != 0U) {
+		request.bytes.assign(reinterpret_cast<const char *>(frame->data), frame->size);
+	}
 
 	port->next_request++;
 	if (!port->bus->common_time) {
-		send(*port, request, std::max(from.ns, port->line_free));
+		const uint64_t free = port->bus->config.kind == ATHRILL_DEVICE_BUS_CAN ?
+			port->bus->can_free : port->line_free;
+		send(*port, request, std::max(from.ns, free));
 		return request.number;
 	}
 	const uint64_t earliest = std::max(port->bus->worked, port->last_reset);
@@ -515,8 +602,13 @@ void destroy(AthrillDeviceBus *all)
 	for (const auto &bus : all->buses) {
 		for (const auto &port : bus->ports) {
 			const auto &count = port->count;
-			const std::string extra = bus->config.kind == ATHRILL_DEVICE_BUS_ETHERNET ?
+			std::string extra = bus->config.kind == ATHRILL_DEVICE_BUS_ETHERNET ?
 				", too short " + std::to_string(count.short_frames) : "";
+			if (bus->config.kind == ATHRILL_DEVICE_BUS_CAN) {
+				extra = ", unacknowledged " + std::to_string(count.unacknowledged) +
+					", arbitration lost " + std::to_string(count.lost) +
+					", equal arbitration " + std::to_string(count.ties);
+			}
 			const auto waiting = std::count_if(port->events.begin(), port->events.end(),
 				[](const Event &event) { return event.event.kind == ATHRILL_DEVICE_BUS_RECEIVED; });
 

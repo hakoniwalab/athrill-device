@@ -40,6 +40,7 @@ sint32 athrill_bus_ports_open(BusPorts *ports, const char *bus_name, uint64 addr
 	port->listener = listener;
 	port->instance = instance;
 	port->line_busy_until = 0U;
+	port->frame_start = ATHRILL_DEVICE_NO_EVENT;
 	*index = ports->count;
 	ports->count++;
 	return 0;
@@ -59,6 +60,11 @@ uint64 athrill_bus_ports_submit(BusPorts *ports, uint32 index, uint64 now, uint6
 
 	return ports->bus.ops->submit(ports->ports[index].port, athrill_clock_to_time(ports->rate, now), start,
 		(length_ns != 0U) ? length_ns : 1U, frame);
+}
+
+uint64 athrill_bus_ports_frame_start(const BusPorts *ports, uint32 index)
+{
+	return ports->ports[index].frame_start;
 }
 
 void athrill_bus_ports_set_state(BusPorts *ports, uint32 index, uint64 now, uint32 state)
@@ -104,7 +110,11 @@ void athrill_bus_ports_deliver(BusPorts *ports, uint64 now)
 
 					port->line_busy_until = now + athrill_clock_at_time_up(ports->rate, length);
 				}
+				else {
+					port->frame_start = athrill_clock_at_time(ports->rate, event.start);
+				}
 				port->listener->received(port->instance, now, &event.frame);
+				port->frame_start = ATHRILL_DEVICE_NO_EVENT;
 			}
 			else if (port->listener->send_event != NULL) {
 				port->listener->send_event(port->instance, now, event.request, event.kind);
