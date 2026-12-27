@@ -5,6 +5,7 @@
 #include "test_check.h"
 
 #include <pthread.h>
+#include <stdatomic.h>
 #include <string.h>
 
 static const AthrillDeviceModelOps *model = &athrill_device_sdio_card_model;
@@ -71,7 +72,6 @@ static NetSocket connect_peer(SdioCard *card, NetAddr address)
 {
 	NetSocket peer;
 	TEST_CHECK(!net_tcp_connect(&address, NET_TCP_NODELAY, &peer));
-	TEST_CHECK(!net_set_rcvbuf(peer, 4096));
 	for (uint32 i = 0; i < 2000 && !ethernet_link_is_up(card->link); i++) {
 		net_sleep_us(1000);
 	}
@@ -149,6 +149,8 @@ static void transmit(SdioCard *card, uint32 tag)
 	}
 }
 
+enum { WAIT_MS = 10000 };
+
 static void check_frame(NetSocket peer, uint32 tag)
 {
 	uint8 data[4 + ETHERNET_FRAME_MAX];
@@ -156,6 +158,7 @@ static void check_frame(NetSocket peer, uint32 tag)
 	fill_frame(expected, tag);
 	uint32 have = 0;
 	while (have < sizeof(data)) {
+		TEST_CHECK(net_wait_readable(peer, WAIT_MS) == 1);
 		long count = net_recv(peer, data + have, sizeof(data) - have);
 		TEST_CHECK(count > 0);
 		have += (uint32)count;
@@ -164,23 +167,42 @@ static void check_frame(NetSocket peer, uint32 tag)
 	TEST_CHECK(!memcmp(data + 4, expected, sizeof(expected)));
 }
 
-enum { BURST = 8192 };
+/* The burst is larger than what the two sockets hold when nobody reads. */
+enum { BURST = 8192, STILL_CHECKS = 200 };
+
+static atomic_uint frames_sent;
 
 static void *write_frames(void *context)
 {
 	SdioCard *card = context;
-	for (uint32 i = 1; i < BURST; i++) {
+	for (uint32 i = 0; i < BURST; i++) {
 		transmit(card, i);
+		atomic_store(&frames_sent, i + 1);
 	}
 	return NULL;
+}
+
+/* Returns when many checks in a row see no new frame. Fails when the burst ends
+ * without a stop, or when the sender neither stops nor ends in WAIT_MS checks. */
+static void wait_until_sender_stops(void)
+{
+	uint32 last = 0;
+	uint32 still = 0;
+	for (uint32 i = 0; i < WAIT_MS && still < STILL_CHECKS; i++) {
+		net_sleep_us(1000);
+		uint32 sent = atomic_load(&frames_sent);
+		TEST_CHECK(sent < BURST);
+		still = (sent && sent == last) ? still + 1 : 0;
+		last = sent;
+	}
+	TEST_CHECK(still == STILL_CHECKS);
 }
 
 static void paused_reader(SdioCard *card, NetSocket peer)
 {
 	pthread_t writer;
-	/* Leave the first frame unread while the sender starts the burst. */
-	transmit(card, 0);
 	TEST_CHECK(!pthread_create(&writer, NULL, write_frames, card));
+	wait_until_sender_stops();
 	for (uint32 i = 0; i < BURST; i++) {
 		check_frame(peer, i);
 	}
