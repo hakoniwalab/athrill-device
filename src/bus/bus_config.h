@@ -16,7 +16,7 @@ struct BusConfig {
 	std::string name;
 	AthrillDeviceBusKind kind = ATHRILL_DEVICE_BUS_SERIAL;
 	uint64_t cycle_us = 1000;
-	uint64_t delay_us = 1000;
+	uint64_t delay_us = 1000;	// radio: 0
 	uint64_t bits_per_second = 500000;	// CAN only
 	uint64_t speed_mbps = 1000;	// Ethernet only
 };

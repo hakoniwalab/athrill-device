@@ -31,7 +31,7 @@ typedef int std_bool; /* same size as Athrill std_types.h */
 #include "athrill_device_bus.h"
 
 #define ATHRILL_DEVICE_ABI_MAJOR       1U
-#define ATHRILL_DEVICE_ABI_MINOR       32U
+#define ATHRILL_DEVICE_ABI_MINOR       33U
 #define ATHRILL_DEVICE_NO_EVENT        ((uint64)-1)
 #define ATHRILL_DEVICE_MAX_SPEC_CELLS  8U
 #define ATHRILL_DEVICE_PLUGIN_MAGIC    0x41544450U /* "ATDP" */
