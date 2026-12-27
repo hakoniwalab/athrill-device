@@ -94,14 +94,18 @@ static void cid(uint32 *r)
 	set_bits(r, 0U, 0U, 1U);
 }
 
-/* CSD version 2.0 (SDHC): 512-byte blocks, capacity (C_SIZE + 1) * 512 KiB. */
+/*
+ * CSD version 2.0 (SDHC): 512-byte blocks, capacity (C_SIZE + 1) * 512 KiB.
+ * Unlike a real card, whose CCC is 0x5B5, this one does not tell of class 5
+ * (erase): there is no erase, and a driver would wait in vain for its answer.
+ */
 static void csd(const SdcardType *card, uint32 *r)
 {
 	memset(r, 0, 16U);
 	set_bits(r, 127U, 126U, 1U);		/* CSD_STRUCTURE 2.0 */
 	set_bits(r, 119U, 112U, 0x0EU);		/* TAAC 1 ms */
 	set_bits(r, 103U, 96U, 0x32U);		/* TRAN_SPEED 25 MHz */
-	set_bits(r, 95U, 84U, 0x5B5U);		/* CCC */
+	set_bits(r, 95U, 84U, 0x595U);		/* CCC: classes 0, 2, 4, 7, 8, 10 */
 	set_bits(r, 83U, 80U, 9U);		/* READ_BL_LEN 512 */
 	set_bits(r, 69U, 48U, (uint32)(card->size / MIB_HALF) - 1U);	/* C_SIZE */
 	set_bits(r, 46U, 46U, 1U);		/* ERASE_BLK_EN */
