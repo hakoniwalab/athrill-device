@@ -5,6 +5,7 @@
 
 ## Specification items (Devicetree traceability)
 
+- [adc](items-adc.md)
 - [chips](items-chips.md)
 - [dma](items-dma.md)
 - [dt](items-dt.md)
@@ -21,6 +22,7 @@
 
 ## Behaviour model specifications
 
+- [adc](model-adc.md)
 - [barometer](model-chips-barometer.md)
 - [eeprom](model-chips-eeprom.md)
 - [fram](model-chips-fram.md)

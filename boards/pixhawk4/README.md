@@ -29,6 +29,40 @@ stops motor 3; read every 20 ms of virtual time), e.g. Athrill Studio's fault bu
 the in-process sensor host (`docs/sensor-host.md`): `icm20689`, `bmi055` (shared by its accelerometer and gyro),
 `barometer`, `magnetometer` and `gps1`. The motors stay on the sensor device.
 
+## Board voltages (STM32 ADC)
+
+To simulate the 5 V supply, the 3.3 V sensor rail and battery 1, include
+`pixhawk4-adc.dtsi` after any Pixhawk 4 Hakoniwa DTS in your own board file.
+
+```dts
+#include "pixhawk4-hakoniwa-dshot.dts"
+#include "pixhawk4-adc.dtsi"
+```
+
+PX4 v1.17.0 reads the rails on ADC1 channels 10 and 11 and battery voltage
+and current on channels 0 and 1. The battery uses the aircraft's motor state
+with a 16 V fallback and 0.5 A for the electronics. Battery 2 (2 and 3),
+RSSI (8) and the spare inputs (4 and 14) read zero.
+
+The file also holds the overcurrent signals of the two 5 V power switches
+(PE15 and PF13, active low) high, which means no fault.
+
+These satisfy PX4's power check (4.7 V to 5.4 V, no overcurrent). Enable it by
+setting `CBRK_SUPPLY_CHK` to 0 instead of the bypass value 894281. The same
+parameter also makes PX4 require a battery reading. Set `BAT1_N_CELLS`
+to the pack's cell count so PX4 can judge the battery before arming. The
+Hakoniwa x500 has four cells.
+
+```sh
+param set CBRK_SUPPLY_CHK 0
+param set BAT1_N_CELLS 4
+param save
+```
+
+ArduPilot reads the ADC by DMA, which this model does not support.
+
+## DTBs
+
 The checked-in blobs have SHA-256:
 
 ```text

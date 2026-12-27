@@ -202,6 +202,67 @@ For Pixhawk 6C, include `pixhawk6c-hakoniwa-dshot.dts` followed by
 `pixhawk6c-ina228.dtsi`. Start the driver as shown in the
 [Pixhawk 6C README](../boards/pixhawk6c/README.md#ina228-on-power-port-1).
 
+## Board voltages (STM32 ADC)
+
+Use `athrill,stm32f7-adc` or `athrill,stm32h7-adc` as the first compatible
+on the ADC block. It needs one 0x400-byte `reg` window starting at ADC1.
+The model completes a single software-started conversion immediately.
+Only ADC1 has configured inputs. Other ADCs in the block and unlisted
+channels read 0 V. The model ignores the register block's read rules.
+
+Use each channel at most once across the three channel properties. Channel
+numbers run from 0 through 18 on F7 and 0 through 19 on H7.
+
+| Property | Value |
+| --- | --- |
+| `athrill,adc-channel-microvolts` | One or more `<channel µV>` pairs. Give the pin voltage after any divider, from 0 to 0xffffffff µV. A 5 V rail divided by two gives 2,500,000 µV. |
+| `athrill,adc-battery-voltage-channel` | One `<channel scale>` pair, 1 to 1,000,000 µV per volt of battery voltage. |
+| `athrill,adc-battery-current-channel` | One `<channel scale>` pair, 1 to 1,000,000,000 µV per ampere. Negative current reads zero. |
+| `athrill,bus-microvolt` | Fixed battery voltage from 0 to 85,000,000 µV. Required for a battery voltage channel. |
+| `athrill,current-microamp` | Signed fixed current in µA, default 0. |
+| `athrill,adc-reference-microvolt` | Reference from 1,000,000 to 5,000,000 µV, default 3,300,000. Inputs at or above it give the maximum code. |
+
+Omit `value-source` for fixed readings. With `value-source = <&hakoniwa_sensor>;`
+the model samples motor state at each battery conversion using the same
+rules as the [INA228](#power-monitor-ina228). It uses the first positive
+motor voltage, falling back to the fixed voltage, and adds the reported
+motor currents to the fixed current. If the sensor source lacks motor
+state, the model logs one message and uses the fixed values. It rounds
+the scaled pin voltage down to whole microvolts.
+
+For example, save this as your own DTS and compile it as in
+[Adding a board](adding-a-board.md). The Pixhawk 4 overlay supplies the
+5 V and 3.3 V rails and battery 1 with a 16 V fallback and 0.5 A fixed load.
+The battery scales of 55,249 µV/V and 27,497 µV/A match PX4 v1.17.0's
+defaults for Pixhawk 4 and 6C.
+
+```dts
+#include "pixhawk4-hakoniwa-dshot.dts"
+#include "pixhawk4-adc.dtsi"
+```
+
+For Pixhawk 6C or 6X, use the corresponding Hakoniwa DTS followed by
+`pixhawk6c-adc.dtsi` or `pixhawk6x-adc.dtsi`. The 6X uses the INA228 for
+battery 1. See the [6C](../boards/pixhawk6c/README.md#board-voltages-stm32-adc)
+and [6X](../boards/pixhawk6x/README.md#board-voltages-stm32-adc) setup notes.
+
+## Input lines held high
+
+Use `athrill,gpio-high` for GPIO inputs that the board keeps high, such as
+active-low fault signals without a fault. An STM32 input that nothing drives
+reads low. List 1 to 16 lines in `gpios`. The pin level is high whatever the
+active flag says. The `*-adc.dtsi` files use it for the overcurrent signals of
+the 5 V power switches.
+
+```dts
+/ {
+    power-switches-ok {
+        compatible = "athrill,gpio-high";
+        gpios = <&gpioe 15 GPIO_ACTIVE_HIGH>, <&gpiof 13 GPIO_ACTIVE_HIGH>;
+    };
+};
+```
+
 ## STM32 UART host links
 
 Configure a UART link in `device_config.txt`. Use the STM32 UART or USART

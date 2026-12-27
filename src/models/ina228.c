@@ -7,8 +7,8 @@
  * limit alerts and shunt temperature compensation are outside the model.
  */
 #include "models.h"
+#include "battery_source.h"
 
-#include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -26,7 +26,7 @@ enum {
 	CONTINUOUS = 0x8000, MEASURE_TEMP = 0x4000, MEASURE_SHUNT = 0x2000,
 	MEASURE_BUS = 0x1000, INPUTS = 0x7000,
 	MATHOF = 0x200, CNVRF = 0x02, MEMSTAT = 0x01,
-	MAX_CODE = 524287, MIN_CODE = -524288, MAX_MOTORS = 16
+	MAX_CODE = 524287, MIN_CODE = -524288
 };
 
 typedef enum {
@@ -37,11 +37,8 @@ typedef struct {
 	const AthrillDeviceNode *node;
 	const AthrillDeviceTargetOps *target_ops;
 	void *target;
-	const AthrillDeviceMotorStatusOps *motor_state;
-	void *motor_instance;
+	BatterySource battery;
 	uint32 shunt_uohm;
-	uint32 bus_uv;
-	sint32 current_ua;
 	sint32 temperature_mc;
 
 	uint32 reg[DEVICE_ID + 1];
@@ -76,43 +73,21 @@ static sint32 invalid_property(const AthrillDeviceNode *node, const char *name)
 	return -1;
 }
 
-/* A property that is present has to be exactly one cell. An absent one
- * leaves value as it is. */
-static std_bool read_cell(const AthrillDeviceNode *node, const char *name, uint32 *value, std_bool required)
-{
-	const void *data;
-	uint32 size;
-	if (node->ops->get_property != NULL &&
-	    node->ops->get_property(node->context, name, &data, &size) == 0 &&
-	    size != sizeof(uint32)) {
-		return FALSE;
-	}
-	return node->ops->get_u32(node->context, name, 0U, value) == 0 || !required;
-}
-
 static sint32 read_inputs(Ina228 *chip)
 {
 	const AthrillDeviceNode *node = chip->node;
 	const char *shunt = "shunt-resistor-micro-ohms";
-	const char *bus = "athrill,bus-microvolt";
 	const char *temp = "athrill,temperature-millicelsius";
-	const char *current = "athrill,current-microamp";
-	uint32 value = 0U;
+	uint32 value = 25000U;
 
-	if (!read_cell(node, shunt, &chip->shunt_uohm, TRUE) ||
+	if (!battery_source_read_cell(node, shunt, &chip->shunt_uohm, TRUE) ||
 	    chip->shunt_uohm == 0U || chip->shunt_uohm > 1000000U) {
 		return invalid_property(node, shunt);
 	}
-	if (!read_cell(node, bus, &chip->bus_uv, TRUE) ||
-	    chip->bus_uv > 85000000U) {
-		return invalid_property(node, bus);
+	if (battery_source_read(&chip->battery, node, TRUE) != 0) {
+		return -1;
 	}
-	if (!read_cell(node, current, &value, FALSE)) {
-		return invalid_property(node, current);
-	}
-	chip->current_ua = (sint32)value;
-	value = 25000U;
-	if (!read_cell(node, temp, &value, FALSE)) {
+	if (!battery_source_read_cell(node, temp, &value, FALSE)) {
 		return invalid_property(node, temp);
 	}
 	chip->temperature_mc = (sint32)value;
@@ -122,79 +97,11 @@ static sint32 read_inputs(Ina228 *chip)
 	return 0;
 }
 
-static std_bool has_source(const AthrillDeviceNode *node)
-{
-	const void *property;
-	uint32 size;
-	uint32 phandle;
-	if (node->ops->get_property != NULL &&
-	    node->ops->get_property(node->context, "value-source", &property, &size) == 0) {
-		return TRUE;
-	}
-	return node->ops->get_u32(node->context, "value-source", 0U, &phandle) == 0;
-}
-
 /* [ADV-CHIP-INA228-004] */
 static sint32 connect_model(void *instance, const AthrillDeviceConnectArgs *args)
 {
 	Ina228 *chip = instance;
-	const AthrillDeviceNode *node = chip->node;
-	const AthrillDeviceResourceOps *r = args->resources;
-	AthrillDeviceValueSource source;
-
-	if (!has_source(node)) {
-		return 0;
-	}
-	if (r->struct_size >= offsetof(AthrillDeviceResourceOps, get_motor_status) +
-		sizeof(r->get_motor_status) &&
-	    r->get_motor_status != NULL &&
-	    r->get_motor_status(args->context, "value-source", &chip->motor_state,
-		&chip->motor_instance) == 0) {
-		return 0;
-	}
-	chip->motor_state = NULL;
-	if (r->get_value_source == NULL ||
-	    r->get_value_source(args->context, "value-source", &source) != 0) {
-		return -1;
-	}
-	fprintf(stderr, "%s: value-source has no motor status, using fixed values\n", node->path);
-	return 0;
-}
-
-/* [ADV-CHIP-INA228-004] Leave room for the fixed current, all motors and
- * the largest shunt in the signed product used for VSHUNT. */
-static int64_t micro_units(float32 value)
-{
-	const int64_t limit = INT64_MAX / 1000000 / (MAX_MOTORS + 1);
-	if (!isfinite(value)) {
-		return 0;
-	}
-	double scaled = (double)value * 1000000.0;
-	if (scaled > limit) {
-		return limit;
-	}
-	if (scaled < -limit) {
-		return -limit;
-	}
-	return (int64_t)round(scaled);
-}
-
-static void sample_motors(const Ina228 *chip, int64_t *bus_uv, int64_t *current_ua)
-{
-	std_bool have_voltage = FALSE;
-	for (uint32 i = 0U; i < MAX_MOTORS; i++) {
-		AthrillDeviceMotorStatus status = { 0 };
-		if (chip->motor_state->motor_status(chip->motor_instance, i, &status) != 0) {
-			break;
-		}
-		if (!have_voltage && isfinite(status.voltage_v) && status.voltage_v > 0.0F) {
-			*bus_uv = micro_units(status.voltage_v);
-			have_voltage = TRUE;
-		}
-		if (status.has_current) {
-			*current_ua += micro_units(status.current_a);
-		}
-	}
+	return battery_source_connect(&chip->battery, chip->node, args);
 }
 
 /* [ADV-CHIP-INA228-002] Round the magnitude before restoring the sign.
@@ -249,11 +156,9 @@ static uint32 pack_signed(sint32 code)
 static void sample(Ina228 *chip)
 {
 	uint32 mode = chip->reg[ADC_CONFIG];
-	int64_t bus_uv = chip->bus_uv;
-	int64_t current_ua = chip->current_ua;
-	if (chip->motor_state != NULL) {
-		sample_motors(chip, &bus_uv, &current_ua);
-	}
+	int64_t bus_uv;
+	int64_t current_ua;
+	battery_source_sample(&chip->battery, &bus_uv, &current_ua);
 	if (mode & MEASURE_TEMP) {
 		chip->reg[DIETEMP] = temperature_code(chip->temperature_mc);
 	}

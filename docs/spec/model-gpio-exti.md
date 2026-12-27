@@ -37,6 +37,7 @@ GPIO ports, the external interrupt controller (EXTI) and its port-to-line select
 | ADV-GPIO-B001 | base | A pin in output mode drives output_level; set_reset changes only the pins it names, set winning over reset for the same pin; input_level of an output pin reads the driven level. |
 | ADV-GPIO-B002 | base | A pin in input mode reads the level given by the connected model (chip interrupt line, cs-gpios consumer) or host input; unconnected inputs read their reset level. |
 | ADV-GPIO-B003 | base | A change of a pin's level is delivered to the models connected to that pin (chip select to the SPI child, ADV-GPIO-002) at the clock of the write. |
+| ADV-GPIO-B007 | base | An athrill,gpio-high node drives the 1 to 16 lines in its gpios property high at every reset, whatever the active flags say (ADV-GPIO-003). A missing, incomplete or longer list, or an entry that is not a GPIO line, fails the start-up with the node on stderr. |
 | ADV-GPIO-B004 | exti | An edge on pin n of the port selected by line_source for line n sets pending of line n when the matching trigger is enabled (ADV-GPIO-001); edges on other ports' pin n do not. |
 | ADV-GPIO-B005 | exti | line_irq is raised while pending and line_irq_enable for any line of its group; pending_ack clears pending. |
 | ADV-GPIO-B006 | exti | software_trigger sets pending as an edge would. |

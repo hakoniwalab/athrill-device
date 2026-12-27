@@ -23,3 +23,18 @@
   - id: ADV-GPIO-002.T1
     stimulus: Write the GPIO pin of each cs-gpios entry to its active level.
     expect: Exactly the child at that index is selected.
+- id: ADV-GPIO-003
+  statement: The board holds the lines in gpios of an athrill,gpio-high node high.
+  source:
+    devicetree: Devicetree Specification v0.4; Zephyr gpio binding (gpios)
+    manual: RM0410 Rev 5 section 6.4.5 (GPIO input data register)
+  scope: Fault outputs of the board's power switches show no fault to the firmware.
+  verification: unit
+  applies_to: gpio-high
+  tests:
+  - id: ADV-GPIO-003.T1
+    stimulus: Name two pins of a port, connect the port last and reset twice. Then make one of the pins an output.
+    expect: The port reads both pins high and all others low. The output reads its own level.
+  - id: ADV-GPIO-003.T2
+    stimulus: Leave out gpios, give it no entry, an incomplete entry, 17 entries, an entry that is no GPIO line, and 16 good entries.
+    expect: Only the 16 good entries are accepted.
