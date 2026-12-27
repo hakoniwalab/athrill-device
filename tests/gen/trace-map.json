@@ -96,7 +96,7 @@
       "dt_irq_nodes": 31,
       "dt_mmio_nodes": 50,
       "dt_negative_nodes": 1,
-      "dt_nodes": 77,
+      "dt_nodes": 78,
       "gpio_chip_selects": 5,
       "gpio_interrupt_consumers": 3,
       "pwm_entries": 0,
@@ -122,7 +122,7 @@
       "dt_irq_nodes": 31,
       "dt_mmio_nodes": 50,
       "dt_negative_nodes": 1,
-      "dt_nodes": 82,
+      "dt_nodes": 83,
       "gpio_chip_selects": 5,
       "gpio_interrupt_consumers": 3,
       "pwm_entries": 0,
@@ -148,7 +148,7 @@
       "dt_irq_nodes": 31,
       "dt_mmio_nodes": 50,
       "dt_negative_nodes": 1,
-      "dt_nodes": 77,
+      "dt_nodes": 78,
       "gpio_chip_selects": 5,
       "gpio_interrupt_consumers": 3,
       "pwm_entries": 0,
@@ -174,7 +174,7 @@
       "dt_irq_nodes": 31,
       "dt_mmio_nodes": 50,
       "dt_negative_nodes": 1,
-      "dt_nodes": 76,
+      "dt_nodes": 77,
       "gpio_chip_selects": 5,
       "gpio_interrupt_consumers": 3,
       "pwm_entries": 8,
@@ -200,7 +200,7 @@
       "dt_irq_nodes": 31,
       "dt_mmio_nodes": 50,
       "dt_negative_nodes": 1,
-      "dt_nodes": 75,
+      "dt_nodes": 76,
       "gpio_chip_selects": 5,
       "gpio_interrupt_consumers": 3,
       "pwm_entries": 8,
@@ -227,7 +227,7 @@
       "dt_irq_nodes": 34,
       "dt_mmio_nodes": 54,
       "dt_negative_nodes": 1,
-      "dt_nodes": 85,
+      "dt_nodes": 86,
       "gpio_chip_selects": 4,
       "gpio_interrupt_consumers": 3,
       "pwm_entries": 0,
@@ -254,7 +254,7 @@
       "dt_irq_nodes": 34,
       "dt_mmio_nodes": 54,
       "dt_negative_nodes": 1,
-      "dt_nodes": 91,
+      "dt_nodes": 92,
       "gpio_chip_selects": 4,
       "gpio_interrupt_consumers": 3,
       "pwm_entries": 0,
@@ -281,7 +281,7 @@
       "dt_irq_nodes": 34,
       "dt_mmio_nodes": 54,
       "dt_negative_nodes": 1,
-      "dt_nodes": 86,
+      "dt_nodes": 87,
       "gpio_chip_selects": 4,
       "gpio_interrupt_consumers": 3,
       "pwm_entries": 0,
@@ -308,7 +308,7 @@
       "dt_irq_nodes": 34,
       "dt_mmio_nodes": 54,
       "dt_negative_nodes": 1,
-      "dt_nodes": 85,
+      "dt_nodes": 86,
       "gpio_chip_selects": 4,
       "gpio_interrupt_consumers": 3,
       "pwm_entries": 8,
@@ -335,7 +335,7 @@
       "dt_irq_nodes": 34,
       "dt_mmio_nodes": 54,
       "dt_negative_nodes": 1,
-      "dt_nodes": 84,
+      "dt_nodes": 85,
       "gpio_chip_selects": 4,
       "gpio_interrupt_consumers": 3,
       "pwm_entries": 8,
@@ -358,7 +358,7 @@
       "dt_irq_nodes": 41,
       "dt_mmio_nodes": 61,
       "dt_negative_nodes": 1,
-      "dt_nodes": 92,
+      "dt_nodes": 93,
       "gpio_chip_selects": 2,
       "gpio_interrupt_consumers": 1,
       "pwm_entries": 0,
@@ -381,7 +381,7 @@
       "dt_irq_nodes": 41,
       "dt_mmio_nodes": 61,
       "dt_negative_nodes": 1,
-      "dt_nodes": 89,
+      "dt_nodes": 90,
       "gpio_chip_selects": 2,
       "gpio_interrupt_consumers": 1,
       "pwm_entries": 0,
@@ -404,7 +404,7 @@
       "dt_irq_nodes": 41,
       "dt_mmio_nodes": 61,
       "dt_negative_nodes": 1,
-      "dt_nodes": 88,
+      "dt_nodes": 89,
       "gpio_chip_selects": 2,
       "gpio_interrupt_consumers": 1,
       "pwm_entries": 8,
@@ -429,7 +429,7 @@
       "dt_irq_nodes": 41,
       "dt_mmio_nodes": 61,
       "dt_negative_nodes": 1,
-      "dt_nodes": 96,
+      "dt_nodes": 97,
       "gpio_chip_selects": 2,
       "gpio_interrupt_consumers": 1,
       "pwm_entries": 0,
@@ -454,7 +454,7 @@
       "dt_irq_nodes": 41,
       "dt_mmio_nodes": 61,
       "dt_negative_nodes": 1,
-      "dt_nodes": 98,
+      "dt_nodes": 99,
       "gpio_chip_selects": 3,
       "gpio_interrupt_consumers": 2,
       "pwm_entries": 0,
@@ -479,7 +479,7 @@
       "dt_irq_nodes": 41,
       "dt_mmio_nodes": 61,
       "dt_negative_nodes": 1,
-      "dt_nodes": 92,
+      "dt_nodes": 93,
       "gpio_chip_selects": 3,
       "gpio_interrupt_consumers": 2,
       "pwm_entries": 0,
@@ -504,7 +504,7 @@
       "dt_irq_nodes": 41,
       "dt_mmio_nodes": 61,
       "dt_negative_nodes": 1,
-      "dt_nodes": 91,
+      "dt_nodes": 92,
       "gpio_chip_selects": 3,
       "gpio_interrupt_consumers": 2,
       "pwm_entries": 8,
@@ -529,7 +529,7 @@
       "dt_irq_nodes": 41,
       "dt_mmio_nodes": 61,
       "dt_negative_nodes": 1,
-      "dt_nodes": 90,
+      "dt_nodes": 91,
       "gpio_chip_selects": 3,
       "gpio_interrupt_consumers": 2,
       "pwm_entries": 8,
@@ -553,7 +553,7 @@
       "dt_irq_nodes": 41,
       "dt_mmio_nodes": 61,
       "dt_negative_nodes": 1,
-      "dt_nodes": 100,
+      "dt_nodes": 101,
       "gpio_chip_selects": 4,
       "gpio_interrupt_consumers": 3,
       "pwm_entries": 0,
@@ -577,7 +577,7 @@
       "dt_irq_nodes": 41,
       "dt_mmio_nodes": 61,
       "dt_negative_nodes": 1,
-      "dt_nodes": 93,
+      "dt_nodes": 94,
       "gpio_chip_selects": 4,
       "gpio_interrupt_consumers": 3,
       "pwm_entries": 0,
@@ -601,7 +601,7 @@
       "dt_irq_nodes": 41,
       "dt_mmio_nodes": 61,
       "dt_negative_nodes": 1,
-      "dt_nodes": 92,
+      "dt_nodes": 93,
       "gpio_chip_selects": 4,
       "gpio_interrupt_consumers": 3,
       "pwm_entries": 8,
@@ -625,7 +625,7 @@
       "dt_irq_nodes": 41,
       "dt_mmio_nodes": 61,
       "dt_negative_nodes": 1,
-      "dt_nodes": 91,
+      "dt_nodes": 92,
       "gpio_chip_selects": 4,
       "gpio_interrupt_consumers": 3,
       "pwm_entries": 8,
@@ -648,7 +648,7 @@
       "dt_irq_nodes": 41,
       "dt_mmio_nodes": 61,
       "dt_negative_nodes": 1,
-      "dt_nodes": 87,
+      "dt_nodes": 88,
       "gpio_chip_selects": 2,
       "gpio_interrupt_consumers": 1,
       "pwm_entries": 8,
@@ -3990,6 +3990,7 @@
           "/memory@20020000",
           "/bench-sensor-source",
           "/sensor-device",
+          "/power-switches-ok",
           "/esc-fault"
         ]
       },
@@ -5807,7 +5808,7 @@
     {
       "board": "pixhawk4/pixhawk4-hakoniwa-dshot-asset.dtb",
       "derived_properties": {
-        "dtb_size": 27157
+        "dtb_size": 27555
       },
       "item_id": "ADV-DT-005",
       "known_defect": null,
@@ -7633,6 +7634,7 @@
           "/sensor-device/barometer",
           "/sensor-device/magnetometer",
           "/sensor-device/gps1",
+          "/power-switches-ok",
           "/esc-fault"
         ]
       },
@@ -9450,7 +9452,7 @@
     {
       "board": "pixhawk4/pixhawk4-hakoniwa-dshot-sensors.dtb",
       "derived_properties": {
-        "dtb_size": 27477
+        "dtb_size": 27875
       },
       "item_id": "ADV-DT-005",
       "known_defect": null,
@@ -11271,6 +11273,7 @@
           "/memory@20020000",
           "/bench-sensor-source",
           "/sensor-device",
+          "/power-switches-ok",
           "/esc-fault"
         ]
       },
@@ -13088,7 +13091,7 @@
     {
       "board": "pixhawk4/pixhawk4-hakoniwa-dshot.dtb",
       "derived_properties": {
-        "dtb_size": 27173
+        "dtb_size": 27571
       },
       "item_id": "ADV-DT-005",
       "known_defect": null,
@@ -14893,7 +14896,8 @@
           "/memory@20020000",
           "/bench-sensor-source",
           "/sensor-device",
-          "/pwm-actuator-map"
+          "/pwm-actuator-map",
+          "/power-switches-ok"
         ]
       },
       "item_id": "ADV-DT-002",
@@ -16710,7 +16714,7 @@
     {
       "board": "pixhawk4/pixhawk4-hakoniwa.dtb",
       "derived_properties": {
-        "dtb_size": 26845
+        "dtb_size": 27243
       },
       "item_id": "ADV-DT-005",
       "known_defect": null,
@@ -18584,7 +18588,8 @@
           "/memory@20000000",
           "/memory@20020000",
           "/bench-sensor-source",
-          "/pwm-actuator-map"
+          "/pwm-actuator-map",
+          "/power-switches-ok"
         ]
       },
       "item_id": "ADV-DT-002",
@@ -20401,7 +20406,7 @@
     {
       "board": "pixhawk4/pixhawk4.dtb",
       "derived_properties": {
-        "dtb_size": 26732
+        "dtb_size": 27114
       },
       "item_id": "ADV-DT-005",
       "known_defect": null,
@@ -22100,6 +22105,7 @@
           "/memory@38000000",
           "/memory@30040000",
           "/bench-sensor-source",
+          "/power-switches-ok",
           "/esc-fault"
         ]
       },
@@ -24098,7 +24104,7 @@
     {
       "board": "pixhawk6c/pixhawk6c-dshot.dtb",
       "derived_properties": {
-        "dtb_size": 31795
+        "dtb_size": 32153
       },
       "item_id": "ADV-DT-005",
       "known_defect": null,
@@ -25493,6 +25499,7 @@
           "/sensor-device/barometer",
           "/sensor-device/magnetometer",
           "/sensor-device/gps1",
+          "/power-switches-ok",
           "/esc-fault"
         ]
       },
@@ -27491,7 +27498,7 @@
     {
       "board": "pixhawk6c/pixhawk6c-hakoniwa-dshot-sensors.dtb",
       "derived_properties": {
-        "dtb_size": 32224
+        "dtb_size": 32598
       },
       "item_id": "ADV-DT-005",
       "known_defect": null,
@@ -28881,6 +28888,7 @@
           "/memory@30040000",
           "/bench-sensor-source",
           "/sensor-device",
+          "/power-switches-ok",
           "/esc-fault"
         ]
       },
@@ -30879,7 +30887,7 @@
     {
       "board": "pixhawk6c/pixhawk6c-hakoniwa-dshot.dtb",
       "derived_properties": {
-        "dtb_size": 31920
+        "dtb_size": 32294
       },
       "item_id": "ADV-DT-005",
       "known_defect": null,
@@ -32253,7 +32261,8 @@
           "/memory@30040000",
           "/bench-sensor-source",
           "/sensor-device",
-          "/pwm-actuator-map"
+          "/pwm-actuator-map",
+          "/power-switches-ok"
         ]
       },
       "item_id": "ADV-DT-002",
@@ -34251,7 +34260,7 @@
     {
       "board": "pixhawk6c/pixhawk6c-hakoniwa.dtb",
       "derived_properties": {
-        "dtb_size": 31592
+        "dtb_size": 31966
       },
       "item_id": "ADV-DT-005",
       "known_defect": null,
@@ -35694,7 +35703,8 @@
           "/memory@38000000",
           "/memory@30040000",
           "/bench-sensor-source",
-          "/pwm-actuator-map"
+          "/pwm-actuator-map",
+          "/power-switches-ok"
         ]
       },
       "item_id": "ADV-DT-002",
@@ -37692,7 +37702,7 @@
     {
       "board": "pixhawk6c/pixhawk6c.dtb",
       "derived_properties": {
-        "dtb_size": 31479
+        "dtb_size": 31837
       },
       "item_id": "ADV-DT-005",
       "known_defect": null,
@@ -39120,6 +39130,7 @@
           "/sensor-device/icm42688p",
           "/sensor-device/magnetometer",
           "/sensor-device/gps1",
+          "/power-switches-ok",
           "/esc-fault"
         ]
       },
@@ -41398,7 +41409,7 @@
     {
       "board": "pixhawk6x/pixhawk6x-hakoniwa-dshot-sensors.dtb",
       "derived_properties": {
-        "dtb_size": 32589
+        "dtb_size": 32804
       },
       "item_id": "ADV-DT-005",
       "known_defect": null,
@@ -42570,6 +42581,7 @@
           "/memory@30040000",
           "/bench-sensor-source",
           "/sensor-device",
+          "/power-switches-ok",
           "/esc-fault"
         ]
       },
@@ -44848,7 +44860,7 @@
     {
       "board": "pixhawk6x/pixhawk6x-hakoniwa-dshot.dtb",
       "derived_properties": {
-        "dtb_size": 32397
+        "dtb_size": 32612
       },
       "item_id": "ADV-DT-005",
       "known_defect": null,
@@ -46004,7 +46016,8 @@
           "/memory@30040000",
           "/bench-sensor-source",
           "/sensor-device",
-          "/pwm-actuator-map"
+          "/pwm-actuator-map",
+          "/power-switches-ok"
         ]
       },
       "item_id": "ADV-DT-002",
@@ -48282,7 +48295,7 @@
     {
       "board": "pixhawk6x/pixhawk6x-hakoniwa.dtb",
       "derived_properties": {
-        "dtb_size": 32069
+        "dtb_size": 32284
       },
       "item_id": "ADV-DT-005",
       "known_defect": null,
@@ -49560,6 +49573,7 @@
           "/sensor-device/bmm150",
           "/sensor-device/ist8310",
           "/sensor-device/gps1",
+          "/power-switches-ok",
           "/esc-fault"
         ]
       },
@@ -51838,7 +51852,7 @@
     {
       "board": "pixhawk6x/pixhawk6x-rev6-hakoniwa-dshot-sensors-lite.dtb",
       "derived_properties": {
-        "dtb_size": 32577
+        "dtb_size": 32808
       },
       "item_id": "ADV-DT-005",
       "known_defect": null,
@@ -53107,6 +53121,7 @@
           "/sensor-device/bmm150",
           "/sensor-device/ist8310",
           "/sensor-device/gps1",
+          "/power-switches-ok",
           "/esc-fault"
         ]
       },
@@ -55385,7 +55400,7 @@
     {
       "board": "pixhawk6x/pixhawk6x-rev6-hakoniwa-dshot-sensors.dtb",
       "derived_properties": {
-        "dtb_size": 32505
+        "dtb_size": 32736
       },
       "item_id": "ADV-DT-005",
       "known_defect": null,
@@ -56697,6 +56712,7 @@
           "/memory@30040000",
           "/bench-sensor-source",
           "/sensor-device",
+          "/power-switches-ok",
           "/esc-fault"
         ]
       },
@@ -58975,7 +58991,7 @@
     {
       "board": "pixhawk6x/pixhawk6x-rev6-hakoniwa-dshot.dtb",
       "derived_properties": {
-        "dtb_size": 32133
+        "dtb_size": 32364
       },
       "item_id": "ADV-DT-005",
       "known_defect": null,
@@ -60271,7 +60287,8 @@
           "/memory@30040000",
           "/bench-sensor-source",
           "/sensor-device",
-          "/pwm-actuator-map"
+          "/pwm-actuator-map",
+          "/power-switches-ok"
         ]
       },
       "item_id": "ADV-DT-002",
@@ -62549,7 +62566,7 @@
     {
       "board": "pixhawk6x/pixhawk6x-rev6-hakoniwa.dtb",
       "derived_properties": {
-        "dtb_size": 31805
+        "dtb_size": 32036
       },
       "item_id": "ADV-DT-005",
       "known_defect": null,
@@ -63914,7 +63931,8 @@
           "/memory@38000000",
           "/memory@30040000",
           "/bench-sensor-source",
-          "/pwm-actuator-map"
+          "/pwm-actuator-map",
+          "/power-switches-ok"
         ]
       },
       "item_id": "ADV-DT-002",
@@ -66192,7 +66210,7 @@
     {
       "board": "pixhawk6x/pixhawk6x-rev6.dtb",
       "derived_properties": {
-        "dtb_size": 31628
+        "dtb_size": 31859
       },
       "item_id": "ADV-DT-005",
       "known_defect": null,
@@ -67605,6 +67623,7 @@
           "/sensor-device/bmm150",
           "/sensor-device/ist8310",
           "/sensor-device/gps1",
+          "/power-switches-ok",
           "/esc-fault"
         ]
       },
@@ -69883,7 +69902,7 @@
     {
       "board": "pixhawk6x/pixhawk6x-rev8-hakoniwa-dshot-sensors.dtb",
       "derived_properties": {
-        "dtb_size": 32781
+        "dtb_size": 32996
       },
       "item_id": "ADV-DT-005",
       "known_defect": null,
@@ -71250,6 +71269,7 @@
           "/memory@30040000",
           "/bench-sensor-source",
           "/sensor-device",
+          "/power-switches-ok",
           "/esc-fault"
         ]
       },
@@ -73528,7 +73548,7 @@
     {
       "board": "pixhawk6x/pixhawk6x-rev8-hakoniwa-dshot.dtb",
       "derived_properties": {
-        "dtb_size": 32333
+        "dtb_size": 32548
       },
       "item_id": "ADV-DT-005",
       "known_defect": null,
@@ -74879,7 +74899,8 @@
           "/memory@30040000",
           "/bench-sensor-source",
           "/sensor-device",
-          "/pwm-actuator-map"
+          "/pwm-actuator-map",
+          "/power-switches-ok"
         ]
       },
       "item_id": "ADV-DT-002",
@@ -77157,7 +77178,7 @@
     {
       "board": "pixhawk6x/pixhawk6x-rev8-hakoniwa.dtb",
       "derived_properties": {
-        "dtb_size": 32005
+        "dtb_size": 32220
       },
       "item_id": "ADV-DT-005",
       "known_defect": null,
@@ -78577,7 +78598,8 @@
           "/memory@38000000",
           "/memory@30040000",
           "/bench-sensor-source",
-          "/pwm-actuator-map"
+          "/pwm-actuator-map",
+          "/power-switches-ok"
         ]
       },
       "item_id": "ADV-DT-002",
@@ -80855,7 +80877,7 @@
     {
       "board": "pixhawk6x/pixhawk6x-rev8.dtb",
       "derived_properties": {
-        "dtb_size": 31800
+        "dtb_size": 32015
       },
       "item_id": "ADV-DT-005",
       "known_defect": null,
@@ -82196,7 +82218,8 @@
           "/memory@38000000",
           "/memory@30040000",
           "/bench-sensor-source",
-          "/pwm-actuator-map"
+          "/pwm-actuator-map",
+          "/power-switches-ok"
         ]
       },
       "item_id": "ADV-DT-002",
@@ -84474,7 +84497,7 @@
     {
       "board": "pixhawk6x/pixhawk6x.dtb",
       "derived_properties": {
-        "dtb_size": 31992
+        "dtb_size": 32207
       },
       "item_id": "ADV-DT-005",
       "known_defect": null,
