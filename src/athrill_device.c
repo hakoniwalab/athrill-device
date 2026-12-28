@@ -14,7 +14,6 @@
 #endif
 #include "models/stm32_uart_tcp.h"
 #include "models/stm32_uart_udp.h"
-#include "models/uart_flow.h"
 #include "sha256.h"
 
 #include <ctype.h>
@@ -96,8 +95,6 @@ struct NodeRecord {
 	sint32 (*uart_receive)(void *instance, uint8 data);
 	void *uart_receive_instance;
 	/* An optional line sharing a native UART's console. */
-	NodeRecord *console_peer;
-	UartFlow console_flow;
 	/* ABI 1.14: the DMA provider model of a node with #dma-cells */
 	const AthrillDeviceDmaProviderOps *dma_provider;
 	void *dma_provider_instance;
@@ -1918,10 +1915,6 @@ static sint32 resource_get_uart_peripheral(void *context, uint32 index,
 			if (line && !line->line_state(child->instance).baud) {
 				continue;
 			}
-			if (node->console_peer == child) {
-				/* The controller keeps its normal console receiver. */
-				return -1;
-			}
 			if (current == index) {
 				*ops = child->model->uart;
 				*instance = child->instance;
@@ -1954,9 +1947,6 @@ static sint32 resource_uart_send(void *context, uint8 data)
 		parent = &node->runtime->nodes[node->parent_index];
 		if (parent->model == &athrill_device_am1808_mcasp_model) {
 			return node->uart_receive(node->uart_receive_instance, data);
-		}
-		if (parent->console_peer == node) {
-			return athrill_device_console_input(node->runtime, 0, data);
 		}
 		return parent->uart_receive != NULL ?
 			parent->uart_receive(parent->uart_receive_instance, data) : -1;
@@ -3692,78 +3682,12 @@ static int resolve_node_dmas(NodeRecord *node)
 	return 0;
 }
 
-/* The AM1808 console sends immediately. Keep that path and forward the
- * same writes to the serial peer only at its negotiated baud. Read the
- * controller's own registers so resets and DLAB changes take effect too. */
-static sint32 console_uart_read(void *instance, uint64 address, uint32 size, uint64 *value)
-{
-	NodeRecord *node = instance;
-	return node->model->mmio->read(node->instance, address, size, value);
-}
-
-static sint32 console_uart_write(void *instance, uint64 address, uint32 size, uint64 value)
-{
-	NodeRecord *node = instance;
-	NodeRecord *peer = node->console_peer;
-	const AthrillDeviceMmioOps *mmio = node->model->mmio;
-	uint64 base = node->windows[0].address;
-	sint32 result = mmio->write(node->instance, address, size, value);
-	if (result || (address != base && address != base + 0x20 && address != base + 0x24 &&
-	               address != base + 0x34)) {
-		return result;
-	}
-	uint64 low, high, mode, format, power;
-	if (mmio->read(node->instance, base + 0x20, 4, &low) ||
-	    mmio->read(node->instance, base + 0x24, 4, &high) ||
-	    mmio->read(node->instance, base + 0x34, 4, &mode) ||
-	    mmio->read(node->instance, base + 0x0c, 4, &format) ||
-	    mmio->read(node->instance, base + 0x30, 4, &power)) {
-		return -1;
-	}
-	uint64 divisor = (low | (high << 8)) * (mode ? 13 : 16);
-	uint64 hz;
-	if (resource_get_fixed_clock(node, 0, &hz) != 0) {
-		return -1;
-	}
-	node->console_flow.baud = divisor ? hz / divisor : 0;
-	if (address == base && (format & 0x80) == 0 && (power & 0x4000)) {
-		peer->model->uart->receive_byte(peer->instance, (uint8)value);
-	}
-	return 0;
-}
-
-static const AthrillDeviceMmioOps console_uart = {
-	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR, sizeof(console_uart),
-	console_uart_read, console_uart_write
-};
-
-static void attach_console_peer(NodeRecord *node)
-{
-	if (node->model != &athrill_device_am1808_uart_model ||
-	    !fdt_getprop(node->runtime->dtb, node->offset, "athrill,console", NULL)) {
-		return;
-	}
-	for (uint32 i = 0; i < node->runtime->node_count; i++) {
-		NodeRecord *child = &node->runtime->nodes[i];
-		if (!child->created || child->parent_index != (int)node->preorder) {
-			continue;
-		}
-		const AthrillDeviceUartLineOps *line = athrill_device_uart_line_ops(child->model->uart);
-		if (line && line->line_state(child->instance).baud && line->flow.bind) {
-			node->console_peer = child;
-			line->flow.bind(child->instance, &node->console_flow);
-			return;
-		}
-	}
-}
-
 static int register_and_connect(AthrillDeviceRuntime *runtime)
 {
 	uint32 oi, wi;
 	void *syscfg = NULL;
 	for (oi = 0U; oi < runtime->order_count; oi++) {
 		NodeRecord *node = &runtime->nodes[runtime->order[oi]];
-		attach_console_peer(node);
 		if (node->model == &athrill_device_am1808_control_model &&
 		    node_has_compatible(node, "ti,da850-syscfg0")) {
 			syscfg = node->instance;
@@ -3772,8 +3696,8 @@ static int register_and_connect(AthrillDeviceRuntime *runtime)
 			if (runtime->target_ops->mmio_register == NULL ||
 			    runtime->target_ops->mmio_register(runtime->target,
 			                                       node->windows[wi].address, node->windows[wi].size,
-			                                       node->console_peer ? &console_uart : node->model->mmio,
-			                                       node->console_peer ? node : node->instance,
+			                                       node->model->mmio,
+			                                       node->instance,
 			                                       &node->windows[wi].token) != 0) {
 				error_line("mmio-register", node->path, "reg", "target-rejected");
 				return -1;

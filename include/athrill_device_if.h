@@ -258,6 +258,8 @@ typedef struct {
 	sint32 (*sample_at)(void *instance, uint64 clock, AthrillDeviceEv3Sample *sample);
 	/* Optional. First change strictly after clock, or NO_EVENT. */
 	uint64 (*next_change)(void *instance, uint64 clock);
+	/* Optional supply voltage in millivolts. Check struct_size before use. */
+	uint32 (*battery_mv)(void *instance);
 } AthrillDeviceEv3InputOps;
 
 typedef void (*AthrillDeviceGpioEdge)(void *instance, std_bool level);

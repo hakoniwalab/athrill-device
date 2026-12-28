@@ -189,7 +189,7 @@ static uint64 next_change(void *instance, uint64 clock)
 }
 
 static const AthrillDeviceEv3InputOps input_ops = {
-	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR, sizeof(input_ops), sample_at, next_change
+	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR, sizeof(input_ops), sample_at, next_change, NULL
 };
 
 static void destroy_script(void *instance)
@@ -319,8 +319,13 @@ static sint32 analog_input(void *instance, uint32 channel, uint32 *voltage)
 		if (board->resources->gpio_read(board->context, board->battery_enable, &enabled) != 0) {
 			return -1;
 		}
-		if (enabled && board->battery_mv > 100) {
-			*voltage = board->battery_mv * 500 - 50000;
+		const Ev3Source *source = &board->source;
+		uint32 mv = board->battery_mv;
+		if (source->ops->struct_size >= sizeof(*source->ops) && source->ops->battery_mv) {
+			mv = source->ops->battery_mv(source->instance);
+		}
+		if (enabled && mv > 100) {
+			*voltage = mv * 500 - 50000;
 		}
 	} else if (channel == 0 || channel == 1 || channel == 13 || channel == 14) {
 		unsigned motor = channel < 2 ? 1 - channel : channel - 11;
@@ -401,7 +406,8 @@ static sint32 tick_board(void *instance, uint64 now, AthrillDeviceTickResult *re
 		}
 	}
 	if (result->contract == ATHRILL_DEVICE_TICK_DEADLINE) {
-		if (source->ops->struct_size >= sizeof(*source->ops) && source->ops->next_change) {
+		if (source->ops->struct_size >= offsetof(AthrillDeviceEv3InputOps, battery_mv) &&
+		    source->ops->next_change) {
 			uint64 next = source->ops->next_change(source->instance, now);
 			if (next != ATHRILL_DEVICE_NO_EVENT) {
 				result->next_event_interval = next - now;

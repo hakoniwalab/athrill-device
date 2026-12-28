@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT */
-#include "ev3_body.h"
+#include "ev3/fake_world.h"
 #include "athrill_physics.h"
 #include "test_check.h"
 
@@ -7,106 +7,21 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifndef _WIN32
+#include <unistd.h>
+#endif
 
 extern const AthrillDevicePlugin athrill_device_plugin_v1;
 const AthrillPhysicsModule *athrill_physics_module(void);
 
-enum { STEP = 3000, STEPS = 256 };
+enum { STEP = 3000 };
 enum { IN0, IN1, DET };
-static const double radians = 3.14159265358979323846 / 180;
+static const AthrillDeviceEv3InputOps *input_ops;
+static const char *ports[] = { "ultrasonic", "touch_2", "colour", "gyro" };
 static const AthrillDeviceModelOps *model;
 static void *body;
 static uint64 clock_now;
 static std_bool conducting;
-
-struct Ev3World {
-	Ev3MotorCommandV1 commands[STEPS][4];
-	double angle[STEPS + 1];
-	unsigned steps;
-};
-
-static Ev3World world;
-
-Ev3World *ev3_world_open(const AthrillDeviceTargetOps *ops, void *target)
-{
-	(void)ops;
-	(void)target;
-	memset(&world, 0, sizeof(world));
-	return &world;
-}
-
-void ev3_world_close(Ev3World *w)
-{
-	TEST_CHECK(w == &world);
-}
-
-uint32 ev3_world_step_usec(const Ev3World *w)
-{
-	TEST_CHECK(w == &world);
-	return 1000;
-}
-
-uint32 ev3_world_battery_mv(const Ev3World *w)
-{
-	TEST_CHECK(w == &world);
-	return 9000;
-}
-
-Ev3MotorKind ev3_world_motor_kind(const Ev3World *w, uint32 motor)
-{
-	TEST_CHECK(w == &world);
-	return motor == 3 ? EV3_MOTOR_NONE : motor == 1 ? EV3_MOTOR_MEDIUM : EV3_MOTOR_LARGE;
-}
-
-Ev3SensorKind ev3_world_sensor_kind(const Ev3World *w, uint32 port)
-{
-	TEST_CHECK(w == &world);
-	const Ev3SensorKind kinds[] = {
-		EV3_SENSOR_TOUCH_1, EV3_SENSOR_COLOUR, EV3_SENSOR_ULTRASONIC, EV3_SENSOR_GYRO
-	};
-	return kinds[port];
-}
-
-sint32 ev3_world_step(Ev3World *w, const Ev3MotorCommandV1 commands[4])
-{
-	TEST_CHECK(w == &world && w->steps < STEPS);
-	memcpy(w->commands[w->steps], commands, sizeof(w->commands[0]));
-	w->steps++;
-	return 0;
-}
-
-sint32 ev3_world_read_motor(Ev3World *w, uint32 motor, double *angle, double *speed)
-{
-	TEST_CHECK(w == &world && motor < 3);
-	*angle = w->angle[w->steps] * radians;
-	*speed = 0;
-	return 0;
-}
-
-sint32 ev3_world_read_sensor(Ev3World *w, uint32 port, Ev3SensorValue *value)
-{
-	TEST_CHECK(w == &world);
-	switch (port) {
-	case 0:
-		value->touch.pressed = w->steps % 2;
-		break;
-	case 1:
-		value->colour.reflected = w->steps;
-		value->colour.ambient = 2;
-		value->colour.rgb[2] = 3;
-		break;
-	case 2:
-		value->ultrasonic.distance_m = 0.25;
-		break;
-	case 3:
-		value->gyro.angle_deg = w->steps;
-		value->gyro.rate_dps = -5;
-		break;
-	default:
-		return -1;
-	}
-	return 0;
-}
 
 static uint64 now(void *target)
 {
@@ -124,8 +39,14 @@ static uint64 frequency(void *target)
 static sint32 host(void *target, const char *name, const char **value)
 {
 	(void)target;
-	(void)name;
-	(void)value;
+	for (unsigned i = 0; i < 4; i++) {
+		char key[32];
+		snprintf(key, sizeof(key), "DEVICE_CONFIG_EV3_SENSOR_%u", i + 1);
+		if (!strcmp(name, key)) {
+			*value = ports[i];
+			return 0;
+		}
+	}
 	return -1;
 }
 
@@ -217,17 +138,40 @@ static sint32 pwm(void *context, const char *name, uint32 index, AthrillDevicePw
 	return 0;
 }
 
-static void start(void)
+static sint32 provide(void *context, const AthrillDeviceEv3InputOps *ops, void *instance)
+{
+	(void)context;
+	TEST_CHECK(instance == body && ops->abi_minor >= 35 && ops->struct_size >= sizeof(*ops));
+	input_ops = ops;
+	return 0;
+}
+
+static void check_sample(uint64 clock, unsigned step, uint64 next)
+{
+	AthrillDeviceEv3Sample sample;
+	TEST_CHECK(input_ops->sample_at(body, clock, &sample) == 0);
+	TEST_CHECK(input_ops->next_change(body, clock) == next);
+	TEST_CHECK(input_ops->battery_mv(body) == 9000);
+	TEST_CHECK(sample.touch[touch_kind == EV3_SENSOR_TOUCH_2] == step % 2);
+	TEST_CHECK(!sample.touch[touch_kind == EV3_SENSOR_TOUCH_1]);
+	TEST_CHECK(sample.reflected == step % 100 && sample.ambient == 2);
+	TEST_CHECK(sample.red == 0.25 && sample.green == 0.5 && sample.blue == 0.75);
+	TEST_CHECK(sample.distance == (step ? 0.25 : INFINITY));
+	TEST_CHECK(sample.angle == step && sample.rate == -5);
+}
+
+static sint32 connect(std_bool with_input)
 {
 	static const AthrillDeviceNodeOps node_ops = { .get_u32 = property };
 	static const AthrillDeviceNode node = { .ops = &node_ops };
 	static const AthrillDeviceTargetOps target = {
 		.time_now = now, .time_frequency_hz = frequency, .host_value = host
 	};
-	static const AthrillDeviceResourceOps resources = {
-		.struct_size = sizeof(resources), .get_gpio = gpio, .get_pwm = pwm,
-		.watch_gpio_drive = watch, .gpio_drive = drive
+	static AthrillDeviceResourceOps resources = {
+		.abi_minor = ATHRILL_DEVICE_ABI_MINOR, .struct_size = sizeof(resources), .get_gpio = gpio, .get_pwm = pwm,
+		.watch_gpio_drive = watch, .gpio_drive = drive, .ev3_input_provide = provide
 	};
+	resources.ev3_input_provide = with_input ? provide : NULL;
 	AthrillDeviceCreateArgs create = { &target, NULL, &node };
 	AthrillDeviceConnectArgs connect = { &resources, NULL };
 	clock_now = 0;
@@ -238,8 +182,17 @@ static void start(void)
 	memset(edge_count, 0, sizeof(edge_count));
 	model = athrill_device_plugin_v1.models[0].ops;
 	TEST_CHECK(model->create(&create, &body) == 0);
-	TEST_CHECK(model->connect(body, &connect) == 0);
+	input_ops = NULL;
+	return model->connect(body, &connect);
+}
+
+static void start(void)
+{
+	TEST_CHECK(connect(TRUE) == 0);
+	TEST_CHECK(input_ops);
+	check_sample(0, 0, STEP);
 	TEST_CHECK(model->reset(body) == 0);
+	check_sample(0, 0, STEP);
 }
 
 static uint64 tick(void)
@@ -319,17 +272,9 @@ static void bridge(void)
 	check_command(2, 0, ((double)clocks[1] - clocks[2]) / STEP,
 		clocks[3] > clocks[0] ? EV3_STOP_BRAKE : EV3_STOP_FLOAT);
 	check_command(2, 1, -(double)on / STEP, EV3_STOP_FLOAT);
-	Ev3SensorValue value;
-	TEST_CHECK(ev3_body_values.battery_mv(body) == 9000);
-	TEST_CHECK(ev3_body_values.motor_kind(body, 1) == EV3_MOTOR_MEDIUM);
-	TEST_CHECK(ev3_body_values.sensor(body, 1, &value) == EV3_SENSOR_TOUCH_1 && value.touch.pressed);
-	TEST_CHECK(ev3_body_values.sensor(body, 2, &value) == EV3_SENSOR_COLOUR &&
-		value.colour.reflected == 3 && value.colour.ambient == 2 && value.colour.rgb[2] == 3);
-	TEST_CHECK(ev3_body_values.sensor(body, 3, &value) == EV3_SENSOR_ULTRASONIC &&
-		value.ultrasonic.distance_m == 0.25);
-	TEST_CHECK(ev3_body_values.sensor(body, 4, &value) == EV3_SENSOR_GYRO &&
-		value.gyro.angle_deg == 3 && value.gyro.rate_dps == -5);
-	TEST_CHECK(ev3_body_values.sensor(body, 0, &value) == EV3_SENSOR_NONE);
+	check_sample(3 * STEP, 3, 4 * STEP);
+	check_sample(2 * STEP - 1, 1, 2 * STEP);
+	check_sample(0, 0, STEP);
 	model->destroy(body);
 }
 
@@ -396,6 +341,8 @@ static void conductor(void)
 		physics->work((AthrillSimTime){ i * 1000000ULL });
 		conducting = FALSE;
 		TEST_CHECK(world.steps == i);
+		check_sample(clock_now - 1, i - 1, clock_now);
+		check_sample(clock_now, i, clock_now + STEP);
 		check_command(i - 1, 0, 0.5, EV3_STOP_FLOAT);
 		TEST_CHECK(counts[0] == (int)floor((i - 1) * 1.1 + 0.5));
 	}
@@ -403,8 +350,72 @@ static void conductor(void)
 	physics->close();
 }
 
+static void samples(std_bool with_conductor)
+{
+	const AthrillPhysicsModule *physics = athrill_physics_module();
+	if (with_conductor) {
+		TEST_CHECK(physics->open(3000000) == 1);
+	}
+	start();
+	until(3 * STEP);
+	if (with_conductor) {
+		check_sample(STEP, 0, 2 * STEP);
+		conducting = TRUE;
+		physics->work((AthrillSimTime){ 3000000 });
+		conducting = FALSE;
+	}
+	for (unsigned i = 0; i <= 3; i++) {
+		check_sample(i * STEP, i, (i + 1) * STEP);
+		check_sample((i + 1) * STEP - 1, i, (i + 1) * STEP);
+	}
+	clock_now += 17;
+	TEST_CHECK(model->reset(body) == 0);
+	check_sample(clock_now, 3, clock_now + STEP);
+	until(clock_now + STEP);
+	if (with_conductor) {
+		conducting = TRUE;
+		physics->work((AthrillSimTime){ 4000000 });
+		conducting = FALSE;
+		physics->close();
+	}
+	check_sample(clock_now, 4, clock_now + STEP);
+	model->destroy(body);
+}
+
+static void rejected(std_bool with_input, const char *message)
+{
+	FILE *log = tmpfile();
+	TEST_CHECK(log);
+	int saved = dup(fileno(stderr));
+	TEST_CHECK(saved >= 0 && dup2(fileno(log), fileno(stderr)) >= 0);
+	sint32 result = connect(with_input);
+	fflush(stderr);
+	TEST_CHECK(dup2(saved, fileno(stderr)) >= 0);
+	close(saved);
+	TEST_CHECK(result != 0 && !input_ops);
+	rewind(log);
+	char line[128];
+	TEST_CHECK(fgets(line, sizeof(line), log) && strstr(line, message));
+	TEST_CHECK(fgetc(log) == EOF);
+	fclose(log);
+	model->destroy(body);
+}
+
 int main(void)
 {
+	rejected(FALSE, "ev3_input_provide");
+	ports[1] = "none";
+	rejected(TRUE, "port 2: world touch_2, device tree none");
+	ports[1] = "touch_2";
+	touch_kind = EV3_SENSOR_NONE;
+	rejected(TRUE, "port 2: world none, device tree touch_2");
+	touch_kind = EV3_SENSOR_TOUCH_2;
+	samples(FALSE);
+	samples(TRUE);
+	touch_kind = EV3_SENSOR_TOUCH_1;
+	ports[1] = "touch_1";
+	samples(FALSE);
+	samples(TRUE);
 	bridge();
 	detect();
 	conductor();

@@ -192,7 +192,7 @@ static void start_tx(Uart *u, uint64 clock)
 	    ((u->mcr & AUTO_FLOW) && !(u->msr & 0x10))) {
 		return;
 	}
-	std_bool timed = u->child || (u->mcr & LOOP);
+	std_bool timed = (u->child && !u->console) || (u->mcr & LOOP);
 	if (timed && !u->divisor) {
 		return;
 	}
@@ -202,6 +202,10 @@ static void start_tx(Uart *u, uint64 clock)
 		am1808_reschedule(&u->device);
 	} else if (u->console) {
 		u->device.target_ops->console_write(u->device.target, 0, u->shift);
+		/* The console transmits immediately. The sensor checks the line baud. */
+		if (u->child_ops) {
+			u->child_ops->receive_byte(u->child, u->shift);
+		}
 	}
 	if (!u->tx.count) {
 		u->empty_interrupt = TRUE;
@@ -481,7 +485,8 @@ static sint32 uart_connect(void *instance, const AthrillDeviceConnectArgs *args)
 	}
 	if (args->resources->get_uart_peripheral &&
 	    args->resources->get_uart_peripheral(args->context, 0, &u->child_ops, &u->child) == 0) {
-		if (u->console || !args->resources->uart_listen ||
+		const AthrillDeviceUartLineOps *line = athrill_device_uart_line_ops(u->child_ops);
+		if ((u->console && (!line || !line->flow.bind)) || !args->resources->uart_listen ||
 		    args->resources->uart_listen(args->context, receive, u) != 0) {
 			return -1;
 		}
@@ -493,8 +498,9 @@ static sint32 uart_connect(void *instance, const AthrillDeviceConnectArgs *args)
 				u->flow_ops->bind(u->child, &u->flow);
 			}
 		}
-	} else if (u->console && (!args->resources->console_listen ||
-		   args->resources->console_listen(args->context, 0, receive, u) != 0)) {
+	}
+	if (u->console && (!args->resources->console_listen ||
+	    args->resources->console_listen(args->context, 0, receive, u) != 0)) {
 		return -1;
 	}
 	return 0;

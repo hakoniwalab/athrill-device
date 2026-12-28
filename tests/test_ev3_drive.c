@@ -11,13 +11,11 @@ enum {
 	STEP = 300000, A = 1U << 27, C = 1U << 29
 };
 
-static const char *course, *trace, *mapping;
+static const char *course, *trace;
 
 static sint32 config(void *context, const char *key, const char **value)
 {
-	if (!strcmp(key, "DEVICE_CONFIG_DEVICE_PLUGIN_0")) {
-		*value = mapping;
-	} else if (!strcmp(key, "DEVICE_CONFIG_EV3_COURSE")) {
+	if (!strcmp(key, "DEVICE_CONFIG_EV3_COURSE")) {
 		*value = course;
 	} else if (!strcmp(key, "DEVICE_CONFIG_EV3_TRACE_FILE")) {
 		*value = trace;
@@ -62,15 +60,13 @@ static int count_edge(uint32 bit, uint32 direction)
 int main(int argc, char **argv)
 {
 	TEST_CHECK(argc == 4);
-	char plugin[1024];
-	TEST_CHECK(snprintf(plugin, sizeof(plugin), "lego%%2Cev3-body=%s", argv[1]) < (int)sizeof(plugin));
-	mapping = plugin;
+	AthrillDevicePluginPath plugin = { "lego,ev3-body", argv[1] };
 	course = argv[2];
 	trace = argv[3];
 	AthrillDeviceTargetOps ops = target;
 	ops.host_value = config;
 	AthrillDeviceRuntime *runtime;
-	TEST_CHECK(try_board(&ops, &runtime) == 0);
+	TEST_CHECK(try_board_with_plugin(&ops, &plugin, &runtime) == 0);
 	TEST_CHECK(athrill_device_reset(runtime) == 0);
 	start();
 	board_tick(runtime, 0);

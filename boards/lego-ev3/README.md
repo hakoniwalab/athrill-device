@@ -46,18 +46,24 @@ USB reports completion of a controller soft reset on the first read.
 
 ## Motors and robot
 
-The optional `lego,ev3-body` node connects motors A through D to EPWM1B,
-EPWM1A, eCAP0 and eCAP1. Without its plugin the node is structural.
+The optional `lego,ev3-body` plugin connects motors A through D to EPWM1B,
+EPWM1A, eCAP0 and eCAP1. It supplies the input ports with the world's
+sensor readings and battery voltage. Without the plugin the board uses a script.
 Build with `-DATHRILL_DEVICE_WITH_ROBOT_RUNTIME=ON` and set
 `CMAKE_PREFIX_PATH` to the installation containing `ev3_world` and
-`hakoniwa_robot_runtime`. For a course with large motors on A and C, set
-these device configuration values with paths for your installation.
+`hakoniwa_robot_runtime`. This example uses large motors on A and C,
+two touch sensors on ports 1 and 2, colour on port 3 and ultrasonic on port 4.
+Use the paths for your installation.
 
 ```text
 DEVICE_CONFIG_DEVICE_PLUGIN_0 lego%2Cev3-body=/path/to/athrill_ev3.so
 DEVICE_CONFIG_EV3_COURSE /path/to/course
 DEVICE_CONFIG_EV3_MOTOR_A large
 DEVICE_CONFIG_EV3_MOTOR_C large
+DEVICE_CONFIG_EV3_SENSOR_1 touch_1
+DEVICE_CONFIG_EV3_SENSOR_2 touch_2
+DEVICE_CONFIG_EV3_SENSOR_3 colour
+DEVICE_CONFIG_EV3_SENSOR_4 ultrasonic
 DEVICE_CONFIG_EV3_BATTERY_MV 9000
 DEVICE_CONFIG_EV3_TRACE_FILE trace.csv
 ```
@@ -65,8 +71,9 @@ DEVICE_CONFIG_EV3_TRACE_FILE trace.csv
 Motor kinds are `large`, `medium` and `none`. The world defaults to
 8000 mV and empty ports. Set `DEVICE_CONFIG_EV3_SENSOR_1` through
 `DEVICE_CONFIG_EV3_SENSOR_4` to `touch_1`, `touch_2`, `colour`, `gyro`,
-`ultrasonic` or `none`. The [body values](../../board/ev3/src/ev3_body.h)
-give the last reading of each port, the motor kinds and battery voltage.
+`ultrasonic` or `none`. Each setting must match the world on that port.
+The touch numbers identify the switches, so you can swap their ports.
+The board reads the current state at reset and updates it at each world step.
 
 Each bridge input follows its GPIO output or, when released, the shared PWM
 net. The body integrates the four bridge states over each world step.
@@ -74,8 +81,9 @@ net. The body integrates the four bridge states over each world step.
 is high. The encoder changes INT every degree and DIR halfway between INT
 edges. `athrill,dir-equals-tacho-on-forward` selects whether the two GPIO
 levels agree just after a forward edge. Both properties list A through D.
-The defaults use IN0 and unequal levels. The sample program only stopped
-the motors, so its forward polarity and counting phase remain unverified.
+The defaults use IN0 and unequal levels. Both motor polarity settings are
+assumptions. The real program must confirm the forward input and encoder phase
+for each motor.
 
 With `--physics`, give the conductor the same plugin path. For feedback on
 each world step, use a cycle no longer than the step (1 ms on the line course).

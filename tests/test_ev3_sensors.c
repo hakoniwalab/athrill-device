@@ -6,7 +6,7 @@
 
 enum { SPI = 0x01c41000, GPIO = 0x01e26000, UART0 = 0x01c42000, UART1 = 0x01d0c000 };
 enum { MS = 300000, START_CHAR = 1250000 };
-static const char *sensor1, *sensor2, *events, *motor;
+static const char *sensor1, *sensor2, *sensor3, *sensor4, *events, *motor;
 
 static sint32 settings(void *instance, const char *key, const char **value)
 {
@@ -14,6 +14,10 @@ static sint32 settings(void *instance, const char *key, const char **value)
 		*value = sensor1;
 	} else if (!strcmp(key, "DEVICE_CONFIG_EV3_SENSOR_2") && sensor2) {
 		*value = sensor2;
+	} else if (!strcmp(key, "DEVICE_CONFIG_EV3_SENSOR_3") && sensor3) {
+		*value = sensor3;
+	} else if (!strcmp(key, "DEVICE_CONFIG_EV3_SENSOR_4") && sensor4) {
+		*value = sensor4;
 	} else if (!strcmp(key, "DEVICE_CONFIG_EV3_INPUT_EVENTS") && events) {
 		*value = events;
 	} else if (!strcmp(key, "DEVICE_CONFIG_EV3_MOTOR_A") && motor) {
@@ -204,7 +208,7 @@ static sint32 sample(void *instance, uint64 clock, AthrillDeviceEv3Sample *value
 static sint32 get_source(void *context, const char *name, const AthrillDeviceEv3InputOps **ops, void **instance)
 {
 	static const AthrillDeviceEv3InputOps source = {
-		ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR, sizeof(source), sample, NULL
+		ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR, sizeof(source), sample, NULL, NULL
 	};
 	TEST_CHECK(!strcmp(name, "value-source"));
 	*ops = &source;
@@ -456,8 +460,54 @@ static void two_ports(void)
 	athrill_device_destroy(runtime);
 }
 
-int main(void)
+static void robot_ports(const char *path)
 {
+	sensor1 = "ultrasonic";
+	sensor2 = "touch_2";
+	sensor3 = "colour";
+	sensor4 = "gyro";
+	AthrillDevicePluginPath plugin = { "lego,ev3-body", path };
+	AthrillDeviceTargetOps ops = target;
+	ops.host_value = settings;
+	AthrillDeviceRuntime *runtime;
+	TEST_CHECK(try_board_with_plugin(&ops, &plugin, &runtime) == 0);
+	TEST_CHECK(athrill_device_reset(runtime) == 0);
+	setup_spi();
+	write_reg(GPIO + 0x10, ~(1U << 6));
+	write_reg(GPIO + 0x18, 1U << 6);
+	transfer(runtime, 0x1bc0);
+	transfer(runtime, 0x1a40);
+	TEST_CHECK(transfer(runtime, 0x1bc0) == 0x7000);
+	TEST_CHECK(transfer(runtime, 0x1bc0) == 0x4e3c);
+	board_tick(runtime, MS);
+	TEST_CHECK(high(13));
+	transfer(runtime, 0x1bc0);
+	TEST_CHECK(transfer(runtime, 0x1bc0) == 0x7fd4);
+
+	write_reg(UART1 + 0x30, 0x6001);
+	write_reg(UART1 + 0x0c, 3);
+	write_reg(UART1 + 8, 1);
+	write_reg(UART1 + 0x20, 0x42);
+	write_reg(UART1 + 0x24, 0x0f);
+	board_tick(runtime, 2100 * MS);
+	write_reg(UART1 + 8, 3);
+	write_reg(UART1, 4);
+	write_reg(UART1 + 0x20, 163);
+	write_reg(UART1 + 0x24, 0);
+	board_tick(runtime, 2106 * MS);
+	TEST_CHECK(read_reg(UART1) == 0xc8);
+	TEST_CHECK(read_reg(UART1) == 250 && read_reg(UART1) == 0);
+	TEST_CHECK(read_reg(UART1) == (0xff ^ 0xc8 ^ 250));
+	athrill_device_destroy(runtime);
+}
+
+int main(int argc, char **argv)
+{
+	if (argc == 2) {
+		robot_ports(argv[1]);
+		return 0;
+	}
+	TEST_CHECK(argc == 1);
 	open_ports();
 	scan();
 	converter_modes();
