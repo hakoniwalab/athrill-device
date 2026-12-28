@@ -537,6 +537,7 @@ static const char *const bcm2835_mailbox_compatibles[] = { "brcm,bcm2835-mbox" }
 static const char *const bcm2835_dma_compatibles[] = { "brcm,bcm2835-dma" };
 static const char *const bcm2835_sdhost_compatibles[] = { "brcm,bcm2835-sdhost" };
 static const char *const bcm2835_sdhci_compatibles[] = { "brcm,bcm2835-sdhci" };
+static const char *const bcm2711_emmc2_compatibles[] = { "brcm,bcm2711-emmc2" };
 static const char *const sdio_card_compatibles[] = { "athrill,sdio-card" };
 static const char *const bcm2835_usb_compatibles[] = { "brcm,bcm2835-usb" };
 static const char *const raspimouse_pulse_counter_compatibles[] = { "athrill,raspimouse-pulse-counter" };
@@ -639,6 +640,7 @@ static const AthrillDeviceModelRegistration builtin_models[] = {
 	{ bcm2835_dma_compatibles, 1U, &athrill_device_bcm2835_dma_model },
 	{ bcm2835_sdhost_compatibles, 1U, &athrill_device_bcm2835_sdhost_model },
 	{ bcm2835_sdhci_compatibles, 1U, &athrill_device_bcm2835_sdhci_model },
+	{ bcm2711_emmc2_compatibles, 1U, &athrill_device_bcm2711_emmc2_model },
 	{ sdio_card_compatibles, 1U, &athrill_device_sdio_card_model },
 	{ bcm2835_usb_compatibles, 1U, &athrill_device_bcm2835_usb_model },
 	{ raspimouse_pulse_counter_compatibles, 1U, &athrill_device_raspimouse_pulse_counter_model },
