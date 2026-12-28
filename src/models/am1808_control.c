@@ -1,7 +1,7 @@
 /* AM1808 start-up registers, SPRUH82C 7.3, 8.2, 8.6 and 10.2, 10.5.
  * SPDX-License-Identifier: MIT
  */
-#include "am1808.h"
+#include "am1808_pwm.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -16,7 +16,26 @@ typedef struct {
 	uint32 enabled;
 	uint32 registers[0xa80 / 4];
 	std_bool first_key, unlocked, warned, kick_disabled;
+	Am1808Pwm *pwm[5];
+	unsigned pwm_count;
 } Control;
+
+int am1808_syscfg_attach(void *syscfg, Am1808Pwm *p)
+{
+	Control *c = syscfg;
+	if (c->pwm_count >= sizeof(c->pwm) / sizeof(c->pwm[0])) {
+		return -1;
+	}
+	c->pwm[c->pwm_count++] = p;
+	return 0;
+}
+
+static void update_pwm(Control *c)
+{
+	for (unsigned i = 0; i < c->pwm_count; i++) {
+		am1808_pwm_syscfg(c->pwm[i], c->registers);
+	}
+}
 
 static void module_transition(Control *c, unsigned module)
 {
@@ -155,6 +174,7 @@ static void reset_syscfg(Control *c)
 	r[0x184 / 4] = 0xef00;
 	r[0x188 / 4] = 0xff00;
 	r[0x18c / 4] = 0xff00;
+	update_pwm(c);
 }
 
 /* SPRUH82C 10.2.2. Revision 2 and later disable the kicker. */
@@ -278,9 +298,15 @@ static sint32 control_write(void *instance, uint64 address, uint32 size, uint64 
 		case PLL:
 			write_pll(c, offset, word);
 			break;
-		case SYSCFG:
+		case SYSCFG: {
+			uint32 previous = c->registers[offset / 4];
 			write_syscfg(c, offset, word);
+			if (previous != c->registers[offset / 4] &&
+			    ((offset >= 0x120 && offset < 0x170) || offset == 0x180)) {
+				update_pwm(c);
+			}
 			break;
+		}
 		}
 	}
 	return 0;

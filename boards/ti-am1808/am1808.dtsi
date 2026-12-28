@@ -261,32 +261,47 @@
 		};
 
 		ehrpwm0: pwm@1f00000 {
-			compatible = "athrill,register-block";
-			reg = <0x01f00000 0x1000>;
+			compatible = "ti,am1808-ehrpwm";
+			reg = <0x01f00000 0x2000>;
+			clocks = <&async3>;
+			#pwm-cells = <1>;
+			athrill,pinmux = <3 0 2 3 1 2>;
 			interrupts = <63 64>;
 		};
 
 		ehrpwm1: pwm@1f02000 {
-			compatible = "athrill,register-block";
-			reg = <0x01f02000 0x1000>;
+			compatible = "ti,am1808-ehrpwm";
+			reg = <0x01f02000 0x2000>;
+			clocks = <&async3>;
+			#pwm-cells = <1>;
+			athrill,pinmux = <5 0 2 5 1 2>;
 			interrupts = <65 66>;
 		};
 
 		ecap0: capture@1f06000 {
-			compatible = "athrill,register-block";
+			compatible = "ti,am1808-ecap";
 			reg = <0x01f06000 0x1000>;
+			clocks = <&async3>;
+			#pwm-cells = <1>;
+			athrill,pinmux = <2 7 2>;
 			interrupts = <69>;
 		};
 
 		ecap1: capture@1f07000 {
-			compatible = "athrill,register-block";
+			compatible = "ti,am1808-ecap";
 			reg = <0x01f07000 0x1000>;
+			clocks = <&async3>;
+			#pwm-cells = <1>;
+			athrill,pinmux = <1 7 4>;
 			interrupts = <70>;
 		};
 
 		ecap2: capture@1f08000 {
-			compatible = "athrill,register-block";
+			compatible = "ti,am1808-ecap";
 			reg = <0x01f08000 0x1000>;
+			clocks = <&async3>;
+			#pwm-cells = <1>;
+			athrill,pinmux = <1 0 4>;
 			interrupts = <71>;
 		};
 	};

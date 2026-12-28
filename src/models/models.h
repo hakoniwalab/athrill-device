@@ -58,7 +58,12 @@ extern const AthrillDeviceModelOps athrill_device_register_block_model;
 extern const AthrillDeviceModelOps athrill_device_am1808_timer_model;
 extern const AthrillDeviceModelOps athrill_device_am1808_uart_model;
 extern const AthrillDeviceModelOps athrill_device_am1808_gpio_model;
+sint32 am1808_gpio_watch(void *instance, uint32 pin,
+	void (*changed)(void *, std_bool, std_bool), void *listener);
 extern const AthrillDeviceModelOps athrill_device_am1808_control_model;
+extern const AthrillDeviceModelOps athrill_device_am1808_ehrpwm_model;
+extern const AthrillDeviceModelOps athrill_device_am1808_ecap_model;
+int am1808_pwm_bind(void *instance, void *syscfg);
 extern const AthrillDeviceModelOps athrill_device_am1808_edma_model;
 extern const AthrillDeviceModelOps athrill_device_am1808_pruss_model;
 extern const AthrillDeviceModelOps athrill_device_am1808_mcasp_model;

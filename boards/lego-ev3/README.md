@@ -6,7 +6,7 @@ This board is compatible with LEGO(R) MINDSTORMS(R) EV3; LEGO is a trademark of 
 `dtc -I dts -O dtb -o ev3.dtb ev3.dts`:
 
 ```text
-29b3203338e51fb1530bda5f902cb366646c4c8ff8e98666a0277727be3fb81b  ev3.dtb
+9de85dce4672b05cbb064d52cb96876745d8baef9c8c801b2259e5552147807d  ev3.dtb
 ```
 
 The board includes [am1808.dtsi](../ti-am1808/am1808.dtsi). The ARM926 target
@@ -41,8 +41,47 @@ whole-card image. The board models no card-detect line. Without an image
 the card gives no response.
 
 The board selects the revision 2.2 SYSCFG behavior, with the kicker disabled
-(SPRUH82C 10.2.2 and 10.5.4). USB, PWM and capture use register
-blocks. USB reports completion of a controller soft reset on the first read.
+(SPRUH82C 10.2.2 and 10.5.4). USB uses a register block.
+USB reports completion of a controller soft reset on the first read.
+
+## Motors and robot
+
+The optional `lego,ev3-body` node connects motors A through D to EPWM1B,
+EPWM1A, eCAP0 and eCAP1. Without its plugin the node is structural.
+Build with `-DATHRILL_DEVICE_WITH_ROBOT_RUNTIME=ON` and set
+`CMAKE_PREFIX_PATH` to the installation containing `ev3_world` and
+`hakoniwa_robot_runtime`. For a course with large motors on A and C, set
+these device configuration values with paths for your installation.
+
+```text
+DEVICE_CONFIG_DEVICE_PLUGIN_0 lego%2Cev3-body=/path/to/athrill_ev3.so
+DEVICE_CONFIG_EV3_COURSE /path/to/course
+DEVICE_CONFIG_EV3_MOTOR_A large
+DEVICE_CONFIG_EV3_MOTOR_C large
+DEVICE_CONFIG_EV3_BATTERY_MV 9000
+DEVICE_CONFIG_EV3_TRACE_FILE trace.csv
+```
+
+Motor kinds are `large`, `medium` and `none`. The world defaults to
+8000 mV and empty ports. Set `DEVICE_CONFIG_EV3_SENSOR_1` through
+`DEVICE_CONFIG_EV3_SENSOR_4` to `touch_1`, `touch_2`, `colour`, `gyro`,
+`ultrasonic` or `none`. The [body values](../../board/ev3/src/ev3_body.h)
+give the last reading of each port, the motor kinds and battery voltage.
+
+Each bridge input follows its GPIO output or, when released, the shared PWM
+net. The body integrates the four bridge states over each world step.
+`athrill,forward-inputs` selects the input that drives forward when it alone
+is high. The encoder changes INT every degree and DIR halfway between INT
+edges. `athrill,dir-equals-tacho-on-forward` selects whether the two GPIO
+levels agree just after a forward edge. Both properties list A through D.
+The defaults use IN0 and unequal levels. The sample program only stopped
+the motors, so its forward polarity and counting phase remain unverified.
+
+With `--physics`, give the conductor the same plugin path. For feedback on
+each world step, use a cycle no longer than the step (1 ms on the line course).
+Longer cycles retain every command and deliver the resulting motion at the
+cycle boundary. To check the bridge and encoder with a real course, run
+`test_ev3_drive` with the plugin path, course directory and trace output path.
 
 ## Input ports
 

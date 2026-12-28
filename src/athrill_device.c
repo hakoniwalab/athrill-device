@@ -516,6 +516,8 @@ static const char *const am1808_gpio_compatibles[] = { "ti,dm6441-gpio" };
 static const char *const am1808_edma_compatibles[] = { "ti,edma3-tpcc" };
 static const char *const am1808_spi_compatibles[] = { "ti,da830-spi" };
 static const char *const am1808_mmc_compatibles[] = { "ti,da830-mmc" };
+static const char *const am1808_ehrpwm_compatibles[] = { "ti,am1808-ehrpwm" };
+static const char *const am1808_ecap_compatibles[] = { "ti,am1808-ecap" };
 static const char *const st7586s_compatibles[] = { "sitronix,st7586s" };
 static const char *const am1808_control_compatibles[] = {
 	"ti,da850-psc0", "ti,da850-psc1", "ti,da850-pll0", "ti,da850-pll1",
@@ -620,6 +622,8 @@ static const AthrillDeviceModelRegistration builtin_models[] = {
 	{ am1808_mmc_compatibles, 1U, &athrill_device_am1808_mmc_model },
 	{ st7586s_compatibles, 1U, &athrill_device_st7586s_model },
 	{ am1808_control_compatibles, 6U, &athrill_device_am1808_control_model },
+	{ am1808_ehrpwm_compatibles, 1U, &athrill_device_am1808_ehrpwm_model },
+	{ am1808_ecap_compatibles, 1U, &athrill_device_am1808_ecap_model },
 	{ riscv_mtimer_compatibles, 1U, &athrill_device_riscv_mtimer_model },
 	{ test_watchdog_compatibles, 1U, &athrill_device_test_watchdog_model },
 	{ stm32_iwdg_compatibles, 1U, &athrill_device_stm32_iwdg_model },
@@ -1706,10 +1710,14 @@ static sint32 resource_get_pwm(void *context, const char *property,
 		return -1;
 	}
 	provider = &node->runtime->nodes[spec.provider - 1U];
-	if (provider->parent_index < 0) {
-		return -1;
+	/* A controller may own the PWM specifier itself or expose a child. */
+	timer = provider;
+	if (provider->model == NULL || provider->model->pwm == NULL) {
+		if (provider->parent_index < 0) {
+			return -1;
+		}
+		timer = &node->runtime->nodes[provider->parent_index];
 	}
-	timer = &node->runtime->nodes[provider->parent_index];
 	if (!provider->enabled || !timer->enabled || !timer->created ||
 	    timer->model->pwm == NULL) {
 		return -1;
@@ -2643,6 +2651,22 @@ static void resource_request_tick(void *context)
 #endif
 }
 
+static sint32 resource_watch_gpio_drive(void *context, const char *property, uint32 index,
+	void (*changed)(void *, std_bool, std_bool), void *listener)
+{
+	NodeRecord *node = context;
+	AthrillDeviceSpecifier spec;
+	if (!property || decode_specifier(node, property, "#gpio-cells", index, &spec) != 0 ||
+	    !spec.cell_count || !spec.provider || spec.provider > node->runtime->node_count) {
+		return -1;
+	}
+	NodeRecord *provider = &node->runtime->nodes[spec.provider - 1];
+	if (!provider->created || provider->model != &athrill_device_am1808_gpio_model) {
+		return -1;
+	}
+	return am1808_gpio_watch(provider->instance, spec.cells[0], changed, listener);
+}
+
 static const AthrillDeviceResourceOps resource_ops = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceResourceOps), resource_get_interrupt,
@@ -2664,7 +2688,8 @@ static const AthrillDeviceResourceOps resource_ops = {
 	resource_get_range_scan, resource_bus_bits_per_second,
 	resource_input_provide, resource_get_input, resource_bus_cancel,
 	resource_bus_frame_start, resource_get_analog_channel,
-	resource_ev3_input_provide, resource_get_ev3_input
+	resource_ev3_input_provide, resource_get_ev3_input,
+	resource_watch_gpio_drive
 };
 
 static int add_spec_dependencies(AthrillDeviceRuntime *runtime, NodeRecord *node,
@@ -3735,9 +3760,14 @@ static void attach_console_peer(NodeRecord *node)
 static int register_and_connect(AthrillDeviceRuntime *runtime)
 {
 	uint32 oi, wi;
+	void *syscfg = NULL;
 	for (oi = 0U; oi < runtime->order_count; oi++) {
 		NodeRecord *node = &runtime->nodes[runtime->order[oi]];
 		attach_console_peer(node);
+		if (node->model == &athrill_device_am1808_control_model &&
+		    node_has_compatible(node, "ti,da850-syscfg0")) {
+			syscfg = node->instance;
+		}
 		for (wi = 0U; wi < node->window_count; wi++) {
 			if (runtime->target_ops->mmio_register == NULL ||
 			    runtime->target_ops->mmio_register(runtime->target,
@@ -3786,6 +3816,12 @@ static int register_and_connect(AthrillDeviceRuntime *runtime)
 				error_line("connect", node->path, "-", node->model->model_name);
 				return -1;
 			}
+		}
+		if ((node->model == &athrill_device_am1808_ehrpwm_model ||
+		     node->model == &athrill_device_am1808_ecap_model) &&
+		    am1808_pwm_bind(node->instance, syscfg) != 0) {
+			error_line("connect", node->path, "athrill,pinmux", "invalid-syscfg");
+			return -1;
 		}
 		if (runtime->bus_ports.bus.ops != NULL && !node->bus_connected &&
 		    fdt_getprop(runtime->dtb, node->offset, "athrill,bus", NULL) != NULL) {

@@ -9,8 +9,17 @@
 		stdout-path = &uart1;
 	};
 
-	inputs: ev3-input {
-		compatible = "athrill,ev3-input";
+	/* The robot, or without its plugin a script of sensor values */
+	inputs: ev3-body {
+		compatible = "lego,ev3-body", "athrill,ev3-input";
+		pwms = <&ehrpwm1 2>, <&ehrpwm1 1>, <&ecap0 1>, <&ecap1 1>;
+		in0-gpios = <&gpio 63 0>, <&gpio 3 0>, <&gpio 104 0>, <&gpio 90 0>;
+		in1-gpios = <&gpio 54 0>, <&gpio 33 0>, <&gpio 89 0>, <&gpio 83 0>;
+		tacho-gpios = <&gpio 91 0>, <&gpio 88 0>, <&gpio 93 0>, <&gpio 105 0>;
+		dir-gpios = <&gpio 4 0>, <&gpio 41 0>, <&gpio 62 0>, <&gpio 40 0>;
+		det-gpios = <&gpio 84 0>, <&gpio 37 0>, <&gpio 56 0>, <&gpio 95 0>;
+		athrill,forward-inputs = <0 0 0 0>;
+		athrill,dir-equals-tacho-on-forward = <0 0 0 0>;
 	};
 
 	ports: ev3-ports {

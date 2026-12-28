@@ -18,6 +18,8 @@ typedef struct Gpio Gpio;
 typedef struct {
 	Gpio *gpio;
 	unsigned number;
+	void (*changed)(void *, std_bool, std_bool);
+	void *listener;
 } Pin;
 
 struct Gpio {
@@ -69,6 +71,28 @@ static void driven(void *instance, std_bool high)
 	}
 }
 
+static void report_drive(Pin *pin)
+{
+	const Pair *pair = &pin->gpio->pairs[pin->number / 32];
+	uint32 bit = 1U << (pin->number % 32);
+	std_bool output = !(pair->direction & bit);
+	pin->changed(pin->listener, output, output && (pair->output & bit));
+}
+
+sint32 am1808_gpio_watch(void *instance, uint32 number,
+	void (*changed)(void *, std_bool, std_bool), void *listener)
+{
+	Gpio *g = instance;
+	if (number >= PINS || !changed || g->pins[number].changed) {
+		return -1;
+	}
+	Pin *pin = &g->pins[number];
+	pin->changed = changed;
+	pin->listener = listener;
+	report_drive(pin);
+	return 0;
+}
+
 static void publish(Gpio *g, unsigned index, uint32 changed)
 {
 	AthrillDeviceGpioLine lines[32];
@@ -76,7 +100,11 @@ static void publish(Gpio *g, unsigned index, uint32 changed)
 	Pair *pair = &g->pairs[index];
 	for (unsigned bit = 0; bit < 32 && 32 * index + bit < PINS; bit++) {
 		if (changed & (1U << bit)) {
-			lines[count] = g->lines[32 * index + bit];
+			Pin *pin = &g->pins[32 * index + bit];
+			if (pin->changed) {
+				report_drive(pin);
+			}
+			lines[count] = g->lines[pin->number];
 			values |= ((levels(pair) >> bit) & 1U) << count;
 			count++;
 		}
@@ -222,7 +250,7 @@ static sint32 gpio_connect(void *instance, const AthrillDeviceConnectArgs *args)
 	for (unsigned i = 0; i < PINS; i++) {
 		AthrillDeviceSpecifier spec = { .provider = node->id, .provider_path = node->path,
 			.provider_compatible = node->matched_compatible, .cell_count = 2, .cells = { i, 0 } };
-		g->pins[i] = (Pin){ g, i };
+		g->pins[i] = (Pin){ .gpio = g, .number = i };
 		std_bool high;
 		if (resources->gpio_resolve(args->context, &spec, &g->lines[i]) != 0 ||
 		    resources->gpio_subscribe(args->context, g->lines[i], driven, &g->pins[i]) != 0 ||

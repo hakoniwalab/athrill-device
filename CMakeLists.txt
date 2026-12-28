@@ -21,6 +21,9 @@ add_library(athrill_device STATIC
   src/models/am1808_uart.c
   src/models/am1808_gpio.c
   src/models/am1808_control.c
+  src/models/am1808_pwm.c
+  src/models/am1808_ehrpwm.c
+  src/models/am1808_ecap.c
   src/models/am1808_edma.c
   src/models/am1808_spi.c
   src/models/am1808_mmc.c
@@ -246,6 +249,21 @@ if(ATHRILL_DEVICE_WITH_ROBOT_RUNTIME)
   endif()
   set_target_properties(athrill_raspimouse PROPERTIES
     PREFIX "" OUTPUT_NAME "athrill_raspimouse" C_VISIBILITY_PRESET hidden)
+
+  find_package(ev3_world CONFIG QUIET)
+  if(ev3_world_FOUND)
+    add_library(athrill_ev3 MODULE
+      board/ev3/src/ev3_body.c board/ev3/src/ev3_motors.c
+      board/common/src/hako_sensor_physics_module.c)
+    target_include_directories(athrill_ev3 PRIVATE include board/ev3/src board/common/src)
+    target_compile_definitions(athrill_ev3 PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+    target_link_libraries(athrill_ev3 PRIVATE ev3::ev3_world Threads::Threads)
+    if(NOT WIN32)
+      target_link_libraries(athrill_ev3 PRIVATE m)
+    endif()
+    set_target_properties(athrill_ev3 PROPERTIES
+      PREFIX "" C_VISIBILITY_PRESET hidden LINKER_LANGUAGE CXX)
+  endif()
 endif()
 
 # The bus between the machines of one athrill3 (docs/device-bus.md), a module that athrill3 loads. A target that builds
@@ -580,7 +598,7 @@ if(BUILD_TESTING)
   add_test(NAME register-block COMMAND test_register_block)
   add_test(NAME ADV-DT-006.T1 COMMAND test_register_block)
   add_test(NAME ADV-DT-006.T2 COMMAND test_register_block)
-  foreach(model IN ITEMS aintc am1808 am1808_edma am1808_spi am1808_mmc am1808_pruss am1808_mcasp)
+  foreach(model IN ITEMS aintc am1808 am1808_edma am1808_spi am1808_mmc am1808_pruss am1808_mcasp am1808_pwm)
     add_executable(test_${model} tests/test_${model}.c)
     target_compile_definitions(test_${model} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
     target_include_directories(test_${model} PRIVATE src/models)
@@ -588,7 +606,7 @@ if(BUILD_TESTING)
     add_test(NAME ${model} COMMAND test_${model})
   endforeach()
 
-  foreach(model IN ITEMS am1808_spi am1808_mmc am1808_pruss am1808_mcasp)
+  foreach(model IN ITEMS am1808_spi am1808_mmc am1808_pruss am1808_mcasp am1808_pwm)
     target_compile_definitions(test_${model} PRIVATE
       EV3_DTB="${CMAKE_CURRENT_SOURCE_DIR}/boards/lego-ev3/ev3.dtb")
   endforeach()
@@ -608,6 +626,14 @@ if(BUILD_TESTING)
   target_include_directories(test_ev3_sensors PRIVATE src/models)
   target_link_libraries(test_ev3_sensors PRIVATE athrill_device)
   add_test(NAME ev3-sensors COMMAND test_ev3_sensors)
+  if(TARGET athrill_ev3)
+    add_executable(test_ev3_drive tests/test_ev3_drive.c)
+    target_compile_definitions(test_ev3_drive PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES
+      EV3_DTB="${CMAKE_CURRENT_SOURCE_DIR}/boards/lego-ev3/ev3.dtb")
+    target_include_directories(test_ev3_drive PRIVATE src/models)
+    target_link_libraries(test_ev3_drive PRIVATE athrill_device)
+    add_dependencies(test_ev3_drive athrill_ev3)
+  endif()
   set_tests_properties(ev3-screen PROPERTIES TIMEOUT 30)
 
   add_executable(test_riscv_mtimer tests/test_riscv_mtimer.c)
@@ -748,6 +774,21 @@ if(BUILD_TESTING)
     target_link_libraries(test_raspimouse_body PRIVATE m)
   endif()
   add_test(NAME raspimouse-body COMMAND test_raspimouse_body)
+  add_executable(test_ev3_body tests/test_ev3_body.c
+    board/ev3/src/ev3_body.c board/ev3/src/ev3_motors.c
+    board/common/src/hako_sensor_physics_module.c)
+  target_compile_definitions(test_ev3_body PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_include_directories(test_ev3_body PRIVATE include board/ev3/src board/common/src)
+  if(TARGET ev3::ev3_world)
+    target_link_libraries(test_ev3_body PRIVATE ev3::ev3_world)
+  else()
+    target_include_directories(test_ev3_body PRIVATE tests/ev3)
+  endif()
+  target_link_libraries(test_ev3_body PRIVATE Threads::Threads)
+  if(NOT WIN32)
+    target_link_libraries(test_ev3_body PRIVATE m)
+  endif()
+  add_test(NAME ev3-body COMMAND test_ev3_body)
 
   add_executable(test_shakti_uart tests/test_shakti_uart.c)
   target_compile_definitions(test_shakti_uart PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)

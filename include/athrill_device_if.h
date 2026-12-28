@@ -81,6 +81,9 @@ typedef struct {
 typedef void (*AthrillDevicePwmPeriodCallback)(void *listener, uint32 channel,
 	uint64 time, uint64 periods, const AthrillDevicePwmSample *sample);
 
+typedef void (*AthrillDevicePwmChangeCallback)(void *listener, uint32 channel,
+	uint64 time, const AthrillDevicePwmSample *sample);
+
 typedef struct AthrillDevicePwmProviderOps {
 	uint32 abi_major;
 	uint32 abi_minor;
@@ -92,6 +95,23 @@ typedef struct AthrillDevicePwmProviderOps {
 	 * channel the provider does not have. Check struct_size first. */
 	sint32 (*watch)(void *instance, uint32 channel,
 	                AthrillDevicePwmPeriodCallback callback, void *listener);
+	/* ABI 1.35. Check abi_minor, struct_size and the function pointer.
+	 * Count high target clocks in [from, to), since reset and through
+	 * time_now. A disconnected pin contributes zero. A stopped counter
+	 * holds its last level. Return -1 for an unavailable interval. */
+	sint32 (*high_time)(void *instance, uint32 channel, uint64 from,
+	                    uint64 to, uint64 *high_clocks);
+	/* ABI 1.35. One listener per channel, NULL removes it. Report active
+	 * configuration changes at their effective time, including shadow
+	 * transfers and pin selection. No initial callback or periodic calls.
+	 * As with watch, a callback must not re-enter the provider. */
+	sint32 (*watch_changes)(void *instance, uint32 channel,
+	                        AthrillDevicePwmChangeCallback callback, void *listener);
+	/* ABI 1.35. At a shared-time boundary, count [from, to) without
+	 * calling the target. The conductor supplies the stopping clock
+	 * as to. Return -1 if a pending hardware event precedes it. */
+	sint32 (*high_time_at_boundary)(void *instance, uint32 channel, uint64 from,
+	                                uint64 to, uint64 *high_clocks);
 } AthrillDevicePwmProviderOps;
 
 typedef struct {
@@ -847,6 +867,12 @@ typedef struct AthrillDeviceResourceOps {
 	                            void *instance);
 	sint32 (*get_ev3_input)(void *context, const char *property,
 	                        const AthrillDeviceEv3InputOps **ops, void **instance);
+	/* ABI 1.35. Observe the controller's drive on a GPIO property tuple.
+	 * One listener per pin. Called immediately and on changes, including
+	 * release. When output is false, level is false. Check struct_size. */
+	sint32 (*watch_gpio_drive)(void *context, const char *property, uint32 index,
+	                          void (*changed)(void *instance, std_bool output, std_bool level),
+	                          void *instance);
 } AthrillDeviceResourceOps;
 
 typedef struct {

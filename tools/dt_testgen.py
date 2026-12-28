@@ -191,6 +191,7 @@ MMIO_MODEL_COMPATIBLES = {
     "ti,da850-psc0", "ti,da850-psc1", "ti,da850-pll0", "ti,da850-pll1",
     "ti,da850-syscfg0", "ti,da850-syscfg1",
     "ti,am1808-pruss", "ti,am1808-mcasp",
+    "ti,am1808-ehrpwm", "ti,am1808-ecap",
 }
 # I2C controllers that are athrill-device models: their children are bound to
 # the controller, not to the target, so the harness finds them by driving the
@@ -205,6 +206,9 @@ NATIVE_SPI_COMPATIBLES = {"st,stm32-spi-fifo": 0, "st,stm32-spi": 0,
                           "st,stm32h7-spi": 1, "ti,da830-spi": 2}
 # Compatibles of the Hakoniwa sensor plugin (board/common).
 HAKONIWA_PLUGIN_COMPATIBLES = {"hakoniwa,sensor-device", "hakoniwa,sensor-registers", "hakoniwa,sensor-instance"}
+# Compatibles of other plugins. The node's next compatible is the built-in
+# model that takes the place without the plugin.
+OPTIONAL_PLUGIN_COMPATIBLES = {"lego,ev3-body"}
 TARGET_ARCHITECTURAL_COMPATIBLES = {
     "arm,arm926ej-s", "ti,cp-intc",
     "arm,armv7m-systick", "arm,v7m-nvic", "arm,cortex-m7", "arm,armv7m-mpu",
@@ -1487,7 +1491,8 @@ static sint32 eeprom_byte(uint32 index, uint16 address, uint8 data, uint8 *value
 
 def render_source(dtb: Path, fdt: Fdt, cases: list[dict[str, object]],
                   use_plugin: bool, pwm_trace_path: Path) -> str:
-    compatibles = sorted({item for node in fdt.nodes if enabled(node) for item in compatible(node)})
+    compatibles = sorted({item for node in fdt.nodes if enabled(node) for item in compatible(node)}
+                         - OPTIONAL_PLUGIN_COMPATIBLES)
     compatibility_lines = "\n".join(f"\t{c_string(item)}," for item in compatibles)
     case_functions = "\n\n".join(render_case(case) for case in cases)
     dispatch_lines = "\n".join(
@@ -1527,6 +1532,8 @@ def render_source(dtb: Path, fdt: Fdt, cases: list[dict[str, object]],
     native_spi_count = len(native_spi)
     time_frequency_hz = 480_000_000 if any(
         "athrill,stm32h7-timer" in node.properties for node in fdt.nodes) else 216_000_000
+    if "ti,am1808" in compatible(fdt.root):
+        time_frequency_hz = cells(node_at(fdt, "/cpus/cpu@0").properties["clock-frequency"])[0]
     has_eeprom = any(case["kind"] == "chip" and case["chip"].operation == "eeprom-byte"
                      for case in cases)
     clock_field = "\tuint64 now;\n" if has_eeprom else ""

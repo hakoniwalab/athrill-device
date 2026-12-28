@@ -918,7 +918,7 @@ static sint32 timer_pwm_watch(void *instance, uint32 channel,
 
 static const AthrillDevicePwmProviderOps timer_pwm_ops = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
-	sizeof(AthrillDevicePwmProviderOps), timer_pwm_sample, timer_pwm_watch
+	sizeof(AthrillDevicePwmProviderOps), timer_pwm_sample, timer_pwm_watch, NULL, NULL, NULL
 };
 
 static sint32 timer_validate(const AthrillDeviceNode *node, char *error,
