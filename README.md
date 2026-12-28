@@ -24,7 +24,7 @@ cmake --build build -j
 ctest --test-dir build --output-on-failure
 ```
 
-On native Windows (MSVC), the standalone build also needs the Athrill core's
+On native Windows (Visual Studio or [Zig](cmake/zig-windows.cmake)), the standalone build also needs the Athrill core's
 `unistd.h` and related headers via
 `-DATHRILL_WINDOWS_COMPAT_INCLUDE_DIR=<athrill>/src/osdep/windows/include`,
 which target builds pass automatically.
@@ -142,42 +142,46 @@ including the Hakoniwa Core install on `CMAKE_PREFIX_PATH`. Set the `HAKO_NLOHMA
 to the directory containing `nlohmann/json.hpp` to provide your own copy. The optional `HAKO_DRONE_SOURCE_DIR`
 defaults to `HAKO_DRONE_ROOT`.
 
-### In-process device on Windows (MSVC)
+### In-process device on Windows (Zig)
 
-> Hakoniwa Drone no longer provides Windows binaries (`win.zip`), so this section works only if you already have
-> that archive. On Windows, use the Linux steps in Ubuntu 24.04 on WSL2.
+Hakoniwa Drone's `win.zip` is built with [Zig](https://ziglang.org) from v5.5.0, so build this device with Zig too
+(0.17.1 is the version tried), with CMake and Ninja; Visual Studio is not needed. The C++ libraries of Zig and of
+Visual Studio do not mix: a device built with Visual Studio does not link with this `win.zip`.
 
-- Use the v5.2.0 `win.zip` republished on 2026-12-13 or a later release with the in-process C++ exports.
-  Unpack it into the matching `hakoniwa-drone-core` checkout so `win/` contains `hako_service_c.dll`,
-  its import library `hako_service_c.lib`, and `mujoco.dll`.
-- Use the Hakoniwa Core install prefix produced by `win-build-install.ps1` for `CMAKE_PREFIX_PATH`.
-  The Windows Core install omits nlohmann/json. Point `HAKO_NLOHMANN_JSON_INCLUDE_DIR` to the `single_include`
-  directory from the Core build, or to another include directory containing `nlohmann/json.hpp`.
-- Use the Athrill source tree for the EXDEV headers and the `hakoniwa-pdu-registry` checkout for the PDU types.
-  Set `ATHRILL_ADDRESS_WIDTH` to match the loading Athrill target.
+- Unpack `win.zip` into the `hakoniwa-drone-core` checkout of the same release, so that `win/` contains
+  `hako_service_c.dll`, its import library `hako_service_c.lib` and `mujoco.dll`. Get its `thirdparty/glm` submodule.
+- `CMAKE_PREFIX_PATH` is a Hakoniwa Core install built with Zig. The Business Pack's Foundation on Windows is one, or
+  build [hakoniwa-core-pro](https://github.com/hakoniwalab/hakoniwa-core-pro) with `toolchain: zig` as in its README.
+- The Windows Core install omits nlohmann/json: point `HAKO_NLOHMANN_JSON_INCLUDE_DIR` to an include directory that
+  contains `nlohmann/json.hpp`, such as `_deps/json-src/single_include` of the Core's build directory.
 
-Run these commands from the `athrill-device` checkout in Developer PowerShell for Visual Studio 2022.
+In PowerShell, from the `athrill-device` checkout, with `zig` and `ninja` on `PATH`:
 
 ```powershell
 $droneRoot = 'C:/path/to/hakoniwa-drone-core'
-cmake -S board/common -B build-win-inproc -G "Visual Studio 17 2022" -A x64 `
-  "-DCMAKE_PREFIX_PATH=C:/path/to/hakoniwa-core-pro/install-win" `
+cmake -S board/common -B build-stm32-inproc -G Ninja -DCMAKE_BUILD_TYPE=Release `
+  "-DCMAKE_TOOLCHAIN_FILE=$($PWD.Path.Replace('\','/'))/cmake/zig-windows.cmake" `
+  "-DCMAKE_PREFIX_PATH=C:/path/to/hakoniwa-core-install" `
   "-DATHRILL_SOURCE_DIR=C:/path/to/athrill" -DATHRILL_ADDRESS_WIDTH=32 `
-  "-DHAKO_PDU_REGISTRY_DIR=C:/path/to/hakoniwa-pdu-registry" `
+  "-DHAKO_PDU_REGISTRY_DIR=C:/path/to/hakoniwa-core-pro/hakoniwa-pdu-registry" `
   -DHAKO_SENSOR_DEVICE_BUILD_INPROC=ON "-DHAKO_DRONE_ROOT=$droneRoot" `
-  "-DHAKO_NLOHMANN_JSON_INCLUDE_DIR=C:/path/to/hakoniwa-core-pro/build-win/_deps/json-src/single_include"
-cmake --build build-win-inproc --config Release --target hako_sensor_device_inproc --parallel
+  "-DHAKO_NLOHMANN_JSON_INCLUDE_DIR=C:/path/to/json/single_include"
+cmake --build build-stm32-inproc --target hako_sensor_device_inproc
 ```
 
-The build puts `hako_sensor_device_inproc.dll` and both Drone runtime DLLs in `build-win-inproc/Release/`.
-Before starting Athrill directly, prepend the Drone `win/` directory to `PATH` in the same PowerShell session.
-Athrill's `LoadLibraryA` call relies on the DLL search path to find `hako_service_c.dll` and its dependency
-`mujoco.dll` when loading the plugin. The `examples/px4-hakoniwa/run.py` launcher in `athrill-target-stm32`
-already sets this path.
+The build puts `libhako_sensor_device_inproc.dll` and copies of the two Drone DLLs in `build-stm32-inproc/`. When you
+start Athrill yourself, put the Drone's `win/` directory first on `PATH` in that window, so that Windows finds
+`hako_service_c.dll` and `mujoco.dll` when Athrill loads the device. The launchers of `athrill-target-stm32`
+(`examples/px4-hakoniwa/run.py`, `examples/ardupilot-hakoniwa/run.sh`) do this.
 
 ```powershell
 $env:Path = "$droneRoot/win;$env:Path"
 ```
+
+`mujoco.dll` needs the Microsoft Visual C++ Redistributable (x64).
+
+Checked on Windows 11 (2026-12-28) with Hakoniwa Drone v5.5.0 and an `athrill3.exe` built with Zig: PX4 v1.17.0 (2.51 to
+2.52 m) and ArduCopter V4.7.2 (2.49 to 2.51 m) each took off, held 2.5 m and landed in 3 of 3 flights.
 
 ### In-process aircraft extensions
 
