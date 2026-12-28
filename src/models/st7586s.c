@@ -271,6 +271,7 @@ static sint32 connect_screen(Lcd *lcd, const AthrillDeviceConnectArgs *args)
 	const char *text = NULL;
 	uint32 scale = 4;
 	uint16 port;
+	std_bool wait;
 
 	if (ops->host_value && ops->host_value(target, key, &text) == 0) {
 		char *end;
@@ -288,13 +289,13 @@ static sint32 connect_screen(Lcd *lcd, const AthrillDeviceConnectArgs *args)
 	uint32 width = lcd->width * scale;
 	uint32 height = lcd->height * scale;
 	if (screen_input_connect(&lcd->input, node, args, width, height) != 0 ||
-	    screen_vnc_port(ops, target, node->path, &port) != 0) {
+	    screen_vnc_port(ops, target, node->path, &port, &wait) != 0) {
 		return -1;
 	}
 	if (!port) {
 		return 0;
 	}
-	lcd->screen = screen_vnc_open(&port, width, height,
+	lcd->screen = screen_vnc_open(&port, wait, width, height,
 		lcd->input.ops ? screen_input_event : NULL, &lcd->input);
 	return lcd->screen ? 0 : -1;
 }

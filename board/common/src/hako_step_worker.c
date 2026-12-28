@@ -8,6 +8,12 @@
 #include <pthread.h>
 #endif
 
+typedef struct {
+	HakoStepFunction function;
+	void *context;
+	int result;
+} Step;
+
 struct HakoStepWorker {
 #ifdef _WIN32
 	HANDLE thread;
@@ -18,9 +24,9 @@ struct HakoStepWorker {
 	pthread_mutex_t mutex;
 	pthread_cond_t ready, done;
 #endif
-	HakoStepFunction function;
-	void *context;
-	int result;
+	Step *steps;
+	unsigned capacity, head, count, completed;
+	int running;
 	int stopping;
 };
 
@@ -41,29 +47,40 @@ static void *run(void *context)
 	HakoStepWorker *worker = context;
 	lock(worker);
 	for (;;) {
-		while (!worker->function && !worker->stopping) {
+		while (!worker->running && !worker->stopping) {
 			wait_for(worker, ready);
 		}
-		if (!worker->function) {
+		if (!worker->running) {
 			break;
 		}
+		Step *step = &worker->steps[(worker->head + worker->completed) % worker->capacity];
 		unlock(worker);
-		int result = worker->function(worker->context);
+		int result = step->function(step->context);
 		lock(worker);
-		worker->result = result;
-		worker->function = NULL;
+		step->result = result;
+		worker->completed++;
+		worker->running = !worker->stopping && worker->completed < worker->count;
 		signal_condition(worker, done);
 	}
 	unlock(worker);
 	return 0;
 }
 
-HakoStepWorker *hako_step_worker_create(void)
+HakoStepWorker *hako_step_worker_create(unsigned capacity)
 {
+	if (!capacity) {
+		return NULL;
+	}
 	HakoStepWorker *worker = calloc(1, sizeof(*worker));
 	if (!worker) {
 		return NULL;
 	}
+	worker->steps = calloc(capacity, sizeof(*worker->steps));
+	if (!worker->steps) {
+		free(worker);
+		return NULL;
+	}
+	worker->capacity = capacity;
 #ifdef _WIN32
 	InitializeSRWLock(&worker->mutex);
 	InitializeConditionVariable(&worker->ready);
@@ -92,6 +109,7 @@ destroy_mutex:
 	pthread_mutex_destroy(&worker->mutex);
 failed:
 #endif
+	free(worker->steps);
 	free(worker);
 	return NULL;
 }
@@ -99,19 +117,27 @@ failed:
 void hako_step_worker_start(HakoStepWorker *worker, HakoStepFunction function, void *context)
 {
 	lock(worker);
-	worker->function = function;
-	worker->context = context;
-	signal_condition(worker, ready);
+	Step *step = &worker->steps[(worker->head + worker->count) % worker->capacity];
+	*step = (Step){ .function = function, .context = context };
+	worker->count++;
+	/* Hand the first step straight to an idle worker, even if destroy follows. */
+	if (!worker->running) {
+		worker->running = 1;
+		signal_condition(worker, ready);
+	}
 	unlock(worker);
 }
 
 int hako_step_worker_wait(HakoStepWorker *worker)
 {
 	lock(worker);
-	while (worker->function) {
+	while (!worker->completed) {
 		wait_for(worker, done);
 	}
-	int result = worker->result;
+	int result = worker->steps[worker->head].result;
+	worker->head = (worker->head + 1) % worker->capacity;
+	worker->count--;
+	worker->completed--;
 	unlock(worker);
 	return result;
 }
@@ -134,5 +160,6 @@ void hako_step_worker_destroy(HakoStepWorker *worker)
 	pthread_cond_destroy(&worker->ready);
 	pthread_mutex_destroy(&worker->mutex);
 #endif
+	free(worker->steps);
 	free(worker);
 }
