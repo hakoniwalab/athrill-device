@@ -43,6 +43,16 @@ and 17 (transmit). MMCSD1 is disabled. Set
 whole-card image. The board models no card-detect line. Without an image
 the card gives no response.
 
+EV3RT prints this line once at start, with or without a card, and goes on:
+
+```text
+mmcsdlib.c:224: Assertion `s == 0' failed.
+```
+
+It is expected and does not mean a card error. The driver expects MMCST0 to be
+zero before its first data command, but DXRDY is 1 after a reset of the data
+logic and reading does not clear it (SPRUH82C 26.4.3).
+
 The board selects the revision 2.2 SYSCFG behavior, with the kicker disabled
 (SPRUH82C 10.2.2 and 10.5.4). USB uses a register block.
 USB reports completion of a controller soft reset on the first read.
