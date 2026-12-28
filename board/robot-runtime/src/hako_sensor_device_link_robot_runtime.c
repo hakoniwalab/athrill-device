@@ -11,9 +11,7 @@
  * Copyright 2026 Hakoniwa Laboratory
  * SPDX-License-Identifier: MIT
  */
-#include "hako_sensor_device_link.h"
-
-#include <hakoniwa/robot_runtime/embedded/runtime.h>
+#include "hako_sensor_device_link_robot_runtime.h"
 
 #include <dlfcn.h>
 #include <math.h>
@@ -151,6 +149,13 @@ void hako_sensor_link_cleanup(HakoSensorLink *handle)
 
 	hako_robot_runtime_destroy(link->runtime);
 	free(link);
+}
+
+HakoRobotRuntime *hako_sensor_link_robot_runtime(HakoSensorLink *handle)
+{
+	RobotLink *link = handle;
+
+	return link->runtime;
 }
 
 bool hako_sensor_link_advance(HakoSensorLink *handle, uint64_t last_time_usec)
