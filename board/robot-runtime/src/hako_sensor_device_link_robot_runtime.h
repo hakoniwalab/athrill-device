@@ -20,6 +20,8 @@ HakoRobotRuntime *hako_sensor_link_robot_runtime(HakoSensorLink *handle);
 
 /* A named body is optional for the mouse. A board requiring it can check the binding. */
 bool hako_sensor_link_has_pose(HakoSensorLink *handle);
+/* Let a caller defer reporting a write error until the step is published. */
+bool hako_sensor_link_try_write_wheel(HakoSensorLink *handle, uint32_t index, double speed, const char **error);
 bool hako_sensor_link_read_wheel_state(HakoSensorLink *handle, uint32_t index, double *angle, double *speed);
 
 /* The sensor index belongs to the link. Reads return the Runtime status, including

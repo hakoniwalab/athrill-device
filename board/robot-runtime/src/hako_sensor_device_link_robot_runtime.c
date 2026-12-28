@@ -436,7 +436,7 @@ bool hako_sensor_link_find_wheel(HakoSensorLink *handle, const char *name, uint3
 	return true;
 }
 
-bool hako_sensor_link_write_wheel(HakoSensorLink *handle, uint32_t index, double speed)
+bool hako_sensor_link_try_write_wheel(HakoSensorLink *handle, uint32_t index, double speed, const char **error)
 {
 	RobotLink *link = handle;
 	HakoRobotRuntimeActuatorCommandV1 command = { 0 };
@@ -448,9 +448,18 @@ bool hako_sensor_link_write_wheel(HakoSensorLink *handle, uint32_t index, double
 	}
 	if (hako_robot_runtime_write_typed(link->runtime, link->wheels[index].command, &command,
 		sizeof(command)) != HAKO_ROBOT_RUNTIME_OK) {
-		return runtime_failed("the speed of a wheel");
+		if (!error) {
+			return runtime_failed("the speed of a wheel");
+		}
+		*error = hako_robot_runtime_last_error();
+		return false;
 	}
 	return true;
+}
+
+bool hako_sensor_link_write_wheel(HakoSensorLink *handle, uint32_t index, double speed)
+{
+	return hako_sensor_link_try_write_wheel(handle, index, speed, NULL);
 }
 
 bool hako_sensor_link_read_wheel_state(HakoSensorLink *handle, uint32_t index, double *angle, double *speed)

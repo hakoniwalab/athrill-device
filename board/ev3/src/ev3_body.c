@@ -18,6 +18,15 @@ typedef struct {
 	uint64 end;
 } WorldStep;
 
+typedef struct {
+	struct Body *body;
+	Ev3Drive commands[EV3_PORTS];
+	AthrillDeviceEv3Sample sample;
+	Ev3Wheel wheels[EV3_PORTS];
+	sint32 result;
+	char error[EV3_ERROR_SIZE];
+} ParallelStep;
+
 typedef struct Body {
 	struct Body *next;
 	const AthrillDeviceTargetOps *target_ops;
@@ -32,10 +41,10 @@ typedef struct Body {
 	size_t sample_capacity;
 	WorldStep *pending;
 	size_t count, capacity;
-	std_bool parallel;
+	unsigned parallel;
 	HakoStepWorker *worker;
-	Ev3Drive drives[EV3_PORTS];
-	AthrillDeviceEv3Sample next_sample;
+	ParallelStep *steps;
+	std_bool worker_failed;
 	std_bool failed;
 } Body;
 
@@ -118,10 +127,10 @@ static sint32 start_history(Body *body)
 	return ev3_runtime_reset(&body->runtime, &body->samples[0]);
 }
 
-static sint32 step_failed(const Body *body)
+static sint32 step_failed(const char *error)
 {
-	if (body->runtime.error) {
-		fprintf(stderr, "ev3-body: %s\n", body->runtime.error);
+	if (*error) {
+		fprintf(stderr, "%s\n", error);
 	}
 	return -1;
 }
@@ -129,17 +138,18 @@ static sint32 step_failed(const Body *body)
 static sint32 run_step(Body *body, const WorldStep *step)
 {
 	AthrillDeviceEv3Sample *sample = &body->samples[body->sample_count % body->sample_capacity];
-	if (ev3_runtime_step(&body->runtime, step->commands, sample) != 0) {
-		return step_failed(body);
+	char error[EV3_ERROR_SIZE];
+	if (ev3_runtime_step(&body->runtime, step->commands, sample, error) != 0) {
+		return step_failed(error);
 	}
 	body->sample_count++;
 	return 0;
 }
 
-static sint32 schedule_motors(Body *body, uint64 end)
+static sint32 schedule_motors(Body *body, uint64 end, const Ev3Wheel wheels[])
 {
 	for (uint32 i = 0; i < EV3_PORTS; i++) {
-		if (ev3_motor_schedule(&body->motors[i], end, body->duration, body->runtime.wheels[i].angle) != 0) {
+		if (ev3_motor_schedule(&body->motors[i], end, body->duration, wheels[i].angle) != 0) {
 			return -1;
 		}
 	}
@@ -163,8 +173,20 @@ static sint32 queue_step(Body *body, const WorldStep *step)
 
 static int step_in_worker(void *context)
 {
-	Body *body = context;
-	return ev3_runtime_step(&body->runtime, body->drives, &body->next_sample);
+	ParallelStep *step = context;
+	Body *body = step->body;
+	Ev3Runtime *runtime = &body->runtime;
+	/* Only the worker sees a failure before the CPU reaches its boundary. */
+	if (body->worker_failed) {
+		return -1;
+	}
+	step->result = ev3_runtime_step(runtime, step->commands, &step->sample, step->error);
+	if (step->result != 0) {
+		body->worker_failed = TRUE;
+		return step->result;
+	}
+	memcpy(step->wheels, runtime->wheels, sizeof(step->wheels));
+	return step->result;
 }
 
 static sint32 measure_commands(Body *body, std_bool boundary, Ev3Drive commands[])
@@ -180,16 +202,18 @@ static sint32 measure_commands(Body *body, std_bool boundary, Ev3Drive commands[
 
 static sint32 finish_parallel_step(Body *body)
 {
+	ParallelStep *step = &body->steps[(body->sample_count - 1) % body->parallel];
 	if (hako_step_worker_wait(body->worker) != 0) {
-		return step_failed(body);
+		return step_failed(step->error);
 	}
 	/* The next ring slot can still hold the oldest readable sample. */
-	body->samples[body->sample_count % body->sample_capacity] = body->next_sample;
+	body->samples[body->sample_count % body->sample_capacity] = step->sample;
 	body->sample_count++;
-	if (schedule_motors(body, body->deadline) != 0 || measure_commands(body, FALSE, body->drives) != 0) {
+	if (schedule_motors(body, body->deadline, step->wheels) != 0 ||
+	    measure_commands(body, FALSE, step->commands) != 0) {
 		return -1;
 	}
-	hako_step_worker_start(body->worker, step_in_worker, body);
+	hako_step_worker_start(body->worker, step_in_worker, step);
 	return 0;
 }
 
@@ -205,13 +229,14 @@ static sint32 finish_step(Body *body, std_bool boundary)
 	if (run_step(body, &step) != 0) {
 		return -1;
 	}
-	return schedule_motors(body, step.end);
+	return schedule_motors(body, step.end, body->runtime.wheels);
 }
 
 static std_bool incompatible_physics(const Body *body)
 {
 	if (body->parallel && hako_sensor_physics_cycle_usec()) {
-		fprintf(stderr, "ev3-body: DEVICE_CONFIG_ROBOT_RUNTIME_PARALLEL 1 cannot be used with --physics\n");
+		fprintf(stderr, "ev3-body: DEVICE_CONFIG_ROBOT_RUNTIME_PARALLEL %u cannot be used with --physics\n",
+			body->parallel);
 		return TRUE;
 	}
 	return FALSE;
@@ -239,7 +264,8 @@ uint32 hako_sensor_device_take_on(uint64 begin_usec, uint64 end_usec)
 			body->failed = run_step(body, &body->pending[i]) != 0;
 		}
 		if (body->count && !body->failed) {
-			body->failed = schedule_motors(body, body->pending[body->count - 1].end) != 0;
+			body->failed = schedule_motors(body, body->pending[body->count - 1].end,
+				body->runtime.wheels) != 0;
 		}
 		body->count = 0;
 	}
@@ -307,15 +333,20 @@ static sint32 body_reset(void *instance)
 		}
 	}
 	if (body->parallel) {
-		body->worker = hako_step_worker_create();
+		body->worker = hako_step_worker_create(body->parallel);
 		if (!body->worker) {
 			fprintf(stderr, "ev3-body: cannot create physics worker\n");
 			return -1;
 		}
-		for (uint32 i = 0; i < EV3_PORTS; i++) {
-			body->drives[i] = (Ev3Drive){ .coast = 1 };
+		body->worker_failed = FALSE;
+		for (unsigned i = 0; i < body->parallel; i++) {
+			ParallelStep *step = &body->steps[i];
+			step->body = body;
+			for (unsigned motor = 0; motor < EV3_PORTS; motor++) {
+				step->commands[motor] = (Ev3Drive){ .coast = 1 };
+			}
+			hako_step_worker_start(body->worker, step_in_worker, step);
 		}
-		hako_step_worker_start(body->worker, step_in_worker, body);
 	}
 	body->failed = FALSE;
 	return 0;
@@ -356,6 +387,7 @@ static void body_destroy(void *instance)
 	}
 	unlock();
 	hako_step_worker_destroy(body->worker);
+	free(body->steps);
 	free(body->pending);
 	free(body->samples);
 	ev3_runtime_close(&body->runtime);
@@ -376,12 +408,23 @@ static sint32 body_create(const AthrillDeviceCreateArgs *args, void **instance)
 	body->target = args->target;
 	body->node = args->node;
 	const char *parallel = ev3_setting(args, "DEVICE_CONFIG_ROBOT_RUNTIME_PARALLEL");
-	if (parallel && strcmp(parallel, "0") && strcmp(parallel, "1")) {
-		fprintf(stderr, "ev3-body: DEVICE_CONFIG_ROBOT_RUNTIME_PARALLEL: expected 0 or 1\n");
-		body_destroy(body);
-		return -1;
+	if (parallel) {
+		char *end;
+		unsigned long depth = strtoul(parallel, &end, 10);
+		if (*parallel < '0' || *parallel > '9' || *end || depth > 8) {
+			fprintf(stderr, "ev3-body: DEVICE_CONFIG_ROBOT_RUNTIME_PARALLEL: expected 0 to 8\n");
+			body_destroy(body);
+			return -1;
+		}
+		body->parallel = (unsigned)depth;
 	}
-	body->parallel = parallel && !strcmp(parallel, "1");
+	if (body->parallel) {
+		body->steps = calloc(body->parallel, sizeof(*body->steps));
+		if (!body->steps) {
+			body_destroy(body);
+			return -1;
+		}
+	}
 	if (incompatible_physics(body) || ev3_runtime_open(&body->runtime, args) != 0) {
 		body_destroy(body);
 		return -1;

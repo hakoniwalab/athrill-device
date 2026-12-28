@@ -9,6 +9,7 @@ typedef struct {
 	double angle[STEPS + 1];
 	double targets[STEPS][3];
 	unsigned steps, sent, writes;
+	bool fail_wheel_write;
 	double position[STEPS], effort[STEPS];
 } FakeRuntime;
 

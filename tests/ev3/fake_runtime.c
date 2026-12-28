@@ -119,6 +119,9 @@ int32_t hako_robot_runtime_write_typed(HakoRobotRuntime *handle, const HakoRobot
 	const HakoRobotRuntimeActuatorCommandV1 *command = data;
 	TEST_CHECK(handle == &runtime && size == sizeof(*command) && command->command_type == port->io->command);
 	if (command->command_type == HAKO_ROBOT_RUNTIME_COMMAND_VELOCITY) {
+		if (world.fail_wheel_write) {
+			return HAKO_ROBOT_RUNTIME_ERROR;
+		}
 		runtime.targets[port->io->index] = command->value;
 	} else if (command->command_type == HAKO_ROBOT_RUNTIME_COMMAND_POSITION) {
 		runtime.position = command->value;

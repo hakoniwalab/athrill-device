@@ -26,13 +26,14 @@ typedef struct {
 	Ev3Sensor sensors[EV3_PORTS];
 	uint64 time_usec;
 	FILE *trace;
-	const char *error;
-	char sensor_error[64];
 } Ev3Runtime;
+
+enum { EV3_ERROR_SIZE = 320 };
 
 sint32 ev3_runtime_open(Ev3Runtime *runtime, const AthrillDeviceCreateArgs *args);
 void ev3_runtime_close(Ev3Runtime *runtime);
 sint32 ev3_runtime_reset(Ev3Runtime *runtime, AthrillDeviceEv3Sample *sample);
-sint32 ev3_runtime_step(Ev3Runtime *runtime, const Ev3Drive drives[], AthrillDeviceEv3Sample *sample);
+sint32 ev3_runtime_step(Ev3Runtime *runtime, const Ev3Drive drives[], AthrillDeviceEv3Sample *sample,
+	char error[EV3_ERROR_SIZE]);
 
 #endif
