@@ -20,7 +20,7 @@ static const AthrillDeviceEv3InputOps *input_ops;
 static const char *ports[] = { "ultrasonic=sonar", "touch=bumper", "colour=camera", "gyro=imu" };
 static const char *motors[] = { "large=left", "medium=middle", "large=right", NULL };
 static const char *manifest = "fake.json", *battery = "9000", *commands, *pose;
-const char *parallel, *send, *trace;
+const char *parallel, *runtime_send, *trace;
 unsigned reset_step;
 const AthrillDeviceModelOps *model;
 void *body;
@@ -46,7 +46,7 @@ static sint32 host(void *target, const char *name, const char **value)
 	const char *keys[] = { "DEVICE_CONFIG_EV3_MANIFEST", "DEVICE_CONFIG_EV3_BATTERY_MV",
 		"DEVICE_CONFIG_ROBOT_RUNTIME_COMMANDS", "DEVICE_CONFIG_ROBOT_RUNTIME_SEND",
 		"DEVICE_CONFIG_EV3_TRACE_FILE", "DEVICE_CONFIG_EV3_BODY", "DEVICE_CONFIG_ROBOT_RUNTIME_PARALLEL" };
-	const char *settings[] = { manifest, battery, commands, send, trace, pose, parallel };
+	const char *settings[] = { manifest, battery, commands, runtime_send, trace, pose, parallel };
 	for (unsigned i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) {
 		if (!strcmp(name, keys[i]) && settings[i]) {
 			*value = settings[i];
@@ -460,12 +460,12 @@ static void invalid_settings(void)
 	manifest = NULL;
 	rejected(TRUE, "EV3_MANIFEST");
 	manifest = "bad.json";
-	send = "1";
+	runtime_send = "1";
 	rejected(TRUE, "missing endpoint");
 	manifest = "fake.json";
-	send = "missing.json";
+	runtime_send = "missing.json";
 	rejected(TRUE, "ROBOT_RUNTIME_SEND: cannot send with missing.json");
-	send = NULL;
+	runtime_send = NULL;
 	const char *bad[] = { "", "1:arm:position:1,", "0:arm:position:1,,1:arm:position:1",
 		"1:arm:position:1,0:arm:position:2", "0:unknown:position:1", "0:arm:velocity:1",
 		"0:arm:other:1", "-1:arm:position:1", "0:arm:position:NaN", "0:arm:position:1x",
@@ -507,7 +507,7 @@ static void time_modes(void)
 		if (mode) {
 			TEST_CHECK(physics->open(3000000) == 1);
 		}
-		send = destinations[mode];
+		runtime_send = destinations[mode];
 		start();
 		input(0, IN1, 0);
 		duty = 37;
@@ -528,7 +528,7 @@ static void time_modes(void)
 			}
 		}
 		TEST_CHECK(world.targets[4][0] == 6 && world.writes == 3 && world.sent == (mode ? 6 : 0));
-		TEST_CHECK(!strcmp(world.destination, mode == 0 ? "" : mode == 1 ? manifest : send));
+		TEST_CHECK(!strcmp(world.destination, mode == 0 ? "" : mode == 1 ? manifest : runtime_send));
 		model->destroy(body);
 		physics->close();
 		FILE *file = fopen(path, "r");
@@ -547,7 +547,7 @@ static void time_modes(void)
 		length = bytes;
 	}
 	remove(path);
-	trace = pose = commands = send = NULL;
+	trace = pose = commands = runtime_send = NULL;
 }
 
 static void two_touches(void)
@@ -588,7 +588,7 @@ static void mouse_trace(void)
 	close(fd);
 	trace = path;
 	commands = "0:arm:position:2";
-	send = "1";
+	runtime_send = "1";
 	AthrillDeviceTargetOps ops = { .host_value = mouse_host };
 	RaspimouseWorld *mouse = raspimouse_world_open(&ops, NULL);
 	TEST_CHECK(mouse);
@@ -606,7 +606,7 @@ static void mouse_trace(void)
 	TEST_CHECK(!strcmp(data, "time_usec,left_command_rad_s,right_command_rad_s,left_wheel_rad,right_wheel_rad,"
 		"x_m,y_m,yaw_rad,left_m,left_front_m,right_front_m,right_m\n"
 		"1000,1.25,-2,0,0,0,0,0,inf,inf,inf,inf\n"));
-	trace = commands = send = NULL;
+	trace = commands = runtime_send = NULL;
 }
 
 int main(int argc, char **argv)
