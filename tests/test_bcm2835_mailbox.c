@@ -306,6 +306,25 @@ static void test_commands(void)
 	TEST_CHECK(rd(READ) == LETTER && p[5] == 1U && strcmp(text, "error=1 ") == 0 && text[9] == '!');
 }
 
+/* vcgencmd's message: since May 2026 it has room for 4 KiB of text. */
+static void test_long_messages(void)
+{
+	static uint32 v[2042];
+	uint32 *p = &memory[MESSAGE / 4U];
+
+	strcpy((char *)&v[1], "measure_temp");
+	TEST_CHECK(ask(0x00030080U, 1025U, v, v) == (OK | 4100U) && p[0] == 4124U);
+	TEST_CHECK(v[0] == 0U && strcmp((char *)&v[1], "temp=45.0'C") == 0);
+	/* the longest that is taken, and one word more */
+	strcpy((char *)&v[1], "version");
+	TEST_CHECK(ask(0x00030080U, 2042U, v, v) == (OK | 8168U) && p[0] == 8192U);
+	TEST_CHECK(v[0] == 0U && strcmp((char *)&v[1], "Athrill Raspberry Pi firmware model") == 0);
+	p[0] = 8196U;
+	p[1] = 0U;
+	wr(WRITE, LETTER);
+	TEST_CHECK(rd(READ) == LETTER && p[1] == BAD);
+}
+
 static uint32 ask1(uint32 tag, uint32 value)
 {
 	TEST_CHECK(ask(tag, 1U, &value, &value) == (OK | 4U));
@@ -476,6 +495,7 @@ int main(void)
 	test_board();
 	test_clocks_and_power();
 	test_commands();
+	test_long_messages();
 	TEST_CHECK(m->reset(dev) == 0);
 	TEST_CHECK(ask2(0x00030030U, 6U, 9U) == 0U && ask2(0x00030002U, 3U, 0U) == 1000U);
 	m->destroy(dev);
