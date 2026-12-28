@@ -48,6 +48,25 @@ Updates within 20 ms of virtual time are combined. The last picture is
 saved at shutdown, including a partially written window. Leave the option
 unset to keep the image in memory only.
 
+## Buzzer
+
+The `pwm-beeper` node uses the PWM output while its optional enable line is
+active. All three outputs are off by default.
+
+| Key | Meaning |
+| --- | --- |
+| `DEVICE_CONFIG_BUZZER_FILE` | Text file with the header `time_ns,frequency_hz,duty,on`, the state at reset and one line per change. Frequency has three decimal places and duty is a fraction with six. Silence is `<time>,0,0,0`. |
+| `DEVICE_CONFIG_BUZZER_WAV` | Mono, 16-bit PCM at 48 kHz, timed by the simulated clock from reset. |
+| `DEVICE_CONFIG_BUZZER_SPEAKER` | Set to `1` for live sound on macOS or `0` for silence. |
+
+The speaker plays the current tone at its programmed pitch. A slow simulation
+holds each tone longer. A fast one shortens tones and may skip brief ones.
+The speaker never queues tones for later playback.
+
+The model covers tones from 1 Hz to 24 kHz. The record also shows frequencies
+outside this range. The audio outputs are silent there. Playing samples through
+the PWM and the acoustics of the real small speaker are outside the model.
+
 ## PL011 input
 
 The last PL011 (`arm,pl011`) to listen on channel 0 takes debugger input and
