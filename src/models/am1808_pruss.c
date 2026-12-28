@@ -93,6 +93,12 @@ static void route(Pruss *pruss)
 {
 	Interrupts *intc = &pruss->intc;
 	uint32 outputs = 0;
+	/* 13.7.5.1. The manual calls every event a pulse, and also lets type 0
+	 * be a level. EV3 firmware needs the level: it fills an idle channel,
+	 * leaves XSTAT set and expects to be woken for the next channel. */
+	if (!((intc->type >> 31) & 1) && intc->mcasp && ((intc->polarity >> 31) & 1)) {
+		intc->pending |= UINT64_C(1) << 31;
+	}
 	if (intc->global) {
 		uint64 pending = intc->pending & intc->enabled;
 		while (pending) {

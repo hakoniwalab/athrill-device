@@ -167,6 +167,41 @@ static void dma_and_slots(void)
 	TEST_CHECK(!(read_at(0x80) & 32));
 }
 
+/* Clearing the data flag services a burst without a buffer access. */
+static void acknowledge(void)
+{
+	reset();
+	write_at(SRCTL + 20, 14);
+	write_at(SRCTL + 24, 14);
+	configure(RX, 0x8038, 26, 0);
+	write_at(TX + 16, 0x40);
+	write_at(RX, 31);
+	advance(2438);
+	TEST_CHECK(read_at(0x80) & 32);
+	advance(20000);
+	TEST_CHECK(!(read_at(0x80) & 1));
+	write_at(0x80, 0xffff);
+	TEST_CHECK(!(read_at(0x80) & 32));
+	TEST_CHECK(read_at(0x294) == 255);
+	TEST_CHECK(!(read_at(0x80) & 32));
+	TEST_CHECK(read_at(SRCTL + 24) & 32);
+	advance(23500);
+	TEST_CHECK(read_at(0x80) & 32);
+	TEST_CHECK(read_at(0x80) & 1);
+	reset();
+	write_at(0x14, 0x80);
+	write_at(SRCTL + 28, 13);
+	configure(TX, 0x38, 4, 0);
+	write_at(TX, 0x700);
+	write_at(TX, 0x1f00);
+	advance(1000);
+	TEST_CHECK(!(read_at(0xc0) & 64));
+	write_at(0xc0, 0xffff);
+	advance(1200);
+	TEST_CHECK(read_at(0xc0) & 64);
+	TEST_CHECK(read_at(0xc0) & 32);
+}
+
 static void irq_test(void)
 {
 	reset();
@@ -186,6 +221,9 @@ static void irq_test(void)
 	TEST_CHECK(active[3] && active[54]);
 	TEST_CHECK(read_reg(INTC + 0x908) == 31);
 	TEST_CHECK(read_at(0x80) & 2);
+	/* The event comes back until its source is cleared. */
+	write_reg(INTC + 0x24, 31);
+	TEST_CHECK(active[3]);
 	write_at(0x80, 2);
 	TEST_CHECK(active[3] && !active[54]);
 	write_reg(INTC + 0x24, 31);
@@ -231,6 +269,7 @@ int main(void)
 	pin_test();
 	clocks();
 	dma_and_slots();
+	acknowledge();
 	irq_test();
 	uart(2400);
 	uart(9600);

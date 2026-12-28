@@ -115,6 +115,24 @@ static void ready(Mcasp *m, unsigned direction, uint32 pins)
 	interrupt(m);
 }
 
+/* 24.0.21.3.1. The flag rises only with a transfer. It falls when every
+ * buffer is serviced, so a partly serviced set leaves it unchanged. */
+static void serviced(Mcasp *m, unsigned direction, unsigned pin)
+{
+	Stream *s = &m->stream[direction];
+	s->ready &= ~(1U << pin);
+	if (!s->ready) {
+		ready(m, direction, 0);
+	}
+}
+
+/* 24.0.21.2.1, 24.0.21.3.1. A burst waits until its buffers are serviced:
+ * every buffer is accessed, or software clears the data flag. */
+static std_bool burst_waits(Mcasp *m, unsigned direction)
+{
+	return !m->stream[direction].slots && (bank(m, direction)[STATUS / 4] & 32);
+}
+
 static uint32 format_word(uint32 word, uint32 format, uint32 mask, unsigned direction)
 {
 	unsigned rotation = (format & 7) * 4;
@@ -304,12 +322,12 @@ sint32 mcasp_attach(Mcasp *m, const AthrillDeviceNode *node,
 	return 0;
 }
 
-/* 24.0.21.2.1. A burst waits for every buffer. TDM keeps its cadence. */
+/* TDM keeps its cadence. */
 static void schedule_slot(Mcasp *m, unsigned direction)
 {
 	Stream *s = &m->stream[direction];
 	if (s->due != ATHRILL_DEVICE_NO_EVENT || !s->divider || !s->active ||
-	    (state(m, direction) & 28) != 28 || (!s->slots && s->ready)) {
+	    (state(m, direction) & 28) != 28 || burst_waits(m, direction)) {
 		return;
 	}
 	uint64 clock = athrill_clock_to_units(m->rate, m->now - s->start, m->aux * 2);
@@ -610,8 +628,7 @@ static uint32 read_word(Mcasp *m, unsigned offset)
 		if (pin >= PINS) {
 			return 0;
 		}
-		Stream *s = &m->stream[RX];
-		ready(m, RX, s->ready & ~(1U << pin));
+		serviced(m, RX, pin);
 		schedule_slot(m, RX);
 		return m->registers[RBUF / 4 + pin];
 	}
@@ -633,15 +650,15 @@ static void write_word(Mcasp *m, unsigned offset, uint32 value, uint32 mask)
 	} else if (offset == 0x80 || offset == 0xc0) {
 		*reg &= ~(mask & value & 0xf7);
 		interrupt(m);
+		schedule_slot(m, offset == 0xc0);
 	} else if (offset == 0x84 || offset == 0xc4) {
 		return;
 	} else if (offset == DMA || (offset >= XBUF && offset < XBUF + 64)) {
 		unsigned pin = buffer(m, offset, TX);
 		if (pin < PINS) {
-			Stream *s = &m->stream[TX];
 			reg = &m->registers[XBUF / 4 + pin];
 			*reg = (*reg & ~mask) | (value & mask);
-			ready(m, TX, s->ready & ~(1U << pin));
+			serviced(m, TX, pin);
 			schedule_slot(m, TX);
 		}
 	} else if (offset >= SRCTL && offset < SRCTL + 64) {
