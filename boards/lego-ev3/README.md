@@ -6,7 +6,7 @@ This board is compatible with LEGO(R) MINDSTORMS(R) EV3; LEGO is a trademark of 
 `dtc -I dts -O dtb -o ev3.dtb ev3.dts`:
 
 ```text
-511e2e8994f36bcf91fa3311fe8692c2d963bef0fab7867919aec52ce1293b47  ev3.dtb
+5fd06f63bf5f8ad94ad3f6542446857bcdfde75292db5af0563da33e0c206ee8  ev3.dtb
 ```
 
 The board includes [am1808.dtsi](../ti-am1808/am1808.dtsi). The ARM926 target
@@ -31,7 +31,8 @@ data/command, GP2[12] for active-low chip select and GP5[0] for active-low reset
 The board test exercises those pins through the GPIO registers. The program
 uses them to initialize the panel and draw the console at 10 MHz.
 Set [DEVICE_CONFIG_LCD_FILE](../../docs/configuration.md#am1808-lcd) to save
-the display as a PGM.
+the display as a PGM. The [VNC screen](../../docs/configuration.md#vnc-screen)
+shows the same pixels at four times the size by default.
 
 MMCSD0 uses SYSCLK2, interrupts 16 and 17 and EDMA0 channels 16 (receive)
 and 17 (transmit). MMCSD1 is disabled. Set
@@ -42,3 +43,21 @@ the card gives no response.
 The board selects the revision 2.2 SYSCFG behavior, with the kicker disabled
 (SPRUH82C 10.2.2 and 10.5.4). McASP, USB, PRUSS, PWM and capture use register
 blocks. USB reports completion of a controller soft reset on the first read.
+
+## Buttons
+
+The display's `athrill,screen-input` points to `gpio-keys`. Each button drives
+its GPIO input high when pressed and low when released. Use the labels below
+in `DEVICE_CONFIG_BUTTON_EVENTS`.
+
+| Viewer key | Label | GPIO | Line | Linux code |
+| --- | --- | --- | ---: | ---: |
+| Left arrow | left | GP6[6] | 102 | 105 |
+| Right arrow | right | GP7[12] | 124 | 106 |
+| Up arrow | up | GP7[15] | 127 | 103 |
+| Down arrow | down | GP7[14] | 126 | 108 |
+| Enter | centre | GP1[13] | 29 | 28 |
+| Esc | back | GP6[10] | 106 | 1 |
+
+Hold Back to open the kernel console. Hold Back, Left and Right together
+to switch the brick off.

@@ -94,6 +94,8 @@ extern const AthrillDeviceModelOps athrill_device_mcp3204_model;
 extern const AthrillDeviceModelOps athrill_device_raspimouse_light_sensors_model;
 extern const AthrillDeviceModelOps athrill_device_bench_sensor_model;
 extern const AthrillDeviceModelOps athrill_device_gpio_high_model;
+extern const AthrillDeviceModelOps athrill_device_gpio_keys_model;
+const AthrillDeviceNode *athrill_device_next_child(const AthrillDeviceNode *parent, uint32 *cursor);
 extern const AthrillDeviceModelOps athrill_device_esc_fault_bypass_model;
 extern const AthrillDeviceModelOps athrill_device_dshot_esc_model;
 extern const AthrillDeviceModelOps athrill_device_esc_fault_schedule_model;

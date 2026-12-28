@@ -703,10 +703,10 @@ that offers no fault operations gives none.
 
 ABI 1.30 appends `input_provide` and `get_input` to `AthrillDeviceResourceOps`.
 The loader connects the provider named by `athrill,screen-input` before the
-mailbox. A USB controller with `athrill,usb-input` offers its instance and
-`AthrillDeviceInputOps` once from `connect`. The mailbox resolves the phandle
-there and calls `key` and `pointer` on the CPU thread during ticks. A named
-node without input operations fails connection.
+mailbox or ST7586S display. A USB controller with `athrill,usb-input` or a
+`gpio-keys` node offers its instance and `AthrillDeviceInputOps` from `connect`.
+The display resolves the phandle there and calls `key` and `pointer` on the CPU
+thread during ticks. A named node without input operations fails connection.
 
 Clocks and resets are structural connections. The first implementation may
 model only the rates and reset effects required by the two boards, but it

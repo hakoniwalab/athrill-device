@@ -7,7 +7,46 @@
 #include "screen_input.h"
 #include "net.h"
 
+#include <stddef.h>
+#include <stdio.h>
 #include <string.h>
+
+sint32 screen_input_init(ScreenInputQueue *input)
+{
+	atomic_init(&input->pending, 0);
+	atomic_init(&input->ends, 0);
+	return pthread_mutex_init(&input->mutex, NULL);
+}
+
+sint32 screen_input_connect(ScreenInputQueue *input, const AthrillDeviceNode *node,
+	const AthrillDeviceConnectArgs *args, uint32 width, uint32 height)
+{
+	const char *name = "athrill,screen-input";
+	const AthrillDeviceResourceOps *resources = args->resources;
+	const void *property;
+	uint32 size;
+
+	if (node->ops->get_property == NULL ||
+	    node->ops->get_property(node->context, name, &property, &size) != 0) {
+		return 0;
+	}
+	if (resources->struct_size < offsetof(AthrillDeviceResourceOps, get_input) + sizeof(resources->get_input) ||
+	    resources->get_input == NULL ||
+	    resources->get_input(args->context, name, &input->ops, &input->instance) != 0) {
+		fprintf(stderr, "%s: %s needs an input provider\n", node->path, name);
+		return -1;
+	}
+	input->width = width;
+	input->height = height;
+	return 0;
+}
+
+void screen_input_close(ScreenInputQueue *input, ScreenVnc *screen)
+{
+	atomic_store(&input->ends, 1);
+	screen_vnc_close(screen);
+	pthread_mutex_destroy(&input->mutex);
+}
 
 static uint8 usage(uint32 keysym)
 {

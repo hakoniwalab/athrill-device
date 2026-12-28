@@ -77,34 +77,49 @@ requests. Its timing helper also handles ISO CAN FD with an error-active sender 
 An FD frame at an MCP2515 raises a receive error. The bus decides ACK from the port state at the start.
 The bus passes complete frames and models neither electrical faults nor mismatched bit rates.
 
-## Raspberry Pi screen
+## VNC screen
 
-The `brcm,bcm2835-mbox` node needs [framebuffer memory](adding-a-board.md#raspberry-pi-mailbox)
-for the guest to have a display. To see it, add a line to `device_config.txt`.
+A board can have one screen. Set `DEVICE_CONFIG_SCREEN_VNC_PORT` to a decimal
+port from 1 through 65535. One viewer at a time can connect to `127.0.0.1`.
+Any local user who can connect can see the screen. The server uses RFB 3.8,
+security type None and Raw encoding. The default is 32 bits per pixel. The
+viewer can request 8, 16 or 32 bits with true colour and either byte order.
 
-```text
-DEVICE_CONFIG_SCREEN_VNC_PORT 5900
+The CPU copies the picture only for a pending request, at most 20 times per
+host second. Incremental updates send changed rows. The CPU applies input
+during ticks and releases the viewer's held keys and buttons on disconnect.
+
+**Raspberry Pi.** The [mailbox](adding-a-board.md#raspberry-pi-mailbox) needs
+framebuffer memory. The desktop has the board's fixed size, with the picture
+at the top left and black elsewhere. It is black before allocation, after
+release and while blanked. For a US keyboard and absolute pointer, wire
+`athrill,screen-input` to [USB input](adding-a-board.md#raspberry-pi-usb).
+The viewer sends Shift separately.
+
+**EV3.** The [LCD](#am1808-lcd) defaults to 712 × 512. Set
+`DEVICE_CONFIG_SCREEN_SCALE` to an integer from 1 through 8 to repeat each
+pixel that many times in both directions. PGM files stay at 178 × 128 and
+work without a viewer. The arrows, Enter and Esc operate the
+[buttons](../boards/lego-ev3/README.md#buttons).
+
+For repeatable presses, set `DEVICE_CONFIG_BUTTON_EVENTS` to a comma-separated
+list of `milliseconds:label:down` or `milliseconds:label:up` entries. Use
+nondecreasing whole milliseconds since reset. Equal times follow list order.
+The list works without VNC. A button stays pressed while either source holds it.
+
+On ARM926, use environment substitution to pass the strings through the
+configuration reader, which splits commas and colons and reads bare numbers
+as integers. For example, set these shell variables before starting Athrill.
+
+```sh
+export PORT=5900 SCALE=4 BUTTONS=3500:centre:down,3650:centre:up
 ```
 
-Use a decimal port from 1 through 65535. Connect one VNC viewer at a time to
-`127.0.0.1` on that port. Athrill speaks RFB 3.8 with security type None and
-Raw encoding. Any local user who can connect can see the screen. The default
-format is 32 bits per pixel. The viewer can ask for 8, 16 or 32 bits per pixel
-with true colour and either byte order.
-
-The CPU thread reads the visible part of the guest's framebuffer only for a
-pending update request, at most 20 times per second of host time. The server
-sends the requested area for a full update and only changed rows for an
-incremental one. The desktop keeps the size given by the board. A smaller
-picture starts at the top left, with black outside it. The screen is black
-before allocation, after release and while blanked.
-
-The viewer is read-only by default. With [USB input](adding-a-board.md#raspberry-pi-usb)
-and `athrill,screen-input` on the mailbox, any connected viewer can use the
-US keyboard and absolute pointer. The viewer sends Shift separately. The
-mailbox passes input on its next tick and releases held keys and buttons
-on disconnect. Without the port key the guest can still use its display
-and Athrill starts no server or screen capture.
+```text
+DEVICE_CONFIG_SCREEN_VNC_PORT {PORT}
+DEVICE_CONFIG_SCREEN_SCALE {SCALE}
+DEVICE_CONFIG_BUTTON_EVENTS {BUTTONS}
+```
 
 ## Network card
 

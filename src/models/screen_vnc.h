@@ -1,5 +1,5 @@
 /*
- * A view of the Raspberry Pi's framebuffer (screen_vnc.c).
+ * A view of a board's display (screen_vnc.c).
  * Copyright 2026 Hakoniwa Laboratory
  * SPDX-License-Identifier: MIT
  */
@@ -24,6 +24,8 @@ typedef struct {
 	uint32 overscan[4];		/* top, bottom, left, right */
 	uint32 address;			/* Arm address, without the GPU alias */
 	std_bool blank;
+	const uint8 *pixels;		/* model storage, or NULL for Arm memory */
+	uint32 scale;			/* integer enlargement, zero means one */
 } ScreenFrame;
 
 typedef struct {
@@ -38,6 +40,9 @@ typedef struct {
 /* Called on the server thread. A NULL event ends the viewer's session. */
 typedef void (*ScreenInput)(void *context, const ScreenEvent *event);
 
+/* A missing setting gives zero. */
+sint32 screen_vnc_port(const AthrillDeviceTargetOps *ops, void *target, const char *path, uint16 *port);
+
 /* The desktop has a fixed size. A zero port lets the OS choose one. */
 ScreenVnc *screen_vnc_open(uint16 *port, uint32 width, uint32 height, ScreenInput input, void *context);
 void screen_vnc_close(ScreenVnc *screen);
@@ -47,6 +52,8 @@ void screen_vnc_tick(ScreenVnc *screen, const ScreenFrame *frame, const AthrillD
 #if defined(ATHRILL_DEVICE_NET_TESTING) && !defined(_WIN32)
 #include "net.h"
 ScreenVnc *screen_vnc_test_open(NetSocket socket, uint32 width, uint32 height, ScreenInput input, void *context);
+sint32 athrill_device_test_open_panel(AthrillDeviceRuntime *runtime, NetSocket socket);
+sint32 st7586s_test_open_screen(void *instance, NetSocket socket);
 sint32 mailbox_test_open_screen(void *instance, NetSocket socket);
 #endif
 

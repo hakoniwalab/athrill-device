@@ -106,6 +106,7 @@ add_library(athrill_device STATIC
   src/models/bench_sensor.c
   src/models/esc_fault_bypass.c
   src/models/gpio_high.c
+  src/models/gpio_keys.c
   src/models/dshot_esc.c
   src/models/esc_fault_schedule.c
   src/models/stm32_i2c.c
@@ -461,6 +462,7 @@ if(BUILD_TESTING)
       "${TEST_DTB_DIR}/dma-request.dtb"
       "${TEST_DTB_DIR}/range-scan.dtb"
       "${TEST_DTB_DIR}/screen-input.dtb"
+      "${TEST_DTB_DIR}/two-screens.dtb"
       "${TEST_DTB_DIR}/disabled-provider.dtb"
       "${TEST_DTB_DIR}/duplicate-phandle.dtb"
       "${TEST_DTB_DIR}/duplicate-spi.dtb"
@@ -583,6 +585,17 @@ if(BUILD_TESTING)
     target_compile_definitions(test_${model} PRIVATE
       EV3_DTB="${CMAKE_CURRENT_SOURCE_DIR}/boards/lego-ev3/ev3.dtb")
   endforeach()
+
+  add_executable(test_ev3_screen tests/test_ev3_screen.c)
+  target_compile_definitions(test_ev3_screen PRIVATE
+    ATHRILL_DEVICE_STANDALONE_TYPES ATHRILL_DEVICE_NET_TESTING
+    EV3_DTB="${CMAKE_CURRENT_SOURCE_DIR}/boards/lego-ev3/ev3.dtb"
+    TEST_DTB_DIR="${TEST_DTB_DIR}")
+  target_include_directories(test_ev3_screen PRIVATE src/models src/net)
+  target_link_libraries(test_ev3_screen PRIVATE athrill_device)
+  add_dependencies(test_ev3_screen generate-test-dtbs)
+  add_test(NAME ev3-screen COMMAND test_ev3_screen)
+  set_tests_properties(ev3-screen PROPERTIES TIMEOUT 30)
 
   add_executable(test_riscv_mtimer tests/test_riscv_mtimer.c)
   target_compile_definitions(test_riscv_mtimer PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)

@@ -205,11 +205,12 @@ not board interfaces.
 | Kind | Registered compatible strings |
 | --- | --- |
 | Board and SoC roots (structural) | `holybro,pixhawk4`; `holybro,pixhawk6c`; `holybro,pixhawk6x`; `st,stm32f767zi-nucleo`; `st,stm32h743zi-nucleo`; `openhwgroup,erbium`; `st,stm32f765`; `st,stm32f767`; `st,stm32f7`; `st,stm32h743`; `st,stm32h7` |
-| Structural nodes | `simple-bus`; `simple-mfd`; `syscon`; `fixed-clock`; `zephyr,memory-region`; `zephyr,memory-attr`; `mmio-sram`; `st,stm32f7-pinctrl`; `st,stm32-pinctrl`; `st,stm32-reset`; `st,stm32-rcc`; `st,stm32-rcc-rctl`; `st,stm32-nv-flash`; `soc-nv-flash`; `st,stm32-nvm-otp`; `fixed-layout`; `usb-nop-xceiv`; `st,stm32-smbus`; `st,stm32-pwm`; Zephyr's description-only nodes `zephyr,mapped-partition`; `fixed-partitions`; `gpio-leds`; `pwm-leds`; `gpio-keys`; `arduino-header-r3`; `st,stm32-hse-clock`; `st,stm32fx-pll-clock`; `st,stm32h7-pll-clock`; `st,stm32-vref`; `st,stm32-vbat`; `st,stm32-temp-cal` |
+| Structural nodes | `simple-bus`; `simple-mfd`; `syscon`; `fixed-clock`; `zephyr,memory-region`; `zephyr,memory-attr`; `mmio-sram`; `st,stm32f7-pinctrl`; `st,stm32-pinctrl`; `st,stm32-reset`; `st,stm32-rcc`; `st,stm32-rcc-rctl`; `st,stm32-nv-flash`; `soc-nv-flash`; `st,stm32-nvm-otp`; `fixed-layout`; `usb-nop-xceiv`; `st,stm32-smbus`; `st,stm32-pwm`; Zephyr's description-only nodes `zephyr,mapped-partition`; `fixed-partitions`; `gpio-leds`; `pwm-leds`; `arduino-header-r3`; `st,stm32-hse-clock`; `st,stm32fx-pll-clock`; `st,stm32h7-pll-clock`; `st,stm32-vref`; `st,stm32-vbat`; `st,stm32-temp-cal` |
 | STM32 on-chip models | `st,stm32-gpio`; `st,stm32-exti`; `st,stm32f7-syscfg`; `st,stm32h7-syscfg`; `st,stm32-dma-v1`; `st,stm32-dmamux`; `st,stm32-spi-fifo`; `st,stm32-spi`; `st,stm32h7-spi`; `st,stm32-i2c-v2`; `st,stm32-timers`; `st,stm32-usart`; `st,stm32-uart`; `st,stm32-sdmmc` |
 | Input lines held high ([`gpios`](configuration.md#input-lines-held-high)) | `athrill,gpio-high` |
 | STM32 ADC (immediate software conversion of SQ1, pin voltages on the first ADC only) | `athrill,stm32h7-adc`; `athrill,stm32f7-adc` |
 | Register blocks (start-up registers whose read rules are in the DTS) | `athrill,register-block`; `st,stm32f4-rcc`; `st,stm32h7-rcc`; `st,stm32h7-pwr`; `st,stm32-flash-controller`; `st,stm32f7-flash-controller`; `st,stm32h7-flash-controller`; `zephyr,flash-controller`; `st,stm32-rtc`; `st,stm32-adc`; `st,stm32f4-adc`; `st,stm32-rng`; `zephyr,entropy`; `st,stm32-otgfs`; `st,stm32-watchdog`; `zephyr,crc`; `openhwgroup,erbium-mram-controller` |
+| GPIO buttons | `gpio-keys` with `gpios`, `linux,code` and `label` per child. Point the display's `athrill,screen-input` at the keys for [VNC input](configuration.md#vnc-screen). |
 | AM1808 on-chip models | `ti,da830-timer` (Timer64P), `ti,da830-uart` (16550 with FIFO and flow control), `ti,dm6441-gpio` (nine banks), `ti,da850-psc0`, `ti,da850-psc1`, `ti,da850-pll0`, `ti,da850-pll1`, `ti,da850-syscfg0`, `ti,da850-syscfg1` |
 | AM1808 DMA and serial buses | `ti,edma3-tpcc` (EDMA3 channel controller), `ti,da830-spi` (SPI master), `ti,da830-mmc` (MMC/SD host), `sitronix,st7586s` (SPI display) |
 | RISC-V (Erbium) on-chip models | `riscv,machine-timer`; `openhwgroup,shakti-uart-v1` |
@@ -325,7 +326,7 @@ The guest can pan within the virtual buffer. Overscan leaves black margins.
 Use an allocation tag in the same message as a change to the allocated
 buffer's size. An allocation tag's value below 0xc0000000 is the alignment.
 From 0xc0000000 it is the bus address of memory that the guest provides, as
-Raspberry Pi's Linux driver does. See [screen configuration](configuration.md#raspberry-pi-screen)
+Raspberry Pi's Linux driver does. See [screen configuration](configuration.md#vnc-screen)
 for the optional viewer.
 
 The property channel also answers `vcgencmd` with or without a framebuffer.
@@ -361,7 +362,7 @@ board DTS.
 
 The device has a boot keyboard on interface 0 (interrupt IN endpoint 0x81)
 and a pointer on interface 1 (0x82). The optional mailbox property connects
-the [VNC viewer](configuration.md#raspberry-pi-screen) to this controller.
+the [VNC viewer](configuration.md#vnc-screen) to this controller.
 Use the mailbox label from your board DTS.
 
 The host completes DMA transfers when the channel is enabled. A port reset

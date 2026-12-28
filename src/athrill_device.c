@@ -7,6 +7,9 @@
 #include "bus_ports.h"
 #include "libfdt.h"
 #include "models/models.h"
+#if defined(ATHRILL_DEVICE_NET_TESTING) && !defined(_WIN32)
+#include "models/screen_vnc.h"
+#endif
 #include "models/stm32_uart_tcp.h"
 #include "models/stm32_uart_udp.h"
 #include "sha256.h"
@@ -459,10 +462,10 @@ static const char *const structural_compatibles[] = {
 	"st,stm32-nv-flash", "soc-nv-flash", "st,stm32-nvm-otp",
 	"fixed-layout", "usb-nop-xceiv", "st,stm32-smbus",
 	/* Zephyr board descriptions without registers of their own: flash
-	 * partitions, LEDs and buttons on GPIOs or PWM, the Arduino header, the
+	 * partitions, LEDs on GPIOs or PWM, the Arduino header, the
 	 * clock sources and PLLs (RCC registers), the ADC's internal channels */
 	"zephyr,mapped-partition", "fixed-partitions", "gpio-leds", "pwm-leds",
-	"gpio-keys", "arduino-header-r3", "st,stm32-hse-clock",
+	"arduino-header-r3", "st,stm32-hse-clock",
 	"st,stm32fx-pll-clock", "st,stm32h7-pll-clock", "st,stm32-vref",
 	"st,stm32-vbat", "st,stm32-temp-cal",
 	/* the nucleo boards (Zephyr's board files) */
@@ -553,6 +556,7 @@ static const char *const sdcard_compatibles[] = { "zephyr,sdmmc-disk" };
 static const char *const pwm_actuator_compatibles[] = { "athrill,pwm-actuator-map" };
 static const char *const bench_sensor_compatibles[] = { "athrill,bench-sensor-source" };
 static const char *const esc_fault_bypass_compatibles[] = { "athrill,esc-fault-bypass" };
+static const char *const gpio_keys_compatibles[] = { "gpio-keys" };
 static const char *const gpio_high_compatibles[] = { "athrill,gpio-high" };
 static const char *const dshot_esc_compatibles[] = { "athrill,dshot-esc" };
 static const char *const esc_fault_schedule_compatibles[] = { "athrill,esc-fault-schedule" };
@@ -639,6 +643,7 @@ static const AthrillDeviceModelRegistration builtin_models[] = {
 	{ sdcard_compatibles, 1U, &athrill_device_sdcard_model },
 	{ pwm_actuator_compatibles, 1U, &athrill_device_pwm_actuator_model },
 	{ bench_sensor_compatibles, 1U, &athrill_device_bench_sensor_model },
+	{ gpio_keys_compatibles, 1U, &athrill_device_gpio_keys_model },
 	{ gpio_high_compatibles, 1U, &athrill_device_gpio_high_model },
 	{ esc_fault_bypass_compatibles, 1U, &athrill_device_esc_fault_bypass_model },
 	{ dshot_esc_compatibles, 1U, &athrill_device_dshot_esc_model },
@@ -818,6 +823,21 @@ static const AthrillDeviceNodeOps node_ops = {
 	sizeof(AthrillDeviceNodeOps), node_get_property, node_get_u32,
 	node_get_u64, node_get_string, node_get_reg
 };
+
+const AthrillDeviceNode *athrill_device_next_child(const AthrillDeviceNode *parent, uint32 *cursor)
+{
+	if (parent->ops != &node_ops) {
+		return NULL;
+	}
+	NodeRecord *record = parent->context;
+	while (*cursor < record->runtime->node_count) {
+		NodeRecord *child = &record->runtime->nodes[(*cursor)++];
+		if (child->enabled && child->parent_index == (int)(parent->id - 1U)) {
+			return &child->public_node;
+		}
+	}
+	return NULL;
+}
 
 struct Stm32ExtiFabric **athrill_device_exti_fabrics(const AthrillDeviceNode *node)
 {
@@ -1063,6 +1083,26 @@ static int inventory_nodes(AthrillDeviceRuntime *runtime,
 			}
 	}
 	(void)options;
+	return 0;
+}
+
+/* A mailbox without framebuffer memory has no display. */
+static int validate_screens(const AthrillDeviceRuntime *runtime)
+{
+	const char *screen = NULL;
+	for (uint32 i = 0; i < runtime->node_count; i++) {
+		const NodeRecord *node = &runtime->nodes[i];
+		if (node->model != &athrill_device_st7586s_model &&
+		    (node->model != &athrill_device_bcm2835_mailbox_model ||
+		     !fdt_getprop(runtime->dtb, node->offset, "athrill,framebuffer-memory", NULL))) {
+			continue;
+		}
+		if (screen) {
+			fprintf(stderr, "Only one screen per board: %s and %s\n", screen, node->path);
+			return -1;
+		}
+		screen = node->path;
+	}
 	return 0;
 }
 
@@ -3695,6 +3735,7 @@ sint32 athrill_device_rebuild(AthrillDeviceRuntime *old_runtime,
 	runtime->hash[64] = 0;
 	if (load_plugins(runtime, options) != 0 || inventory_nodes(runtime, options) != 0 ||
 	    select_models(runtime, options) != 0 ||
+	    validate_screens(runtime) != 0 ||
 	    validate_sensor_host_wiring(runtime, options) != 0 ||
 	    build_dependencies(runtime) != 0 ||
 	    validate_common_properties(runtime) != 0 ||
@@ -3892,6 +3933,19 @@ sint32 athrill_device_tick(AthrillDeviceRuntime *runtime, uint64 now,
 	}
 	return 0;
 }
+
+#if defined(ATHRILL_DEVICE_NET_TESTING) && !defined(_WIN32)
+sint32 athrill_device_test_open_panel(AthrillDeviceRuntime *runtime, NetSocket socket)
+{
+	for (uint32 i = 0; i < runtime->node_count; i++) {
+		NodeRecord *node = &runtime->nodes[i];
+		if (node->created && node->model == &athrill_device_st7586s_model) {
+			return st7586s_test_open_screen(node->instance, socket);
+		}
+	}
+	return -1;
+}
+#endif
 
 void athrill_device_finish(AthrillDeviceRuntime *runtime)
 {

@@ -36,6 +36,10 @@ typedef struct {
 	uint16 y;
 } ScreenInputQueue;
 
+sint32 screen_input_init(ScreenInputQueue *input);
+sint32 screen_input_connect(ScreenInputQueue *input, const AthrillDeviceNode *node,
+	const AthrillDeviceConnectArgs *args, uint32 width, uint32 height);
+void screen_input_close(ScreenInputQueue *input, ScreenVnc *screen);
 void screen_input_event(void *context, const ScreenEvent *event);
 void screen_input_tick(ScreenInputQueue *input);
 

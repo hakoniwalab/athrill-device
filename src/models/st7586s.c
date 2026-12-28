@@ -2,6 +2,7 @@
  * SPDX-License-Identifier: MIT
  */
 #include "am1808.h"
+#include "screen_input.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -24,6 +25,9 @@ typedef struct {
 	char *path;
 	unsigned frames;
 	uint64 next_write;
+	ScreenVnc *screen;
+	ScreenInputQueue input;
+	ScreenFrame view;
 } Lcd;
 
 static void render(Lcd *lcd)
@@ -110,7 +114,12 @@ static sint32 tick(void *instance, uint64 now, AthrillDeviceTickResult *result)
 	if (lcd->pending && now >= lcd->next_write) {
 		write_frame(lcd, now);
 	}
-	result->contract = ATHRILL_DEVICE_TICK_DEADLINE;
+	/* Viewer requests never set a deadline or change the PGM write schedule. */
+	if (lcd->screen) {
+		screen_input_tick(&lcd->input);
+		screen_vnc_tick(lcd->screen, &lcd->view, NULL, NULL);
+	}
+	result->contract = lcd->screen ? ATHRILL_DEVICE_TICK_EVERY : ATHRILL_DEVICE_TICK_DEADLINE;
 	result->can_skip = TRUE;
 	result->next_event_interval = lcd->pending ? lcd->next_write - now : ATHRILL_DEVICE_NO_EVENT;
 	return 0;
@@ -247,6 +256,56 @@ static const AthrillDeviceSpiPeripheralOps peripheral = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR, sizeof(peripheral), select_chip, exchange
 };
 
+static sint32 connect_screen(Lcd *lcd, const AthrillDeviceConnectArgs *args)
+{
+	const AthrillDeviceNode *node = lcd->device.node;
+	const AthrillDeviceTargetOps *ops = lcd->device.target_ops;
+	void *target = lcd->device.target;
+	const char *key = "DEVICE_CONFIG_SCREEN_SCALE";
+	const char *text = NULL;
+	uint32 scale = 4;
+	uint16 port;
+
+	if (ops->host_value && ops->host_value(target, key, &text) == 0) {
+		char *end;
+		unsigned long value = strtoul(text ? text : "", &end, 10);
+		if (!text || *text < '0' || *text > '9' || *end || value < 1 || value > 8) {
+			fprintf(stderr, "%s: %s must be an integer from 1 to 8\n", node->path, key);
+			return -1;
+		}
+		scale = (uint32)value;
+	}
+	lcd->view = (ScreenFrame){
+		.width = lcd->width, .height = lcd->height, .pitch = lcd->width,
+		.depth = 8, .pixels = lcd->pixels, .scale = scale
+	};
+	uint32 width = lcd->width * scale;
+	uint32 height = lcd->height * scale;
+	if (screen_input_connect(&lcd->input, node, args, width, height) != 0 ||
+	    screen_vnc_port(ops, target, node->path, &port) != 0) {
+		return -1;
+	}
+	if (!port) {
+		return 0;
+	}
+	lcd->screen = screen_vnc_open(&port, width, height,
+		lcd->input.ops ? screen_input_event : NULL, &lcd->input);
+	return lcd->screen ? 0 : -1;
+}
+
+#if defined(ATHRILL_DEVICE_NET_TESTING) && !defined(_WIN32)
+sint32 st7586s_test_open_screen(void *instance, NetSocket socket)
+{
+	Lcd *lcd = instance;
+	if (lcd->screen) {
+		return -1;
+	}
+	lcd->screen = screen_vnc_test_open(socket, lcd->width * lcd->view.scale, lcd->height * lcd->view.scale,
+		lcd->input.ops ? screen_input_event : NULL, &lcd->input);
+	return lcd->screen ? 0 : -1;
+}
+#endif
+
 static sint32 connect(void *instance, const AthrillDeviceConnectArgs *args)
 {
 	Lcd *lcd = instance;
@@ -256,7 +315,10 @@ static sint32 connect(void *instance, const AthrillDeviceConnectArgs *args)
 	    r->get_gpio(args->context, "reset-gpios", 0, &lcd->reset_line) != 0) {
 		return -1;
 	}
-	return r->watch_gpio(args->context, lcd->reset_line, reset_edge, lcd);
+	if (r->watch_gpio(args->context, lcd->reset_line, reset_edge, lcd) != 0) {
+		return -1;
+	}
+	return connect_screen(lcd, args);
 }
 
 static sint32 reset(void *instance)
@@ -280,6 +342,7 @@ void st7586s_finish(void *instance)
 static void destroy(void *instance)
 {
 	Lcd *lcd = instance;
+	screen_input_close(&lcd->input, lcd->screen);
 	st7586s_finish(lcd);
 	free(lcd->path);
 	free(lcd->ram);
@@ -294,6 +357,7 @@ static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 	if (!lcd) {
 		return -1;
 	}
+	lcd->device.node = args->node;
 	lcd->device.target_ops = args->target_ops;
 	lcd->device.target = args->target;
 	lcd->rate.hz = args->target_ops->time_frequency_hz(args->target);
@@ -310,6 +374,10 @@ static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 		lcd->offset = 0;
 	}
 	if (lcd->offset > 65536 - lcd->columns) {
+		free(lcd);
+		return -1;
+	}
+	if (screen_input_init(&lcd->input) != 0) {
 		free(lcd);
 		return -1;
 	}

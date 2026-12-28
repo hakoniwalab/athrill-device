@@ -568,6 +568,11 @@ def main() -> None:
                    compatible="vendor,range-source",
                    extra=[("phandle", be32(9))]),
         ]),
+        "two-screens.dtb": board([
+            device("mailbox@3f00b880", 0x3f00b880, 0x40, compatible="brcm,bcm2835-mbox",
+                   extra=[("athrill,framebuffer-memory", be32(0x100000, 4096))]),
+            node("display", [("compatible", strings("sitronix,st7586s"))], []),
+        ]),
         "screen-input.dtb": board([
             provider("intc", 2, "#interrupt-cells", 1),
             device("mailbox@3f00b880", 0x3f00b880, 0x40, compatible="brcm,bcm2835-mbox",

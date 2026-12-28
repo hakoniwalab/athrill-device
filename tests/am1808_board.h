@@ -162,9 +162,8 @@ static void board_tick(AthrillDeviceRuntime *runtime, uint64 time)
 	TEST_CHECK(athrill_device_tick(runtime, time, &result) == 0);
 }
 
-static AthrillDeviceRuntime *build_board(void)
+static sint32 try_board(const AthrillDeviceTargetOps *ops, AthrillDeviceRuntime **runtime)
 {
-	AthrillDeviceRuntime *runtime;
 	const char *const compatibles[] = { "lego,ev3", "ti,am1808", "arm,arm926ej-s", "ti,cp-intc" };
 	AthrillDeviceHostValue skip = { ATHRILL_DEVICE_TICK_SKIP_HOST_VALUE, "1" };
 	AthrillDeviceBuildOptions options = {
@@ -174,7 +173,13 @@ static AthrillDeviceRuntime *build_board(void)
 	count = 0;
 	clock_now = 0;
 	memset(interrupts, 0, sizeof(interrupts));
-	TEST_CHECK(athrill_device_build(&options, &target, NULL, &runtime) == 0);
+	return athrill_device_build(&options, ops, NULL, runtime);
+}
+
+static inline AthrillDeviceRuntime *build_board(void)
+{
+	AthrillDeviceRuntime *runtime;
+	TEST_CHECK(try_board(&target, &runtime) == 0);
 	return runtime;
 }
 
