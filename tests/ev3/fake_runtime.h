@@ -1,0 +1,17 @@
+/* SPDX-License-Identifier: MIT */
+#ifndef FAKE_RUNTIME_H
+#define FAKE_RUNTIME_H
+
+#include "hako_sensor_device_link_robot_runtime.h"
+
+enum { STEPS = 8192 };
+typedef struct {
+	double angle[STEPS + 1];
+	double targets[STEPS][3];
+	unsigned steps, sent, writes;
+	double position[STEPS], effort[STEPS];
+} FakeRuntime;
+
+extern FakeRuntime world;
+
+#endif

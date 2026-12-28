@@ -11,7 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { PORTS = 4, NO_MOTOR = 0, LARGE, MEDIUM };
+enum { PORTS = EV3_PORTS };
 
 typedef struct {
 	uint64 clock;
@@ -41,36 +41,13 @@ typedef struct {
 	uint64 hz;
 } Board;
 
-static const char *setting(const AthrillDeviceCreateArgs *args, const char *key, const char *fallback)
-{
-	const char *text;
-	if (args->target_ops->host_value && args->target_ops->host_value(args->target, key, &text) == 0) {
-		return text;
-	}
-	return fallback;
-}
-
-static int choice(const char *value, const char *const names[], unsigned count)
-{
-	for (unsigned i = 0; i < count; i++) {
-		if (!strcmp(value, names[i])) {
-			return (int)i;
-		}
-	}
-	return -1;
-}
-
 sint32 ev3_sensor_kind(const AthrillDeviceCreateArgs *args, unsigned port, SensorKind *kind)
 {
-	static const char *const names[] = { "none", "touch_1", "touch_2", "colour", "gyro", "ultrasonic" };
-	char key[32];
-	snprintf(key, sizeof(key), "DEVICE_CONFIG_EV3_SENSOR_%u", port);
-	int value = choice(setting(args, key, "none"), names, 6);
-	if (value < 0) {
-		fprintf(stderr, "%s: invalid %s\n", args->node->path, key);
+	Ev3Config config;
+	if (ev3_configure(args, &config, ev3_setting(args, "DEVICE_CONFIG_EV3_MANIFEST") != NULL) != 0) {
 		return -1;
 	}
-	*kind = (SensorKind)value;
+	*kind = config.sensors[port - 1];
 	return 0;
 }
 
@@ -205,7 +182,7 @@ static sint32 create_script(const AthrillDeviceCreateArgs *args, void **instance
 	if (!script) {
 		return -1;
 	}
-	const char *text = setting(args, "DEVICE_CONFIG_EV3_INPUT_EVENTS", NULL);
+	const char *text = ev3_setting(args, "DEVICE_CONFIG_EV3_INPUT_EVENTS");
 	if (!args->target_ops->time_frequency_hz ||
 	    parse(script, text, (AthrillClockRate){ args->target_ops->time_frequency_hz(args->target) }) != 0) {
 		fprintf(stderr, "%s: invalid DEVICE_CONFIG_EV3_INPUT_EVENTS\n", args->node->path);
@@ -233,27 +210,15 @@ const AthrillDeviceModelOps athrill_device_ev3_input_model = {
 
 static sint32 configure(Board *board, const AthrillDeviceCreateArgs *args)
 {
-	static const char *const names[] = { "none", "large", "medium" };
-	for (unsigned i = 0; i < PORTS; i++) {
-		if (ev3_sensor_kind(args, i + 1, &board->ports[i].kind) != 0) {
-			return -1;
-		}
-		char key[32];
-		snprintf(key, sizeof(key), "DEVICE_CONFIG_EV3_MOTOR_%c", 'A' + i);
-		int motor = choice(setting(args, key, "none"), names, 3);
-		if (motor < 0) {
-			return -1;
-		}
-		board->motor[i] = (unsigned)motor;
-	}
-	const char *text = setting(args, "DEVICE_CONFIG_EV3_BATTERY_MV", "8000");
-	char *end;
-	errno = 0;
-	unsigned long mv = strtoul(text, &end, 10);
-	if (*text < '0' || *text > '9' || *end || errno || mv > UINT32_MAX / 500) {
+	Ev3Config config;
+	if (ev3_configure(args, &config, ev3_setting(args, "DEVICE_CONFIG_EV3_MANIFEST") != NULL) != 0) {
 		return -1;
 	}
-	board->battery_mv = (uint32)mv;
+	for (unsigned i = 0; i < PORTS; i++) {
+		board->ports[i].kind = config.sensors[i];
+		board->motor[i] = config.motors[i];
+	}
+	board->battery_mv = config.battery_mv;
 	return 0;
 }
 

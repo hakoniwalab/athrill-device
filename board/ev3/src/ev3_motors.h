@@ -2,7 +2,13 @@
 #ifndef EV3_MOTORS_H
 #define EV3_MOTORS_H
 
-#include "ev3_world.h"
+#include "ev3_config.h"
+
+typedef struct {
+	double duty, brake, coast;
+} Ev3Drive;
+
+double ev3_motor_target(MotorKind kind, uint32 battery_mv, const Ev3Drive *drive, double speed);
 
 typedef struct Ev3Motor Ev3Motor;
 
@@ -31,7 +37,7 @@ sint32 ev3_motor_connect(Ev3Motor *motor, const AthrillDeviceConnectArgs *args,
 	const AthrillDeviceNode *node, uint32 index);
 sint32 ev3_motor_reset(Ev3Motor *motor, uint64 now, double angle);
 sint32 ev3_motor_command(Ev3Motor *motor, uint64 end, uint64 duration, std_bool boundary,
-	Ev3MotorCommandV1 *command);
+	Ev3Drive *command);
 sint32 ev3_motor_schedule(Ev3Motor *motor, uint64 start, uint64 duration, double angle);
 uint64 ev3_motor_next(const Ev3Motor *motor);
 sint32 ev3_motor_emit(Ev3Motor *motor, uint64 now);

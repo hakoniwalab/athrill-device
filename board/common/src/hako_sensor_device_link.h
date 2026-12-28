@@ -44,6 +44,9 @@ typedef struct {
 	const char *pose_body;
 	const char *sensor_library_path;
 	const char *sensor_library_function;
+	/* Optional host values, parsed when the Runtime opens. */
+	const char *runtime_commands;
+	const char *runtime_send;
 #ifdef HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION_NAME
 	const char *(*host_value)(void *context, const char *key);
 	void *host_context;

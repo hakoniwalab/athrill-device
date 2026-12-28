@@ -242,7 +242,7 @@ static inline const AthrillDeviceUartLineOps *athrill_device_uart_line_ops(
 }
 
 /* A robot supplies one physical sample at the requested machine clock.
- * Touch indices are sensor identities, independent of connector order.
+ * Touch indices follow the configured touch sensors in input port order.
  * Light is in percent, RGB in [0,1], distance in metres (+inf for no echo),
  * angle in degrees and rate in degrees per second. */
 typedef struct {

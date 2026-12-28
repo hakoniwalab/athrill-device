@@ -50,9 +50,9 @@ static void input_changed(void *instance, std_bool output, std_bool high)
 }
 
 sint32 ev3_motor_command(Ev3Motor *motor, uint64 end, uint64 duration, std_bool boundary,
-	Ev3MotorCommandV1 *command)
+	Ev3Drive *command)
 {
-	*command = (Ev3MotorCommandV1){ 0 };
+	*command = (Ev3Drive){ 0 };
 	if (!motor->present) {
 		return 0;
 	}
@@ -60,14 +60,24 @@ sint32 ev3_motor_command(Ev3Motor *motor, uint64 end, uint64 duration, std_bool 
 	if (motor->failed) {
 		return -1;
 	}
-	/* Opposite drives cancel over the whole step. Of the remaining time,
-	 * brake wins a majority and ties float. */
 	double forward = (double)motor->clocks[1 + motor->forward_input];
 	double reverse = (double)motor->clocks[2 - motor->forward_input];
 	command->duty = (forward - reverse) / (double)duration;
-	command->stop = motor->clocks[3] > motor->clocks[0] ? EV3_STOP_BRAKE : EV3_STOP_FLOAT;
+	command->brake = (double)motor->clocks[3] / duration;
+	command->coast = (double)motor->clocks[0] / duration;
 	memset(motor->clocks, 0, sizeof(motor->clocks));
 	return 0;
+}
+
+/* Hardware Developer Kit, no-load speed and current and stall current at 9 V. */
+double ev3_motor_target(MotorKind kind, uint32 battery_mv, const Ev3Drive *drive, double speed)
+{
+	double rpm = kind == LARGE ? 175 : 260;
+	double no_load = kind == LARGE ? 0.060 : 0.080;
+	double stall = kind == LARGE ? 1.8 : 0.8;
+	double w0 = rpm * (2 * 3.14159265358979323846 / 60);
+	double ke = (9 - no_load * 9 / stall) / w0;
+	return drive->duty * (battery_mv / 1000.0) / ke + drive->coast * speed;
 }
 
 /* After inversion, positive motion goes through 00, 10, 11, 01

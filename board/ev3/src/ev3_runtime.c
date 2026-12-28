@@ -1,0 +1,315 @@
+/* SPDX-License-Identifier: MIT */
+#include "ev3_runtime.h"
+
+#include <math.h>
+#include <string.h>
+
+static const char *const sensor_fields[] = {
+	[TOUCH_1] = "pressed", [TOUCH_2] = "pressed", [COLOUR] = "reflected,ambient,red,green,blue",
+	[GYRO] = "angle_deg,rate_dps", [ULTRASONIC] = "distance_m"
+};
+
+static sint32 open_trace(Ev3Runtime *runtime, const char *path)
+{
+	if (!path) {
+		return 0;
+	}
+	FILE *trace = fopen(path, "w");
+	if (!trace) {
+		fprintf(stderr, "ev3: cannot write DEVICE_CONFIG_EV3_TRACE_FILE %s\n", path);
+		return -1;
+	}
+	runtime->trace = trace;
+	fprintf(trace, "time_usec");
+	for (unsigned i = 0; i < EV3_PORTS; i++) {
+		if (runtime->config.motors[i]) {
+			int port = 'A' + i;
+			fprintf(trace, ",%c_duty,%c_brake,%c_coast,%c_target_rad_s,%c_angle_rad,%c_speed_rad_s",
+				port, port, port, port, port, port);
+		}
+	}
+	for (unsigned i = 0; i < EV3_PORTS; i++) {
+		SensorKind kind = runtime->config.sensors[i];
+		if (kind) {
+			const char *field = sensor_fields[kind];
+			while (field) {
+				fprintf(trace, ",%u_%.*s", i + 1, (int)strcspn(field, ","), field);
+				field = strchr(field, ',');
+				if (field) {
+					field++;
+				}
+			}
+		}
+	}
+	if (hako_sensor_link_has_pose(runtime->link)) {
+		fprintf(trace, ",x_m,y_m,z_m,roll_rad,pitch_rad,yaw_rad");
+	}
+	fprintf(trace, "\n");
+	return 0;
+}
+
+static sint32 write_trace(Ev3Runtime *runtime, const Ev3Drive drives[], const AthrillDeviceEv3Sample *sample)
+{
+	FILE *trace = runtime->trace;
+	fprintf(trace, "%llu", (unsigned long long)runtime->time_usec);
+	for (unsigned i = 0; i < EV3_PORTS; i++) {
+		if (runtime->config.motors[i]) {
+			const Ev3Wheel *wheel = &runtime->wheels[i];
+			fprintf(trace, ",%.17g,%.17g,%.17g,%.17g,%.17g,%.17g", drives[i].duty, drives[i].brake,
+				drives[i].coast, wheel->target, wheel->angle, wheel->speed);
+		}
+	}
+	for (unsigned i = 0; i < EV3_PORTS; i++) {
+		SensorKind kind = runtime->config.sensors[i];
+		switch (kind) {
+		case TOUCH_1:
+		case TOUCH_2:
+			fprintf(trace, ",%d", sample->touch[kind - TOUCH_1]);
+			break;
+		case COLOUR:
+			fprintf(trace, ",%.17g,%.17g,%.17g,%.17g,%.17g", sample->reflected, sample->ambient,
+				sample->red, sample->green, sample->blue);
+			break;
+		case GYRO:
+			fprintf(trace, ",%.17g,%.17g", sample->angle, sample->rate);
+			break;
+		case ULTRASONIC:
+			fprintf(trace, ",%.17g", sample->distance);
+			break;
+		case OPEN_PORT:
+			break;
+		}
+	}
+	if (hako_sensor_link_has_pose(runtime->link)) {
+		HakoVehiclePoseSample pose;
+		if (!hako_sensor_link_read_pose(runtime->link, &pose)) {
+			return -1;
+		}
+		fprintf(trace, ",%.17g,%.17g,%.17g,%.17g,%.17g,%.17g",
+			pose.x, pose.y, pose.z, pose.roll, pose.pitch, pose.yaw);
+	}
+	return fprintf(trace, "\n") < 0 ? -1 : 0;
+}
+
+static bool find_sensor(HakoSensorLink *link, SensorKind kind, const char *name, uint32 *index)
+{
+	switch (kind) {
+	case TOUCH_1:
+	case TOUCH_2:
+		return hako_sensor_link_find_touch(link, name, index);
+	case COLOUR:
+		return hako_sensor_link_find_rgb_images(link, name, index);
+	case GYRO:
+		return hako_sensor_link_find_imu(link, name, index);
+	case ULTRASONIC:
+		return hako_sensor_link_find_range(link, name, index);
+	case OPEN_PORT:
+		return true;
+	}
+	return false;
+}
+
+sint32 ev3_runtime_open(Ev3Runtime *runtime, const AthrillDeviceCreateArgs *args)
+{
+	HakoSensorLinkConfig config = {
+		.aircraft_config_path = ev3_setting(args, "DEVICE_CONFIG_EV3_MANIFEST"),
+		.sensor_library_path = ev3_setting(args, "DEVICE_CONFIG_EV3_SENSOR_LIBRARY"),
+		.sensor_library_function = ev3_setting(args, "DEVICE_CONFIG_EV3_SENSOR_FUNCTION"),
+		.pose_body = ev3_setting(args, "DEVICE_CONFIG_EV3_BODY"),
+		.runtime_commands = ev3_setting(args, "DEVICE_CONFIG_ROBOT_RUNTIME_COMMANDS"),
+		.runtime_send = ev3_setting(args, "DEVICE_CONFIG_ROBOT_RUNTIME_SEND")
+	};
+	if (!config.aircraft_config_path || !*config.aircraft_config_path) {
+		fprintf(stderr, "ev3-body: needs DEVICE_CONFIG_EV3_MANIFEST\n");
+		return -1;
+	}
+	if (ev3_configure(args, &runtime->config, TRUE) != 0 ||
+	    !hako_sensor_link_initialize(&config, &runtime->link)) {
+		return -1;
+	}
+	if (config.pose_body && !hako_sensor_link_has_pose(runtime->link)) {
+		fprintf(stderr, "ev3-body: unknown body %s\n", config.pose_body);
+		return -1;
+	}
+	for (unsigned i = 0; i < EV3_PORTS; i++) {
+		const char *name = runtime->config.sensor_names[i];
+		if (!find_sensor(runtime->link, runtime->config.sensors[i], name, &runtime->sensors[i].index)) {
+			fprintf(stderr, "ev3-body: port %u: unknown or incompatible sensor %s\n", i + 1, name);
+			return -1;
+		}
+		if (runtime->config.motors[i] &&
+		    !hako_sensor_link_find_wheel(runtime->link, runtime->config.motor_names[i], &runtime->wheels[i].index)) {
+			return -1;
+		}
+	}
+	return open_trace(runtime, ev3_setting(args, "DEVICE_CONFIG_EV3_TRACE_FILE"));
+}
+
+void ev3_runtime_close(Ev3Runtime *runtime)
+{
+	if (runtime->trace) {
+		fclose(runtime->trace);
+	}
+	if (runtime->link) {
+		hako_sensor_link_cleanup(runtime->link);
+	}
+}
+
+static sint32 mean_rgb(const HakoRobotRuntimeRgbImagesV1 *images, double rgb[3])
+{
+	if (!images->camera_count || !images->cameras) {
+		return -1;
+	}
+	const HakoRobotRuntimeRgbCameraImageV1 *camera = images->cameras;
+	uint32 width = camera->width, height = camera->height;
+	if (!width || !height || !camera->rgb || camera->rgb_byte_count / 3 / width < height) {
+		return -1;
+	}
+	/* Pixel centres in half-pixel units, measured from the middle of the image. */
+	double radius = width < height ? width : height;
+	double sum[3] = { 0 };
+	size_t count = 0;
+	for (uint32 y = 0; y < height; y++) {
+		double dy = 2.0 * y + 1 - height;
+		for (uint32 x = 0; x < width; x++) {
+			double dx = 2.0 * x + 1 - width;
+			if (dx * dx + dy * dy <= radius * radius) {
+				const uint8_t *pixel = camera->rgb + 3 * ((size_t)y * width + x);
+				for (unsigned c = 0; c < 3; c++) {
+					sum[c] += pixel[c];
+				}
+				count++;
+			}
+		}
+	}
+	for (unsigned c = 0; c < 3; c++) {
+		rgb[c] = sum[c] / (255.0 * count);
+	}
+	return 0;
+}
+
+static int32_t read_colour(HakoSensorLink *link, Ev3Sensor *sensor, AthrillDeviceEv3Sample *sample)
+{
+	HakoRobotRuntimeRgbImagesV1 images;
+	int32_t result = hako_sensor_link_read_rgb_images(link, sensor->index, &images);
+	if (result != HAKO_ROBOT_RUNTIME_OK) {
+		return result;
+	}
+	if (!sensor->sampled || sensor->time_usec != images.sample_time_usec) {
+		if (mean_rgb(&images, sensor->rgb) != 0) {
+			return HAKO_ROBOT_RUNTIME_ERROR;
+		}
+		sensor->sampled = TRUE;
+		sensor->time_usec = images.sample_time_usec;
+	}
+	sample->red = sensor->rgb[0];
+	sample->green = sensor->rgb[1];
+	sample->blue = sensor->rgb[2];
+	sample->reflected = 100 * sample->red;
+	return result;
+}
+
+static int32_t read_gyro(HakoSensorLink *link, Ev3Sensor *sensor, AthrillDeviceEv3Sample *sample)
+{
+	HakoRobotRuntimeImuV1 imu;
+	int32_t result = hako_sensor_link_read_imu(link, sensor->index, &imu);
+	if (result == HAKO_ROBOT_RUNTIME_OK) {
+		sample->rate = -imu.angular_velocity_rad_per_sec[2] * (180 / 3.14159265358979323846);
+		if (imu.sample_time_usec > sensor->time_usec) {
+			sensor->angle += sample->rate * (imu.sample_time_usec - sensor->time_usec) / 1000000.0;
+			sensor->time_usec = imu.sample_time_usec;
+		}
+	}
+	sample->angle = sensor->angle;
+	return result;
+}
+
+static int32_t read_sensor(Ev3Runtime *runtime, unsigned i, AthrillDeviceEv3Sample *sample)
+{
+	HakoSensorLink *link = runtime->link;
+	Ev3Sensor *sensor = &runtime->sensors[i];
+	SensorKind kind = runtime->config.sensors[i];
+	HakoRobotRuntimeTouchV1 touch;
+	HakoRobotRuntimeRangeV1 range;
+	int32_t result;
+	switch (kind) {
+	case TOUCH_1:
+	case TOUCH_2:
+		result = hako_sensor_link_read_touch(link, sensor->index, &touch);
+		if (result == HAKO_ROBOT_RUNTIME_OK) {
+			sample->touch[kind - TOUCH_1] = touch.pressed != 0;
+		}
+		return result;
+	case ULTRASONIC:
+		result = hako_sensor_link_read_range_sample(link, sensor->index, &range);
+		if (result == HAKO_ROBOT_RUNTIME_OK && isfinite(range.range_m) && range.range_m <= 2.55) {
+			sample->distance = range.range_m;
+		}
+		return result;
+	case COLOUR:
+		return read_colour(link, sensor, sample);
+	case GYRO:
+		return read_gyro(link, sensor, sample);
+	case OPEN_PORT:
+		return HAKO_ROBOT_RUNTIME_OK;
+	}
+	return HAKO_ROBOT_RUNTIME_ERROR;
+}
+
+static sint32 read_state(Ev3Runtime *runtime, AthrillDeviceEv3Sample *sample)
+{
+	*sample = (AthrillDeviceEv3Sample){ .distance = INFINITY };
+	for (unsigned i = 0; i < EV3_PORTS; i++) {
+		Ev3Wheel *wheel = &runtime->wheels[i];
+		if (runtime->config.motors[i] &&
+		    !hako_sensor_link_read_wheel_state(runtime->link, wheel->index, &wheel->angle, &wheel->speed)) {
+			return -1;
+		}
+		int32_t result = read_sensor(runtime, i, sample);
+		if (result != HAKO_ROBOT_RUNTIME_OK && result != HAKO_ROBOT_RUNTIME_NOT_READY) {
+			fprintf(stderr, "ev3-body: sensor %u read failed (%d)\n", i + 1, result);
+			return -1;
+		}
+	}
+	return 0;
+}
+
+sint32 ev3_runtime_reset(Ev3Runtime *runtime, AthrillDeviceEv3Sample *sample)
+{
+	for (unsigned i = 0; i < EV3_PORTS; i++) {
+		Ev3Sensor *sensor = &runtime->sensors[i];
+		sensor->angle = 0;
+		sensor->time_usec = runtime->time_usec;
+		sensor->sampled = FALSE;
+	}
+	return read_state(runtime, sample);
+}
+
+sint32 ev3_runtime_step(Ev3Runtime *runtime, const Ev3Drive drives[], AthrillDeviceEv3Sample *sample)
+{
+	for (unsigned i = 0; i < EV3_PORTS; i++) {
+		MotorKind kind = runtime->config.motors[i];
+		if (kind) {
+			Ev3Wheel *wheel = &runtime->wheels[i];
+			wheel->target = ev3_motor_target(kind, runtime->config.battery_mv, &drives[i], wheel->speed);
+			if (!hako_sensor_link_write_wheel(runtime->link, wheel->index, wheel->target)) {
+				return -1;
+			}
+		}
+	}
+	HakoSensorSample time;
+	HakoGpsSample gps;
+	bool has_gps;
+	if (!hako_sensor_link_advance(runtime->link, runtime->time_usec) ||
+	    !hako_sensor_link_read(runtime->link, runtime->time_usec, &time, &gps, &has_gps)) {
+		const char *reason = "no sample";
+		(void)hako_sensor_link_state(runtime->link, &reason);
+		fprintf(stderr, "ev3-body: %s\n", reason);
+		return -1;
+	}
+	runtime->time_usec = time.time_usec;
+	if (read_state(runtime, sample) != 0) {
+		return -1;
+	}
+	return runtime->trace ? write_trace(runtime, drives, sample) : 0;
+}

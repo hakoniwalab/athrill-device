@@ -1,5 +1,5 @@
 /* Script a one-second drive through the board registers.
- * Run with the EV3 plugin, course directory and output trace path.
+ * Run with the EV3 plugin, manifest path and output trace path.
  * SPDX-License-Identifier: MIT */
 #include "am1808_board.h"
 
@@ -11,17 +11,20 @@ enum {
 	STEP = 300000, A = 1U << 27, C = 1U << 29
 };
 
-static const char *course, *trace;
+static const char *manifest, *trace;
 
 static sint32 config(void *context, const char *key, const char **value)
 {
-	if (!strcmp(key, "DEVICE_CONFIG_EV3_COURSE")) {
-		*value = course;
+	if (!strcmp(key, "DEVICE_CONFIG_EV3_MANIFEST")) {
+		*value = manifest;
 	} else if (!strcmp(key, "DEVICE_CONFIG_EV3_TRACE_FILE")) {
 		*value = trace;
-	} else if (!strcmp(key, "DEVICE_CONFIG_EV3_MOTOR_A") ||
-	           !strcmp(key, "DEVICE_CONFIG_EV3_MOTOR_C")) {
-		*value = "large";
+	} else if (!strcmp(key, "DEVICE_CONFIG_EV3_MOTOR_A")) {
+		*value = "large=left";
+	} else if (!strcmp(key, "DEVICE_CONFIG_EV3_MOTOR_C")) {
+		*value = "large=right";
+	} else if (!strcmp(key, "DEVICE_CONFIG_EV3_BODY")) {
+		*value = "chassis";
 	} else if (!strcmp(key, "DEVICE_CONFIG_EV3_BATTERY_MV")) {
 		*value = "9000";
 	} else {
@@ -61,7 +64,7 @@ int main(int argc, char **argv)
 {
 	TEST_CHECK(argc == 4);
 	AthrillDevicePluginPath plugin = { "lego,ev3-body", argv[1] };
-	course = argv[2];
+	manifest = argv[2];
 	trace = argv[3];
 	AthrillDeviceTargetOps ops = target;
 	ops.host_value = config;
@@ -97,7 +100,7 @@ int main(int argc, char **argv)
 		TEST_CHECK(fgets(row, sizeof(row), file));
 		unsigned time;
 		double duty_a, duty_c;
-		TEST_CHECK(sscanf(row, "%u,%lf,%*d,%lf,%*f,,,,,%lf,%*d,%lf,%*f,,,,,%lf,%lf",
+		TEST_CHECK(sscanf(row, "%u,%lf,%*f,%*f,%*f,%lf,%*f,%lf,%*f,%*f,%*f,%lf,%*f,%lf,%lf",
 			&time, &duty_a, &angle_a, &duty_c, &angle_c, &x, &y) == 7);
 		/* EPWM1B starts on its first 150 MHz tick, two CPU clocks in. */
 		TEST_CHECK(time == 1000 * i && duty_c == 1);

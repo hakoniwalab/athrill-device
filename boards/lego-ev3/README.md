@@ -47,36 +47,69 @@ USB reports completion of a controller soft reset on the first read.
 ## Motors and robot
 
 The optional `lego,ev3-body` plugin connects motors A through D to EPWM1B,
-EPWM1A, eCAP0 and eCAP1. It supplies the input ports with the world's
-sensor readings and battery voltage. Without the plugin the board uses a script.
-Build with `-DATHRILL_DEVICE_WITH_ROBOT_RUNTIME=ON` and set
-`CMAKE_PREFIX_PATH` to the installation containing `ev3_world` and
-`hakoniwa_robot_runtime`. This example uses large motors on A and C,
-two touch sensors on ports 1 and 2, colour on port 3 and ultrasonic on port 4.
-Use the paths for your installation.
+EPWM1A, eCAP0 and eCAP1. It reads a Hakoniwa Robot Runtime JSON manifest.
+Build with `-DATHRILL_DEVICE_WITH_ROBOT_RUNTIME=ON` and set `CMAKE_PREFIX_PATH`
+to the installation containing `hakoniwa_robot_runtime`.
+
+### What the robot's manifest must have
+
+| Port setting | Named Runtime I/O | Units and behaviour |
+| --- | --- | --- |
+| `large=name` or `medium=name` | Velocity actuator with `ActuatorCommandV1` and `ActuatorStateV1` | Target and speed in rad/s, angle in rad |
+| `touch=name` | `TouchV1` | Pressed switch |
+| `colour=name` | `RgbImagesV1` | First camera, RGB8 pixels |
+| `ultrasonic=name` | `RangeV1` | Metres, no echo beyond 2.55 m or for a non-finite reading |
+| `gyro=name` | `ImuV1` | Sensor −Z in deg/s, clockwise positive from above |
+| `DEVICE_CONFIG_EV3_BODY` (optional) | `BodyStateV1` | World position in metres and roll, pitch, yaw in radians for the trace |
+
+Use the manifest's exact names. Leave unused ports unset. The physics step
+must span a whole number of CPU clocks. The library and registration function
+are needed only for external sensor implementations. Use the paths and
+function supplied by your installation.
 
 ```text
 DEVICE_CONFIG_DEVICE_PLUGIN_0 lego%2Cev3-body=/path/to/athrill_ev3.so
-DEVICE_CONFIG_EV3_COURSE /path/to/course
-DEVICE_CONFIG_EV3_MOTOR_A large
-DEVICE_CONFIG_EV3_MOTOR_C large
-DEVICE_CONFIG_EV3_SENSOR_1 touch_1
-DEVICE_CONFIG_EV3_SENSOR_2 touch_2
-DEVICE_CONFIG_EV3_SENSOR_3 colour
-DEVICE_CONFIG_EV3_SENSOR_4 ultrasonic
+DEVICE_CONFIG_EV3_MANIFEST /path/to/robot.json
+DEVICE_CONFIG_EV3_SENSOR_LIBRARY /path/to/sensors.so
+DEVICE_CONFIG_EV3_SENSOR_FUNCTION register_sensors
+DEVICE_CONFIG_EV3_MOTOR_A large=left
+DEVICE_CONFIG_EV3_MOTOR_C large=right
+DEVICE_CONFIG_EV3_SENSOR_1 touch=front
+DEVICE_CONFIG_EV3_SENSOR_2 touch=rear
+DEVICE_CONFIG_EV3_SENSOR_3 colour=camera
+DEVICE_CONFIG_EV3_SENSOR_4 ultrasonic=sonar
 DEVICE_CONFIG_EV3_BATTERY_MV 9000
+DEVICE_CONFIG_EV3_BODY chassis
 DEVICE_CONFIG_EV3_TRACE_FILE trace.csv
 ```
 
-Motor kinds are `large`, `medium` and `none`. The world defaults to
-8000 mV and empty ports. Set `DEVICE_CONFIG_EV3_SENSOR_1` through
-`DEVICE_CONFIG_EV3_SENSOR_4` to `touch_1`, `touch_2`, `colour`, `gyro`,
-`ultrasonic` or `none`. Each setting must match the world on that port.
-The touch numbers identify the switches, so you can swap their ports.
-The board reads the current state at reset and updates it at each world step.
+The battery defaults to 8000 mV. The board reads the current state at reset
+and after each physics step. Until the first sample, touch is released,
+distance has no echo, light is zero and gyro rate is zero. The gyro starts
+at zero angle on reset and integrates once per new IMU timestamp.
+
+The colour sensor averages the pixels whose centres lie inside the largest
+centred circle that fits the image. RGB means run from 0 to 1 and reflected
+light is the red mean in percent. The colour value can be up to one image
+period old. The camera gives no separate ambient light, so ambient is zero.
+
+The optional CSV trace has a header and one row per step. It records time in
+microseconds, each connected motor's duty, brake and coast shares, target,
+angle and speed, the connected sensors' readings and the named body's pose.
+
+Both robot plugins accept `DEVICE_CONFIG_ROBOT_RUNTIME_COMMANDS` with entries
+such as `0:arm:position:0.5,20:load:effort:-1,40:wheel:velocity:3`. Times are
+nondecreasing milliseconds. Each command takes effect before the first step
+starting at or after its time, after the board's motor writes for that step.
+Set `DEVICE_CONFIG_ROBOT_RUNTIME_SEND 1` to publish the manifest's state
+outputs after each step. This needs `hakoniwa_robot_runtime_link` and valid
+output endpoints. Sending defaults to off.
 
 Each bridge input follows its GPIO output or, when released, the shared PWM
-net. The body integrates the four bridge states over each world step.
+net. The body integrates the four bridge states over each physics step.
+Forward minus reverse gives duty. The velocity target adds the driven speed
+at the battery voltage to the coast share of the last measured speed. Brake
+contributes zero target speed.
 `athrill,forward-inputs` selects the input that drives forward when it alone
 is high. The encoder changes INT every degree and DIR halfway between INT
 edges. `athrill,dir-equals-tacho-on-forward` selects whether the two GPIO
@@ -86,21 +119,27 @@ assumptions. The real program must confirm the forward input and encoder phase
 for each motor.
 
 With `--physics`, give the conductor the same plugin path. For feedback on
-each world step, use a cycle no longer than the step (1 ms on the line course).
+each physics step, use a cycle no longer than that step.
 Longer cycles retain every command and deliver the resulting motion at the
-cycle boundary. To check the bridge and encoder with a real course, run
-`test_ev3_drive` with the plugin path, course directory and trace output path.
+cycle boundary. To check the bridge and encoder with the example’s motor
+and body names, run
+`test_ev3_drive` with the plugin path, manifest path and trace output path.
+The test uses a 1 ms step and only motors A and C.
 
 ## Input ports
 
 An ADS7957 on SPI0 reads the ports' pins, the motor detection and the battery.
 Ports 1 and 2 use UART1 and UART0. The kernel's own PRU program drives McASP
 serializers as the UARTs of ports 3 (AXR4, AXR2) and 4 (AXR3, AXR1).
-`DEVICE_CONFIG_EV3_SENSOR_1` to `_4` select `none`, `touch_1`, `touch_2`,
-`colour`, `gyro` or `ultrasonic`. `DEVICE_CONFIG_EV3_MOTOR_A` to `_D` select
-`none`, `large` or `medium`. `DEVICE_CONFIG_EV3_BATTERY_MV` is 8000 by default.
-Without a robot, `DEVICE_CONFIG_EV3_INPUT_EVENTS` gives the values as
-`<ms>:<name>:<value>` separated by commas, with the names `touch_1`, `touch_2`,
+Without a robot, set `DEVICE_CONFIG_EV3_SENSOR_1` through `_4` to the bare
+kind `touch`, `colour`, `gyro` or `ultrasonic`. Use `large` or `medium` for
+`DEVICE_CONFIG_EV3_MOTOR_A` through `_D`. Leave empty ports unset.
+
+Replace the old port settings `touch_1` and `touch_2` with `touch` on both
+ports, or with `touch=name` for each named switch in a manifest. In
+`DEVICE_CONFIG_EV3_INPUT_EVENTS`, the fields `touch_1` and `touch_2` refer
+to the first and second touch switches in ascending port order. The script
+uses comma-separated `<ms>:<name>:<value>` entries. The other fields are
 `reflected`, `ambient`, `red`, `green`, `blue`, `distance_mm`, `angle` and `rate`.
 
 ## Buttons

@@ -108,6 +108,7 @@ add_library(athrill_device STATIC
   src/models/raspimouse_pulse_counter.c
   src/models/mcp3204.c
   src/models/ads7957.c
+  src/models/ev3_config.c
   src/models/ev3_ports.c
   src/models/ev3_uart_sensor.c
   src/models/raspimouse_light_sensors.c
@@ -230,40 +231,37 @@ target_link_libraries(athrill_hakoniwa_sensor PRIVATE Threads::Threads)
 set_target_properties(athrill_hakoniwa_sensor PROPERTIES
   PREFIX "" OUTPUT_NAME "athrill_hakoniwa_sensor")
 
-# The Raspberry Pi Mouse's body in the Hakoniwa Robot Runtime (MuJoCo), a plugin.
-# Needs an installed Robot Runtime: give its prefix in CMAKE_PREFIX_PATH.
+set(robot_link_sources
+  board/robot-runtime/src/hako_sensor_device_link_robot_runtime.c
+  board/common/src/hako_sensor_physics_module.c)
+set(ev3_sources board/ev3/src/ev3_body.c board/ev3/src/ev3_motors.c
+  src/models/ev3_config.c board/ev3/src/ev3_runtime.c)
+set(robot_includes include board/common/src board/common/include board/robot-runtime/src src/models)
+
 option(ATHRILL_DEVICE_WITH_ROBOT_RUNTIME "Build the plugins that use the Hakoniwa Robot Runtime" OFF)
 if(ATHRILL_DEVICE_WITH_ROBOT_RUNTIME)
   enable_language(CXX)
   find_package(hakoniwa_robot_runtime CONFIG REQUIRED)
-  add_library(athrill_raspimouse MODULE
-    board/raspimouse/src/raspimouse_body.c
-    board/raspimouse/src/raspimouse_world.c
-    board/robot-runtime/src/hako_sensor_device_link_robot_runtime.c
-    board/common/src/hako_sensor_physics_module.c)
-  target_include_directories(athrill_raspimouse PRIVATE include board/raspimouse/src board/common/src board/common/include)
-  target_compile_definitions(athrill_raspimouse PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
-  target_link_libraries(athrill_raspimouse PRIVATE hakoniwa::robot_runtime Threads::Threads ${CMAKE_DL_LIBS})
-  if(NOT WIN32)
-    target_link_libraries(athrill_raspimouse PRIVATE m)
+  find_package(hakoniwa_robot_runtime_link CONFIG QUIET)
+  if(TARGET hakoniwa::robot_runtime_link)
+    set(robot_outputs hakoniwa::robot_runtime_link)
+  elseif(TARGET hakoniwa_robot_runtime_link)
+    set(robot_outputs hakoniwa_robot_runtime_link)
   endif()
-  set_target_properties(athrill_raspimouse PROPERTIES
-    PREFIX "" OUTPUT_NAME "athrill_raspimouse" C_VISIBILITY_PRESET hidden)
-
-  find_package(ev3_world CONFIG QUIET)
-  if(ev3_world_FOUND)
-    add_library(athrill_ev3 MODULE
-      board/ev3/src/ev3_body.c board/ev3/src/ev3_motors.c
-      board/common/src/hako_sensor_physics_module.c)
-    target_include_directories(athrill_ev3 PRIVATE include board/ev3/src board/common/src)
-    target_compile_definitions(athrill_ev3 PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
-    target_link_libraries(athrill_ev3 PRIVATE ev3::ev3_world Threads::Threads)
-    if(NOT WIN32)
-      target_link_libraries(athrill_ev3 PRIVATE m)
+  add_library(athrill_raspimouse MODULE ${robot_link_sources}
+    board/raspimouse/src/raspimouse_body.c board/raspimouse/src/raspimouse_world.c)
+  add_library(athrill_ev3 MODULE ${robot_link_sources} ${ev3_sources})
+  foreach(target IN ITEMS athrill_raspimouse athrill_ev3)
+    target_include_directories(${target} PRIVATE ${robot_includes} board/ev3/src board/raspimouse/src)
+    target_compile_definitions(${target} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+    target_link_libraries(${target} PRIVATE hakoniwa::robot_runtime Threads::Threads
+      ${CMAKE_DL_LIBS} ${ATHRILL_DEVICE_LIBM})
+    if(robot_outputs)
+      target_compile_definitions(${target} PRIVATE HAKO_ROBOT_RUNTIME_LINK)
+      target_link_libraries(${target} PRIVATE ${robot_outputs})
     endif()
-    set_target_properties(athrill_ev3 PROPERTIES
-      PREFIX "" C_VISIBILITY_PRESET hidden LINKER_LANGUAGE CXX)
-  endif()
+    set_target_properties(${target} PROPERTIES PREFIX "" C_VISIBILITY_PRESET hidden LINKER_LANGUAGE CXX)
+  endforeach()
 endif()
 
 # The bus between the machines of one athrill3 (docs/device-bus.md), a module that athrill3 loads. A target that builds
@@ -774,24 +772,20 @@ if(BUILD_TESTING)
     target_link_libraries(test_raspimouse_body PRIVATE m)
   endif()
   add_test(NAME raspimouse-body COMMAND test_raspimouse_body)
-  set(ev3_fake_sources tests/ev3/fake_world.c
-    board/ev3/src/ev3_body.c board/ev3/src/ev3_motors.c
-    board/common/src/hako_sensor_physics_module.c)
-  add_executable(test_ev3_body tests/test_ev3_body.c ${ev3_fake_sources})
+  # A fake Runtime with the declarations that the link uses
+  set(ev3_fake_sources tests/ev3/fake_runtime.c ${robot_link_sources} ${ev3_sources})
+  add_executable(test_ev3_body tests/test_ev3_body.c ${ev3_fake_sources}
+    board/raspimouse/src/raspimouse_world.c)
+  target_include_directories(test_ev3_body PRIVATE board/raspimouse/src)
   add_library(test_ev3_plugin MODULE ${ev3_fake_sources})
+  target_compile_definitions(test_ev3_body PRIVATE HAKO_ROBOT_RUNTIME_LINK)
   foreach(target IN ITEMS test_ev3_body test_ev3_plugin)
     target_compile_definitions(${target} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
-    target_include_directories(${target} PRIVATE include board/ev3/src board/common/src)
-    target_link_libraries(${target} PRIVATE Threads::Threads ${ATHRILL_DEVICE_LIBM})
+    target_include_directories(${target} PRIVATE ${robot_includes} board/ev3/src tests/ev3)
+    target_link_libraries(${target} PRIVATE Threads::Threads ${ATHRILL_DEVICE_LIBM} ${CMAKE_DL_LIBS})
   endforeach()
-  target_include_directories(test_ev3_plugin PRIVATE tests/ev3)
   add_dependencies(test_ev3_sensors test_ev3_plugin)
   add_test(NAME ev3-body-ports COMMAND test_ev3_sensors $<TARGET_FILE:test_ev3_plugin>)
-  if(TARGET ev3::ev3_world)
-    target_link_libraries(test_ev3_body PRIVATE ev3::ev3_world)
-  else()
-    target_include_directories(test_ev3_body PRIVATE tests/ev3)
-  endif()
   add_test(NAME ev3-body COMMAND test_ev3_body)
 
   add_executable(test_shakti_uart tests/test_shakti_uart.c)

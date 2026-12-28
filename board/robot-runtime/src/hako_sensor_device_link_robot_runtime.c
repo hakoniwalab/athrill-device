@@ -13,7 +13,13 @@
  */
 #include "hako_sensor_device_link_robot_runtime.h"
 
+#ifdef HAKO_ROBOT_RUNTIME_LINK
+#include <hakoniwa/robot_runtime/embedded/link.h>
+#endif
+
+#include <ctype.h>
 #include <dlfcn.h>
+#include <errno.h>
 #include <math.h>
 #include <pthread.h>
 #include <stdio.h>
@@ -21,7 +27,7 @@
 #include <string.h>
 
 #define WHEELS_MAX 16U
-#define RANGES_MAX 16U
+#define SENSORS_MAX 16U
 #define REASON_SIZE 256U
 #define LIBRARIES_MAX 8U
 
@@ -31,13 +37,24 @@ typedef struct {
 } Wheel;
 
 typedef struct {
+	uint64_t time_usec;
+	const HakoRobotRuntimeTypedIo *port;
+	HakoRobotRuntimeActuatorCommandV1 command;
+} ScriptCommand;
+
+typedef struct {
 	HakoRobotRuntime *runtime;
+#ifdef HAKO_ROBOT_RUNTIME_LINK
+	HakoRobotRuntimeLink *outputs;
+#endif
+	ScriptCommand *commands;
+	size_t command_count, next_command;
 	uint64_t time_usec;		/* of the last step */
 	uint32_t step_usec;
 	uint32_t wheel_count;
-	uint32_t range_count;
+	uint32_t sensor_count;
 	Wheel wheels[WHEELS_MAX];
-	const HakoRobotRuntimeTypedIo *ranges[RANGES_MAX];
+	const HakoRobotRuntimeTypedIo *sensors[SENSORS_MAX];
 	const HakoRobotRuntimeTypedIo *body;	/* NULL: the manifest has none */
 	bool failed;
 	char reason[REASON_SIZE];
@@ -111,6 +128,125 @@ static bool bind(RobotLink *link, HakoRobotRuntimeIoKind kind, const char *name,
 			size, typed) == HAKO_ROBOT_RUNTIME_OK);
 }
 
+static bool bind_actuator(RobotLink *link, const char *name, HakoRobotRuntimeCommandType type,
+	const HakoRobotRuntimeTypedIo **port)
+{
+	const HakoRobotRuntimeIo *io;
+	HakoRobotRuntimeIoInfoV1 info;
+	return hako_robot_runtime_find_io(link->runtime, HAKO_ROBOT_RUNTIME_IO_ACTUATOR_COMMAND, name, &io)
+			== HAKO_ROBOT_RUNTIME_OK &&
+		hako_robot_runtime_get_io_info(link->runtime, io, &info, sizeof(info)) == HAKO_ROBOT_RUNTIME_OK &&
+		info.command_type == type &&
+		hako_robot_runtime_bind_io(link->runtime, io, HAKO_ROBOT_RUNTIME_IO_WRITE,
+			HAKO_ROBOT_RUNTIME_TYPE_ACTUATOR_COMMAND_V1, HAKO_ROBOT_RUNTIME_DATA_FIXED,
+			sizeof(HakoRobotRuntimeActuatorCommandV1), port) == HAKO_ROBOT_RUNTIME_OK;
+}
+
+static bool parse_command(RobotLink *link, char *entry, ScriptCommand *command)
+{
+	char *end;
+	errno = 0;
+	unsigned long long ms = strtoull(entry, &end, 10);
+	if (!isdigit((unsigned char)*entry) || *end != ':' || errno || ms > UINT64_MAX / 1000) {
+		return false;
+	}
+	command->time_usec = ms * 1000;
+	char *name = end + 1;
+	char *type = strchr(name, ':');
+	if (!type || type == name) {
+		return false;
+	}
+	*type = 0;
+	type++;
+	char *value = strchr(type, ':');
+	if (!value || !value[1] || isspace((unsigned char)value[1])) {
+		return false;
+	}
+	*value = 0;
+	value++;
+	if (!strcmp(type, "position")) {
+		command->command.command_type = HAKO_ROBOT_RUNTIME_COMMAND_POSITION;
+	} else if (!strcmp(type, "velocity")) {
+		command->command.command_type = HAKO_ROBOT_RUNTIME_COMMAND_VELOCITY;
+	} else if (!strcmp(type, "effort")) {
+		command->command.command_type = HAKO_ROBOT_RUNTIME_COMMAND_EFFORT;
+	} else {
+		return false;
+	}
+	errno = 0;
+	command->command.value = strtod(value, &end);
+	if (*end || errno || !isfinite(command->command.value)) {
+		return false;
+	}
+	return bind_actuator(link, name, command->command.command_type, &command->port);
+}
+
+static bool load_commands(RobotLink *link, const char *text)
+{
+	if (!text) {
+		return true;
+	}
+	size_t count = 1;
+	for (const char *p = text; *p; p++) {
+		count += *p == ',';
+	}
+	link->commands = calloc(count, sizeof(*link->commands));
+	char *copy = malloc(strlen(text) + 1);
+	if (!copy || !link->commands) {
+		free(copy);
+		return false;
+	}
+	strcpy(copy, text);
+	char *entry = copy;
+	uint64_t previous = 0;
+	for (size_t i = 0; i < count; i++) {
+		char *next = strchr(entry, ',');
+		if (next) {
+			*next = 0;
+			next++;
+		}
+		ScriptCommand *command = &link->commands[i];
+		if (!parse_command(link, entry, command) || command->time_usec < previous) {
+			fprintf(stderr, "ERROR: DEVICE_CONFIG_ROBOT_RUNTIME_COMMANDS: invalid entry %zu (%.*s)\n",
+				i + 1, (int)strcspn(text, ","), text);
+			free(copy);
+			return false;
+		}
+		previous = command->time_usec;
+		if (next) {
+			text += next - entry;
+		}
+		entry = next;
+	}
+	free(copy);
+	link->command_count = count;
+	return true;
+}
+
+static bool open_outputs(RobotLink *link, const HakoSensorLinkConfig *config)
+{
+	const char *send = config->runtime_send;
+	if (!send || !strcmp(send, "0")) {
+		return true;
+	}
+	if (strcmp(send, "1")) {
+		fprintf(stderr, "ERROR: DEVICE_CONFIG_ROBOT_RUNTIME_SEND: expected 0 or 1\n");
+		return false;
+	}
+#ifdef HAKO_ROBOT_RUNTIME_LINK
+	if (hako_robot_runtime_link_open(link->runtime, config->aircraft_config_path, &link->outputs)
+	    != HAKO_ROBOT_RUNTIME_OK) {
+		fprintf(stderr, "ERROR: DEVICE_CONFIG_ROBOT_RUNTIME_SEND: %s\n", hako_robot_runtime_link_last_error());
+		return false;
+	}
+	return true;
+#else
+	(void)link;
+	fprintf(stderr, "ERROR: DEVICE_CONFIG_ROBOT_RUNTIME_SEND needs hakoniwa_robot_runtime_link\n");
+	return false;
+#endif
+}
+
 bool hako_sensor_link_initialize(const HakoSensorLinkConfig *config, HakoSensorLink **handle)
 {
 	RobotLink *link;
@@ -134,7 +270,16 @@ bool hako_sensor_link_initialize(const HakoSensorLinkConfig *config, HakoSensorL
 		hako_sensor_link_cleanup(link);
 		return false;
 	}
+	if (!step || step > UINT32_MAX) {
+		fprintf(stderr, "ERROR: Robot Runtime: invalid physics step\n");
+		hako_sensor_link_cleanup(link);
+		return false;
+	}
 	link->step_usec = (uint32_t)step;
+	if (!load_commands(link, config->runtime_commands) || !open_outputs(link, config)) {
+		hako_sensor_link_cleanup(link);
+		return false;
+	}
 	if (config->pose_body != NULL) {
 		(void)bind(link, HAKO_ROBOT_RUNTIME_IO_BODY_STATE, config->pose_body, HAKO_ROBOT_RUNTIME_IO_READ,
 			HAKO_ROBOT_RUNTIME_TYPE_BODY_STATE_V1, sizeof(HakoRobotRuntimeBodyStateV1), &link->body);
@@ -147,6 +292,12 @@ void hako_sensor_link_cleanup(HakoSensorLink *handle)
 {
 	RobotLink *link = handle;
 
+#ifdef HAKO_ROBOT_RUNTIME_LINK
+	if (link->outputs) {
+		hako_robot_runtime_link_close(link->outputs);
+	}
+#endif
+	free(link->commands);
 	hako_robot_runtime_destroy(link->runtime);
 	free(link);
 }
@@ -158,6 +309,22 @@ HakoRobotRuntime *hako_sensor_link_robot_runtime(HakoSensorLink *handle)
 	return link->runtime;
 }
 
+static bool write_commands(RobotLink *link)
+{
+	while (link->next_command < link->command_count) {
+		const ScriptCommand *command = &link->commands[link->next_command];
+		if (command->time_usec > link->time_usec) {
+			break;
+		}
+		if (hako_robot_runtime_write_typed(link->runtime, command->port, &command->command,
+		    sizeof(command->command)) != HAKO_ROBOT_RUNTIME_OK) {
+			return false;
+		}
+		link->next_command++;
+	}
+	return true;
+}
+
 bool hako_sensor_link_advance(HakoSensorLink *handle, uint64_t last_time_usec)
 {
 	RobotLink *link = handle;
@@ -167,12 +334,21 @@ bool hako_sensor_link_advance(HakoSensorLink *handle, uint64_t last_time_usec)
 		return false;
 	}
 	while (link->time_usec <= last_time_usec) {
-		if ((hako_robot_runtime_step(link->runtime, 1U) != HAKO_ROBOT_RUNTIME_OK) ||
+		if (!write_commands(link) ||
+		    (hako_robot_runtime_step(link->runtime, 1U) != HAKO_ROBOT_RUNTIME_OK) ||
 		    (hako_robot_runtime_get_time(link->runtime, &link->time_usec, &step) != HAKO_ROBOT_RUNTIME_OK)) {
 			(void)snprintf(link->reason, sizeof(link->reason), "Robot Runtime: %s", hako_robot_runtime_last_error());
 			link->failed = true;
 			return false;
 		}
+#ifdef HAKO_ROBOT_RUNTIME_LINK
+		if (link->outputs && hako_robot_runtime_link_send(link->outputs) != HAKO_ROBOT_RUNTIME_OK) {
+			(void)snprintf(link->reason, sizeof(link->reason), "Robot Runtime link: %s",
+				hako_robot_runtime_link_last_error());
+			link->failed = true;
+			return false;
+		}
+#endif
 	}
 	return true;
 }
@@ -203,6 +379,12 @@ HakoSensorLinkState hako_sensor_link_state(HakoSensorLink *handle, const char **
 		*reason = link->reason;
 	}
 	return HAKO_SENSOR_LINK_FAILED;
+}
+
+bool hako_sensor_link_has_pose(HakoSensorLink *handle)
+{
+	const RobotLink *link = handle;
+	return link->body != NULL;
 }
 
 /* In Hakoniwa's world frame, which is the runtime's too. */
@@ -237,14 +419,16 @@ uint32_t hako_sensor_link_step_usec(HakoSensorLink *handle)
 bool hako_sensor_link_find_wheel(HakoSensorLink *handle, const char *name, uint32_t *index)
 {
 	RobotLink *link = handle;
-	Wheel *wheel = &link->wheels[link->wheel_count];
 
 	if (link->wheel_count == WHEELS_MAX) {
 		return false;
 	}
-	if (!bind(link, HAKO_ROBOT_RUNTIME_IO_ACTUATOR_COMMAND, name, HAKO_ROBOT_RUNTIME_IO_WRITE,
-		HAKO_ROBOT_RUNTIME_TYPE_ACTUATOR_COMMAND_V1, sizeof(HakoRobotRuntimeActuatorCommandV1), &wheel->command) ||
-	    !bind(link, HAKO_ROBOT_RUNTIME_IO_ACTUATOR_STATE, name, HAKO_ROBOT_RUNTIME_IO_READ,
+	Wheel *wheel = &link->wheels[link->wheel_count];
+	if (!bind_actuator(link, name, HAKO_ROBOT_RUNTIME_COMMAND_VELOCITY, &wheel->command)) {
+		fprintf(stderr, "ERROR: Robot Runtime: %s needs a velocity actuator\n", name);
+		return false;
+	}
+	if (!bind(link, HAKO_ROBOT_RUNTIME_IO_ACTUATOR_STATE, name, HAKO_ROBOT_RUNTIME_IO_READ,
 		HAKO_ROBOT_RUNTIME_TYPE_ACTUATOR_STATE_V1, sizeof(HakoRobotRuntimeActuatorStateV1), &wheel->state)) {
 		return runtime_failed(name);
 	}
@@ -255,7 +439,7 @@ bool hako_sensor_link_find_wheel(HakoSensorLink *handle, const char *name, uint3
 bool hako_sensor_link_write_wheel(HakoSensorLink *handle, uint32_t index, double speed)
 {
 	RobotLink *link = handle;
-	HakoRobotRuntimeActuatorCommandV1 command;
+	HakoRobotRuntimeActuatorCommandV1 command = { 0 };
 
 	command.command_type = HAKO_ROBOT_RUNTIME_COMMAND_VELOCITY;
 	command.value = speed;
@@ -269,7 +453,7 @@ bool hako_sensor_link_write_wheel(HakoSensorLink *handle, uint32_t index, double
 	return true;
 }
 
-bool hako_sensor_link_read_wheel(HakoSensorLink *handle, uint32_t index, double *angle)
+bool hako_sensor_link_read_wheel_state(HakoSensorLink *handle, uint32_t index, double *angle, double *speed)
 {
 	RobotLink *link = handle;
 	HakoRobotRuntimeActuatorStateV1 state;
@@ -280,32 +464,79 @@ bool hako_sensor_link_read_wheel(HakoSensorLink *handle, uint32_t index, double 
 		return false;
 	}
 	*angle = state.position_rad;
+	*speed = state.velocity_rad_per_sec;
 	return true;
+}
+
+bool hako_sensor_link_read_wheel(HakoSensorLink *handle, uint32_t index, double *angle)
+{
+	double speed;
+	return hako_sensor_link_read_wheel_state(handle, index, angle, &speed);
+}
+
+static bool find_sensor(RobotLink *link, const char *name, HakoRobotRuntimeDataType type, size_t size, uint32_t *index)
+{
+	if (link->sensor_count == SENSORS_MAX ||
+	    !bind(link, HAKO_ROBOT_RUNTIME_IO_SENSOR, name, HAKO_ROBOT_RUNTIME_IO_READ,
+		type, size, &link->sensors[link->sensor_count])) {
+		return false;
+	}
+	*index = link->sensor_count++;
+	return true;
+}
+
+static int32_t read_sensor(RobotLink *link, uint32_t index, void *record, size_t size)
+{
+	if (index >= link->sensor_count) {
+		return HAKO_ROBOT_RUNTIME_INVALID_ARGUMENT;
+	}
+	return hako_robot_runtime_read_typed(link->runtime, link->sensors[index], record, size);
 }
 
 bool hako_sensor_link_find_range(HakoSensorLink *handle, const char *name, uint32_t *index)
 {
-	RobotLink *link = handle;
+	return find_sensor(handle, name, HAKO_ROBOT_RUNTIME_TYPE_RANGE_V1, sizeof(HakoRobotRuntimeRangeV1), index);
+}
 
-	if ((link->range_count == RANGES_MAX) ||
-	    !bind(link, HAKO_ROBOT_RUNTIME_IO_SENSOR, name, HAKO_ROBOT_RUNTIME_IO_READ,
-		HAKO_ROBOT_RUNTIME_TYPE_RANGE_V1, sizeof(HakoRobotRuntimeRangeV1), &link->ranges[link->range_count])) {
-		return false;
-	}
-	*index = link->range_count++;
-	return true;
+int32_t hako_sensor_link_read_range_sample(HakoSensorLink *handle, uint32_t index, HakoRobotRuntimeRangeV1 *sample)
+{
+	return read_sensor(handle, index, sample, sizeof(*sample));
+}
+
+bool hako_sensor_link_find_touch(HakoSensorLink *handle, const char *name, uint32_t *index)
+{
+	return find_sensor(handle, name, HAKO_ROBOT_RUNTIME_TYPE_TOUCH_V1, sizeof(HakoRobotRuntimeTouchV1), index);
+}
+
+int32_t hako_sensor_link_read_touch(HakoSensorLink *handle, uint32_t index, HakoRobotRuntimeTouchV1 *sample)
+{
+	return read_sensor(handle, index, sample, sizeof(*sample));
+}
+
+bool hako_sensor_link_find_rgb_images(HakoSensorLink *handle, const char *name, uint32_t *index)
+{
+	return find_sensor(handle, name, HAKO_ROBOT_RUNTIME_TYPE_RGB_IMAGES_V1, sizeof(HakoRobotRuntimeRgbImagesV1), index);
+}
+
+int32_t hako_sensor_link_read_rgb_images(HakoSensorLink *handle, uint32_t index, HakoRobotRuntimeRgbImagesV1 *sample)
+{
+	return read_sensor(handle, index, sample, sizeof(*sample));
+}
+
+bool hako_sensor_link_find_imu(HakoSensorLink *handle, const char *name, uint32_t *index)
+{
+	return find_sensor(handle, name, HAKO_ROBOT_RUNTIME_TYPE_IMU_V1, sizeof(HakoRobotRuntimeImuV1), index);
+}
+
+int32_t hako_sensor_link_read_imu(HakoSensorLink *handle, uint32_t index, HakoRobotRuntimeImuV1 *sample)
+{
+	return read_sensor(handle, index, sample, sizeof(*sample));
 }
 
 bool hako_sensor_link_read_range(HakoSensorLink *handle, uint32_t index, double *distance)
 {
-	RobotLink *link = handle;
 	HakoRobotRuntimeRangeV1 range;
-	int32_t result;
-
-	if (index >= link->range_count) {
-		return false;
-	}
-	result = hako_robot_runtime_read_typed(link->runtime, link->ranges[index], &range, sizeof(range));
+	int32_t result = hako_sensor_link_read_range_sample(handle, index, &range);
 	if (result == HAKO_ROBOT_RUNTIME_NOT_READY) {
 		*distance = INFINITY;		/* before its first sample */
 		return true;

@@ -1,9 +1,8 @@
 /* SPDX-License-Identifier: MIT */
-#include "ev3_motors.h"
+#include "ev3_runtime.h"
 #include "athrill_clock_rate.h"
 #include "hako_sensor_physics_module.h"
 
-#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -13,10 +12,8 @@
 #include <pthread.h>
 #endif
 
-enum { SENSOR_PORTS = 4 };
-
 typedef struct {
-	Ev3MotorCommandV1 commands[EV3_MOTOR_PORTS];
+	Ev3Drive commands[EV3_PORTS];
 	uint64 end;
 } WorldStep;
 
@@ -25,14 +22,13 @@ typedef struct Body {
 	const AthrillDeviceTargetOps *target_ops;
 	void *target;
 	const AthrillDeviceNode *node;
-	Ev3World *world;
+	Ev3Runtime runtime;
 	AthrillClockRate rate;
 	uint64 duration, deadline, origin;
-	Ev3Motor motors[EV3_MOTOR_PORTS];
-	Ev3MotorKind kinds[EV3_MOTOR_PORTS];
-	Ev3SensorKind sensors[SENSOR_PORTS];
+	Ev3Motor motors[EV3_PORTS];
 	AthrillDeviceEv3Sample *samples;
-	size_t sample_count, sample_capacity;
+	uint64 sample_count;
+	size_t sample_capacity;
 	WorldStep *pending;
 	size_t count, capacity;
 	std_bool failed;
@@ -49,7 +45,6 @@ static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
 #define unlock() pthread_mutex_unlock(&mutex)
 #endif
 
-/* A UART can catch up on several measurements after a clock skip. */
 static sint32 sample_at(void *instance, uint64 clock, AthrillDeviceEv3Sample *sample)
 {
 	const Body *body = instance;
@@ -60,7 +55,12 @@ static sint32 sample_at(void *instance, uint64 clock, AthrillDeviceEv3Sample *sa
 	if (index >= body->sample_count) {
 		index = body->sample_count - 1;
 	}
-	*sample = body->samples[index];
+	if (body->sample_count - index > body->sample_capacity) {
+		fprintf(stderr, "ev3-body: clock %llu is older than the retained sensor history\n",
+			(unsigned long long)clock);
+		return -1;
+	}
+	*sample = body->samples[index % body->sample_capacity];
 	return 0;
 }
 
@@ -77,7 +77,7 @@ static uint64 next_change(void *instance, uint64 clock)
 static uint32 battery_mv(void *instance)
 {
 	const Body *body = instance;
-	return ev3_world_battery_mv(body->world);
+	return body->runtime.config.battery_mv;
 }
 
 #ifdef _WIN32
@@ -91,73 +91,42 @@ static const AthrillDeviceEv3InputOps input_ops = {
 	sample_at, next_change, battery_mv
 };
 
-static sint32 read_sensors(Body *body)
+static sint32 start_history(Body *body)
 {
-	AthrillDeviceEv3Sample sample = { .distance = INFINITY };
-	for (uint32 i = 0; i < SENSOR_PORTS; i++) {
-		Ev3SensorKind kind = body->sensors[i];
-		if (kind == EV3_SENSOR_NONE) {
-			continue;
-		}
-		Ev3SensorValue value;
-		if (ev3_world_read_sensor(body->world, i, &value) != 0) {
-			return -1;
-		}
-		switch (kind) {
-		case EV3_SENSOR_TOUCH_1:
-		case EV3_SENSOR_TOUCH_2:
-			sample.touch[kind == EV3_SENSOR_TOUCH_2] = value.touch.pressed != 0;
-			break;
-		case EV3_SENSOR_COLOUR:
-			sample.reflected = value.colour.reflected;
-			sample.ambient = value.colour.ambient;
-			sample.red = value.colour.rgb[0];
-			sample.green = value.colour.rgb[1];
-			sample.blue = value.colour.rgb[2];
-			break;
-		case EV3_SENSOR_ULTRASONIC:
-			sample.distance = value.ultrasonic.distance_m;
-			break;
-		case EV3_SENSOR_GYRO:
-			sample.angle = value.gyro.angle_deg;
-			sample.rate = value.gyro.rate_dps;
-			break;
-		default:
-			return -1;
-		}
+	/* A skipped UART can catch up until its watchdog expires. Keep that interval
+	 * plus one conductor cycle and both endpoints, even for a fractional step. */
+	uint64 step = hako_sensor_link_step_usec(body->runtime.link);
+	uint64 cycle = hako_sensor_physics_cycle_usec();
+	uint64 capacity = (EV3_WATCHDOG_MS * 1000 + cycle) / step + 2;
+	if (capacity > SIZE_MAX / sizeof(*body->samples)) {
+		return -1;
 	}
-	if (body->sample_count == body->sample_capacity) {
-		size_t capacity = body->sample_capacity ? body->sample_capacity * 2 : 16;
-		if (capacity > SIZE_MAX / sizeof(sample)) {
-			return -1;
-		}
-		AthrillDeviceEv3Sample *samples = realloc(body->samples, capacity * sizeof(sample));
+	if (capacity != body->sample_capacity) {
+		AthrillDeviceEv3Sample *samples = realloc(body->samples, capacity * sizeof(*samples));
 		if (!samples) {
 			return -1;
 		}
 		body->samples = samples;
 		body->sample_capacity = capacity;
 	}
-	body->samples[body->sample_count++] = sample;
-	return 0;
+	body->sample_count = 1;
+	return ev3_runtime_reset(&body->runtime, &body->samples[0]);
 }
 
-static sint32 read_angle(Body *body, uint32 index, double *angle)
+static sint32 run_step(Body *body, const WorldStep *step)
 {
-	double speed;
-	*angle = 0;
-	if (body->kinds[index] == EV3_MOTOR_NONE) {
-		return 0;
+	AthrillDeviceEv3Sample *sample = &body->samples[body->sample_count % body->sample_capacity];
+	if (ev3_runtime_step(&body->runtime, step->commands, sample) != 0) {
+		return -1;
 	}
-	return ev3_world_read_motor(body->world, index, angle, &speed);
+	body->sample_count++;
+	return 0;
 }
 
 static sint32 schedule_motors(Body *body, uint64 end)
 {
-	for (uint32 i = 0; i < EV3_MOTOR_PORTS; i++) {
-		double angle;
-		if (read_angle(body, i, &angle) != 0 ||
-		    ev3_motor_schedule(&body->motors[i], end, body->duration, angle) != 0) {
+	for (uint32 i = 0; i < EV3_PORTS; i++) {
+		if (ev3_motor_schedule(&body->motors[i], end, body->duration, body->runtime.wheels[i].angle) != 0) {
 			return -1;
 		}
 	}
@@ -182,7 +151,7 @@ static sint32 queue_step(Body *body, const WorldStep *step)
 static sint32 finish_step(Body *body, std_bool boundary)
 {
 	WorldStep step = { .end = body->deadline };
-	for (uint32 i = 0; i < EV3_MOTOR_PORTS; i++) {
+	for (uint32 i = 0; i < EV3_PORTS; i++) {
 		if (ev3_motor_command(&body->motors[i], step.end, body->duration, boundary, &step.commands[i]) != 0) {
 			return -1;
 		}
@@ -191,7 +160,7 @@ static sint32 finish_step(Body *body, std_bool boundary)
 	if (hako_sensor_physics_cycle_usec()) {
 		return queue_step(body, &step);
 	}
-	if (ev3_world_step(body->world, step.commands) != 0 || read_sensors(body) != 0) {
+	if (run_step(body, &step) != 0) {
 		return -1;
 	}
 	return schedule_motors(body, step.end);
@@ -212,8 +181,7 @@ uint32 hako_sensor_device_take_on(uint64 begin_usec, uint64 end_usec)
 			body->failed = finish_step(body, TRUE) != 0;
 		}
 		for (size_t i = 0; i < body->count && !body->failed; i++) {
-			body->failed = ev3_world_step(body->world, body->pending[i].commands) != 0 ||
-				read_sensors(body) != 0;
+			body->failed = run_step(body, &body->pending[i]) != 0;
 		}
 		if (body->count && !body->failed) {
 			body->failed = schedule_motors(body, body->pending[body->count - 1].end) != 0;
@@ -231,7 +199,7 @@ static sint32 body_tick(void *instance, uint64 now, AthrillDeviceTickResult *res
 	}
 	for (;;) {
 		uint64 next = body->deadline;
-		for (uint32 i = 0; i < EV3_MOTOR_PORTS; i++) {
+		for (uint32 i = 0; i < EV3_PORTS; i++) {
 			Ev3Motor *motor = &body->motors[i];
 			if (ev3_motor_emit(motor, now) != 0) {
 				return -1;
@@ -258,40 +226,14 @@ static sint32 body_reset(void *instance)
 	Body *body = instance;
 	uint64 now = body->target_ops->time_now(body->target);
 	body->origin = now;
-	body->sample_count = 0;
 	body->deadline = now + body->duration;
 	body->count = 0;
 	body->failed = FALSE;
-	for (uint32 i = 0; i < EV3_MOTOR_PORTS; i++) {
-		double angle;
-		if (read_angle(body, i, &angle) != 0 ||
-		    ev3_motor_reset(&body->motors[i], now, angle) != 0) {
-			return -1;
-		}
+	if (start_history(body) != 0) {
+		return -1;
 	}
-	return read_sensors(body);
-}
-
-static sint32 check_ports(const Body *body)
-{
-	static const char *const names[] = {
-		[EV3_SENSOR_NONE] = "none",
-		[EV3_SENSOR_TOUCH_1] = "touch_1",
-		[EV3_SENSOR_TOUCH_2] = "touch_2",
-		[EV3_SENSOR_COLOUR] = "colour",
-		[EV3_SENSOR_GYRO] = "gyro",
-		[EV3_SENSOR_ULTRASONIC] = "ultrasonic"
-	};
-	for (uint32 i = 0; i < SENSOR_PORTS; i++) {
-		char key[32];
-		const char *configured;
-		snprintf(key, sizeof(key), "DEVICE_CONFIG_EV3_SENSOR_%u", i + 1);
-		if (body->target_ops->host_value(body->target, key, &configured) != 0) {
-			configured = "none";
-		}
-		const char *kind = names[body->sensors[i]];
-		if (strcmp(kind, configured) != 0) {
-			fprintf(stderr, "ev3-body: port %u: world %s, device tree %s\n", i + 1, kind, configured);
+	for (uint32 i = 0; i < EV3_PORTS; i++) {
+		if (ev3_motor_reset(&body->motors[i], now, body->runtime.wheels[i].angle) != 0) {
 			return -1;
 		}
 	}
@@ -308,16 +250,13 @@ static sint32 body_connect(void *instance, const AthrillDeviceConnectArgs *args)
 		fprintf(stderr, "ev3-body: host needs ev3_input_provide (ABI 1.35)\n");
 		return -1;
 	}
-	if (check_ports(body) != 0) {
-		return -1;
-	}
-	for (uint32 i = 0; i < EV3_MOTOR_PORTS; i++) {
+	for (uint32 i = 0; i < EV3_PORTS; i++) {
 		if (ev3_motor_connect(&body->motors[i], args, body->node, i) != 0) {
 			return -1;
 		}
 	}
 	body->origin = body->target_ops->time_now(body->target);
-	if (read_sensors(body) != 0) {
+	if (start_history(body) != 0) {
 		return -1;
 	}
 	return resources->ev3_input_provide(args->context, &input_ops, body);
@@ -337,7 +276,7 @@ static void body_destroy(void *instance)
 	unlock();
 	free(body->pending);
 	free(body->samples);
-	ev3_world_close(body->world);
+	ev3_runtime_close(&body->runtime);
 	free(body);
 }
 
@@ -354,25 +293,20 @@ static sint32 body_create(const AthrillDeviceCreateArgs *args, void **instance)
 	body->target_ops = ops;
 	body->target = args->target;
 	body->node = args->node;
-	body->world = ev3_world_open(ops, args->target);
-	if (!body->world) {
-		free(body);
+	if (ev3_runtime_open(&body->runtime, args) != 0) {
+		body_destroy(body);
 		return -1;
 	}
 	body->rate.hz = ops->time_frequency_hz(args->target);
 	uint64_t rest = 0;
-	body->duration = athrill_clocks_of_counts_rest(body->rate, ev3_world_step_usec(body->world),
+	body->duration = athrill_clocks_of_counts_rest(body->rate, hako_sensor_link_step_usec(body->runtime.link),
 		ATHRILL_USEC_PER_SECOND, &rest);
 	if (!body->duration || rest) {
 		body_destroy(body);
 		return -1;
 	}
-	for (uint32 i = 0; i < SENSOR_PORTS; i++) {
-		body->sensors[i] = ev3_world_sensor_kind(body->world, i);
-	}
-	for (uint32 i = 0; i < EV3_MOTOR_PORTS; i++) {
-		body->kinds[i] = ev3_world_motor_kind(body->world, i);
-		body->motors[i].present = body->kinds[i] != EV3_MOTOR_NONE;
+	for (uint32 i = 0; i < EV3_PORTS; i++) {
+		body->motors[i].present = body->runtime.config.motors[i] != NO_MOTOR;
 		body->motors[i].target_ops = ops;
 		body->motors[i].target = args->target;
 	}

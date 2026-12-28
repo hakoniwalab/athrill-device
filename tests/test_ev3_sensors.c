@@ -6,11 +6,15 @@
 
 enum { SPI = 0x01c41000, GPIO = 0x01e26000, UART0 = 0x01c42000, UART1 = 0x01d0c000 };
 enum { MS = 300000, START_CHAR = 1250000 };
-static const char *sensor1, *sensor2, *sensor3, *sensor4, *events, *motor;
+static const char *sensor1, *sensor2, *sensor3, *sensor4, *events, *motor, *manifest;
 
 static sint32 settings(void *instance, const char *key, const char **value)
 {
-	if (!strcmp(key, "DEVICE_CONFIG_EV3_SENSOR_1") && sensor1) {
+	if (!strcmp(key, "DEVICE_CONFIG_EV3_BATTERY_MV") && manifest) {
+		*value = "9000";
+	} else if (!strcmp(key, "DEVICE_CONFIG_EV3_MANIFEST") && manifest) {
+		*value = manifest;
+	} else if (!strcmp(key, "DEVICE_CONFIG_EV3_SENSOR_1") && sensor1) {
 		*value = sensor1;
 	} else if (!strcmp(key, "DEVICE_CONFIG_EV3_SENSOR_2") && sensor2) {
 		*value = sensor2;
@@ -87,8 +91,8 @@ static void open_ports(void)
 
 static void scan(void)
 {
-	sensor1 = "touch_1";
-	sensor2 = "touch_2";
+	sensor1 = "touch";
+	sensor2 = "touch";
 	motor = "large";
 	events = "0:touch_1:1,2:touch_2:1,4:touch_2:0";
 	AthrillDeviceRuntime *runtime = board();
@@ -462,10 +466,11 @@ static void two_ports(void)
 
 static void robot_ports(const char *path)
 {
-	sensor1 = "ultrasonic";
-	sensor2 = "touch_2";
-	sensor3 = "colour";
-	sensor4 = "gyro";
+	manifest = "fake.json";
+	sensor1 = "ultrasonic=sonar";
+	sensor2 = "touch=bumper";
+	sensor3 = "colour=camera";
+	sensor4 = "gyro=imu";
 	AthrillDevicePluginPath plugin = { "lego,ev3-body", path };
 	AthrillDeviceTargetOps ops = target;
 	ops.host_value = settings;

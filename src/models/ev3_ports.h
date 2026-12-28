@@ -4,9 +4,7 @@
 
 #include "models.h"
 
-typedef enum {
-	OPEN_PORT, TOUCH_1, TOUCH_2, COLOUR, GYRO, ULTRASONIC
-} SensorKind;
+#include "ev3_config.h"
 
 typedef struct {
 	const AthrillDeviceEv3InputOps *ops;

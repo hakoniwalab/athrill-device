@@ -10,7 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { START_BAUD = 2400, DATA_BAUD = 57600, WATCHDOG_MS = 1000 };
+enum { START_BAUD = 2400, DATA_BAUD = 57600 };
 enum { NACK = 2, ACK = 4, SELECT = 3, WRITE = 4 };
 enum { NAME = 0, RAW = 1, SI = 3, SYMBOL = 4, FORMAT = 128 };
 enum { BYTE = 0, SHORT = 1, WHITE_RAW = 1020 };
@@ -463,13 +463,13 @@ static sint32 receive_byte(void *instance, uint8 data)
 		sensor->phase = RUNNING;
 		set_baud(sensor, DATA_BAUD);
 		sensor->remainder = DATA_BAUD - 1;
-		sensor->watchdog = clock + milliseconds(sensor, WATCHDOG_MS);
+		sensor->watchdog = clock + milliseconds(sensor, EV3_WATCHDOG_MS);
 		sensor->measure_due = clock;
 		sensor->force = TRUE;
 	} else if (sensor->phase != RUNNING) {
 		return 0;
 	} else if (!sensor->received && data == NACK) {
-		sensor->watchdog = clock + milliseconds(sensor, WATCHDOG_MS);
+		sensor->watchdog = clock + milliseconds(sensor, EV3_WATCHDOG_MS);
 		if (sensor->length) {
 			sensor->repeat = TRUE;
 			if (sensor->due == ATHRILL_DEVICE_NO_EVENT) {
