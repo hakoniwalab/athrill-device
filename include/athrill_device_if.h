@@ -5,6 +5,8 @@
 #ifndef ATHRILL_DEVICE_IF_H
 #define ATHRILL_DEVICE_IF_H
 
+#include <stddef.h>
+
 /*
  * Athrill targets provide std_types.h.  The standalone definition is useful
  * for consumers which build this library before selecting an Athrill target.
@@ -181,6 +183,62 @@ typedef struct AthrillDeviceUartPeripheralOps {
 	uint32 struct_size;
 	sint32 (*receive_byte)(void *instance, uint8 data);
 } AthrillDeviceUartPeripheralOps;
+
+/* ABI 1.35. Optional UART line state. A zero baud means disconnected.
+ * During a break the transmitter holds the line low. */
+typedef struct {
+	uint32 baud;
+	std_bool break_active;
+} AthrillDeviceUartLine;
+
+/* The existing four-wire flow interface is the prefix of a line-aware
+ * peripheral. A controller can read line_state without binding flow. */
+typedef struct {
+	void *controller;
+	void (*set_cts)(void *controller, std_bool ready);
+	uint32 baud;
+	std_bool rts;
+} AthrillDeviceUartFlow;
+
+typedef struct {
+	AthrillDeviceUartPeripheralOps uart;
+	void (*bind)(void *child, AthrillDeviceUartFlow *flow);
+	void (*rts_changed)(void *child);
+} AthrillDeviceUartFlowOps;
+
+typedef struct {
+	AthrillDeviceUartFlowOps flow;
+	AthrillDeviceUartLine (*line_state)(void *child);
+} AthrillDeviceUartLineOps;
+
+static inline const AthrillDeviceUartLineOps *athrill_device_uart_line_ops(
+	const AthrillDeviceUartPeripheralOps *ops)
+{
+	if (!ops || ops->abi_minor < 35 || ops->struct_size < sizeof(AthrillDeviceUartLineOps)) {
+		return NULL;
+	}
+	const AthrillDeviceUartLineOps *line = (const AthrillDeviceUartLineOps *)ops;
+	return line->line_state ? line : NULL;
+}
+
+/* A robot supplies one physical sample at the requested machine clock.
+ * Touch indices are sensor identities, independent of connector order.
+ * Light is in percent, RGB in [0,1], distance in metres (+inf for no echo),
+ * angle in degrees and rate in degrees per second. */
+typedef struct {
+	std_bool touch[2];
+	double reflected, ambient, red, green, blue;
+	double distance, angle, rate;
+} AthrillDeviceEv3Sample;
+
+typedef struct {
+	uint32 abi_major;
+	uint32 abi_minor;
+	uint32 struct_size;
+	sint32 (*sample_at)(void *instance, uint64 clock, AthrillDeviceEv3Sample *sample);
+	/* Optional. First change strictly after clock, or NO_EVENT. */
+	uint64 (*next_change)(void *instance, uint64 clock);
+} AthrillDeviceEv3InputOps;
 
 typedef void (*AthrillDeviceGpioEdge)(void *instance, std_bool level);
 
@@ -781,6 +839,14 @@ typedef struct AthrillDeviceResourceOps {
 	 * bus, or when the sender has no common time with this machine.
 	 * Check struct_size before calling. */
 	uint64 (*bus_frame_start)(void *context);
+	/* ABI 1.35. Resolve one io-channels tuple. An empty slot returns
+	 * success with NULL ops. A missing tuple returns 1, an invalid one -1. */
+	sint32 (*get_analog_channel)(void *context, uint32 index, uint32 *channel,
+	                             const AthrillDeviceAnalogInputOps **ops, void **instance);
+	sint32 (*ev3_input_provide)(void *context, const AthrillDeviceEv3InputOps *ops,
+	                            void *instance);
+	sint32 (*get_ev3_input)(void *context, const char *property,
+	                        const AthrillDeviceEv3InputOps **ops, void **instance);
 } AthrillDeviceResourceOps;
 
 typedef struct {

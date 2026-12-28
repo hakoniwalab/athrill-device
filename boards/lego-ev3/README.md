@@ -6,7 +6,7 @@ This board is compatible with LEGO(R) MINDSTORMS(R) EV3; LEGO is a trademark of 
 `dtc -I dts -O dtb -o ev3.dtb ev3.dts`:
 
 ```text
-5fd06f63bf5f8ad94ad3f6542446857bcdfde75292db5af0563da33e0c206ee8  ev3.dtb
+29b3203338e51fb1530bda5f902cb366646c4c8ff8e98666a0277727be3fb81b  ev3.dtb
 ```
 
 The board includes [am1808.dtsi](../ti-am1808/am1808.dtsi). The ARM926 target
@@ -41,8 +41,20 @@ whole-card image. The board models no card-detect line. Without an image
 the card gives no response.
 
 The board selects the revision 2.2 SYSCFG behavior, with the kicker disabled
-(SPRUH82C 10.2.2 and 10.5.4). McASP, USB, PRUSS, PWM and capture use register
+(SPRUH82C 10.2.2 and 10.5.4). USB, PWM and capture use register
 blocks. USB reports completion of a controller soft reset on the first read.
+
+## Input ports
+
+An ADS7957 on SPI0 reads the ports' pins, the motor detection and the battery.
+Ports 1 and 2 use UART1 and UART0. The kernel's own PRU program drives McASP
+serializers as the UARTs of ports 3 (AXR4, AXR2) and 4 (AXR3, AXR1).
+`DEVICE_CONFIG_EV3_SENSOR_1` to `_4` select `none`, `touch_1`, `touch_2`,
+`colour`, `gyro` or `ultrasonic`. `DEVICE_CONFIG_EV3_MOTOR_A` to `_D` select
+`none`, `large` or `medium`. `DEVICE_CONFIG_EV3_BATTERY_MV` is 8000 by default.
+Without a robot, `DEVICE_CONFIG_EV3_INPUT_EVENTS` gives the values as
+`<ms>:<name>:<value>` separated by commas, with the names `touch_1`, `touch_2`,
+`reflected`, `ambient`, `red`, `green`, `blue`, `distance_mm`, `angle` and `rate`.
 
 ## Buttons
 

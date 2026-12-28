@@ -104,6 +104,9 @@ add_library(athrill_device STATIC
   src/models/w5500.c
   src/models/raspimouse_pulse_counter.c
   src/models/mcp3204.c
+  src/models/ads7957.c
+  src/models/ev3_ports.c
+  src/models/ev3_uart_sensor.c
   src/models/raspimouse_light_sensors.c
   src/models/shakti_uart.c
   src/models/shakti_uart_tcp.c
@@ -599,6 +602,12 @@ if(BUILD_TESTING)
   target_link_libraries(test_ev3_screen PRIVATE athrill_device)
   add_dependencies(test_ev3_screen generate-test-dtbs)
   add_test(NAME ev3-screen COMMAND test_ev3_screen)
+  add_executable(test_ev3_sensors tests/test_ev3_sensors.c)
+  target_compile_definitions(test_ev3_sensors PRIVATE
+    ATHRILL_DEVICE_STANDALONE_TYPES EV3_DTB="${CMAKE_CURRENT_SOURCE_DIR}/boards/lego-ev3/ev3.dtb")
+  target_include_directories(test_ev3_sensors PRIVATE src/models)
+  target_link_libraries(test_ev3_sensors PRIVATE athrill_device)
+  add_test(NAME ev3-sensors COMMAND test_ev3_sensors)
   set_tests_properties(ev3-screen PROPERTIES TIMEOUT 30)
 
   add_executable(test_riscv_mtimer tests/test_riscv_mtimer.c)

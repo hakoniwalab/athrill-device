@@ -9,6 +9,21 @@
 		stdout-path = &uart1;
 	};
 
+	inputs: ev3-input {
+		compatible = "athrill,ev3-input";
+	};
+
+	ports: ev3-ports {
+		compatible = "athrill,ev3-ports";
+		#io-channel-cells = <1>;
+		value-source = <&inputs>;
+		pin2-gpios = <&gpio 34 0>, <&gpio 143 0>, <&gpio 123 0>, <&gpio 120 0>;
+		pin5-gpios = <&gpio 2 0>, <&gpio 14 0>, <&gpio 12 0>, <&gpio 1 0>;
+		pin6-gpios = <&gpio 15 0>, <&gpio 13 0>, <&gpio 30 0>, <&gpio 31 0>;
+		motor-direction-gpios = <&gpio 4 0>, <&gpio 41 0>, <&gpio 62 0>, <&gpio 40 0>;
+		battery-enable-gpios = <&gpio 6 0>;
+	};
+
 	buttons: gpio-keys {
 		compatible = "gpio-keys";
 
@@ -71,6 +86,54 @@
 
 &uart1 {
 	athrill,console;
+
+	sensor-1 {
+		compatible = "athrill,ev3-serial-port";
+		athrill,port = <1>;
+		value-source = <&inputs>;
+		tx-gpios = <&gpio 15 0>;
+	};
+};
+
+&uart0 {
+	sensor-2 {
+		compatible = "athrill,ev3-serial-port";
+		athrill,port = <2>;
+		value-source = <&inputs>;
+		tx-gpios = <&gpio 13 0>;
+	};
+};
+
+/* Input ports 3 and 4: serializers which the PRU's program drives */
+&mcasp0 {
+	sensor-3 {
+		compatible = "athrill,ev3-serial-port";
+		athrill,port = <3>;
+		athrill,axr = <4 2>;
+		value-source = <&inputs>;
+		tx-gpios = <&gpio 30 0>;
+	};
+
+	sensor-4 {
+		compatible = "athrill,ev3-serial-port";
+		athrill,port = <4>;
+		athrill,axr = <3 1>;
+		value-source = <&inputs>;
+		tx-gpios = <&gpio 31 0>;
+	};
+};
+
+&spi0 {
+	adc@3 {
+		compatible = "ti,ads7957";
+		reg = <3>;
+		spi-max-frequency = <2000000>;
+		athrill,vref-microvolt = <2500000>;
+		io-channels = <&ports 0>, <&ports 1>, <0>, <&ports 3>,
+			<&ports 4>, <&ports 5>, <&ports 6>, <&ports 7>,
+			<&ports 8>, <&ports 9>, <&ports 10>, <&ports 11>,
+			<&ports 12>, <&ports 13>, <&ports 14>, <0>;
+	};
 };
 
 /* The reported silicon revision is 2.2 (SPRUH82C 10.2.2, 10.5.4). */

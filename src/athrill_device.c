@@ -14,6 +14,7 @@
 #endif
 #include "models/stm32_uart_tcp.h"
 #include "models/stm32_uart_udp.h"
+#include "models/uart_flow.h"
 #include "sha256.h"
 
 #include <ctype.h>
@@ -94,6 +95,9 @@ struct NodeRecord {
 	/* a native UART controller: the receiver of its children's bytes */
 	sint32 (*uart_receive)(void *instance, uint8 data);
 	void *uart_receive_instance;
+	/* An optional line sharing a native UART's console. */
+	NodeRecord *console_peer;
+	UartFlow console_flow;
 	/* ABI 1.14: the DMA provider model of a node with #dma-cells */
 	const AthrillDeviceDmaProviderOps *dma_provider;
 	void *dma_provider_instance;
@@ -115,6 +119,8 @@ struct NodeRecord {
 	void *sample_period_instance;
 	/* ABI 1.26: the voltages a value source offers */
 	const AthrillDeviceAnalogInputOps *analog_input_ops;
+	const AthrillDeviceEv3InputOps *ev3_input_ops;
+	void *ev3_input_instance;
 	void *analog_input_instance;
 	const AthrillDeviceInputOps *input_ops;
 	void *input_instance;
@@ -543,6 +549,13 @@ static const char *const stm32_fdcan_compatibles[] = { "st,stm32h7-fdcan" };
 static const char *const mcp2515_compatibles[] = { "microchip,mcp2515" };
 static const char *const w5500_compatibles[] = { "wiznet,w5500" };
 static const char *const mcp3204_compatibles[] = { "microchip,mcp3204" };
+static const char *const ads7957_compatibles[] = { "ti,ads7957" };
+static const char *const ev3_ports_compatibles[] = { "athrill,ev3-ports" };
+static const char *const ev3_input_compatibles[] = { "athrill,ev3-input" };
+static const char *const ev3_uart_compatibles[] = {
+	"lego,ev3-color-sensor", "lego,ev3-ultrasonic-sensor", "lego,ev3-gyro-sensor",
+	"athrill,ev3-serial-port"
+};
 static const char *const raspimouse_light_sensors_compatibles[] = { "athrill,raspimouse-light-sensors" };
 static const char *const icm20689_compatibles[] = { "invensense,icm20689" };
 static const char *const adis16470_compatibles[] = { "adi,adis16470" };
@@ -633,6 +646,10 @@ static const AthrillDeviceModelRegistration builtin_models[] = {
 	{ mcp2515_compatibles, 1U, &athrill_device_mcp2515_model },
 	{ w5500_compatibles, 1U, &athrill_device_w5500_model },
 	{ mcp3204_compatibles, 1U, &athrill_device_mcp3204_model },
+	{ ads7957_compatibles, 1U, &athrill_device_ads7957_model },
+	{ ev3_ports_compatibles, 1U, &athrill_device_ev3_ports_model },
+	{ ev3_input_compatibles, 1U, &athrill_device_ev3_input_model },
+	{ ev3_uart_compatibles, 4U, &athrill_device_ev3_uart_sensor_model },
 	{ raspimouse_light_sensors_compatibles, 1U, &athrill_device_raspimouse_light_sensors_model },
 	{ adis16470_compatibles, 1U, &athrill_device_adis16470_model },
 	{ icm20689_compatibles, 1U, &athrill_device_icm20689_model },
@@ -1344,6 +1361,13 @@ static int decode_specifier(NodeRecord *node, const char *property,
 	while (at < length / 4) {
 		int provider = node_index_by_phandle(runtime, fdt32_to_cpu(cells[at++]));
 		int count;
+		if (fdt32_to_cpu(cells[at - 1]) == 0 && strcmp(property, "io-channels") == 0) {
+			if (current++ == wanted) {
+				memset(spec, 0, sizeof(*spec));
+				return 0;
+			}
+			continue;
+		}
 		if (provider < 0 || !runtime->nodes[provider].enabled) {
 			return -1;
 		}
@@ -1882,6 +1906,14 @@ static sint32 resource_get_uart_peripheral(void *context, uint32 index,
 		NodeRecord *child = &node->runtime->nodes[i];
 		if (child->enabled && child->parent_index == (int)node->preorder &&
 		    child->uart_native) {
+			const AthrillDeviceUartLineOps *line = athrill_device_uart_line_ops(child->model->uart);
+			if (line && !line->line_state(child->instance).baud) {
+				continue;
+			}
+			if (node->console_peer == child) {
+				/* The controller keeps its normal console receiver. */
+				return -1;
+			}
 			if (current == index) {
 				*ops = child->model->uart;
 				*instance = child->instance;
@@ -1914,6 +1946,9 @@ static sint32 resource_uart_send(void *context, uint8 data)
 		parent = &node->runtime->nodes[node->parent_index];
 		if (parent->model == &athrill_device_am1808_mcasp_model) {
 			return node->uart_receive(node->uart_receive_instance, data);
+		}
+		if (parent->console_peer == node) {
+			return athrill_device_console_input(node->runtime, 0, data);
 		}
 		return parent->uart_receive != NULL ?
 			parent->uart_receive(parent->uart_receive_instance, data) : -1;
@@ -2276,6 +2311,63 @@ static sint32 resource_get_analog_input(void *context, const char *property,
 	return 0;
 }
 
+static sint32 resource_get_analog_channel(void *context, uint32 index, uint32 *channel,
+	const AthrillDeviceAnalogInputOps **ops, void **instance)
+{
+	NodeRecord *node = context;
+	AthrillDeviceSpecifier spec;
+	if (!channel || !ops || !instance) {
+		return -1;
+	}
+	if (decode_specifier(node, "io-channels", "#io-channel-cells", index, &spec) != 0) {
+		return 1;
+	}
+	if (!spec.provider) {
+		*ops = NULL;
+		*instance = NULL;
+		*channel = 0;
+		return 0;
+	}
+	NodeRecord *provider = &node->runtime->nodes[spec.provider - 1];
+	if (spec.cell_count != 1) {
+		return -1;
+	}
+	*channel = spec.cells[0];
+	*ops = provider->analog_input_ops;
+	*instance = provider->analog_input_instance;
+	return 0;
+}
+
+static sint32 resource_ev3_input_provide(void *context, const AthrillDeviceEv3InputOps *ops,
+	void *instance)
+{
+	NodeRecord *node = context;
+	if (!ops || node->ev3_input_ops || ops->abi_major != ATHRILL_DEVICE_ABI_MAJOR ||
+	    ops->abi_minor < 35 || ops->struct_size < offsetof(AthrillDeviceEv3InputOps, next_change) ||
+	    !ops->sample_at) {
+		return -1;
+	}
+	node->ev3_input_ops = ops;
+	node->ev3_input_instance = instance;
+	return 0;
+}
+
+static sint32 resource_get_ev3_input(void *context, const char *property,
+	const AthrillDeviceEv3InputOps **ops, void **instance)
+{
+	NodeRecord *node = context;
+	if (!property || !ops || !instance || strcmp(property, "value-source") != 0) {
+		return -1;
+	}
+	const NodeRecord *provider = value_source_provider(node);
+	if (!provider || !provider->enabled || !provider->ev3_input_ops) {
+		return -1;
+	}
+	*ops = provider->ev3_input_ops;
+	*instance = provider->ev3_input_instance;
+	return 0;
+}
+
 static sint32 resource_input_provide(void *context,
 	const AthrillDeviceInputOps *ops, void *instance)
 {
@@ -2571,7 +2663,8 @@ static const AthrillDeviceResourceOps resource_ops = {
 	resource_get_fixed_clock, resource_range_scan_provide,
 	resource_get_range_scan, resource_bus_bits_per_second,
 	resource_input_provide, resource_get_input, resource_bus_cancel,
-	resource_bus_frame_start
+	resource_bus_frame_start, resource_get_analog_channel,
+	resource_ev3_input_provide, resource_get_ev3_input
 };
 
 static int add_spec_dependencies(AthrillDeviceRuntime *runtime, NodeRecord *node,
@@ -2590,6 +2683,9 @@ static int add_spec_dependencies(AthrillDeviceRuntime *runtime, NodeRecord *node
 	while (at < length / 4) {
 		uint32 phandle = fdt32_to_cpu(cells[at++]);
 		int provider = node_index_by_phandle(runtime, phandle), count;
+		if (!phandle && strcmp(property, "io-channels") == 0) {
+			continue;
+		}
 		if (provider < 0 || !runtime->nodes[provider].enabled) {
 			error_line("specifier", node->path, property, "missing-provider");
 			return -1;
@@ -3571,15 +3667,83 @@ static int resolve_node_dmas(NodeRecord *node)
 	return 0;
 }
 
+/* The AM1808 console sends immediately. Keep that path and forward the
+ * same writes to the serial peer only at its negotiated baud. Read the
+ * controller's own registers so resets and DLAB changes take effect too. */
+static sint32 console_uart_read(void *instance, uint64 address, uint32 size, uint64 *value)
+{
+	NodeRecord *node = instance;
+	return node->model->mmio->read(node->instance, address, size, value);
+}
+
+static sint32 console_uart_write(void *instance, uint64 address, uint32 size, uint64 value)
+{
+	NodeRecord *node = instance;
+	NodeRecord *peer = node->console_peer;
+	const AthrillDeviceMmioOps *mmio = node->model->mmio;
+	uint64 base = node->windows[0].address;
+	sint32 result = mmio->write(node->instance, address, size, value);
+	if (result || (address != base && address != base + 0x20 && address != base + 0x24 &&
+	               address != base + 0x34)) {
+		return result;
+	}
+	uint64 low, high, mode, format, power;
+	if (mmio->read(node->instance, base + 0x20, 4, &low) ||
+	    mmio->read(node->instance, base + 0x24, 4, &high) ||
+	    mmio->read(node->instance, base + 0x34, 4, &mode) ||
+	    mmio->read(node->instance, base + 0x0c, 4, &format) ||
+	    mmio->read(node->instance, base + 0x30, 4, &power)) {
+		return -1;
+	}
+	uint64 divisor = (low | (high << 8)) * (mode ? 13 : 16);
+	uint64 hz;
+	if (resource_get_fixed_clock(node, 0, &hz) != 0) {
+		return -1;
+	}
+	node->console_flow.baud = divisor ? hz / divisor : 0;
+	if (address == base && (format & 0x80) == 0 && (power & 0x4000)) {
+		peer->model->uart->receive_byte(peer->instance, (uint8)value);
+	}
+	return 0;
+}
+
+static const AthrillDeviceMmioOps console_uart = {
+	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR, sizeof(console_uart),
+	console_uart_read, console_uart_write
+};
+
+static void attach_console_peer(NodeRecord *node)
+{
+	if (node->model != &athrill_device_am1808_uart_model ||
+	    !fdt_getprop(node->runtime->dtb, node->offset, "athrill,console", NULL)) {
+		return;
+	}
+	for (uint32 i = 0; i < node->runtime->node_count; i++) {
+		NodeRecord *child = &node->runtime->nodes[i];
+		if (!child->created || child->parent_index != (int)node->preorder) {
+			continue;
+		}
+		const AthrillDeviceUartLineOps *line = athrill_device_uart_line_ops(child->model->uart);
+		if (line && line->line_state(child->instance).baud && line->flow.bind) {
+			node->console_peer = child;
+			line->flow.bind(child->instance, &node->console_flow);
+			return;
+		}
+	}
+}
+
 static int register_and_connect(AthrillDeviceRuntime *runtime)
 {
 	uint32 oi, wi;
 	for (oi = 0U; oi < runtime->order_count; oi++) {
 		NodeRecord *node = &runtime->nodes[runtime->order[oi]];
+		attach_console_peer(node);
 		for (wi = 0U; wi < node->window_count; wi++) {
 			if (runtime->target_ops->mmio_register == NULL ||
 			    runtime->target_ops->mmio_register(runtime->target,
-			                                       node->windows[wi].address, node->windows[wi].size, node->model->mmio, node->instance,
+			                                       node->windows[wi].address, node->windows[wi].size,
+			                                       node->console_peer ? &console_uart : node->model->mmio,
+			                                       node->console_peer ? node : node->instance,
 			                                       &node->windows[wi].token) != 0) {
 				error_line("mmio-register", node->path, "reg", "target-rejected");
 				return -1;

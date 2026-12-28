@@ -27,7 +27,8 @@ static sint32 property(void *context, const char *name, uint32 index, uint32 *va
 	if (strcmp(name, "athrill,axr") || index > 1) {
 		return -1;
 	}
-	*value = index ? 1 : 3;
+	/* Serializers 1 to 4 are the board's input ports. */
+	*value = index ? 5 : 7;
 	return 0;
 }
 
@@ -78,17 +79,17 @@ static void configure(unsigned direction, unsigned format, unsigned divider, uns
 static void pin_test(void)
 {
 	reset();
-	write_at(0x10, 8);
-	write_at(0x18, 8);
-	write_at(0x14, 8);
-	TEST_CHECK(read_at(PDIN) & 8);
-	write_at(0x20, 8);
-	TEST_CHECK(!(read_at(PDIN) & 8));
-	write_at(PDIN, 8);
-	TEST_CHECK(read_at(PDIN) & 8);
+	write_at(0x10, 0x80);
+	write_at(0x18, 0x80);
+	write_at(0x14, 0x80);
+	TEST_CHECK(read_at(PDIN) & 0x80);
+	write_at(0x20, 0x80);
+	TEST_CHECK(!(read_at(PDIN) & 0x80));
+	write_at(PDIN, 0x80);
+	TEST_CHECK(read_at(PDIN) & 0x80);
 	write_at(0x14, 0);
-	write_at(0x20, 8);
-	TEST_CHECK(read_at(PDIN) & 8);
+	write_at(0x20, 0x80);
+	TEST_CHECK(read_at(PDIN) & 0x80);
 	write_at(0x100, 0x12345678);
 	TEST_CHECK(read_at(0x100) == 0x12345678);
 }
@@ -96,54 +97,54 @@ static void pin_test(void)
 static void clocks(void)
 {
 	reset();
-	write_at(0x14, 8);
-	write_at(SRCTL + 12, 13);
+	write_at(0x14, 0x80);
+	write_at(SRCTL + 28, 13);
 	configure(TX, 0x38, 4, 0);
 	write_at(TX + 16, 0xe1);
 	write_at(TX, 0x300);
-	TEST_CHECK(!(read_at(SRCTL + 12) & 16));
+	TEST_CHECK(!(read_at(SRCTL + 28) & 16));
 	write_at(TX, 0x700);
-	TEST_CHECK(read_at(SRCTL + 12) & 16);
+	TEST_CHECK(read_at(SRCTL + 28) & 16);
 	TEST_CHECK(read_at(0xc0) & 32);
-	write_at(0x20c, 0xa5);
-	TEST_CHECK(!(read_at(SRCTL + 12) & 16));
+	write_at(0x21c, 0xa5);
+	TEST_CHECK(!(read_at(SRCTL + 28) & 16));
 	write_at(TX, 0xf00);
 	advance(1000);
-	TEST_CHECK(!(read_at(SRCTL + 12) & 16));
+	TEST_CHECK(!(read_at(SRCTL + 28) & 16));
 	write_at(TX, 0x1f00);
 	TEST_CHECK(read_at(RX) == 0x1f00);
 	advance(1099);
-	TEST_CHECK(!(read_at(SRCTL + 12) & 16));
+	TEST_CHECK(!(read_at(SRCTL + 28) & 16));
 	for (unsigned bit = 0; bit < 8; bit++) {
 		advance(1100 + 100 * bit);
-		TEST_CHECK(((read_at(PDIN) >> 3) & 1) == ((0xa5 >> bit) & 1));
-		TEST_CHECK(read_at(SRCTL + 12) & 16);
+		TEST_CHECK(((read_at(PDIN) >> 7) & 1) == ((0xa5 >> bit) & 1));
+		TEST_CHECK(read_at(SRCTL + 28) & 16);
 	}
 	TEST_CHECK(read_at(0xc0) & 2);
 	write_at(0xc0, 0xffff);
 	TEST_CHECK(!(read_at(0xc0) & 0xf7));
 	write_at(TX, 0);
-	TEST_CHECK(!(read_at(SRCTL + 12) & 16));
+	TEST_CHECK(!(read_at(SRCTL + 28) & 16));
 }
 
 static void dma_and_slots(void)
 {
 	reset();
-	write_at(0x14, 0x18);
-	write_at(SRCTL + 12, 13);
-	write_at(SRCTL + 16, 13);
+	write_at(0x14, 0x180);
+	write_at(SRCTL + 28, 13);
+	write_at(SRCTL + 32, 13);
 	configure(TX, 0x30, 2, 2);
 	write_at(TX, 0x700);
-	write_at(0x20c, 0);
-	TEST_CHECK(read_at(SRCTL + 12) & 16);
+	write_at(0x21c, 0);
+	TEST_CHECK(read_at(SRCTL + 28) & 16);
 	write_at(0x2000, 0xaa);
 	write_at(0x2000, 0x55);
 	TEST_CHECK(!(read_at(0xc0) & 32));
 	write_at(TX, 0x1f00);
 	advance(25);
-	TEST_CHECK((read_at(PDIN) & 0x18) == 0x10);
+	TEST_CHECK((read_at(PDIN) & 0x180) == 0x100);
 	advance(50);
-	TEST_CHECK((read_at(PDIN) & 0x18) == 8);
+	TEST_CHECK((read_at(PDIN) & 0x180) == 0x80);
 	advance(200);
 	TEST_CHECK(read_at(0xc4) == 1);
 	advance(400);
@@ -151,17 +152,17 @@ static void dma_and_slots(void)
 	advance(425);
 	TEST_CHECK(read_at(0xc0) & 1);
 	reset();
-	write_at(SRCTL + 4, 14);
-	write_at(SRCTL + 8, 14);
+	write_at(SRCTL + 20, 14);
+	write_at(SRCTL + 24, 14);
 	configure(RX, 0x8030, 2, 0);
 	write_at(TX + 16, 0x40);
 	write_at(RX, 31);
 	advance(188);
-	TEST_CHECK(read_at(SRCTL + 4) & 32);
-	TEST_CHECK(read_at(0x284) == 0);
+	TEST_CHECK(read_at(SRCTL + 20) & 32);
+	TEST_CHECK(read_at(0x294) == 0);
 	TEST_CHECK(read_at(0x2000) == 0xff);
-	TEST_CHECK(!(read_at(SRCTL + 4) & 32));
-	TEST_CHECK(read_at(SRCTL + 8) & 32);
+	TEST_CHECK(!(read_at(SRCTL + 20) & 32));
+	TEST_CHECK(read_at(SRCTL + 24) & 32);
 	TEST_CHECK(read_at(0x2000) == 0xff);
 	TEST_CHECK(!(read_at(0x80) & 32));
 }
@@ -174,7 +175,7 @@ static void irq_test(void)
 	write_reg(INTC + 0x10, 1);
 	write_reg(INTC + 0x28, 31);
 	write_reg(INTC + 0x34, 2);
-	write_at(SRCTL + 4, 14);
+	write_at(SRCTL + 20, 14);
 	configure(RX, 0x8038, 26, 0);
 	write_at(TX + 16, 0x40);
 	write_at(RX + 28, 2);
@@ -189,7 +190,7 @@ static void irq_test(void)
 	TEST_CHECK(active[3] && !active[54]);
 	write_reg(INTC + 0x24, 31);
 	TEST_CHECK(!active[3]);
-	TEST_CHECK(read_at(0x284) == 255);
+	TEST_CHECK(read_at(0x294) == 255);
 }
 
 static void uart(uint32 baud)
@@ -198,29 +199,29 @@ static void uart(uint32 baud)
 	TEST_CHECK(mcasp_baud(peer, baud) == 0);
 	unsigned divider = (24000000 + baud / 2) / baud;
 	uint64 period = (uint64)divider * 25;
-	write_at(0x14, 8);
-	write_at(SRCTL + 12, 13);
+	write_at(0x14, 0x80);
+	write_at(SRCTL + 28, 13);
 	configure(TX, 0x58, divider, 0);
 	write_at(TX, 0x700);
-	write_at(0x20c, 0xe00 | (0x96 << 1));
+	write_at(0x21c, 0xe00 | (0x96 << 1));
 	write_at(TX, 0x1f00);
 	advance(5 * period);
 	TEST_CHECK(bytes == 0);
 	advance(6 * period);
 	TEST_CHECK(bytes == 1 && received[0] == 0x96);
-	write_at(0x20c, 0xc00 | (0x55 << 1));
+	write_at(0x21c, 0xc00 | (0x55 << 1));
 	advance(12 * period);
 	TEST_CHECK(bytes == 1);
 	reset();
-	write_at(SRCTL + 4, 14);
+	write_at(SRCTL + 20, 14);
 	configure(RX, 0x38, divider, 0);
 	write_at(TX + 16, 0x40);
 	write_at(RX, 31);
 	TEST_CHECK(send_byte(peer, 0x69) == 0);
 	advance((15 * period + 3) / 4);
-	TEST_CHECK(read_at(0x284) == ((0x69 << 1) & 255));
+	TEST_CHECK(read_at(0x294) == ((0x69 << 1) & 255));
 	advance((31 * period + 3) / 4);
-	TEST_CHECK(read_at(0x284) == 0xfe);
+	TEST_CHECK(read_at(0x294) == 0xfe);
 }
 
 int main(void)

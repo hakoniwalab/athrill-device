@@ -6,18 +6,8 @@
 
 #include "athrill_device_if.h"
 
-typedef struct {
-	void *controller;
-	void (*set_cts)(void *controller, std_bool ready);
-	uint32 baud;
-	std_bool rts;
-} UartFlow;
-
-typedef struct {
-	AthrillDeviceUartPeripheralOps uart;
-	void (*bind)(void *child, UartFlow *flow);
-	void (*rts_changed)(void *child);
-} UartFlowOps;
+typedef AthrillDeviceUartFlow UartFlow;
+typedef AthrillDeviceUartFlowOps UartFlowOps;
 
 /* The rate of the UART's clock, from the Devicetree; 0 when it does not tell */
 static inline uint64 uart_clock(const AthrillDeviceNode *node, const AthrillDeviceConnectArgs *args)

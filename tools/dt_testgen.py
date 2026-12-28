@@ -2106,25 +2106,27 @@ static int native_spi_bind(void)
 \t\tconst char *unit;
 \t\tuint32 c;
 \t\tBinding *binding;
-\t\tif (sscanf(at, "DEVICE_SPI_CHILD controller=%191s child=%*s chip_select=%u cs=%191s cells=%u,%u",
-\t\t    controller, &chip_select, provider, &cell0, &cell1) != 5) return -1;
+\t\tint fields = sscanf(at, "DEVICE_SPI_CHILD controller=%191s child=%*s chip_select=%u cs=%191s cells=%u,%u",
+\t\t    controller, &chip_select, provider, &cell0, &cell1);
+\t\tif (fields != 5 && !(fields == 3 && strcmp(provider, "-") == 0)) return -1;
 \t\tat += 1;
 \t\tfor (c = 0U; c < NATIVE_SPI_COUNT; c++)
 \t\t\tif (strcmp(native_spi[c].path, controller) == 0) break;
 \t\tif (c == NATIVE_SPI_COUNT || target.binding_count >= MAX_BINDINGS) return -1;
-\t\tunit = strrchr(provider, '@');
-\t\tif (unit == NULL) return -1;
 \t\tbinding = &target.bindings[target.binding_count++];
 \t\tmemset(binding, 0, sizeof(*binding));
 \t\tcopy_text(binding->controller, sizeof(binding->controller), controller);
 \t\tbinding->chip_select = chip_select;
+\t\tbinding->native_base = native_spi[c].base;
+\t\tbinding->native_kind = native_spi[c].kind;
+\t\tif (fields == 3) continue; /* Hardware chip select. */
+\t\tunit = strrchr(provider, '@');
+\t\tif (unit == NULL) return -1;
 \t\tbinding->has_gpio = TRUE;
 \t\tcopy_text(binding->gpio_provider, sizeof(binding->gpio_provider), provider);
 \t\tbinding->gpio_cell_count = 2U;
 \t\tbinding->gpio_cells[0] = cell0;
 \t\tbinding->gpio_cells[1] = cell1;
-\t\tbinding->native_base = native_spi[c].base;
-\t\tbinding->native_kind = native_spi[c].kind;
 \t\tbinding->cs_gpio_base = strtoull(unit + 1, NULL, 16);
 \t\tbinding->cs_pin = cell0;
 \t\tbinding->cs_active_low = (cell1 & 1U) != 0U;
