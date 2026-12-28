@@ -41,7 +41,11 @@ static void run(unsigned seed, bool early)
 	auto machine = [&](unsigned index) {
 		std::mt19937 random(seed * 2 + index);
 		auto delay = [&] {
-			std::this_thread::sleep_for(std::chrono::microseconds(random() % 30));
+			/* not sleep_for: on Windows its shortest sleep is a thousand times as long */
+			const auto end = std::chrono::steady_clock::now() + std::chrono::microseconds(random() % 30);
+			while (std::chrono::steady_clock::now() < end) {
+				std::this_thread::yield();
+			}
 		};
 		delay();
 		std::unique_lock<std::mutex> lock(mutex);

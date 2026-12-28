@@ -6,7 +6,7 @@ This board is compatible with LEGO(R) MINDSTORMS(R) EV3; LEGO is a trademark of 
 `dtc -I dts -O dtb -o ev3.dtb ev3.dts`:
 
 ```text
-9de85dce4672b05cbb064d52cb96876745d8baef9c8c801b2259e5552147807d  ev3.dtb
+53eaa938bcb1ab2b5ea32e7b3b0c7f569717dabe241b607e3eee3c1eb86c70af  ev3.dtb
 ```
 
 The board includes [am1808.dtsi](../ti-am1808/am1808.dtsi). The ARM926 target
@@ -34,11 +34,24 @@ Set [DEVICE_CONFIG_LCD_FILE](../../docs/configuration.md#am1808-lcd) to save
 the display as a PGM. The [VNC screen](../../docs/configuration.md#vnc-screen)
 shows the same pixels at four times the size by default.
 
+The buzzer uses EPWM0B and SOUNDEN on GP6[15] (GPIO 111).
+Its tones go to a text record, a WAV file or the computer's speaker: see [Buzzer](../../docs/configuration.md#buzzer).
+
 MMCSD0 uses SYSCLK2, interrupts 16 and 17 and EDMA0 channels 16 (receive)
 and 17 (transmit). MMCSD1 is disabled. Set
 [DEVICE_CONFIG_SDCARD_IMAGE](../../docs/configuration.md#sd-card) to a writable
 whole-card image. The board models no card-detect line. Without an image
 the card gives no response.
+
+EV3RT prints this line once at start, with or without a card, and goes on:
+
+```text
+mmcsdlib.c:224: Assertion `s == 0' failed.
+```
+
+It is expected and does not mean a card error. The driver expects MMCST0 to be
+zero before its first data command, but DXRDY is 1 after a reset of the data
+logic and reading does not clear it (SPRUH82C 26.4.3).
 
 The board selects the revision 2.2 SYSCFG behavior, with the kicker disabled
 (SPRUH82C 10.2.2 and 10.5.4). USB uses a register block.
@@ -101,9 +114,18 @@ Both robot plugins accept `DEVICE_CONFIG_ROBOT_RUNTIME_COMMANDS` with entries
 such as `0:arm:position:0.5,20:load:effort:-1,40:wheel:velocity:3`. Times are
 nondecreasing milliseconds. Each command takes effect before the first step
 starting at or after its time, after the board's motor writes for that step.
-Set `DEVICE_CONFIG_ROBOT_RUNTIME_SEND 1` to publish the manifest's state
-outputs after each step. This needs `hakoniwa_robot_runtime_link` and valid
-output endpoints. Sending defaults to off.
+`DEVICE_CONFIG_ROBOT_RUNTIME_SEND` publishes the robot's state after each step:
+
+| Value | Meaning |
+| --- | --- |
+| `0` or not set | Send nothing. |
+| `1` | Send the outputs of the robot's own manifest to its endpoint. |
+| Path of a manifest | Send the outputs of that manifest to its endpoint. The robot still comes from its own manifest. |
+
+Runs with the same endpoint mix in one viewer. For several runs at once, give
+each its own manifest and endpoint configuration with a free port, and start
+its viewer with the same manifest. Sending needs `hakoniwa_robot_runtime_link`
+at build time.
 
 Set `DEVICE_CONFIG_ROBOT_RUNTIME_PARALLEL` to a decimal number from 0 to 8.
 The default is `0` (synchronous). Use `0` with `--physics` or when tests copy

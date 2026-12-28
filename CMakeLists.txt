@@ -49,6 +49,8 @@ add_library(athrill_device STATIC
   src/models/mount_rotation.c
   src/models/ms5611.c
   src/models/pwm_actuator.c
+  src/models/pwm_beeper.c
+  src/models/pwm_beeper_speaker.c
   src/bindings.c
   src/bindings_v1.c
   src/models/stm32_adc.c
@@ -194,6 +196,9 @@ if(UNIX)
 endif()
 target_include_directories(athrill_device PRIVATE ${YAML_INCLUDE_DIRS})
 target_link_libraries(athrill_device PUBLIC ${CMAKE_DL_LIBS} ${ATHRILL_DEVICE_LIBM} ${ATHRILL_DEVICE_YAML} Threads::Threads)
+if(APPLE)
+  target_link_libraries(athrill_device PUBLIC "-framework AudioToolbox")
+endif()
 # Native Windows (MSVC, Zig): dlfcn.h, dirent.h, and pthread.h map onto Win32 from
 # compat/windows, and unistd.h comes from Athrill core's compat headers.
 if(WIN32)
@@ -469,6 +474,10 @@ if(BUILD_TESTING)
       "${TEST_DTB_DIR}/gpio.dtb"
       "${TEST_DTB_DIR}/exti.dtb"
       "${TEST_DTB_DIR}/timer-pwm.dtb"
+      "${TEST_DTB_DIR}/pwm-beeper.dtb"
+      "${TEST_DTB_DIR}/pwm-beeper-low.dtb"
+      "${TEST_DTB_DIR}/pwm-beeper-plain.dtb"
+      "${TEST_DTB_DIR}/pwm-beeper-timer.dtb"
       "${TEST_DTB_DIR}/timer-h7-pwm.dtb"
       "${TEST_DTB_DIR}/tick-skip-runtime.dtb"
       "${TEST_DTB_DIR}/tick-skip-contract.dtb"
@@ -608,6 +617,14 @@ if(BUILD_TESTING)
     target_compile_definitions(test_${model} PRIVATE
       EV3_DTB="${CMAKE_CURRENT_SOURCE_DIR}/boards/lego-ev3/ev3.dtb")
   endforeach()
+
+  add_executable(test_pwm_beeper tests/test_pwm_beeper.c)
+  target_compile_definitions(test_pwm_beeper PRIVATE
+    ATHRILL_DEVICE_STANDALONE_TYPES TEST_DTB_DIR="${TEST_DTB_DIR}")
+  target_include_directories(test_pwm_beeper PRIVATE src/models)
+  target_link_libraries(test_pwm_beeper PRIVATE athrill_device)
+  add_dependencies(test_pwm_beeper generate-test-dtbs)
+  add_test(NAME pwm-beeper COMMAND test_pwm_beeper)
 
   add_executable(test_ev3_screen tests/test_ev3_screen.c)
   target_compile_definitions(test_ev3_screen PRIVATE

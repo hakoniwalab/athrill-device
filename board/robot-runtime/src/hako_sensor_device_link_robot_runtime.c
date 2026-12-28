@@ -229,14 +229,12 @@ static bool open_outputs(RobotLink *link, const HakoSensorLinkConfig *config)
 	if (!send || !strcmp(send, "0")) {
 		return true;
 	}
-	if (strcmp(send, "1")) {
-		fprintf(stderr, "ERROR: DEVICE_CONFIG_ROBOT_RUNTIME_SEND: expected 0 or 1\n");
-		return false;
-	}
 #ifdef HAKO_ROBOT_RUNTIME_LINK
-	if (hako_robot_runtime_link_open(link->runtime, config->aircraft_config_path, &link->outputs)
-	    != HAKO_ROBOT_RUNTIME_OK) {
-		fprintf(stderr, "ERROR: DEVICE_CONFIG_ROBOT_RUNTIME_SEND: %s\n", hako_robot_runtime_link_last_error());
+	/* Any other value is a manifest whose endpoint replaces the robot's own */
+	const char *manifest = strcmp(send, "1") ? send : config->aircraft_config_path;
+	if (hako_robot_runtime_link_open(link->runtime, manifest, &link->outputs) != HAKO_ROBOT_RUNTIME_OK) {
+		fprintf(stderr, "ERROR: DEVICE_CONFIG_ROBOT_RUNTIME_SEND: cannot send with %s: %s\n",
+			manifest, hako_robot_runtime_link_last_error());
 		return false;
 	}
 	return true;

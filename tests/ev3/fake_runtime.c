@@ -3,6 +3,7 @@
 #include "../test_check.h"
 
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
 
 FakeRuntime world;
@@ -234,10 +235,11 @@ static HakoRobotRuntimeLink outputs;
 int32_t hako_robot_runtime_link_open(const HakoRobotRuntime *handle, const char *path, HakoRobotRuntimeLink **out)
 {
 	TEST_CHECK(handle == &runtime && !world.steps);
-	if (strcmp(path, "fake.json")) {
+	if (strcmp(path, "fake.json") && strcmp(path, "window/other.json")) {
 		*out = NULL;
 		return HAKO_ROBOT_RUNTIME_ERROR;
 	}
+	snprintf(world.destination, sizeof(world.destination), "%s", path);
 	sending = true;
 	*out = &outputs;
 	return HAKO_ROBOT_RUNTIME_OK;

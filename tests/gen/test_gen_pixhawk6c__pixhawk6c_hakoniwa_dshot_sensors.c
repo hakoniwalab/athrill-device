@@ -36,7 +36,7 @@ typedef struct {
 	void *instance;
 	std_bool selected;
 	uint64 native_base;	/* nonzero: a child of this native SPI controller */
-	uint32 native_kind;	/* 0 F7, 1 H7 */
+	uint32 native_kind;	/* 0 F7, 1 H7, 2 AM1808 */
 	uint64 cs_gpio_base;
 	uint32 cs_pin;
 	std_bool cs_active_low;
@@ -654,25 +654,27 @@ static int native_spi_bind(void)
 		const char *unit;
 		uint32 c;
 		Binding *binding;
-		if (sscanf(at, "DEVICE_SPI_CHILD controller=%191s child=%*s chip_select=%u cs=%191s cells=%u,%u",
-		    controller, &chip_select, provider, &cell0, &cell1) != 5) return -1;
+		int fields = sscanf(at, "DEVICE_SPI_CHILD controller=%191s child=%*s chip_select=%u cs=%191s cells=%u,%u",
+		    controller, &chip_select, provider, &cell0, &cell1);
+		if (fields != 5 && !(fields == 3 && strcmp(provider, "-") == 0)) return -1;
 		at += 1;
 		for (c = 0U; c < NATIVE_SPI_COUNT; c++)
 			if (strcmp(native_spi[c].path, controller) == 0) break;
 		if (c == NATIVE_SPI_COUNT || target.binding_count >= MAX_BINDINGS) return -1;
-		unit = strrchr(provider, '@');
-		if (unit == NULL) return -1;
 		binding = &target.bindings[target.binding_count++];
 		memset(binding, 0, sizeof(*binding));
 		copy_text(binding->controller, sizeof(binding->controller), controller);
 		binding->chip_select = chip_select;
+		binding->native_base = native_spi[c].base;
+		binding->native_kind = native_spi[c].kind;
+		if (fields == 3) continue; /* Hardware chip select. */
+		unit = strrchr(provider, '@');
+		if (unit == NULL) return -1;
 		binding->has_gpio = TRUE;
 		copy_text(binding->gpio_provider, sizeof(binding->gpio_provider), provider);
 		binding->gpio_cell_count = 2U;
 		binding->gpio_cells[0] = cell0;
 		binding->gpio_cells[1] = cell1;
-		binding->native_base = native_spi[c].base;
-		binding->native_kind = native_spi[c].kind;
 		binding->cs_gpio_base = strtoull(unit + 1, NULL, 16);
 		binding->cs_pin = cell0;
 		binding->cs_active_low = (cell1 & 1U) != 0U;
@@ -685,6 +687,14 @@ static int native_spi_select(const Binding *binding, std_bool selected)
 {
 	uint32 moder = 0U;
 	std_bool high = selected ? !binding->cs_active_low : binding->cs_active_low;
+	if (binding->native_kind == 2U) {
+		uint64 pair = binding->cs_gpio_base + 0x10U + 0x28U * (binding->cs_pin / 32U);
+		uint32 bit = 1U << (binding->cs_pin % 32U);
+		if (mmio_read32(pair, &moder) != 0 || mmio_write32(pair, moder & ~bit) != 0 ||
+		    mmio_write32(pair + (high ? 8U : 12U), bit) != 0 ||
+		    mmio_read32(pair + 0x10U, &moder) != 0) return -1;
+		return ((moder & bit) != 0U) == high ? 0 : -1;
+	}
 	if (mmio_read32(binding->cs_gpio_base, &moder) != 0 ||
 	    mmio_write32(binding->cs_gpio_base, (moder & ~(3U << (2U * binding->cs_pin))) |
 		(1U << (2U * binding->cs_pin))) != 0) return -1;

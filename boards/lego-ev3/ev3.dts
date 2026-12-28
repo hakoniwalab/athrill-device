@@ -9,6 +9,12 @@
 		stdout-path = &uart1;
 	};
 
+	beeper {
+		compatible = "pwm-beeper";
+		pwms = <&ehrpwm0 2>;
+		enable-gpios = <&gpio 111 0>;
+	};
+
 	/* The robot, or without its plugin a script of sensor values */
 	inputs: ev3-body {
 		compatible = "lego,ev3-body", "athrill,ev3-input";

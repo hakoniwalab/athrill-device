@@ -11,6 +11,7 @@ typedef struct {
 	unsigned steps, sent, writes;
 	bool fail_wheel_write;
 	double position[STEPS], effort[STEPS];
+	char destination[32];
 } FakeRuntime;
 
 extern FakeRuntime world;

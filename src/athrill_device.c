@@ -570,6 +570,7 @@ static const char *const crsf_receiver_compatibles[] = { "athrill,crsf-receiver"
 static const char *const mavlink_scenario_compatibles[] = { "athrill,mavlink-scenario" };
 static const char *const sdcard_compatibles[] = { "zephyr,sdmmc-disk" };
 static const char *const pwm_actuator_compatibles[] = { "athrill,pwm-actuator-map" };
+static const char *const pwm_beeper_compatibles[] = { "pwm-beeper" };
 static const char *const bench_sensor_compatibles[] = { "athrill,bench-sensor-source" };
 static const char *const esc_fault_bypass_compatibles[] = { "athrill,esc-fault-bypass" };
 static const char *const gpio_keys_compatibles[] = { "gpio-keys" };
@@ -666,6 +667,7 @@ static const AthrillDeviceModelRegistration builtin_models[] = {
 	{ mavlink_scenario_compatibles, 1U, &athrill_device_mavlink_scenario_model },
 	{ sdcard_compatibles, 1U, &athrill_device_sdcard_model },
 	{ pwm_actuator_compatibles, 1U, &athrill_device_pwm_actuator_model },
+	{ pwm_beeper_compatibles, 1U, &athrill_device_pwm_beeper_model },
 	{ bench_sensor_compatibles, 1U, &athrill_device_bench_sensor_model },
 	{ gpio_keys_compatibles, 1U, &athrill_device_gpio_keys_model },
 	{ gpio_high_compatibles, 1U, &athrill_device_gpio_high_model },
@@ -4111,6 +4113,13 @@ sint32 athrill_device_test_open_panel(AthrillDeviceRuntime *runtime, NetSocket s
 
 void athrill_device_finish(AthrillDeviceRuntime *runtime)
 {
+	static const struct {
+		const AthrillDeviceModelOps *model;
+		void (*finish)(void *);
+	} outputs[] = {
+		{ &athrill_device_st7586s_model, st7586s_finish },
+		{ &athrill_device_pwm_beeper_model, pwm_beeper_finish }
+	};
 	uint32 i, j;
 	if (runtime == NULL) {
 		return;
@@ -4120,8 +4129,10 @@ void athrill_device_finish(AthrillDeviceRuntime *runtime)
 	}
 	for (i = 0; i < runtime->node_count; i++) {
 		NodeRecord *node = &runtime->nodes[i];
-		if (node->created && node->model == &athrill_device_st7586s_model) {
-			st7586s_finish(node->instance);
+		for (j = 0; node->created && j < sizeof(outputs) / sizeof(outputs[0]); j++) {
+			if (node->model == outputs[j].model) {
+				outputs[j].finish(node->instance);
+			}
 		}
 	}
 	for (i = 0; i < runtime->plugin_count; ++i) {

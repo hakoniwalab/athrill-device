@@ -211,6 +211,7 @@ not board interfaces.
 | STM32 ADC (immediate software conversion of SQ1, pin voltages on the first ADC only) | `athrill,stm32h7-adc`; `athrill,stm32f7-adc` |
 | Register blocks (start-up registers whose read rules are in the DTS) | `athrill,register-block`; `st,stm32f4-rcc`; `st,stm32h7-rcc`; `st,stm32h7-pwr`; `st,stm32-flash-controller`; `st,stm32f7-flash-controller`; `st,stm32h7-flash-controller`; `zephyr,flash-controller`; `st,stm32-rtc`; `st,stm32-adc`; `st,stm32f4-adc`; `st,stm32-rng`; `zephyr,entropy`; `st,stm32-otgfs`; `st,stm32-watchdog`; `zephyr,crc`; `openhwgroup,erbium-mram-controller` |
 | GPIO buttons | `gpio-keys` with `gpios`, `linux,code` and `label` per child. Point the display's `athrill,screen-input` at the keys for [VNC input](configuration.md#vnc-screen). |
+| Buzzer | `pwm-beeper` with one `pwms` reference and optional `enable-gpios` for the amplifier. See [Buzzer](configuration.md#buzzer). |
 | AM1808 on-chip models | `ti,da830-timer` (Timer64P), `ti,da830-uart` (16550 with FIFO and flow control), `ti,dm6441-gpio` (nine banks), `ti,da850-psc0`, `ti,da850-psc1`, `ti,da850-pll0`, `ti,da850-pll1`, `ti,da850-syscfg0`, `ti,da850-syscfg1` |
 | AM1808 DMA and serial buses | `ti,edma3-tpcc` (EDMA3 channel controller), `ti,da830-spi` (SPI master), `ti,da830-mmc` (MMC/SD host), `sitronix,st7586s` (SPI display) |
 | RISC-V (Erbium) on-chip models | `riscv,machine-timer`; `openhwgroup,shakti-uart-v1` |

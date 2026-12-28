@@ -117,6 +117,8 @@ extern const AthrillDeviceModelOps athrill_device_stm32h7_spi_model;
 extern const AthrillDeviceModelOps athrill_device_stm32_uart_model;
 extern const AthrillDeviceModelOps athrill_device_stm32_tim_model;
 extern const AthrillDeviceModelOps athrill_device_pwm_actuator_model;
+extern const AthrillDeviceModelOps athrill_device_pwm_beeper_model;
+void pwm_beeper_finish(void *instance);
 
 static inline sint32 athrill_device_connect_value_source(
 	const AthrillDeviceNode *node, const AthrillDeviceConnectArgs *args,
