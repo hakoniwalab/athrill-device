@@ -9,6 +9,9 @@
 
 #include <stdio.h>
 #include <string.h>
+#ifndef _WIN32
+#include <unistd.h>
+#endif
 
 #define BASE 0x09000000ULL
 #define DR 0x000U
@@ -587,6 +590,7 @@ int main(void)
 	int file = mkstemp(path);
 
 	TEST_CHECK(file >= 0);
+	TEST_CHECK(close(file) == 0);	/* Windows does not remove an open file */
 	test_reset_values();
 	test_transmitter();
 	test_receiver();
