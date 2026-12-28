@@ -14,6 +14,10 @@ typedef struct {
 	std_bool mcasp;
 } Interrupts;
 
+/* Everything inside keeps its own exact time. Only the Arm's interrupt can
+ * come late, by at most this many clocks (1 us at 300 MHz). An access is never late. */
+enum { LATENCY = 300 };
+
 struct Pruss {
 	Am1808Device device;
 	PruCore cores[2];
@@ -21,6 +25,7 @@ struct Pruss {
 	Interrupts intc;
 	AthrillDeviceIrqLine lines[8];
 	Mcasp *mcasp;
+	PruCore *running;
 	uint64 now, next_tick;
 	std_bool syncing, bus_error;
 };
@@ -128,9 +133,19 @@ static void route(Pruss *pruss)
 	}
 }
 
+static void shared_access(Pruss *pruss, PruCore *core)
+{
+	pruss->now = core->next;
+	core->shared_access = TRUE;
+	pru_advance(&pruss->cores[core->id ^ 1], pruss->now - 1);
+}
+
 static void event(void *context, unsigned index)
 {
 	Pruss *pruss = context;
+	if (pruss->running) {
+		shared_access(pruss, pruss->running);
+	}
 	pruss->intc.pending |= UINT64_C(1) << index;
 	route(pruss);
 }
@@ -370,12 +385,24 @@ static void transfer(void *context, unsigned id, uint32 address, uint8 *bytes,
 {
 	Pruss *pruss = context;
 	Am1808Device *dev = &pruss->device;
-	if (address < 0x4000 && (address & 0x1fff) + length <= 512) {
-		uint8 *ram = &pruss->ram[(address >> 13) ^ id][address & 0x1fff];
+	if (address >= 0x2000 && address - 0x2000 <= 512 - length) {
+		uint8 *ram = &pruss->ram[id ^ 1][address - 0x2000];
 		if (load) {
 			memcpy(bytes, ram, length);
 		} else {
 			memcpy(ram, bytes, length);
+		}
+		return;
+	}
+	shared_access(pruss, &pruss->cores[id]);
+	if (length == 4 && !(address & 3) && address >= 0x4000 && address < 0x7000) {
+		uint32 value;
+		if (load) {
+			value = intc_read(pruss, address - 0x4000);
+			memcpy(bytes, &value, 4);
+		} else {
+			memcpy(&value, bytes, 4);
+			intc_write(pruss, address - 0x4000, value, UINT32_MAX);
 		}
 		return;
 	}
@@ -401,7 +428,7 @@ static void transfer(void *context, unsigned id, uint32 address, uint8 *bytes,
 				write_word(pruss, offset, am1808_merge(word, address, size, value),
 					am1808_merge(0, address, size, UINT32_MAX));
 			}
-		} else {
+		} else if (!pruss->mcasp || !mcasp_transfer(pruss->mcasp, address, bytes, size, load)) {
 			sint32 error = load ? dev->target_ops->memory_read(dev->target, address, bytes, size) :
 				dev->target_ops->memory_write(dev->target, address, bytes, size);
 			if (error) {
@@ -440,30 +467,32 @@ void pruss_sync(Pruss *pruss, uint64 now)
 	while (TRUE) {
 		uint64 next = deadline(first);
 		uint64 other = deadline(second);
-		if (other < next) {
-			next = other;
-		}
 		uint64 serial = pruss->mcasp ? mcasp_deadline(pruss->mcasp) : ATHRILL_DEVICE_NO_EVENT;
-		if (serial < next) {
-			next = serial;
-		}
-		if (next > now) {
+		if (next > now && other > now && serial > now) {
 			break;
 		}
-		pruss->now = next;
-		if (first->waiting || second->waiting || serial == next) {
-			pru_advance(first, next - 1);
-			pru_advance(second, next - 1);
+		if (serial <= next && serial <= other) {
+			pruss->now = serial;
+			pru_advance(first, serial - 1);
+			pru_advance(second, serial - 1);
+			mcasp_advance(pruss->mcasp, serial);
+			continue;
 		}
-		if (serial == next) {
-			mcasp_advance(pruss->mcasp, next);
+		/* A tie belongs to core zero. Stop before an edge or the other
+		 * core, since either can change the inputs to the next fetch. */
+		PruCore *core = next <= other ? first : second;
+		uint64 limit = next <= other ? other : next;
+		if (serial < limit) {
+			limit = serial;
 		}
-		if (deadline(first) == next) {
-			pru_execute(first);
+		if (limit > now) {
+			limit = now;
+		} else if (limit > core->next) {
+			limit--;
 		}
-		if (deadline(second) == next) {
-			pru_execute(second);
-		}
+		pruss->running = core;
+		pru_run(core, limit);
+		pruss->running = NULL;
 	}
 	pru_advance(first, now);
 	pru_advance(second, now);
@@ -480,9 +509,12 @@ static sint32 tick(void *instance, uint64 now, AthrillDeviceTickResult *result)
 		pruss_sync(pruss, now);
 		uint64 next = pruss->mcasp ? mcasp_deadline(pruss->mcasp) : ATHRILL_DEVICE_NO_EVENT;
 		for (unsigned i = 0; i < 2; i++) {
-			if (deadline(&pruss->cores[i]) != ATHRILL_DEVICE_NO_EVENT && now + 64 < next) {
-				next = now + 64;
+			if (deadline(&pruss->cores[i]) < next) {
+				next = deadline(&pruss->cores[i]);
 			}
+		}
+		if (next != ATHRILL_DEVICE_NO_EVENT) {
+			next += LATENCY;
 		}
 		pruss->next_tick = next;
 	}
@@ -539,6 +571,7 @@ static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 	for (unsigned i = 0; i < 2; i++) {
 		PruCore *core = &pruss->cores[i];
 		core->context = pruss;
+		core->ram = pruss->ram[i];
 		core->id = i;
 		core->event = event;
 		core->transfer = transfer;

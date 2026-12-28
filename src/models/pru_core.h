@@ -25,16 +25,18 @@ typedef struct {
 typedef struct {
 	uint32 registers[32];
 	uint32 constants[32];
-	uint32 code[PRU_WORDS];
-	PruInstruction decoded[PRU_WORDS];
 	uint32 control, wakeup, cycles, stalls;
 	uint16 pc, status;
 	unsigned pending_stalls;
 	std_bool carry, wake_on_status, waiting;
 	uint32 wait_mask;
 	uint64 next;
+	std_bool shared_access;
+	uint32 code[PRU_WORDS];
+	PruInstruction decoded[PRU_WORDS];
 	unsigned id;
 	void *context;
+	uint8 *ram;
 	void (*event)(void *context, unsigned index);
 	void (*transfer)(void *context, unsigned id, uint32 address, uint8 *bytes,
 		unsigned length, std_bool load);
@@ -47,5 +49,6 @@ uint32 pru_read(PruCore *core, unsigned offset);
 void pru_write(PruCore *core, unsigned offset, uint32 value, uint64 now);
 void pru_advance(PruCore *core, uint64 now);
 void pru_execute(PruCore *core);
+void pru_run(PruCore *core, uint64 limit);
 
 #endif

@@ -308,6 +308,71 @@ static void batch(unsigned interval)
 	athrill_device_destroy(runtime);
 }
 
+static void host_interrupt(void)
+{
+	AthrillDeviceRuntime *runtime = build_board();
+	write_reg(INTC + 0x420, 2);
+	write_reg(INTC + 0x800, 0x00020000);
+	write_reg(INTC + 0x10, 1);
+	write_reg(INTC + 0x28, 32);
+	write_reg(INTC + 0x34, 2);
+	for (unsigned i = 0; i < 40; i++) {
+		write_reg(CODE + 4 * i, immediate(ADD, 0xe1, 0xe1, 1));
+	}
+	write_reg(CODE + 160, 0x2400201f);
+	write_reg(CODE + 164, 0x2a000000);
+	write_reg(CONTROL, 11);
+	board_tick(runtime, 0);
+	board_tick(runtime, 64);
+	TEST_CHECK(!active[3]);
+	/* The instruction at 82 is visible to an intervening bus access. */
+	clock_now = 81;
+	TEST_CHECK(read_reg(CONTROL + 12) == 40 && !active[3]);
+	clock_now = 82;
+	TEST_CHECK(read_reg(INTC + 0x204) == 1 && active[3]);
+	TEST_CHECK(interrupts[3] == 1);
+	board_tick(runtime, 128);
+	TEST_CHECK(interrupts[3] == 1);
+	athrill_device_destroy(runtime);
+}
+
+static void simultaneous(void)
+{
+	AthrillDeviceRuntime *runtime = build_board();
+	write_reg(DEBUG + 4, 0x12345678);
+	write_reg(CODE, burst(0x81000000, 1, 3, 0, 3));
+	write_reg(CODE + 4, 0x2a000000);
+	write_reg(CODE + 0x4000, burst(0x91000000, 2, 4, 0, 3));
+	write_reg(CODE + 0x4004, 0x2a000000);
+	write_reg(CONTROL, 11);
+	write_reg(CONTROL + 0x800, 11);
+	board_tick(runtime, 2);
+	TEST_CHECK(read_reg(PRUSS) == 0x12345678);
+	board_tick(runtime, 6);
+	TEST_CHECK(read_reg(DEBUG + 0x808) == 0x12345678);
+	TEST_CHECK(read_reg(CONTROL + 12) == 3);
+	TEST_CHECK(read_reg(CONTROL + 0x80c) == 3);
+	athrill_device_destroy(runtime);
+}
+
+static void read_during_run(void)
+{
+	AthrillDeviceRuntime *runtime = build_board();
+	write_reg(CODE, immediate(ADD, 0xe1, 0xe1, 1));
+	write_reg(CODE + 4, burst(0x81000000, 1, 3, 0, 3));
+	write_reg(CODE + 8, 0x21000000);
+	write_reg(CONTROL, 11);
+	board_tick(runtime, 0);
+	clock_now = 19;
+	TEST_CHECK(read_reg(PRUSS) == 2);
+	TEST_CHECK(read_reg(CONTROL + 12) == 9);
+	clock_now = 22;
+	TEST_CHECK(read_reg(PRUSS) == 3);
+	board_tick(runtime, 64);
+	TEST_CHECK(read_reg(PRUSS) == 8);
+	athrill_device_destroy(runtime);
+}
+
 int main(void)
 {
 	fields();
@@ -325,5 +390,8 @@ int main(void)
 	batch(1);
 	batch(127);
 	batch(8192);
+	host_interrupt();
+	simultaneous();
+	read_during_run();
 	return 0;
 }

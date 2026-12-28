@@ -246,7 +246,15 @@ static unsigned burst(PruCore *core, const PruInstruction *instruction, uint32 o
 		return 1;
 	}
 	uint8 *bytes = (uint8 *)core->registers + first;
-	core->transfer(core->context, core->id, address, bytes, length, instruction->load);
+	if (core->ram && address <= 512 - length) {
+		if (instruction->load) {
+			memcpy(bytes, core->ram + address, length);
+		} else {
+			memcpy(core->ram + address, bytes, length);
+		}
+	} else {
+		core->transfer(core->context, core->id, address, bytes, length, instruction->load);
+	}
 	unsigned words = ((address & 3) + length + 3) / 4;
 	return 1 + words + (instruction->load && address >= 0x10000);
 }
@@ -305,22 +313,23 @@ void pru_advance(PruCore *core, uint64 now)
 void pru_execute(PruCore *core)
 {
 	if (core->pending_stalls) {
-		pru_advance(core, core->next - 1);
+		count_cycles(core, core->pending_stalls, core->pending_stalls);
 	}
 	if (core->pc >= PRU_WORDS || core->decoded[core->pc].op == INVALID) {
 		fprintf(stderr, "PRU%u stopped at PC 0x%04x, undefined code 0x%08x\n",
 			core->id, core->pc, core->pc < PRU_WORDS ? core->code[core->pc] : 0);
 		core->control &= ~PRU_ENABLE;
+		core->pending_stalls = 0;
 		return;
 	}
 	const PruInstruction *instruction = &core->decoded[core->pc];
 	PruOperation op = instruction->op;
 	uint8 destination = instruction->destination;
-	uint32 a = field(core, instruction->source);
 	uint32 b = instruction->literal ? instruction->immediate : field(core, instruction->operand);
 	unsigned cycles = 1;
 	core->status = core->pc++;
 	if (op <= SET) {
+		uint32 a = field(core, instruction->source);
 		uint32 result;
 		if (op <= SUC || op == RSB || op == RSC) {
 			result = arithmetic(core, op, a, b, masks[destination >> 5]);
@@ -341,7 +350,8 @@ void pru_execute(PruCore *core)
 			store(core, destination, instruction->immediate);
 			break;
 		case LMBD:
-			store(core, destination, logical(op, a, b, masks[instruction->source >> 5]));
+			store(core, destination, logical(op, field(core, instruction->source), b,
+				masks[instruction->source >> 5]));
 			break;
 		case SCAN:
 			cycles = scan(core, destination, b);
@@ -358,7 +368,7 @@ void pru_execute(PruCore *core)
 			break;
 		case COMPARE:
 		case TEST_BIT:
-			branch(core, instruction, a, b);
+			branch(core, instruction, field(core, instruction->source), b);
 			break;
 		case BURST:
 			cycles = burst(core, instruction, b);
@@ -374,4 +384,14 @@ void pru_execute(PruCore *core)
 		core->control &= ~PRU_ENABLE;
 		core->waiting = FALSE;
 	}
+}
+
+/* Up to limit, or to the first step that others can see or that waits */
+void pru_run(PruCore *core, uint64 limit)
+{
+	core->shared_access = FALSE;
+	do {
+		pru_execute(core);
+	} while (core->next <= limit && !core->shared_access && !core->waiting &&
+		(core->control & (PRU_ENABLE | PRU_SLEEP)) == PRU_ENABLE);
 }

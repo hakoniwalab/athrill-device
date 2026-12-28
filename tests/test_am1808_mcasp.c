@@ -217,7 +217,8 @@ static void irq_test(void)
 	write_at(RX, 31);
 	advance(2437);
 	TEST_CHECK(!active[3]);
-	advance(2438);
+	/* The error is at 2438. The Arm hears of it within a microsecond. */
+	advance(2738);
 	TEST_CHECK(active[3] && active[54]);
 	TEST_CHECK(read_reg(INTC + 0x908) == 31);
 	TEST_CHECK(read_at(0x80) & 2);
@@ -229,6 +230,33 @@ static void irq_test(void)
 	write_reg(INTC + 0x24, 31);
 	TEST_CHECK(!active[3]);
 	TEST_CHECK(read_at(0x294) == 255);
+}
+
+static void change_inside_slot(void)
+{
+	reset();
+	TEST_CHECK(mcasp_baud(peer, 6000000) == 0);
+	write_at(SRCTL + 20, 14);
+	configure(RX, 0x38, 4, 0);
+	write_at(TX + 16, 0x40);
+	write_at(RX, 31);
+	advance(25);
+	Mcasp *mcasp = window(MCASP)->instance;
+	TEST_CHECK(mcasp_deadline(mcasp) == 375);
+	clock_now = 160;
+	TEST_CHECK(read_at(0x80) & 64);
+	TEST_CHECK(!(read_at(0x80) & 32));
+	TEST_CHECK(read_at(PDIN) & 32);
+	TEST_CHECK(send_byte(peer, 0x05) == 0);
+	TEST_CHECK(mcasp_deadline(mcasp) == 175);
+	TEST_CHECK(!(read_at(PDIN) & 32));
+	clock_now = 220;
+	TEST_CHECK(read_at(PDIN) & 32);
+	advance(374);
+	TEST_CHECK(!(read_at(0x80) & 32));
+	advance(375);
+	/* Three idle bits, the start bit, then the low four data bits. */
+	TEST_CHECK(read_at(0x294) == 0x57);
 }
 
 static void uart(uint32 baud)
@@ -271,6 +299,7 @@ int main(void)
 	dma_and_slots();
 	acknowledge();
 	irq_test();
+	change_inside_slot();
 	uart(2400);
 	uart(9600);
 	uart(115200);

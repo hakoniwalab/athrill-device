@@ -45,7 +45,7 @@ typedef struct {
 
 typedef struct {
 	uint64 start, edge, due;
-	unsigned width, slots, slot, bit, delay, cursor;
+	unsigned width, slots, slot, bit, delay, cursor, skipped;
 	uint32 divider, active, ready, shift[PINS];
 } Stream;
 
@@ -252,15 +252,29 @@ static void synchronize(Mcasp *m)
 	}
 }
 
+static void flush_skipped(Mcasp *m, unsigned direction);
+
 static sint32 send_byte(void *context, uint8 data)
 {
 	Peer *peer = context;
 	Mcasp *m = peer->mcasp;
 	synchronize(m);
 	incoming(peer, m->now);
+	uint64 before = mcasp_deadline(m);
+	flush_skipped(m, RX);
 	uint64 end;
 	if (peer->count == QUEUE || athrill_uart_send_from_child(peer->protocol, data, m->now, &end)) {
 		return -1;
+	}
+	if (mcasp_deadline(m) < before) {
+		if (m->pruss) {
+			pruss_reschedule(m->pruss);
+		} else {
+			am1808_reschedule(&m->device);
+		}
+		if (m->device.target_ops->end_batch) {
+			m->device.target_ops->end_batch(m->device.target);
+		}
 	}
 	return 0;
 }
@@ -322,6 +336,61 @@ sint32 mcasp_attach(Mcasp *m, const AthrillDeviceNode *node,
 	return 0;
 }
 
+static uint64 edge_time(const Mcasp *m, const Stream *s, unsigned extra)
+{
+	return s->start + athrill_clock_at_units_up(m->rate,
+		s->edge + 2 * s->divider * extra, m->aux * 2);
+}
+
+/* Only the last bit can change a buffer or its ready flag. Keep the first
+ * unsampled edge so a new character or a register write can split the run. */
+static void schedule_bits(Mcasp *m, unsigned direction)
+{
+	Stream *s = &m->stream[direction];
+	uint32 *regs = bank(m, direction);
+	unsigned delay = s->slot ? 0 : s->delay;
+	s->skipped = 0;
+	s->due = edge_time(m, s, 0);
+	if (s->bit < delay || !(regs[TDM / 4] & (1U << s->slot))) {
+		return;
+	}
+	unsigned remaining = s->width + delay - s->bit;
+	if (remaining <= 1) {
+		return;
+	}
+	if (direction == RX) {
+		if ((m->registers[PDIR / 4] & s->active) ||
+		    (s->bit == delay && ((!s->slot && !(regs[STATUS / 4] & 64)) ||
+		    !(regs[FORMAT / 4] & 8)))) {
+			return;
+		}
+		for (unsigned i = 0; i < m->count; i++) {
+			if (m->peers[i].count) {
+				return;
+			}
+		}
+	} else {
+		if (s->bit == delay) {
+			return;
+		}
+		uint32 mask = UINT32_MAX >> (32 - remaining);
+		if (!(regs[FORMAT / 4] & 0x8000)) {
+			mask <<= s->bit - delay;
+		}
+		uint32 pins = s->active;
+		while (pins) {
+			unsigned pin = __builtin_ctz(pins);
+			pins &= pins - 1;
+			uint32 expected = (m->pins & (1U << pin)) ? mask : 0;
+			if ((s->shift[pin] & mask) != expected) {
+				return;
+			}
+		}
+	}
+	s->skipped = remaining - 1;
+	s->due = edge_time(m, s, s->skipped);
+}
+
 /* TDM keeps its cadence. */
 static void schedule_slot(Mcasp *m, unsigned direction)
 {
@@ -340,7 +409,7 @@ static void schedule_slot(Mcasp *m, unsigned direction)
 			}
 		}
 	}
-	s->due = s->start + athrill_clock_at_units_up(m->rate, s->edge, m->aux * 2);
+	schedule_bits(m, direction);
 }
 
 static void inactive_pins(Mcasp *m, uint32 pins)
@@ -482,9 +551,53 @@ static void finish_slot(Mcasp *m, unsigned direction, std_bool active)
 	interrupt(m);
 }
 
+static void apply_skipped(Mcasp *m, unsigned direction, unsigned count)
+{
+	Stream *s = &m->stream[direction];
+	if (!count) {
+		return;
+	}
+	if (direction == RX) {
+		unsigned delay = s->slot ? 0 : s->delay;
+		unsigned start = s->bit - delay;
+		if (!start) {
+			begin_slot(m, RX);
+		}
+		if (bank(m, RX)[FORMAT / 4] & 0x8000) {
+			start = s->width - start - count;
+		}
+		uint32 mask = (UINT32_MAX >> (32 - count)) << start;
+		uint32 pins = s->active;
+		while (pins) {
+			unsigned pin = __builtin_ctz(pins);
+			pins &= pins - 1;
+			s->shift[pin] |= mask;
+		}
+	}
+	s->edge += 2 * s->divider * count;
+	s->bit += count;
+	s->skipped -= count;
+}
+
+static void flush_skipped(Mcasp *m, unsigned direction)
+{
+	Stream *s = &m->stream[direction];
+	if (!s->skipped) {
+		return;
+	}
+	uint64 clock = athrill_clock_to_units(m->rate, m->now - s->start, m->aux * 2);
+	if (clock >= s->edge) {
+		unsigned count = (clock - s->edge) / (2 * s->divider) + 1;
+		apply_skipped(m, direction, count < s->skipped ? count : s->skipped);
+	}
+	s->skipped = 0;
+	s->due = edge_time(m, s, 0);
+}
+
 static void shift_bit(Mcasp *m, unsigned direction)
 {
 	Stream *s = &m->stream[direction];
+	apply_skipped(m, direction, s->skipped);
 	uint32 *regs = bank(m, direction);
 	std_bool active = (regs[TDM / 4] >> s->slot) & 1;
 	unsigned delay = s->slot ? 0 : s->delay;
@@ -520,7 +633,7 @@ static void shift_bit(Mcasp *m, unsigned direction)
 	if (s->bit == s->width + delay) {
 		finish_slot(m, direction, active);
 	} else {
-		s->due = s->start + athrill_clock_at_units_up(m->rate, s->edge, m->aux * 2);
+		schedule_bits(m, direction);
 	}
 }
 
@@ -637,6 +750,12 @@ static uint32 read_word(Mcasp *m, unsigned offset)
 
 static void write_word(Mcasp *m, unsigned offset, uint32 value, uint32 mask)
 {
+	if (offset == 0x80 && (value & mask & 64)) {
+		flush_skipped(m, RX);
+	} else if (offset < SRCTL + 64 && offset != 0x80 && offset != 0xc0) {
+		flush_skipped(m, RX);
+		flush_skipped(m, TX);
+	}
 	uint32 *reg = &m->registers[offset / 4];
 	if (offset == GBLCTL || offset == RGBLCTL || offset == XGBLCTL) {
 		unsigned rx = state(m, RX);
@@ -690,6 +809,36 @@ static void write_word(Mcasp *m, unsigned offset, uint32 value, uint32 mask)
 			warn_once(m, 8, "mute, loopback, DIT or FIFO");
 		}
 	}
+}
+
+std_bool mcasp_transfer(Mcasp *m, uint32 address, uint8 *bytes, unsigned size,
+	std_bool load)
+{
+	if (address - m->device.base >= 0x3000) {
+		return FALSE;
+	}
+	unsigned offset = (address - m->device.base) & ~3U;
+	if (m->device.target_ops->end_batch) {
+		m->device.target_ops->end_batch(m->device.target);
+	}
+	m->now = pruss_time(m->pruss);
+	if (load) {
+		uint32 value = read_word(m, offset);
+		if (size != 4) {
+			value = am1808_extract(value, address, size);
+		}
+		memcpy(bytes, &value, size);
+	} else {
+		uint32 value = 0;
+		memcpy(&value, bytes, size);
+		if (size == 4) {
+			write_word(m, offset, value, UINT32_MAX);
+		} else {
+			write_word(m, offset, am1808_merge(0, address, size, value),
+				am1808_merge(0, address, size, UINT32_MAX));
+		}
+	}
+	return TRUE;
 }
 
 static sint32 read_mmio(void *instance, uint64 address, uint32 size, uint64 *value)
