@@ -6,7 +6,7 @@ This board is compatible with LEGO(R) MINDSTORMS(R) EV3; LEGO is a trademark of 
 `dtc -I dts -O dtb -o ev3.dtb ev3.dts`:
 
 ```text
-9de85dce4672b05cbb064d52cb96876745d8baef9c8c801b2259e5552147807d  ev3.dtb
+53eaa938bcb1ab2b5ea32e7b3b0c7f569717dabe241b607e3eee3c1eb86c70af  ev3.dtb
 ```
 
 The board includes [am1808.dtsi](../ti-am1808/am1808.dtsi). The ARM926 target
@@ -33,6 +33,9 @@ uses them to initialize the panel and draw the console at 10 MHz.
 Set [DEVICE_CONFIG_LCD_FILE](../../docs/configuration.md#am1808-lcd) to save
 the display as a PGM. The [VNC screen](../../docs/configuration.md#vnc-screen)
 shows the same pixels at four times the size by default.
+
+The buzzer uses EPWM0B and SOUNDEN on GP6[15] (GPIO 111).
+Its tones go to a text record, a WAV file or the computer's speaker: see [Buzzer](../../docs/configuration.md#buzzer).
 
 MMCSD0 uses SYSCLK2, interrupts 16 and 17 and EDMA0 channels 16 (receive)
 and 17 (transmit). MMCSD1 is disabled. Set
