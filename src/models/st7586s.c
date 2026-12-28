@@ -1,7 +1,8 @@
 /* ST7586S four-wire serial display. Pixel packing and commands per stage b2.
  * SPDX-License-Identifier: MIT
  */
-#include "am1808.h"
+#include "models.h"
+#include "athrill_clock_rate.h"
 #include "screen_input.h"
 
 #include <stdio.h>
@@ -13,7 +14,11 @@ typedef struct {
 } Range;
 
 typedef struct {
-	Am1808Device device;
+	const AthrillDeviceNode *node;
+	const AthrillDeviceTargetOps *target_ops;
+	void *target;
+	const AthrillDeviceResourceOps *resources;
+	void *context;
 	AthrillDeviceGpioLine command_line, reset_line;
 	AthrillClockRate rate;
 	unsigned width, height, columns, offset;
@@ -99,12 +104,14 @@ static void frame(Lcd *lcd)
 	if (!lcd->path) {
 		return;
 	}
-	uint64 now = lcd->device.target_ops->time_now(lcd->device.target);
+	uint64 now = lcd->target_ops->time_now(lcd->target);
 	if (now >= lcd->next_write) {
 		write_frame(lcd, now);
 	} else if (!lcd->pending) {
 		lcd->pending = TRUE;
-		am1808_reschedule(&lcd->device);
+		if (lcd->resources->request_tick) {
+			lcd->resources->request_tick(lcd->context);
+		}
 	}
 }
 
@@ -236,10 +243,9 @@ static void select_chip(void *instance, std_bool asserted)
 static uint8 exchange(void *instance, uint8 data)
 {
 	Lcd *lcd = instance;
-	const Am1808Device *dev = &lcd->device;
 	std_bool high, reset;
-	if (!lcd->selected || dev->resources->gpio_read(dev->context, lcd->reset_line, &reset) != 0 ||
-	    !reset || dev->resources->gpio_read(dev->context, lcd->command_line, &high) != 0) {
+	if (!lcd->selected || lcd->resources->gpio_read(lcd->context, lcd->reset_line, &reset) != 0 ||
+	    !reset || lcd->resources->gpio_read(lcd->context, lcd->command_line, &high) != 0) {
 		return 0xff;
 	}
 	if (!high) {
@@ -258,9 +264,9 @@ static const AthrillDeviceSpiPeripheralOps peripheral = {
 
 static sint32 connect_screen(Lcd *lcd, const AthrillDeviceConnectArgs *args)
 {
-	const AthrillDeviceNode *node = lcd->device.node;
-	const AthrillDeviceTargetOps *ops = lcd->device.target_ops;
-	void *target = lcd->device.target;
+	const AthrillDeviceNode *node = lcd->node;
+	const AthrillDeviceTargetOps *ops = lcd->target_ops;
+	void *target = lcd->target;
 	const char *key = "DEVICE_CONFIG_SCREEN_SCALE";
 	const char *text = NULL;
 	uint32 scale = 4;
@@ -310,7 +316,8 @@ sint32 st7586s_test_open_screen(void *instance, NetSocket socket)
 static sint32 connect(void *instance, const AthrillDeviceConnectArgs *args)
 {
 	Lcd *lcd = instance;
-	am1808_connect(&lcd->device, args);
+	lcd->resources = args->resources;
+	lcd->context = args->context;
 	const AthrillDeviceResourceOps *r = args->resources;
 	if (r->get_gpio(args->context, "a0-gpios", 0, &lcd->command_line) != 0 ||
 	    r->get_gpio(args->context, "reset-gpios", 0, &lcd->reset_line) != 0) {
@@ -336,7 +343,7 @@ void st7586s_finish(void *instance)
 	Lcd *lcd = instance;
 	if (lcd->path && lcd->pixels && lcd->ram) {
 		render(lcd);
-		write_frame(lcd, lcd->device.target_ops->time_now(lcd->device.target));
+		write_frame(lcd, lcd->target_ops->time_now(lcd->target));
 	}
 }
 
@@ -358,9 +365,9 @@ static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 	if (!lcd) {
 		return -1;
 	}
-	lcd->device.node = args->node;
-	lcd->device.target_ops = args->target_ops;
-	lcd->device.target = args->target;
+	lcd->node = args->node;
+	lcd->target_ops = args->target_ops;
+	lcd->target = args->target;
 	lcd->rate.hz = args->target_ops->time_frequency_hz(args->target);
 	const AthrillDeviceNode *node = args->node;
 	if (!lcd->rate.hz || !node->ops->get_u32 ||

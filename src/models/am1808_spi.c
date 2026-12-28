@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: MIT
  */
 #include "am1808.h"
-#include "stm32_spi_bus.h"
+#include "spi_bus.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -23,7 +23,7 @@ enum {
 
 typedef struct {
 	Am1808Device device;
-	Stm32SpiBus bus;
+	SpiBus bus;
 	AthrillDeviceIrqLine irq;
 	AthrillClockRate rate;
 	uint64 frequency, due, rest;
@@ -424,7 +424,7 @@ static sint32 connect(void *instance, const AthrillDeviceConnectArgs *args)
 static void destroy(void *instance)
 {
 	Spi *s = instance;
-	stm32_spi_bus_destroy(&s->bus);
+	spi_bus_destroy(&s->bus);
 	free(s);
 }
 
