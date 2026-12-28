@@ -7,7 +7,7 @@
  * Both FIFOs hold 64 bytes. The interrupts are DONE and RXR.
  *
  * The chips are the node's children, selected by the lines of its cs-gpios
- * (stm32_spi_bus.c, which has nothing of an STM32 in it), as Linux does. The
+ * (spi_bus.c), as Linux does. The
  * controller's own chip selects (the CS field) are kept without effect.
  *
  * With DMA (DMAEN) a transfer has DLEN bytes, and the FIFOs are accessed with
@@ -21,7 +21,7 @@
  * SPDX-License-Identifier: MIT
  */
 #include "models.h"
-#include "stm32_spi_bus.h"
+#include "spi_bus.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -75,7 +75,7 @@ typedef struct {
 	uint32 dc;
 	Fifo tx;
 	Fifo rx;
-	Stm32SpiBus bus;
+	SpiBus bus;
 	const AthrillDeviceResourceOps *resources;
 	void *context;
 	std_bool has_dma;
@@ -178,7 +178,7 @@ static void transfer(Bcm2835Spi *s)
 	while (((s->cs & CS_TA) != 0U) && (s->tx.count != 0U) && (s->rx.count < FIFO_SIZE)) {
 		uint8 mosi = fifo_pop(&s->tx);
 
-		fifo_push(&s->rx, stm32_spi_bus_exchange(&s->bus, mosi));
+		fifo_push(&s->rx, spi_bus_exchange(&s->bus, mosi));
 	}
 	update_irq(s);
 	if (s->has_dma) {
@@ -348,7 +348,7 @@ static void spi_destroy(void *instance)
 {
 	Bcm2835Spi *s = instance;
 
-	stm32_spi_bus_destroy(&s->bus);
+	spi_bus_destroy(&s->bus);
 	free(s);
 }
 
@@ -364,7 +364,7 @@ static sint32 spi_connect(void *instance, const AthrillDeviceConnectArgs *args)
 	if (args->resources->get_interrupt(args->context, NULL, 0U, &s->irq) != 0) {
 		return -1;
 	}
-	return stm32_spi_bus_connect(&s->bus, args);
+	return spi_bus_connect(&s->bus, args);
 }
 
 static sint32 spi_reset(void *instance)
@@ -380,7 +380,7 @@ static sint32 spi_reset(void *instance)
 	memset(&s->rx, 0, sizeof(s->rx));
 	s->tx_left = 0U;
 	s->rx_left = 0U;
-	stm32_spi_bus_reset(&s->bus);
+	spi_bus_reset(&s->bus);
 	transfer(s);
 	return 0;
 }

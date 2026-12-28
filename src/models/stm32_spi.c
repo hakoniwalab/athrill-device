@@ -10,7 +10,7 @@
  * frames with the selected chip at once (frames of up to 8 bits packed two
  * per halfword access, a wider frame MSB first), SR from the FIFO level.
  * What changed with the move: the base comes from the node, the chips are
- * per controller (stm32_spi_bus.c), and a register read ends the CPU batch
+ * per controller (spi_bus.c), and a register read ends the CPU batch
  * through end_batch (the target's read barrier did it by address).
  * DMA (step 4-5): the controller raises its "tx" request while CR2 TXDMAEN
  * is set and SR TXE, its "rx" request while RXDMAEN is set and SR RXNE
@@ -21,7 +21,7 @@
  * SPDX-License-Identifier: MIT
  */
 #include "models.h"
-#include "stm32_spi_bus.h"
+#include "spi_bus.h"
 #include "stm32_spi_bindings.h"
 #include "stm32_spi_config.h"
 
@@ -65,7 +65,7 @@ static void bind_registers(void)
 }
 
 typedef struct {
-	Stm32SpiBus bus;
+	SpiBus bus;
 	uint32 base;
 	uint32 regs[SPI_WORDS];
 	uint8 rx[RX_FIFO_SIZE];
@@ -121,15 +121,15 @@ static void transmit(SpiType *s, uint32 size, uint32 value)
 		return;
 	}
 	if (frame_bits(s) > 8U) {
-		hi = stm32_spi_bus_exchange(&s->bus, (uint8)(value >> 8));
-		lo = stm32_spi_bus_exchange(&s->bus, (uint8)value);
+		hi = spi_bus_exchange(&s->bus, (uint8)(value >> 8));
+		lo = spi_bus_exchange(&s->bus, (uint8)value);
 		rx_push(s, lo);
 		rx_push(s, hi);
 		return;
 	}
-	rx_push(s, stm32_spi_bus_exchange(&s->bus, (uint8)value));
+	rx_push(s, spi_bus_exchange(&s->bus, (uint8)value));
 	if (size >= 2U) {
-		rx_push(s, stm32_spi_bus_exchange(&s->bus, (uint8)(value >> 8)));
+		rx_push(s, spi_bus_exchange(&s->bus, (uint8)(value >> 8)));
 	}
 }
 
@@ -270,7 +270,7 @@ static sint32 spi_create(const AthrillDeviceCreateArgs *args, void **instance)
 static void spi_destroy(void *instance)
 {
 	SpiType *s = instance;
-	stm32_spi_bus_destroy(&s->bus);
+	spi_bus_destroy(&s->bus);
 	free(s);
 }
 
@@ -283,7 +283,7 @@ static sint32 spi_connect(void *instance, const AthrillDeviceConnectArgs *args)
 	}
 	s->resources = args->resources;
 	s->context = args->context;
-	return stm32_spi_bus_connect(&s->bus, args);
+	return spi_bus_connect(&s->bus, args);
 }
 
 static sint32 spi_reset(void *instance)
@@ -297,7 +297,7 @@ static sint32 spi_reset(void *instance)
 	s->rx_count = 0U;
 	s->tx_request = FALSE;
 	s->rx_request = FALSE;
-	stm32_spi_bus_reset(&s->bus);
+	spi_bus_reset(&s->bus);
 	return 0;
 }
 

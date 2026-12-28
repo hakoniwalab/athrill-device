@@ -125,7 +125,7 @@ add_library(athrill_device STATIC
   src/models/stm32_i2c.c
   src/models/stm32_spi.c
   src/models/stm32_spi_bindings.c
-  src/models/stm32_spi_bus.c
+  src/models/spi_bus.c
   src/models/stm32h7_spi.c
   src/models/stm32_uart.c
   src/models/stm32_uart_link.c
