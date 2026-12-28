@@ -1,11 +1,20 @@
 /*
  * The SDHC memory card (see sdcard.h).
  */
+#if !defined(_WIN32) && !defined(_FILE_OFFSET_BITS)
+#define _FILE_OFFSET_BITS 64
+#endif
+
 #include "sdcard_card.h"
 #include <fcntl.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#ifdef _WIN32
+#include <io.h>
+#else
 #include <sys/stat.h>
+#endif
 #include <unistd.h>
 
 /* Windows opens files in text mode unless told otherwise (CRLF, 0x1A). */
@@ -32,9 +41,21 @@
 #define CARD_RCA	0x1234U
 #define MIB_HALF	(512U * 1024U)
 
+/* On Windows, off_t and the size in struct stat have 32 bits. */
+static int64_t image_size(int fd)
+{
+#ifdef _WIN32
+	return _filelengthi64(fd);
+#else
+	struct stat st;
+
+	return (fstat(fd, &st) == 0) ? st.st_size : -1;
+#endif
+}
+
 void sdcard_open(SdcardType *card, const char *path)
 {
-	struct stat st;
+	int64_t size;
 
 	if (card->fd >= 0) {
 		close(card->fd);
@@ -46,7 +67,8 @@ void sdcard_open(SdcardType *card, const char *path)
 		return;
 	}
 	card->fd = open(path, O_RDWR | O_BINARY);
-	if ((card->fd < 0) || (fstat(card->fd, &st) != 0) || (st.st_size < (off_t)MIB_HALF)) {
+	size = (card->fd >= 0) ? image_size(card->fd) : -1;
+	if (size < (int64_t)MIB_HALF) {
 		printf("WARNING: can not use SD card image %s (missing, or under 512 KiB)\n", path);
 		if (card->fd >= 0) {
 			close(card->fd);
@@ -54,7 +76,7 @@ void sdcard_open(SdcardType *card, const char *path)
 		card->fd = -1;
 		return;
 	}
-	card->size = ((uint64)st.st_size / MIB_HALF) * MIB_HALF;
+	card->size = ((uint64)size / MIB_HALF) * MIB_HALF;
 }
 
 std_bool sdcard_present(const SdcardType *card)
@@ -304,7 +326,7 @@ void sdcard_read(SdcardType *card, uint8 *data, uint32 len)
 	memset(data, 0, len);
 	if ((card->fd >= 0) && (card->offset < card->size)) {
 		n = ((card->size - card->offset) < len) ? (uint32)(card->size - card->offset) : len;
-		if (pread(card->fd, data, n, (off_t)card->offset) != (ssize_t)n) {
+		if (pread(card->fd, data, n, (int64_t)card->offset) != (ssize_t)n) {
 			printf("WARNING: SD card image read failed at %llu\n", (unsigned long long)card->offset);
 		}
 	}
@@ -317,7 +339,7 @@ void sdcard_write(SdcardType *card, const uint8 *data, uint32 len)
 
 	if ((card->fd >= 0) && (card->offset < card->size)) {
 		n = ((card->size - card->offset) < len) ? (uint32)(card->size - card->offset) : len;
-		if (pwrite(card->fd, data, n, (off_t)card->offset) != (ssize_t)n) {
+		if (pwrite(card->fd, data, n, (int64_t)card->offset) != (ssize_t)n) {
 			printf("WARNING: SD card image write failed at %llu\n", (unsigned long long)card->offset);
 		}
 	}
