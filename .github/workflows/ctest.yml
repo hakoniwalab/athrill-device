@@ -77,8 +77,11 @@ jobs:
       - uses: actions/checkout@v4
       - name: Zig and Ninja
         run: python -m pip install --disable-pip-version-check ziglang==0.17.1 ninja
-      - name: libyaml's sources
+      - name: libyaml's sources, and Athrill for its unistd.h
         run: |
+          git init -q build-deps/athrill
+          git -C build-deps/athrill fetch -q --depth 1 https://github.com/toppers/athrill.git 0a670d7965bc93b91b12f35cd37007f692992a91
+          git -C build-deps/athrill checkout -q --detach FETCH_HEAD
           git init -q build-deps/libyaml
           git -C build-deps/libyaml fetch -q --depth 1 https://github.com/yaml/libyaml.git 1ebd83d894d4fc476a23977e85a2164c28aadf6b
           git -C build-deps/libyaml checkout -q --detach FETCH_HEAD
@@ -86,7 +89,8 @@ jobs:
         run: |
           zig=$(python -c "import os, ziglang; print(os.path.join(os.path.dirname(ziglang.__file__), 'zig.exe').replace(os.sep, '/'))")
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/zig-windows.cmake" \
-            -DZIG_EXECUTABLE="$zig" -DATHRILL_DEVICE_YAML_SOURCE_DIR="$PWD/build-deps/libyaml" -DATHRILL_DEVICE_ENABLE_TICK_SKIP=ON
+            -DZIG_EXECUTABLE="$zig" -DATHRILL_DEVICE_YAML_SOURCE_DIR="$PWD/build-deps/libyaml" \
+            -DATHRILL_WINDOWS_COMPAT_INCLUDE_DIR="$PWD/build-deps/athrill/src/osdep/windows/include" -DATHRILL_DEVICE_ENABLE_TICK_SKIP=ON
       - name: Build
         run: cmake --build build --parallel 4
       - name: Test
