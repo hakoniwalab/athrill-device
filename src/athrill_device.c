@@ -7,6 +7,8 @@
 #include "bus_ports.h"
 #include "libfdt.h"
 #include "models/models.h"
+#include "models/am1808_serial.h"
+#include "athrill_protocol_uart.h"
 #if defined(ATHRILL_DEVICE_NET_TESTING) && !defined(_WIN32)
 #include "models/screen_vnc.h"
 #endif
@@ -500,6 +502,8 @@ static const char *const register_block_compatibles[] = {
 	"openhwgroup,erbium-mram-controller"
 };
 /* AM1808 */
+static const char *const am1808_pruss_compatibles[] = { "ti,am1808-pruss" };
+static const char *const am1808_mcasp_compatibles[] = { "ti,am1808-mcasp" };
 static const char *const am1808_timer_compatibles[] = { "ti,da830-timer" };
 static const char *const am1808_uart_compatibles[] = { "ti,da830-uart" };
 static const char *const am1808_gpio_compatibles[] = { "ti,dm6441-gpio" };
@@ -593,6 +597,8 @@ static const AthrillDeviceModelRegistration builtin_models[] = {
 	{ stm32f7_uart_compatibles, 2U, &athrill_device_stm32_uart_model },
 	{ stm32_sdmmc_compatibles, 1U, &athrill_device_stm32_sdmmc_model },
 	{ register_block_compatibles, sizeof(register_block_compatibles) / sizeof(register_block_compatibles[0]), &athrill_device_register_block_model },
+	{ am1808_pruss_compatibles, 1U, &athrill_device_am1808_pruss_model },
+	{ am1808_mcasp_compatibles, 1U, &athrill_device_am1808_mcasp_model },
 	{ am1808_timer_compatibles, 1U, &athrill_device_am1808_timer_model },
 	{ am1808_uart_compatibles, 1U, &athrill_device_am1808_uart_model },
 	{ am1808_gpio_compatibles, 1U, &athrill_device_am1808_gpio_model },
@@ -1906,12 +1912,25 @@ static sint32 resource_uart_send(void *context, uint8 data)
 	NodeRecord *parent;
 	if (node->uart_native && node->parent_index >= 0) {
 		parent = &node->runtime->nodes[node->parent_index];
+		if (parent->model == &athrill_device_am1808_mcasp_model) {
+			return node->uart_receive(node->uart_receive_instance, data);
+		}
 		return parent->uart_receive != NULL ?
 			parent->uart_receive(parent->uart_receive_instance, data) : -1;
 	}
 	return node->runtime->target_ops->uart_send_from_node != NULL ?
 		node->runtime->target_ops->uart_send_from_node(node->runtime->target,
 			node->public_node.id, data) : -1;
+}
+
+sint32 athrill_uart_peer_set_baud(void *context, uint32 baud)
+{
+	NodeRecord *node = context;
+	if (!node || !node->uart_native || node->parent_index < 0 ||
+	    node->runtime->nodes[node->parent_index].model != &athrill_device_am1808_mcasp_model) {
+		return -1;
+	}
+	return mcasp_baud(node->uart_receive_instance, baud);
 }
 
 static int specifier_count(NodeRecord *node, const char *property,
@@ -2656,6 +2675,7 @@ static int is_uart_controller(const NodeRecord *node)
 		node_has_compatible(node, "st,stm32-uart") ||
 		node_has_compatible(node, "arm,pl011") ||
 		node_has_compatible(node, "ti,da830-uart") ||
+		node_has_compatible(node, "ti,am1808-mcasp") ||
 		node_has_compatible(node, "athrill,test-uart-controller");
 }
 
@@ -3469,6 +3489,12 @@ static int bind_bus_children(AthrillDeviceRuntime *runtime)
 				return -1;
 			}
 			node->uart_endpoint.value = (uint64)node->preorder + 1U;
+			if (parent->model == &athrill_device_am1808_mcasp_model &&
+			    mcasp_attach(parent->instance, &node->public_node, node->model->uart,
+				node->instance, &node->uart_receive, &node->uart_receive_instance)) {
+				error_line("uart-bind", node->path, "athrill,axr", "invalid serial peer");
+				return -1;
+			}
 			node->uart_native = TRUE;
 			node->uart_bound = TRUE;
 			fprintf(stderr, "DEVICE_UART_CHILD controller=");
@@ -3577,6 +3603,18 @@ static int register_and_connect(AthrillDeviceRuntime *runtime)
 				node->path, "dmas",
 				"target-rejected");
 			return -1;
+		}
+		if (node->model == &athrill_device_am1808_mcasp_model) {
+			uint32 phandle;
+			if (node_get_u32(node, "athrill,pruss", 0, &phandle) == 0) {
+				int index = node_index_by_phandle(runtime, phandle);
+				if (index < 0 || !runtime->nodes[index].created ||
+				    runtime->nodes[index].model != &athrill_device_am1808_pruss_model ||
+				    am1808_link_serial(runtime->nodes[index].instance, node->instance)) {
+					error_line("connect", node->path, "athrill,pruss", "invalid PRUSS link");
+					return -1;
+				}
+			}
 		}
 		if (node->model->connect != NULL) {
 			AthrillDeviceConnectArgs args = {&resource_ops, node};

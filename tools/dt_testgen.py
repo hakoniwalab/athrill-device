@@ -190,6 +190,7 @@ MMIO_MODEL_COMPATIBLES = {
     "ti,da830-timer", "ti,da830-uart", "ti,dm6441-gpio", "ti,da830-spi", "ti,da830-mmc", "ti,edma3-tpcc",
     "ti,da850-psc0", "ti,da850-psc1", "ti,da850-pll0", "ti,da850-pll1",
     "ti,da850-syscfg0", "ti,da850-syscfg1",
+    "ti,am1808-pruss", "ti,am1808-mcasp",
 }
 # I2C controllers that are athrill-device models: their children are bound to
 # the controller, not to the target, so the harness finds them by driving the

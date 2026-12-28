@@ -24,6 +24,10 @@ add_library(athrill_device STATIC
   src/models/am1808_edma.c
   src/models/am1808_spi.c
   src/models/am1808_mmc.c
+  src/models/pru_core.c
+  src/models/pru_decode.c
+  src/models/am1808_pruss.c
+  src/models/am1808_mcasp.c
   src/models/st7586s.c
   src/models/adis16470.c
   src/models/battery_source.c
@@ -573,7 +577,7 @@ if(BUILD_TESTING)
   add_test(NAME register-block COMMAND test_register_block)
   add_test(NAME ADV-DT-006.T1 COMMAND test_register_block)
   add_test(NAME ADV-DT-006.T2 COMMAND test_register_block)
-  foreach(model IN ITEMS aintc am1808 am1808_edma am1808_spi am1808_mmc)
+  foreach(model IN ITEMS aintc am1808 am1808_edma am1808_spi am1808_mmc am1808_pruss am1808_mcasp)
     add_executable(test_${model} tests/test_${model}.c)
     target_compile_definitions(test_${model} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
     target_include_directories(test_${model} PRIVATE src/models)
@@ -581,7 +585,7 @@ if(BUILD_TESTING)
     add_test(NAME ${model} COMMAND test_${model})
   endforeach()
 
-  foreach(model IN ITEMS am1808_spi am1808_mmc)
+  foreach(model IN ITEMS am1808_spi am1808_mmc am1808_pruss am1808_mcasp)
     target_compile_definitions(test_${model} PRIVATE
       EV3_DTB="${CMAKE_CURRENT_SOURCE_DIR}/boards/lego-ev3/ev3.dtb")
   endforeach()
