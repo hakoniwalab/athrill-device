@@ -8,6 +8,7 @@
 #include "net.h"
 #include "test_check.h"
 
+#include <pthread.h>
 #include <stdatomic.h>
 #include <string.h>
 #include <time.h>
@@ -92,7 +93,7 @@ static void send_data(const void *data, uint32 size)
 	}
 }
 
-static void expect(const void *expected, uint32 size)
+static void receive(const void *expected, uint32 size, std_bool run_cpu)
 {
 	uint8 data[128];
 	uint32 have = 0U;
@@ -103,7 +104,9 @@ static void expect(const void *expected, uint32 size)
 		long got;
 		int ready;
 
-		tick();
+		if (run_cpu) {
+			tick();
+		}
 		ready = net_wait_readable(client, 2U);
 		if (ready == -NET_ETIMEDOUT) {
 			TEST_CHECK(++waits < 1000U);
@@ -117,7 +120,12 @@ static void expect(const void *expected, uint32 size)
 	TEST_CHECK(memcmp(data, expected, size) == 0);
 }
 
-static void connect_client(void)
+static void expect(const void *expected, uint32 size)
+{
+	receive(expected, size, TRUE);
+}
+
+static void handshake(void)
 {
 	static const uint8 init[] = {
 		0U, 3U, 0U, 3U, 32U, 24U, 0U, 1U,
@@ -125,28 +133,40 @@ static void connect_client(void)
 		0U, 0U, 0U, 7U, 'A', 't', 'h', 'r', 'i', 'l', 'l'
 	};
 
+	receive("RFB 003.008\n", 12U, FALSE);
+	send_data("RFB 003.", 8U);
+	send_data("008\n", 4U);
+	receive("\1\1", 2U, FALSE);
+	send_data("\1", 1U);
+	receive("\0\0\0\0", 4U, FALSE);
+	send_data("\1", 1U);
+	receive(init, sizeof(init), FALSE);
+}
+
+#ifndef _WIN32
+static NetSocket connected_stream(NetSocket *viewer)
+{
+	int sockets[2];
+
+	TEST_CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, sockets) == 0);
+	viewer->h = (uintptr_t)sockets[0];
+	return (NetSocket){ (uintptr_t)sockets[1] };
+}
+#endif
+
+static void connect_client(void)
+{
 #ifndef _WIN32
 	if (address.port == 0U) {
-		int sockets[2];
-
 		screen_vnc_close(screen);
-		TEST_CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, sockets) == 0);
-		client.h = (uintptr_t)sockets[0];
-		screen = screen_vnc_test_open((NetSocket){ (uintptr_t)sockets[1] }, 3U, 3U, input, NULL);
+		screen = screen_vnc_test_open(connected_stream(&client), 3U, 3U, input, NULL);
 		TEST_CHECK(screen != NULL);
 	} else
 #endif
 	{
 		TEST_CHECK(net_tcp_connect(&address, NET_TCP_NODELAY, &client) == NET_OK);
 	}
-	expect("RFB 003.008\n", 12U);
-	send_data("RFB 003.", 8U);
-	send_data("008\n", 4U);
-	expect("\1\1", 2U);
-	send_data("\1", 1U);
-	expect("\0\0\0\0", 4U);
-	send_data("\1", 1U);
-	expect(init, sizeof(init));
+	handshake();
 }
 
 static void request(uint8 incremental, uint8 x, uint8 y, uint8 width, uint8 height)
@@ -162,6 +182,102 @@ static void rectangle(uint8 x, uint8 y, uint8 width, uint8 height)
 
 	expect(header, sizeof(header));
 }
+
+typedef struct {
+	const char *port;
+	const char *wait;
+} Settings;
+
+static sint32 host_value(void *target, const char *key, const char **value)
+{
+	const Settings *settings = target;
+
+	if (strcmp(key, "DEVICE_CONFIG_SCREEN_VNC_PORT") == 0 && settings->port != NULL) {
+		*value = settings->port;
+		return 0;
+	}
+	if (strcmp(key, "DEVICE_CONFIG_SCREEN_VNC_WAIT") == 0 && settings->wait != NULL) {
+		*value = settings->wait;
+		return 0;
+	}
+	return -1;
+}
+
+static void test_settings(void)
+{
+	static const AthrillDeviceTargetOps ops = { .host_value = host_value };
+	static const char *const invalid[] = { "", "2", "-1", "01", "1x", " 1" };
+	Settings settings = { 0 };
+	uint16 port;
+	std_bool wait;
+
+	TEST_CHECK(screen_vnc_port(&ops, &settings, "/screen", &port, &wait) == 0);
+	TEST_CHECK(port == 0U && !wait);
+	settings.wait = "1";
+	TEST_CHECK(screen_vnc_port(&ops, &settings, "/screen", &port, &wait) != 0);
+	settings.port = "5900";
+	TEST_CHECK(screen_vnc_port(&ops, &settings, "/screen", &port, &wait) == 0);
+	TEST_CHECK(port == 5900U && wait);
+	settings.wait = "0";
+	TEST_CHECK(screen_vnc_port(&ops, &settings, "/screen", &port, &wait) == 0);
+	TEST_CHECK(port == 5900U && !wait);
+	settings.wait = NULL;
+	TEST_CHECK(screen_vnc_port(&ops, &settings, "/screen", &port, &wait) == 0);
+	TEST_CHECK(port == 5900U && !wait);
+	for (size_t i = 0; i < sizeof(invalid) / sizeof(*invalid); i++) {
+		settings.wait = invalid[i];
+		TEST_CHECK(screen_vnc_port(&ops, &settings, "/screen", &port, &wait) != 0);
+	}
+}
+
+#ifndef _WIN32
+typedef struct {
+	NetSocket first;
+	NetSocket retry;
+	ScreenVnc *screen;
+	atomic_int returned;
+} Startup;
+
+static void *open_waiting_screen(void *arg)
+{
+	Startup *startup = arg;
+
+	startup->screen = screen_vnc_test_open_wait(startup->first, startup->retry, 3U, 3U);
+	atomic_store(&startup->returned, 1);
+	return NULL;
+}
+
+static void test_wait(void)
+{
+	Startup startup = { 0 };
+	NetSocket viewer;
+	pthread_t thread;
+
+	startup.first = connected_stream(&client);
+	startup.retry = connected_stream(&viewer);
+	atomic_init(&startup.returned, 0);
+	TEST_CHECK(pthread_create(&thread, NULL, open_waiting_screen, &startup) == 0);
+	receive("RFB 003.008\n", 12U, FALSE);
+	send_data("RFB 003.", 8U);
+	net_close(&client);
+	client = viewer;
+	handshake();
+	send_data("\2\0\0\0", 4U);	/* SetEncodings with no entries */
+	net_sleep_us(50000U);
+	TEST_CHECK(!atomic_load(&startup.returned));
+	request(1U, 0U, 0U, 1U, 1U);
+	for (uint32 i = 0U; i < 1000U && !atomic_load(&startup.returned); i++) {
+		net_sleep_us(1000U);
+	}
+	TEST_CHECK(atomic_load(&startup.returned));
+	TEST_CHECK(pthread_join(thread, NULL) == 0);
+	TEST_CHECK(startup.screen != NULL);
+	screen_vnc_tick(startup.screen, NULL, NULL, NULL);
+	receive("\0\0\0\1\0\0\0\0\0\1\0\1\0\0\0\0\0\0\0\0", 20U, FALSE);
+	net_close(&client);
+	screen_vnc_close(startup.screen);
+}
+#endif
 
 static void test_first_picture(void)
 {
@@ -391,7 +507,7 @@ static void test_slow_viewer(void)
 
 	TEST_CHECK(net_udp_open(NULL, &quiet) == NET_OK);
 	address.port = 0U;
-	screen = screen_vnc_open(&address.port, 2048U, 2048U, NULL, NULL);
+	screen = screen_vnc_open(&address.port, FALSE, 2048U, 2048U, NULL, NULL);
 	if (screen == NULL) {
 		return;				/* told above */
 	}
@@ -419,7 +535,11 @@ static void test_slow_viewer(void)
 int main(void)
 {
 	test_queue();
-	screen = screen_vnc_open(&address.port, 3U, 3U, input, NULL);
+	test_settings();
+#ifndef _WIN32
+	test_wait();
+#endif
+	screen = screen_vnc_open(&address.port, FALSE, 3U, 3U, input, NULL);
 #ifndef _WIN32
 	if ((screen == NULL) && ((net_last_os_error() == EPERM) || (net_last_os_error() == EACCES))) {
 		fprintf(stderr, "test_screen_vnc: TCP unavailable, testing RFB over a local socket pair\n");

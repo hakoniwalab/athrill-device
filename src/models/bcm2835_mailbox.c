@@ -1045,6 +1045,7 @@ static sint32 mailbox_connect(void *instance, const AthrillDeviceConnectArgs *ar
 {
 	Bcm2835Mailbox *m = instance;
 	uint16 port;
+	std_bool wait;
 
 	if (args->resources->get_interrupt(args->context, NULL, 0U, &m->irq) != 0 ||
 	    screen_input_connect(&m->input, m->node, args, m->screen_width, m->screen_height) != 0) {
@@ -1053,7 +1054,7 @@ static sint32 mailbox_connect(void *instance, const AthrillDeviceConnectArgs *ar
 	if (m->framebuffer_memory[1] == 0U) {
 		return 0;
 	}
-	if (screen_vnc_port(m->target_ops, m->target, m->node->path, &port) != 0) {
+	if (screen_vnc_port(m->target_ops, m->target, m->node->path, &port, &wait) != 0) {
 		return -1;
 	}
 	if (port == 0U) {
@@ -1063,7 +1064,7 @@ static sint32 mailbox_connect(void *instance, const AthrillDeviceConnectArgs *ar
 		return -1;
 	}
 	m->screen_interval = m->target_ops->time_frequency_hz(m->target) / 1000U;
-	m->screen = screen_vnc_open(&port, m->screen_width, m->screen_height,
+	m->screen = screen_vnc_open(&port, wait, m->screen_width, m->screen_height,
 		m->input.ops != NULL ? screen_input_event : NULL, &m->input);
 	return (m->screen != NULL) ? 0 : -1;
 }

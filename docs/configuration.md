@@ -104,6 +104,10 @@ Any local user who can connect can see the screen. The server uses RFB 3.8,
 security type None and Raw encoding. The default is 32 bits per pixel. The
 viewer can request 8, 16 or 32 bits with true colour and either byte order.
 
+Set `DEVICE_CONFIG_SCREEN_VNC_WAIT` to 1 with a port to pause startup until
+a viewer finishes the handshake and requests its first picture. The default
+is 0 (start immediately), and later disconnects leave the machine running.
+
 The CPU copies the picture only for a pending request, at most 20 times per
 host second. Incremental updates send changed rows. The CPU applies input
 during ticks and releases the viewer's held keys and buttons on disconnect.
@@ -131,11 +135,12 @@ configuration reader, which splits commas and colons and reads bare numbers
 as integers. For example, set these shell variables before starting Athrill.
 
 ```sh
-export PORT=5900 SCALE=4 BUTTONS=3500:centre:down,3650:centre:up
+export PORT=5900 WAIT=1 SCALE=4 BUTTONS=3500:centre:down,3650:centre:up
 ```
 
 ```text
 DEVICE_CONFIG_SCREEN_VNC_PORT {PORT}
+DEVICE_CONFIG_SCREEN_VNC_WAIT {WAIT}
 DEVICE_CONFIG_SCREEN_SCALE {SCALE}
 DEVICE_CONFIG_BUTTON_EVENTS {BUTTONS}
 ```

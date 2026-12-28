@@ -57,8 +57,12 @@ struct ScreenVnc {
 	uint64 next_frame;		/* host time, CPU thread only */
 	atomic_int wanted;
 	pthread_mutex_t mutex;
+	std_bool first_request;
 	Picture back;
 	std_bool ready;
+#if defined(ATHRILL_DEVICE_NET_TESTING) && !defined(_WIN32)
+	NetSocket retry;
+#endif
 };
 
 typedef struct {
@@ -243,6 +247,7 @@ static std_bool request_update(Client *c, const uint8 *p)
 	}
 	c->request = r;
 	pthread_mutex_lock(&s->mutex);
+	s->first_request = TRUE;
 	if (!s->ready) {
 		atomic_store(&s->wanted, 1);
 	}
@@ -529,8 +534,7 @@ static void *server_thread(void *arg)
 	return NULL;
 }
 
-static ScreenVnc *start_server(NetSocket socket, void *(*thread)(void *), uint32 width, uint32 height,
-			       ScreenInput input, void *context)
+static ScreenVnc *create_server(NetSocket socket, uint32 width, uint32 height, ScreenInput input, void *context)
 {
 	ScreenVnc *s;
 
@@ -545,6 +549,9 @@ static ScreenVnc *start_server(NetSocket socket, void *(*thread)(void *), uint32
 		return NULL;
 	}
 	s->listener = socket;
+#if defined(ATHRILL_DEVICE_NET_TESTING) && !defined(_WIN32)
+	s->retry = net_socket_invalid();
+#endif
 	s->width = width;
 	s->height = height;
 	s->input = input;
@@ -556,6 +563,14 @@ static ScreenVnc *start_server(NetSocket socket, void *(*thread)(void *), uint32
 		free(s);
 		return NULL;
 	}
+	return s;
+}
+
+static ScreenVnc *start_server(ScreenVnc *s, void *(*thread)(void *))
+{
+	if (s == NULL) {
+		return NULL;
+	}
 	if (pthread_create(&s->thread, NULL, thread, s) != 0) {
 		pthread_mutex_destroy(&s->mutex);
 		net_close(&s->listener);
@@ -565,30 +580,55 @@ static ScreenVnc *start_server(NetSocket socket, void *(*thread)(void *), uint32
 	return s;
 }
 
-sint32 screen_vnc_port(const AthrillDeviceTargetOps *ops, void *target, const char *path, uint16 *port)
+static void wait_for_viewer(ScreenVnc *s)
 {
-	const char *key = "DEVICE_CONFIG_SCREEN_VNC_PORT";
+	pthread_mutex_lock(&s->mutex);
+	while (!s->first_request) {
+		pthread_mutex_unlock(&s->mutex);
+		net_sleep_us(10000U);
+		pthread_mutex_lock(&s->mutex);
+	}
+	pthread_mutex_unlock(&s->mutex);
+}
+
+sint32 screen_vnc_port(const AthrillDeviceTargetOps *ops, void *target, const char *path, uint16 *port, std_bool *wait)
+{
+	const char *port_key = "DEVICE_CONFIG_SCREEN_VNC_PORT";
+	const char *wait_key = "DEVICE_CONFIG_SCREEN_VNC_WAIT";
 	const char *text = NULL;
-	char *end;
-	unsigned long number;
 
 	*port = 0;
-	if (ops->host_value == NULL || ops->host_value(target, key, &text) != 0) {
+	*wait = FALSE;
+	if (ops->host_value == NULL) {
 		return 0;
 	}
-	if (text == NULL) {
+	if (ops->host_value(target, port_key, &text) == 0) {
+		char *end;
+		unsigned long number = strtoul(text ? text : "", &end, 10);
+
+		if (!text || *text < '0' || *text > '9' || *end != '\0' || number == 0U || number > 65535U) {
+			fprintf(stderr, "%s: %s is not a port\n", path, port_key);
+			return -1;
+		}
+		*port = (uint16)number;
+	}
+	text = NULL;
+	if (ops->host_value(target, wait_key, &text) != 0) {
+		return 0;
+	}
+	if (!text || (strcmp(text, "0") != 0 && strcmp(text, "1") != 0)) {
+		fprintf(stderr, "%s: %s must be 0 or 1\n", path, wait_key);
 		return -1;
 	}
-	number = strtoul(text, &end, 10);
-	if (*text < '0' || *text > '9' || *end != '\0' || number == 0U || number > 65535U) {
-		fprintf(stderr, "%s: %s is not a port\n", path, key);
+	*wait = text[0] == '1';
+	if (*wait && *port == 0U) {
+		fprintf(stderr, "%s: %s requires %s\n", path, wait_key, port_key);
 		return -1;
 	}
-	*port = (uint16)number;
 	return 0;
 }
 
-ScreenVnc *screen_vnc_open(uint16 *port, uint32 width, uint32 height, ScreenInput input, void *context)
+ScreenVnc *screen_vnc_open(uint16 *port, std_bool wait, uint32 width, uint32 height, ScreenInput input, void *context)
 {
 	NetAddr address = { NET_LOOPBACK, *port };
 	NetSocket listener;
@@ -603,10 +643,16 @@ ScreenVnc *screen_vnc_open(uint16 *port, uint32 width, uint32 height, ScreenInpu
 		fprintf(stderr, "VNC: cannot listen on 127.0.0.1:%u (%s, OS error %d)\n", *port, net_strerror(error), net_last_os_error());
 		return NULL;
 	}
-	s = start_server(listener, server_thread, width, height, input, context);
+	s = create_server(listener, width, height, input, context);
+	s = start_server(s, server_thread);
 	if (s != NULL) {
 		*port = address.port;
-		fprintf(stderr, "VNC: listening on 127.0.0.1:%u\n", *port);
+		if (wait) {
+			fprintf(stderr, "VNC: waiting for a viewer on 127.0.0.1:%u\n", *port);
+			wait_for_viewer(s);
+		} else {
+			fprintf(stderr, "VNC: listening on 127.0.0.1:%u\n", *port);
+		}
 	}
 	return s;
 }
@@ -621,12 +667,33 @@ static void *test_thread(void *arg)
 	s->listener = net_socket_invalid();
 	serve(&client);
 	disconnect(&client);
+	if (net_socket_valid(s->retry)) {
+		client = (Client){ .screen = s, .socket = s->retry };
+		serve(&client);
+		disconnect(&client);
+	}
 	return NULL;
 }
 
 ScreenVnc *screen_vnc_test_open(NetSocket socket, uint32 width, uint32 height, ScreenInput input, void *context)
 {
-	return start_server(socket, test_thread, width, height, input, context);
+	return start_server(create_server(socket, width, height, input, context), test_thread);
+}
+
+ScreenVnc *screen_vnc_test_open_wait(NetSocket first, NetSocket retry, uint32 width, uint32 height)
+{
+	ScreenVnc *s = create_server(first, width, height, NULL, NULL);
+
+	if (s != NULL) {
+		s->retry = retry;
+		s = start_server(s, test_thread);
+	}
+	if (s == NULL) {
+		net_close(&retry);
+		return NULL;
+	}
+	wait_for_viewer(s);
+	return s;
 }
 #endif
 
