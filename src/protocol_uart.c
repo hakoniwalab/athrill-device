@@ -11,6 +11,7 @@ struct AthrillUartProtocol {
 	void *receive_context[2];
 	uint64 ready_time[2];
 	uint64 frame_ticks;
+	AthrillUartTiming timing;
 	std_bool open;
 };
 
@@ -64,6 +65,7 @@ sint32 athrill_uart_protocol_create(AthrillChannel *channel,
 	created->receive_context[ATHRILL_CHANNEL_TO_CHILD] = child_context;
 	created->receive_context[ATHRILL_CHANNEL_TO_OWNER] = owner_context;
 	created->frame_ticks = frame_ticks;
+	created->timing = *timing;
 	*protocol = created;
 	return 0;
 }
@@ -138,6 +140,20 @@ sint32 athrill_uart_send_from_child(AthrillUartProtocol *protocol, uint8 data,
 {
 	return send(protocol, ATHRILL_CHANNEL_TO_OWNER, data, requested_time,
 		completion_time);
+}
+
+sint32 athrill_uart_set_baud(AthrillUartProtocol *protocol, uint32 baud)
+{
+	if (!protocol) {
+		return -1;
+	}
+	AthrillUartTiming timing = protocol->timing;
+	timing.baud = baud;
+	if (calculate_frame_ticks(&timing, &protocol->frame_ticks)) {
+		return -1;
+	}
+	protocol->timing = timing;
+	return 0;
 }
 
 uint64 athrill_uart_frame_ticks(const AthrillUartProtocol *protocol)

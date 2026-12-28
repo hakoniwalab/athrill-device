@@ -41,6 +41,26 @@
       "uart_controllers_with_dmas": 0
     },
     {
+      "board": "lego-ev3/ev3.dtb",
+      "chip_compatibles": {},
+      "chip_nodes": 0,
+      "dma_controllers": 2,
+      "dma_references": 12,
+      "dt_boards": 1,
+      "dt_irq_nodes": 26,
+      "dt_mmio_nodes": 30,
+      "dt_negative_nodes": 1,
+      "dt_nodes": 45,
+      "gpio_chip_selects": 1,
+      "gpio_interrupt_consumers": 0,
+      "pwm_entries": 0,
+      "pwm_maps": 0,
+      "sd_cards": 1,
+      "uart_children": 2,
+      "uart_controllers": 3,
+      "uart_controllers_with_dmas": 3
+    },
+    {
       "board": "nucleo-f767zi/nucleo-f767zi.dtb",
       "chip_compatibles": {},
       "chip_nodes": 0,
@@ -1030,6 +1050,1885 @@
       "node_path": "/",
       "source_file": "tests/gen/test_gen_erbium__erbium.c",
       "test_spec_id": "ADV-DT-005.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "child_count": 1,
+        "reg": [
+          3
+        ]
+      },
+      "item_id": "ADV-SPI-002",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__spi@1c41000__ADV-SPI-002.T1",
+      "node_path": "/soc/spi@1c41000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-SPI-002.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "cs_gpio": null,
+        "reg": 3
+      },
+      "item_id": "ADV-SPI-001",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__spi@1c41000__adc@3__ADV-SPI-001.T1",
+      "node_path": "/soc/spi@1c41000/adc@3",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-SPI-001.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "dma-names": [
+          "rx",
+          "tx"
+        ],
+        "dmas": [
+          {
+            "cells": [
+              14
+            ],
+            "provider_compatible": "ti,edma3-tpcc",
+            "provider_path": "/soc/dma-controller@1c00000"
+          },
+          {
+            "cells": [
+              15
+            ],
+            "provider_compatible": "ti,edma3-tpcc",
+            "provider_path": "/soc/dma-controller@1c00000"
+          }
+        ]
+      },
+      "item_id": "ADV-SPI-006",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__spi@1c41000__ADV-SPI-006.T1",
+      "node_path": "/soc/spi@1c41000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-SPI-006.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "child_count": 1,
+        "reg": [
+          0
+        ]
+      },
+      "item_id": "ADV-SPI-002",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__spi@1f0e000__ADV-SPI-002.T1",
+      "node_path": "/soc/spi@1f0e000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-SPI-002.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "cs_gpio": {
+          "cells": [
+            44,
+            1
+          ],
+          "provider_compatible": "ti,dm6441-gpio",
+          "provider_path": "/soc/gpio@1e26000"
+        },
+        "reg": 0
+      },
+      "item_id": "ADV-SPI-001",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__spi@1f0e000__display@0__ADV-SPI-001.T1",
+      "node_path": "/soc/spi@1f0e000/display@0",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-SPI-001.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "dma-names": [
+          "rx",
+          "tx"
+        ],
+        "dmas": [
+          {
+            "cells": [
+              18
+            ],
+            "provider_compatible": "ti,edma3-tpcc",
+            "provider_path": "/soc/dma-controller@1c00000"
+          },
+          {
+            "cells": [
+              19
+            ],
+            "provider_compatible": "ti,edma3-tpcc",
+            "provider_path": "/soc/dma-controller@1c00000"
+          }
+        ]
+      },
+      "item_id": "ADV-SPI-006",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__spi@1f0e000__ADV-SPI-006.T1",
+      "node_path": "/soc/spi@1f0e000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-SPI-006.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "child_count": 1,
+        "children": [
+          "/soc/serial@1c42000/sensor-2"
+        ]
+      },
+      "item_id": "ADV-UART-002",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__serial@1c42000__ADV-UART-002.T1",
+      "node_path": "/soc/serial@1c42000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-UART-002.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "controller": "/soc/serial@1c42000"
+      },
+      "item_id": "ADV-UART-001",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__serial@1c42000__sensor-2__ADV-UART-001.T1",
+      "node_path": "/soc/serial@1c42000/sensor-2",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-UART-001.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "dma-names": [
+          "rx",
+          "tx"
+        ],
+        "dmas": [
+          {
+            "cells": [
+              8
+            ],
+            "provider_compatible": "ti,edma3-tpcc",
+            "provider_path": "/soc/dma-controller@1c00000"
+          },
+          {
+            "cells": [
+              9
+            ],
+            "provider_compatible": "ti,edma3-tpcc",
+            "provider_path": "/soc/dma-controller@1c00000"
+          }
+        ]
+      },
+      "item_id": "ADV-UART-006",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__serial@1c42000__ADV-UART-006.T1",
+      "node_path": "/soc/serial@1c42000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-UART-006.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "child_count": 1,
+        "children": [
+          "/soc/serial@1d0c000/sensor-1"
+        ]
+      },
+      "item_id": "ADV-UART-002",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__serial@1d0c000__ADV-UART-002.T1",
+      "node_path": "/soc/serial@1d0c000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-UART-002.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "controller": "/soc/serial@1d0c000"
+      },
+      "item_id": "ADV-UART-001",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__serial@1d0c000__sensor-1__ADV-UART-001.T1",
+      "node_path": "/soc/serial@1d0c000/sensor-1",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-UART-001.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "dma-names": [
+          "rx",
+          "tx"
+        ],
+        "dmas": [
+          {
+            "cells": [
+              12
+            ],
+            "provider_compatible": "ti,edma3-tpcc",
+            "provider_path": "/soc/dma-controller@1c00000"
+          },
+          {
+            "cells": [
+              13
+            ],
+            "provider_compatible": "ti,edma3-tpcc",
+            "provider_path": "/soc/dma-controller@1c00000"
+          }
+        ]
+      },
+      "item_id": "ADV-UART-006",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__serial@1d0c000__ADV-UART-006.T1",
+      "node_path": "/soc/serial@1d0c000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-UART-006.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "child_count": 0,
+        "children": []
+      },
+      "item_id": "ADV-UART-002",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__serial@1d0d000__ADV-UART-002.T1",
+      "node_path": "/soc/serial@1d0d000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-UART-002.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "dma-names": [
+          "rx",
+          "tx"
+        ],
+        "dmas": [
+          {
+            "cells": [
+              30
+            ],
+            "provider_compatible": "ti,edma3-tpcc",
+            "provider_path": "/soc/dma-controller@1c00000"
+          },
+          {
+            "cells": [
+              31
+            ],
+            "provider_compatible": "ti,edma3-tpcc",
+            "provider_path": "/soc/dma-controller@1c00000"
+          }
+        ]
+      },
+      "item_id": "ADV-UART-006",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__serial@1d0d000__ADV-UART-006.T1",
+      "node_path": "/soc/serial@1d0d000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-UART-006.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "mutated_property": "compatible",
+        "negative_dtb": "${ATHRILL_TRACE_BUILD_DIR}/lego_ev3__ev3__unknown-compatible.dtb"
+      },
+      "item_id": "ADV-DT-001",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__cpus__cpu@0__ADV-DT-001.T1",
+      "node_path": "/cpus/cpu@0",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DT-001.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "enabled_compatible_nodes": [
+          "/clock-aux",
+          "/clock-sysclk2",
+          "/clock-async3",
+          "/soc",
+          "/soc/power-controller@1c10000",
+          "/soc/power-controller@1e27000",
+          "/soc/clock-controller@1c11000",
+          "/soc/clock-controller@1e1a000",
+          "/soc/syscon@1c14000",
+          "/soc/syscon@1e2c000",
+          "/soc/timer@1c20000",
+          "/soc/timer@1c21000",
+          "/soc/timer@1f0c000",
+          "/soc/timer@1f0d000",
+          "/soc/serial@1c42000",
+          "/soc/serial@1c42000/sensor-2",
+          "/soc/serial@1d0c000",
+          "/soc/serial@1d0c000/sensor-1",
+          "/soc/serial@1d0d000",
+          "/soc/gpio@1e26000",
+          "/soc/dma-controller@1c00000",
+          "/soc/dma-controller@1e30000",
+          "/soc/dma-transfer@1c08000",
+          "/soc/dma-transfer@1c08400",
+          "/soc/dma-transfer@1e38000",
+          "/soc/spi@1c41000",
+          "/soc/spi@1c41000/adc@3",
+          "/soc/spi@1f0e000",
+          "/soc/spi@1f0e000/display@0",
+          "/soc/mmc@1c40000",
+          "/soc/mmc@1c40000/sd-card",
+          "/soc/audio@1d00000",
+          "/soc/audio@1d00000/sensor-3",
+          "/soc/audio@1d00000/sensor-4",
+          "/soc/usb@1e00000",
+          "/soc/pruss@1c30000",
+          "/soc/pwm@1f00000",
+          "/soc/pwm@1f02000",
+          "/soc/capture@1f06000",
+          "/soc/capture@1f07000",
+          "/soc/capture@1f08000",
+          "/beeper",
+          "/ev3-body",
+          "/ev3-ports",
+          "/gpio-keys"
+        ]
+      },
+      "item_id": "ADV-DT-002",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__root__ADV-DT-002.T1",
+      "node_path": "/",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DT-002.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 29425664,
+            "size": 4096
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__power-controller@1c10000__ADV-DT-003.T1",
+      "node_path": "/soc/power-controller@1c10000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 31617024,
+            "size": 4096
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__power-controller@1e27000__ADV-DT-003.T1",
+      "node_path": "/soc/power-controller@1e27000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 29429760,
+            "size": 4096
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__clock-controller@1c11000__ADV-DT-003.T1",
+      "node_path": "/soc/clock-controller@1c11000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 31563776,
+            "size": 4096
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__clock-controller@1e1a000__ADV-DT-003.T1",
+      "node_path": "/soc/clock-controller@1e1a000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 29442048,
+            "size": 4096
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__syscon@1c14000__ADV-DT-003.T1",
+      "node_path": "/soc/syscon@1c14000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 31637504,
+            "size": 4096
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__syscon@1e2c000__ADV-DT-003.T1",
+      "node_path": "/soc/syscon@1e2c000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 29491200,
+            "size": 4096
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__timer@1c20000__ADV-DT-003.T1",
+      "node_path": "/soc/timer@1c20000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 29495296,
+            "size": 4096
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__timer@1c21000__ADV-DT-003.T1",
+      "node_path": "/soc/timer@1c21000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 32555008,
+            "size": 4096
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__timer@1f0c000__ADV-DT-003.T1",
+      "node_path": "/soc/timer@1f0c000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 32559104,
+            "size": 4096
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__timer@1f0d000__ADV-DT-003.T1",
+      "node_path": "/soc/timer@1f0d000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 29630464,
+            "size": 4096
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__serial@1c42000__ADV-DT-003.T1",
+      "node_path": "/soc/serial@1c42000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 30457856,
+            "size": 4096
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__serial@1d0c000__ADV-DT-003.T1",
+      "node_path": "/soc/serial@1d0c000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 30461952,
+            "size": 4096
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__serial@1d0d000__ADV-DT-003.T1",
+      "node_path": "/soc/serial@1d0d000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 31612928,
+            "size": 4096
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__gpio@1e26000__ADV-DT-003.T1",
+      "node_path": "/soc/gpio@1e26000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 29360128,
+            "size": 32768
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__dma-controller@1c00000__ADV-DT-003.T1",
+      "node_path": "/soc/dma-controller@1c00000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 31653888,
+            "size": 32768
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__dma-controller@1e30000__ADV-DT-003.T1",
+      "node_path": "/soc/dma-controller@1e30000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 29392896,
+            "size": 1024
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__dma-transfer@1c08000__ADV-DT-003.T1",
+      "node_path": "/soc/dma-transfer@1c08000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 29393920,
+            "size": 1024
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__dma-transfer@1c08400__ADV-DT-003.T1",
+      "node_path": "/soc/dma-transfer@1c08400",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 31686656,
+            "size": 1024
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__dma-transfer@1e38000__ADV-DT-003.T1",
+      "node_path": "/soc/dma-transfer@1e38000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 29626368,
+            "size": 4096
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__spi@1c41000__ADV-DT-003.T1",
+      "node_path": "/soc/spi@1c41000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 32563200,
+            "size": 4096
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__spi@1f0e000__ADV-DT-003.T1",
+      "node_path": "/soc/spi@1f0e000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 29622272,
+            "size": 4096
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__mmc@1c40000__ADV-DT-003.T1",
+      "node_path": "/soc/mmc@1c40000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 30408704,
+            "size": 12288
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__audio@1d00000__ADV-DT-003.T1",
+      "node_path": "/soc/audio@1d00000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 31457280,
+            "size": 65536
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__usb@1e00000__ADV-DT-003.T1",
+      "node_path": "/soc/usb@1e00000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 29556736,
+            "size": 65536
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__pruss@1c30000__ADV-DT-003.T1",
+      "node_path": "/soc/pruss@1c30000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 32505856,
+            "size": 8192
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__pwm@1f00000__ADV-DT-003.T1",
+      "node_path": "/soc/pwm@1f00000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 32514048,
+            "size": 8192
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__pwm@1f02000__ADV-DT-003.T1",
+      "node_path": "/soc/pwm@1f02000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 32530432,
+            "size": 4096
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__capture@1f06000__ADV-DT-003.T1",
+      "node_path": "/soc/capture@1f06000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 32534528,
+            "size": 4096
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__capture@1f07000__ADV-DT-003.T1",
+      "node_path": "/soc/capture@1f07000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 32538624,
+            "size": 4096
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__capture@1f08000__ADV-DT-003.T1",
+      "node_path": "/soc/capture@1f08000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              18
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__power-controller@1c10000__ADV-DT-004.T1",
+      "node_path": "/soc/power-controller@1c10000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              55
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__power-controller@1e27000__ADV-DT-004.T1",
+      "node_path": "/soc/power-controller@1e27000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              21
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          },
+          {
+            "cells": [
+              22
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__timer@1c20000__ADV-DT-004.T1",
+      "node_path": "/soc/timer@1c20000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              23
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          },
+          {
+            "cells": [
+              24
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__timer@1c21000__ADV-DT-004.T1",
+      "node_path": "/soc/timer@1c21000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              68
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          },
+          {
+            "cells": [
+              74
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          },
+          {
+            "cells": [
+              75
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          },
+          {
+            "cells": [
+              76
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          },
+          {
+            "cells": [
+              77
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          },
+          {
+            "cells": [
+              78
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          },
+          {
+            "cells": [
+              79
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          },
+          {
+            "cells": [
+              80
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          },
+          {
+            "cells": [
+              81
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__timer@1f0c000__ADV-DT-004.T1",
+      "node_path": "/soc/timer@1f0c000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              96
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          },
+          {
+            "cells": [
+              82
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          },
+          {
+            "cells": [
+              83
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          },
+          {
+            "cells": [
+              84
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          },
+          {
+            "cells": [
+              85
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          },
+          {
+            "cells": [
+              86
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          },
+          {
+            "cells": [
+              87
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          },
+          {
+            "cells": [
+              88
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          },
+          {
+            "cells": [
+              89
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__timer@1f0d000__ADV-DT-004.T1",
+      "node_path": "/soc/timer@1f0d000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              25
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__serial@1c42000__ADV-DT-004.T1",
+      "node_path": "/soc/serial@1c42000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              53
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__serial@1d0c000__ADV-DT-004.T1",
+      "node_path": "/soc/serial@1d0c000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              61
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__serial@1d0d000__ADV-DT-004.T1",
+      "node_path": "/soc/serial@1d0d000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              42
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          },
+          {
+            "cells": [
+              43
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          },
+          {
+            "cells": [
+              44
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          },
+          {
+            "cells": [
+              45
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          },
+          {
+            "cells": [
+              46
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          },
+          {
+            "cells": [
+              47
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          },
+          {
+            "cells": [
+              48
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          },
+          {
+            "cells": [
+              49
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          },
+          {
+            "cells": [
+              50
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__gpio@1e26000__ADV-DT-004.T1",
+      "node_path": "/soc/gpio@1e26000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              11
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          },
+          {
+            "cells": [
+              12
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__dma-controller@1c00000__ADV-DT-004.T1",
+      "node_path": "/soc/dma-controller@1c00000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              93
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          },
+          {
+            "cells": [
+              94
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__dma-controller@1e30000__ADV-DT-004.T1",
+      "node_path": "/soc/dma-controller@1e30000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              13
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__dma-transfer@1c08000__ADV-DT-004.T1",
+      "node_path": "/soc/dma-transfer@1c08000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              32
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__dma-transfer@1c08400__ADV-DT-004.T1",
+      "node_path": "/soc/dma-transfer@1c08400",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              95
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__dma-transfer@1e38000__ADV-DT-004.T1",
+      "node_path": "/soc/dma-transfer@1e38000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              20
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__spi@1c41000__ADV-DT-004.T1",
+      "node_path": "/soc/spi@1c41000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              56
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__spi@1f0e000__ADV-DT-004.T1",
+      "node_path": "/soc/spi@1f0e000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              16
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          },
+          {
+            "cells": [
+              17
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__mmc@1c40000__ADV-DT-004.T1",
+      "node_path": "/soc/mmc@1c40000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              54
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__audio@1d00000__ADV-DT-004.T1",
+      "node_path": "/soc/audio@1d00000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              58
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__usb@1e00000__ADV-DT-004.T1",
+      "node_path": "/soc/usb@1e00000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              3
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          },
+          {
+            "cells": [
+              4
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          },
+          {
+            "cells": [
+              5
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          },
+          {
+            "cells": [
+              6
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          },
+          {
+            "cells": [
+              7
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          },
+          {
+            "cells": [
+              8
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          },
+          {
+            "cells": [
+              9
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          },
+          {
+            "cells": [
+              10
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__pruss@1c30000__ADV-DT-004.T1",
+      "node_path": "/soc/pruss@1c30000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              63
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          },
+          {
+            "cells": [
+              64
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__pwm@1f00000__ADV-DT-004.T1",
+      "node_path": "/soc/pwm@1f00000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              65
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          },
+          {
+            "cells": [
+              66
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__pwm@1f02000__ADV-DT-004.T1",
+      "node_path": "/soc/pwm@1f02000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              69
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__capture@1f06000__ADV-DT-004.T1",
+      "node_path": "/soc/capture@1f06000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              70
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__capture@1f07000__ADV-DT-004.T1",
+      "node_path": "/soc/capture@1f07000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              71
+            ],
+            "provider_path": "/interrupt-controller@fffee000"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__capture@1f08000__ADV-DT-004.T1",
+      "node_path": "/soc/capture@1f08000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "dtb_size": 8916
+      },
+      "item_id": "ADV-DT-005",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__root__ADV-DT-005.T1",
+      "node_path": "/",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DT-005.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "references": [
+          {
+            "consumer_path": "/soc/serial@1c42000",
+            "index": 0,
+            "name": "rx",
+            "provider": {
+              "cells": [
+                8
+              ],
+              "provider_compatible": "ti,edma3-tpcc",
+              "provider_path": "/soc/dma-controller@1c00000"
+            }
+          },
+          {
+            "consumer_path": "/soc/serial@1c42000",
+            "index": 1,
+            "name": "tx",
+            "provider": {
+              "cells": [
+                9
+              ],
+              "provider_compatible": "ti,edma3-tpcc",
+              "provider_path": "/soc/dma-controller@1c00000"
+            }
+          },
+          {
+            "consumer_path": "/soc/serial@1d0c000",
+            "index": 0,
+            "name": "rx",
+            "provider": {
+              "cells": [
+                12
+              ],
+              "provider_compatible": "ti,edma3-tpcc",
+              "provider_path": "/soc/dma-controller@1c00000"
+            }
+          },
+          {
+            "consumer_path": "/soc/serial@1d0c000",
+            "index": 1,
+            "name": "tx",
+            "provider": {
+              "cells": [
+                13
+              ],
+              "provider_compatible": "ti,edma3-tpcc",
+              "provider_path": "/soc/dma-controller@1c00000"
+            }
+          },
+          {
+            "consumer_path": "/soc/serial@1d0d000",
+            "index": 0,
+            "name": "rx",
+            "provider": {
+              "cells": [
+                30
+              ],
+              "provider_compatible": "ti,edma3-tpcc",
+              "provider_path": "/soc/dma-controller@1c00000"
+            }
+          },
+          {
+            "consumer_path": "/soc/serial@1d0d000",
+            "index": 1,
+            "name": "tx",
+            "provider": {
+              "cells": [
+                31
+              ],
+              "provider_compatible": "ti,edma3-tpcc",
+              "provider_path": "/soc/dma-controller@1c00000"
+            }
+          },
+          {
+            "consumer_path": "/soc/spi@1c41000",
+            "index": 0,
+            "name": "rx",
+            "provider": {
+              "cells": [
+                14
+              ],
+              "provider_compatible": "ti,edma3-tpcc",
+              "provider_path": "/soc/dma-controller@1c00000"
+            }
+          },
+          {
+            "consumer_path": "/soc/spi@1c41000",
+            "index": 1,
+            "name": "tx",
+            "provider": {
+              "cells": [
+                15
+              ],
+              "provider_compatible": "ti,edma3-tpcc",
+              "provider_path": "/soc/dma-controller@1c00000"
+            }
+          },
+          {
+            "consumer_path": "/soc/spi@1f0e000",
+            "index": 0,
+            "name": "rx",
+            "provider": {
+              "cells": [
+                18
+              ],
+              "provider_compatible": "ti,edma3-tpcc",
+              "provider_path": "/soc/dma-controller@1c00000"
+            }
+          },
+          {
+            "consumer_path": "/soc/spi@1f0e000",
+            "index": 1,
+            "name": "tx",
+            "provider": {
+              "cells": [
+                19
+              ],
+              "provider_compatible": "ti,edma3-tpcc",
+              "provider_path": "/soc/dma-controller@1c00000"
+            }
+          },
+          {
+            "consumer_path": "/soc/mmc@1c40000",
+            "index": 0,
+            "name": "rx",
+            "provider": {
+              "cells": [
+                16
+              ],
+              "provider_compatible": "ti,edma3-tpcc",
+              "provider_path": "/soc/dma-controller@1c00000"
+            }
+          },
+          {
+            "consumer_path": "/soc/mmc@1c40000",
+            "index": 1,
+            "name": "tx",
+            "provider": {
+              "cells": [
+                17
+              ],
+              "provider_compatible": "ti,edma3-tpcc",
+              "provider_path": "/soc/dma-controller@1c00000"
+            }
+          }
+        ]
+      },
+      "item_id": "ADV-DMA-005",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__dma-controller@1c00000__ADV-DMA-005.T1",
+      "node_path": "/soc/dma-controller@1c00000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DMA-005.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "references": []
+      },
+      "item_id": "ADV-DMA-005",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__dma-controller@1e30000__ADV-DMA-005.T1",
+      "node_path": "/soc/dma-controller@1e30000",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-DMA-005.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "controller": "/soc/mmc@1c40000"
+      },
+      "item_id": "ADV-SD-004",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__mmc@1c40000__sd-card__ADV-SD-004.T1",
+      "node_path": "/soc/mmc@1c40000/sd-card",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-SD-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "lego-ev3/ev3.dtb",
+      "derived_properties": {
+        "chip_select": 0,
+        "controller": "/soc/spi@1f0e000",
+        "cs_gpio": {
+          "cells": [
+            44,
+            1
+          ],
+          "provider_compatible": "ti,dm6441-gpio",
+          "provider_path": "/soc/gpio@1e26000"
+        }
+      },
+      "item_id": "ADV-GPIO-002",
+      "known_defect": null,
+      "name": "lego-ev3__ev3__soc__spi@1f0e000__display@0__ADV-GPIO-002.T1",
+      "node_path": "/soc/spi@1f0e000/display@0",
+      "source_file": "tests/gen/test_gen_lego_ev3__ev3.c",
+      "test_spec_id": "ADV-GPIO-002.T1",
       "will_fail": false
     },
     {

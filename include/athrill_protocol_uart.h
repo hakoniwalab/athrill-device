@@ -33,6 +33,10 @@ sint32 athrill_uart_send_to_child(AthrillUartProtocol *protocol, uint8 data,
 	uint64 requested_time, uint64 *completion_time);
 sint32 athrill_uart_send_from_child(AthrillUartProtocol *protocol, uint8 data,
 	uint64 requested_time, uint64 *completion_time);
+/* Apply a new rate to subsequent characters, preserving queued frames. */
+sint32 athrill_uart_set_baud(AthrillUartProtocol *protocol, uint32 baud);
+/* A native serial peer passes its connect resource context. */
+sint32 athrill_uart_peer_set_baud(void *context, uint32 baud);
 uint64 athrill_uart_frame_ticks(const AthrillUartProtocol *protocol);
 
 #ifdef __cplusplus

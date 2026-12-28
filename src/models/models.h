@@ -55,6 +55,22 @@ extern const AthrillDeviceModelOps athrill_device_stm32_dma_model;
 extern const AthrillDeviceModelOps athrill_device_stm32_sdmmc_model;
 extern const AthrillDeviceModelOps athrill_device_sdcard_model;
 extern const AthrillDeviceModelOps athrill_device_register_block_model;
+extern const AthrillDeviceModelOps athrill_device_am1808_timer_model;
+extern const AthrillDeviceModelOps athrill_device_am1808_uart_model;
+extern const AthrillDeviceModelOps athrill_device_am1808_gpio_model;
+sint32 am1808_gpio_watch(void *instance, uint32 pin,
+	void (*changed)(void *, std_bool, std_bool), void *listener);
+extern const AthrillDeviceModelOps athrill_device_am1808_control_model;
+extern const AthrillDeviceModelOps athrill_device_am1808_ehrpwm_model;
+extern const AthrillDeviceModelOps athrill_device_am1808_ecap_model;
+int am1808_pwm_bind(void *instance, void *syscfg);
+extern const AthrillDeviceModelOps athrill_device_am1808_edma_model;
+extern const AthrillDeviceModelOps athrill_device_am1808_pruss_model;
+extern const AthrillDeviceModelOps athrill_device_am1808_mcasp_model;
+extern const AthrillDeviceModelOps athrill_device_am1808_spi_model;
+extern const AthrillDeviceModelOps athrill_device_am1808_mmc_model;
+extern const AthrillDeviceModelOps athrill_device_st7586s_model;
+void st7586s_finish(void *instance);
 extern const AthrillDeviceModelOps athrill_device_riscv_mtimer_model;
 extern const AthrillDeviceModelOps athrill_device_test_watchdog_model;
 extern const AthrillDeviceModelOps athrill_device_stm32_iwdg_model;
@@ -82,9 +98,15 @@ extern const AthrillDeviceModelOps athrill_device_mcp2515_model;
 extern const AthrillDeviceModelOps athrill_device_w5500_model;
 extern const AthrillDeviceModelOps athrill_device_raspimouse_pulse_counter_model;
 extern const AthrillDeviceModelOps athrill_device_mcp3204_model;
+extern const AthrillDeviceModelOps athrill_device_ads7957_model;
+extern const AthrillDeviceModelOps athrill_device_ev3_ports_model;
+extern const AthrillDeviceModelOps athrill_device_ev3_input_model;
+extern const AthrillDeviceModelOps athrill_device_ev3_uart_sensor_model;
 extern const AthrillDeviceModelOps athrill_device_raspimouse_light_sensors_model;
 extern const AthrillDeviceModelOps athrill_device_bench_sensor_model;
 extern const AthrillDeviceModelOps athrill_device_gpio_high_model;
+extern const AthrillDeviceModelOps athrill_device_gpio_keys_model;
+const AthrillDeviceNode *athrill_device_next_child(const AthrillDeviceNode *parent, uint32 *cursor);
 extern const AthrillDeviceModelOps athrill_device_esc_fault_bypass_model;
 extern const AthrillDeviceModelOps athrill_device_dshot_esc_model;
 extern const AthrillDeviceModelOps athrill_device_esc_fault_schedule_model;
@@ -95,6 +117,8 @@ extern const AthrillDeviceModelOps athrill_device_stm32h7_spi_model;
 extern const AthrillDeviceModelOps athrill_device_stm32_uart_model;
 extern const AthrillDeviceModelOps athrill_device_stm32_tim_model;
 extern const AthrillDeviceModelOps athrill_device_pwm_actuator_model;
+extern const AthrillDeviceModelOps athrill_device_pwm_beeper_model;
+void pwm_beeper_finish(void *instance);
 
 static inline sint32 athrill_device_connect_value_source(
 	const AthrillDeviceNode *node, const AthrillDeviceConnectArgs *args,

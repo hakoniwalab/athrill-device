@@ -1025,12 +1025,10 @@ static sint32 mailbox_create(const AthrillDeviceCreateArgs *args, void **instanc
 		free(m);
 		return -1;
 	}
-	if ((read_board(m) != 0) || (pthread_mutex_init(&m->input.mutex, NULL) != 0)) {
+	if ((read_board(m) != 0) || (screen_input_init(&m->input) != 0)) {
 		free(m);
 		return -1;
 	}
-	atomic_init(&m->input.pending, 0);
-	atomic_init(&m->input.ends, 0);
 	*instance = m;
 	return 0;
 }
@@ -1039,61 +1037,28 @@ static void mailbox_destroy(void *instance)
 {
 	Bcm2835Mailbox *m = instance;
 
-	atomic_store(&m->input.ends, 1);
-	screen_vnc_close(m->screen);
-	pthread_mutex_destroy(&m->input.mutex);
+	screen_input_close(&m->input, m->screen);
 	free(m);
-}
-
-static sint32 connect_input(Bcm2835Mailbox *m, const AthrillDeviceConnectArgs *args)
-{
-	const char *name = "athrill,screen-input";
-	const AthrillDeviceResourceOps *resources = args->resources;
-	const AthrillDeviceNode *node = m->node;
-	const void *property;
-	uint32 size;
-
-	if ((node->ops->get_property == NULL) ||
-	    (node->ops->get_property(node->context, name, &property, &size) != 0)) {
-		return 0;
-	}
-	if ((resources->struct_size < offsetof(AthrillDeviceResourceOps, get_input) + sizeof(resources->get_input)) ||
-	    (resources->get_input == NULL) ||
-	    (resources->get_input(args->context, name, &m->input.ops, &m->input.instance) != 0)) {
-		fprintf(stderr, "%s: %s needs an input provider\n", node->path, name);
-		return -1;
-	}
-	m->input.width = m->screen_width;
-	m->input.height = m->screen_height;
-	return 0;
 }
 
 static sint32 mailbox_connect(void *instance, const AthrillDeviceConnectArgs *args)
 {
 	Bcm2835Mailbox *m = instance;
-	const char *key = "DEVICE_CONFIG_SCREEN_VNC_PORT";
-	const char *text = NULL;
-	char *end;
-	unsigned long number;
 	uint16 port;
 
-	if ((args->resources->get_interrupt(args->context, NULL, 0U, &m->irq) != 0) ||
-	    (connect_input(m, args) != 0)) {
+	if (args->resources->get_interrupt(args->context, NULL, 0U, &m->irq) != 0 ||
+	    screen_input_connect(&m->input, m->node, args, m->screen_width, m->screen_height) != 0) {
 		return -1;
 	}
-	if ((m->framebuffer_memory[1] == 0U) || (m->target_ops->host_value == NULL) ||
-	    (m->target_ops->host_value(m->target, key, &text) != 0)) {
+	if (m->framebuffer_memory[1] == 0U) {
 		return 0;
 	}
-	if (text == NULL) {
+	if (screen_vnc_port(m->target_ops, m->target, m->node->path, &port) != 0) {
 		return -1;
 	}
-	number = strtoul(text, &end, 10);
-	if ((*text < '0') || (*text > '9') || (*end != '\0') || (number == 0U) || (number > 65535U)) {
-		fprintf(stderr, "%s: %s is not a port\n", m->node->path, key);
-		return -1;
+	if (port == 0U) {
+		return 0;
 	}
-	port = (uint16)number;
 	if (m->target_ops->time_frequency_hz == NULL) {
 		return -1;
 	}

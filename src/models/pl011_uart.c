@@ -731,18 +731,6 @@ static void pl011_destroy(void *instance)
 	free(u);
 }
 
-/* The rate of UARTCLK, from the Devicetree; 0 when it does not tell */
-static uint64 uart_clock(const AthrillDeviceNode *node, const AthrillDeviceConnectArgs *args)
-{
-	uint32 of_node;
-	uint64 of_clock;
-
-	if ((node->ops->get_u32 != NULL) && (node->ops->get_u32(node->context, "clock-frequency", 0U, &of_node) == 0)) {
-		return of_node;
-	}
-	return (args->resources->get_fixed_clock(args->context, 0U, &of_clock) == 0) ? of_clock : 0U;
-}
-
 /* The bus of athrill,bus, when there is one; -1 when it cannot be used. */
 static sint32 connect_bus(Pl011 *u, const AthrillDeviceConnectArgs *args)
 {
@@ -934,5 +922,5 @@ const AthrillDeviceModelOps athrill_device_pl011_uart_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "pl011-uart", "1", NULL,
 	pl011_create, pl011_destroy, &pl011_mmio, NULL, NULL, NULL,
-	pl011_connect, pl011_reset, pl011_tick
+	pl011_connect, pl011_reset, pl011_tick, NULL, NULL
 };

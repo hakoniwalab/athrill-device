@@ -7,6 +7,11 @@
 #include "bus_ports.h"
 #include "libfdt.h"
 #include "models/models.h"
+#include "models/am1808_serial.h"
+#include "athrill_protocol_uart.h"
+#if defined(ATHRILL_DEVICE_NET_TESTING) && !defined(_WIN32)
+#include "models/screen_vnc.h"
+#endif
 #include "models/stm32_uart_tcp.h"
 #include "models/stm32_uart_udp.h"
 #include "sha256.h"
@@ -89,6 +94,7 @@ struct NodeRecord {
 	/* a native UART controller: the receiver of its children's bytes */
 	sint32 (*uart_receive)(void *instance, uint8 data);
 	void *uart_receive_instance;
+	/* An optional line sharing a native UART's console. */
 	/* ABI 1.14: the DMA provider model of a node with #dma-cells */
 	const AthrillDeviceDmaProviderOps *dma_provider;
 	void *dma_provider_instance;
@@ -110,6 +116,8 @@ struct NodeRecord {
 	void *sample_period_instance;
 	/* ABI 1.26: the voltages a value source offers */
 	const AthrillDeviceAnalogInputOps *analog_input_ops;
+	const AthrillDeviceEv3InputOps *ev3_input_ops;
+	void *ev3_input_instance;
 	void *analog_input_instance;
 	const AthrillDeviceInputOps *input_ops;
 	void *input_instance;
@@ -459,10 +467,10 @@ static const char *const structural_compatibles[] = {
 	"st,stm32-nv-flash", "soc-nv-flash", "st,stm32-nvm-otp",
 	"fixed-layout", "usb-nop-xceiv", "st,stm32-smbus",
 	/* Zephyr board descriptions without registers of their own: flash
-	 * partitions, LEDs and buttons on GPIOs or PWM, the Arduino header, the
+	 * partitions, LEDs on GPIOs or PWM, the Arduino header, the
 	 * clock sources and PLLs (RCC registers), the ADC's internal channels */
 	"zephyr,mapped-partition", "fixed-partitions", "gpio-leds", "pwm-leds",
-	"gpio-keys", "arduino-header-r3", "st,stm32-hse-clock",
+	"arduino-header-r3", "st,stm32-hse-clock",
 	"st,stm32fx-pll-clock", "st,stm32h7-pll-clock", "st,stm32-vref",
 	"st,stm32-vbat", "st,stm32-temp-cal",
 	/* the nucleo boards (Zephyr's board files) */
@@ -496,6 +504,22 @@ static const char *const register_block_compatibles[] = {
 	"zephyr,entropy", "st,stm32-otgfs", "zephyr,crc",
 	"openhwgroup,erbium-mram-controller"
 };
+/* AM1808 */
+static const char *const am1808_pruss_compatibles[] = { "ti,am1808-pruss" };
+static const char *const am1808_mcasp_compatibles[] = { "ti,am1808-mcasp" };
+static const char *const am1808_timer_compatibles[] = { "ti,da830-timer" };
+static const char *const am1808_uart_compatibles[] = { "ti,da830-uart" };
+static const char *const am1808_gpio_compatibles[] = { "ti,dm6441-gpio" };
+static const char *const am1808_edma_compatibles[] = { "ti,edma3-tpcc" };
+static const char *const am1808_spi_compatibles[] = { "ti,da830-spi" };
+static const char *const am1808_mmc_compatibles[] = { "ti,da830-mmc" };
+static const char *const am1808_ehrpwm_compatibles[] = { "ti,am1808-ehrpwm" };
+static const char *const am1808_ecap_compatibles[] = { "ti,am1808-ecap" };
+static const char *const st7586s_compatibles[] = { "sitronix,st7586s" };
+static const char *const am1808_control_compatibles[] = {
+	"ti,da850-psc0", "ti,da850-psc1", "ti,da850-pll0", "ti,da850-pll1",
+	"ti,da850-syscfg0", "ti,da850-syscfg1"
+};
 /* RISC-V (Erbium) */
 static const char *const riscv_mtimer_compatibles[] = { "riscv,machine-timer" };
 static const char *const test_watchdog_compatibles[] = { "athrill,test-wdog" };
@@ -524,6 +548,13 @@ static const char *const stm32_fdcan_compatibles[] = { "st,stm32h7-fdcan" };
 static const char *const mcp2515_compatibles[] = { "microchip,mcp2515" };
 static const char *const w5500_compatibles[] = { "wiznet,w5500" };
 static const char *const mcp3204_compatibles[] = { "microchip,mcp3204" };
+static const char *const ads7957_compatibles[] = { "ti,ads7957" };
+static const char *const ev3_ports_compatibles[] = { "athrill,ev3-ports" };
+static const char *const ev3_input_compatibles[] = { "athrill,ev3-input" };
+static const char *const ev3_uart_compatibles[] = {
+	"lego,ev3-color-sensor", "lego,ev3-ultrasonic-sensor", "lego,ev3-gyro-sensor",
+	"athrill,ev3-serial-port"
+};
 static const char *const raspimouse_light_sensors_compatibles[] = { "athrill,raspimouse-light-sensors" };
 static const char *const icm20689_compatibles[] = { "invensense,icm20689" };
 static const char *const adis16470_compatibles[] = { "adi,adis16470" };
@@ -539,8 +570,10 @@ static const char *const crsf_receiver_compatibles[] = { "athrill,crsf-receiver"
 static const char *const mavlink_scenario_compatibles[] = { "athrill,mavlink-scenario" };
 static const char *const sdcard_compatibles[] = { "zephyr,sdmmc-disk" };
 static const char *const pwm_actuator_compatibles[] = { "athrill,pwm-actuator-map" };
+static const char *const pwm_beeper_compatibles[] = { "pwm-beeper" };
 static const char *const bench_sensor_compatibles[] = { "athrill,bench-sensor-source" };
 static const char *const esc_fault_bypass_compatibles[] = { "athrill,esc-fault-bypass" };
+static const char *const gpio_keys_compatibles[] = { "gpio-keys" };
 static const char *const gpio_high_compatibles[] = { "athrill,gpio-high" };
 static const char *const dshot_esc_compatibles[] = { "athrill,dshot-esc" };
 static const char *const esc_fault_schedule_compatibles[] = { "athrill,esc-fault-schedule" };
@@ -577,6 +610,18 @@ static const AthrillDeviceModelRegistration builtin_models[] = {
 	{ stm32f7_uart_compatibles, 2U, &athrill_device_stm32_uart_model },
 	{ stm32_sdmmc_compatibles, 1U, &athrill_device_stm32_sdmmc_model },
 	{ register_block_compatibles, sizeof(register_block_compatibles) / sizeof(register_block_compatibles[0]), &athrill_device_register_block_model },
+	{ am1808_pruss_compatibles, 1U, &athrill_device_am1808_pruss_model },
+	{ am1808_mcasp_compatibles, 1U, &athrill_device_am1808_mcasp_model },
+	{ am1808_timer_compatibles, 1U, &athrill_device_am1808_timer_model },
+	{ am1808_uart_compatibles, 1U, &athrill_device_am1808_uart_model },
+	{ am1808_gpio_compatibles, 1U, &athrill_device_am1808_gpio_model },
+	{ am1808_edma_compatibles, 1U, &athrill_device_am1808_edma_model },
+	{ am1808_spi_compatibles, 1U, &athrill_device_am1808_spi_model },
+	{ am1808_mmc_compatibles, 1U, &athrill_device_am1808_mmc_model },
+	{ st7586s_compatibles, 1U, &athrill_device_st7586s_model },
+	{ am1808_control_compatibles, 6U, &athrill_device_am1808_control_model },
+	{ am1808_ehrpwm_compatibles, 1U, &athrill_device_am1808_ehrpwm_model },
+	{ am1808_ecap_compatibles, 1U, &athrill_device_am1808_ecap_model },
 	{ riscv_mtimer_compatibles, 1U, &athrill_device_riscv_mtimer_model },
 	{ test_watchdog_compatibles, 1U, &athrill_device_test_watchdog_model },
 	{ stm32_iwdg_compatibles, 1U, &athrill_device_stm32_iwdg_model },
@@ -603,6 +648,10 @@ static const AthrillDeviceModelRegistration builtin_models[] = {
 	{ mcp2515_compatibles, 1U, &athrill_device_mcp2515_model },
 	{ w5500_compatibles, 1U, &athrill_device_w5500_model },
 	{ mcp3204_compatibles, 1U, &athrill_device_mcp3204_model },
+	{ ads7957_compatibles, 1U, &athrill_device_ads7957_model },
+	{ ev3_ports_compatibles, 1U, &athrill_device_ev3_ports_model },
+	{ ev3_input_compatibles, 1U, &athrill_device_ev3_input_model },
+	{ ev3_uart_compatibles, 4U, &athrill_device_ev3_uart_sensor_model },
 	{ raspimouse_light_sensors_compatibles, 1U, &athrill_device_raspimouse_light_sensors_model },
 	{ adis16470_compatibles, 1U, &athrill_device_adis16470_model },
 	{ icm20689_compatibles, 1U, &athrill_device_icm20689_model },
@@ -618,7 +667,9 @@ static const AthrillDeviceModelRegistration builtin_models[] = {
 	{ mavlink_scenario_compatibles, 1U, &athrill_device_mavlink_scenario_model },
 	{ sdcard_compatibles, 1U, &athrill_device_sdcard_model },
 	{ pwm_actuator_compatibles, 1U, &athrill_device_pwm_actuator_model },
+	{ pwm_beeper_compatibles, 1U, &athrill_device_pwm_beeper_model },
 	{ bench_sensor_compatibles, 1U, &athrill_device_bench_sensor_model },
+	{ gpio_keys_compatibles, 1U, &athrill_device_gpio_keys_model },
 	{ gpio_high_compatibles, 1U, &athrill_device_gpio_high_model },
 	{ esc_fault_bypass_compatibles, 1U, &athrill_device_esc_fault_bypass_model },
 	{ dshot_esc_compatibles, 1U, &athrill_device_dshot_esc_model },
@@ -798,6 +849,21 @@ static const AthrillDeviceNodeOps node_ops = {
 	sizeof(AthrillDeviceNodeOps), node_get_property, node_get_u32,
 	node_get_u64, node_get_string, node_get_reg
 };
+
+const AthrillDeviceNode *athrill_device_next_child(const AthrillDeviceNode *parent, uint32 *cursor)
+{
+	if (parent->ops != &node_ops) {
+		return NULL;
+	}
+	NodeRecord *record = parent->context;
+	while (*cursor < record->runtime->node_count) {
+		NodeRecord *child = &record->runtime->nodes[(*cursor)++];
+		if (child->enabled && child->parent_index == (int)(parent->id - 1U)) {
+			return &child->public_node;
+		}
+	}
+	return NULL;
+}
 
 struct Stm32ExtiFabric **athrill_device_exti_fabrics(const AthrillDeviceNode *node)
 {
@@ -1046,6 +1112,26 @@ static int inventory_nodes(AthrillDeviceRuntime *runtime,
 	return 0;
 }
 
+/* A mailbox without framebuffer memory has no display. */
+static int validate_screens(const AthrillDeviceRuntime *runtime)
+{
+	const char *screen = NULL;
+	for (uint32 i = 0; i < runtime->node_count; i++) {
+		const NodeRecord *node = &runtime->nodes[i];
+		if (node->model != &athrill_device_st7586s_model &&
+		    (node->model != &athrill_device_bcm2835_mailbox_model ||
+		     !fdt_getprop(runtime->dtb, node->offset, "athrill,framebuffer-memory", NULL))) {
+			continue;
+		}
+		if (screen) {
+			fprintf(stderr, "Only one screen per board: %s and %s\n", screen, node->path);
+			return -1;
+		}
+		screen = node->path;
+	}
+	return 0;
+}
+
 /* [ADV-DT-001] reject enabled compatible nodes that have no selected model */
 static int select_models(AthrillDeviceRuntime *runtime,
                          const AthrillDeviceBuildOptions *options)
@@ -1085,6 +1171,14 @@ static int select_models(AthrillDeviceRuntime *runtime,
 				node->provider_name = "target";
 				break;
 			}
+		}
+		const AthrillDeviceTargetOps *ops = runtime->target_ops;
+		if (node->model == NULL && !node->structural &&
+		    ops->struct_size >= offsetof(AthrillDeviceTargetOps, owns_node) + sizeof(ops->owns_node) &&
+		    ops->owns_node != NULL && ops->owns_node(runtime->target, &node->public_node)) {
+			node->structural = TRUE;
+			node->matched = list;
+			node->provider_name = "target";
 		}
 		if (node->model == NULL && !node->structural && node->parent_index < 0) {
 			node->structural = TRUE;
@@ -1270,6 +1364,13 @@ static int decode_specifier(NodeRecord *node, const char *property,
 	while (at < length / 4) {
 		int provider = node_index_by_phandle(runtime, fdt32_to_cpu(cells[at++]));
 		int count;
+		if (fdt32_to_cpu(cells[at - 1]) == 0 && strcmp(property, "io-channels") == 0) {
+			if (current++ == wanted) {
+				memset(spec, 0, sizeof(*spec));
+				return 0;
+			}
+			continue;
+		}
 		if (provider < 0 || !runtime->nodes[provider].enabled) {
 			return -1;
 		}
@@ -1608,10 +1709,14 @@ static sint32 resource_get_pwm(void *context, const char *property,
 		return -1;
 	}
 	provider = &node->runtime->nodes[spec.provider - 1U];
-	if (provider->parent_index < 0) {
-		return -1;
+	/* A controller may own the PWM specifier itself or expose a child. */
+	timer = provider;
+	if (provider->model == NULL || provider->model->pwm == NULL) {
+		if (provider->parent_index < 0) {
+			return -1;
+		}
+		timer = &node->runtime->nodes[provider->parent_index];
 	}
-	timer = &node->runtime->nodes[provider->parent_index];
 	if (!provider->enabled || !timer->enabled || !timer->created ||
 	    timer->model->pwm == NULL) {
 		return -1;
@@ -1808,6 +1913,10 @@ static sint32 resource_get_uart_peripheral(void *context, uint32 index,
 		NodeRecord *child = &node->runtime->nodes[i];
 		if (child->enabled && child->parent_index == (int)node->preorder &&
 		    child->uart_native) {
+			const AthrillDeviceUartLineOps *line = athrill_device_uart_line_ops(child->model->uart);
+			if (line && !line->line_state(child->instance).baud) {
+				continue;
+			}
 			if (current == index) {
 				*ops = child->model->uart;
 				*instance = child->instance;
@@ -1838,12 +1947,25 @@ static sint32 resource_uart_send(void *context, uint8 data)
 	NodeRecord *parent;
 	if (node->uart_native && node->parent_index >= 0) {
 		parent = &node->runtime->nodes[node->parent_index];
+		if (parent->model == &athrill_device_am1808_mcasp_model) {
+			return node->uart_receive(node->uart_receive_instance, data);
+		}
 		return parent->uart_receive != NULL ?
 			parent->uart_receive(parent->uart_receive_instance, data) : -1;
 	}
 	return node->runtime->target_ops->uart_send_from_node != NULL ?
 		node->runtime->target_ops->uart_send_from_node(node->runtime->target,
 			node->public_node.id, data) : -1;
+}
+
+sint32 athrill_uart_peer_set_baud(void *context, uint32 baud)
+{
+	NodeRecord *node = context;
+	if (!node || !node->uart_native || node->parent_index < 0 ||
+	    node->runtime->nodes[node->parent_index].model != &athrill_device_am1808_mcasp_model) {
+		return -1;
+	}
+	return mcasp_baud(node->uart_receive_instance, baud);
 }
 
 static int specifier_count(NodeRecord *node, const char *property,
@@ -2189,6 +2311,63 @@ static sint32 resource_get_analog_input(void *context, const char *property,
 	return 0;
 }
 
+static sint32 resource_get_analog_channel(void *context, uint32 index, uint32 *channel,
+	const AthrillDeviceAnalogInputOps **ops, void **instance)
+{
+	NodeRecord *node = context;
+	AthrillDeviceSpecifier spec;
+	if (!channel || !ops || !instance) {
+		return -1;
+	}
+	if (decode_specifier(node, "io-channels", "#io-channel-cells", index, &spec) != 0) {
+		return 1;
+	}
+	if (!spec.provider) {
+		*ops = NULL;
+		*instance = NULL;
+		*channel = 0;
+		return 0;
+	}
+	NodeRecord *provider = &node->runtime->nodes[spec.provider - 1];
+	if (spec.cell_count != 1) {
+		return -1;
+	}
+	*channel = spec.cells[0];
+	*ops = provider->analog_input_ops;
+	*instance = provider->analog_input_instance;
+	return 0;
+}
+
+static sint32 resource_ev3_input_provide(void *context, const AthrillDeviceEv3InputOps *ops,
+	void *instance)
+{
+	NodeRecord *node = context;
+	if (!ops || node->ev3_input_ops || ops->abi_major != ATHRILL_DEVICE_ABI_MAJOR ||
+	    ops->abi_minor < 35 || ops->struct_size < offsetof(AthrillDeviceEv3InputOps, next_change) ||
+	    !ops->sample_at) {
+		return -1;
+	}
+	node->ev3_input_ops = ops;
+	node->ev3_input_instance = instance;
+	return 0;
+}
+
+static sint32 resource_get_ev3_input(void *context, const char *property,
+	const AthrillDeviceEv3InputOps **ops, void **instance)
+{
+	NodeRecord *node = context;
+	if (!property || !ops || !instance || strcmp(property, "value-source") != 0) {
+		return -1;
+	}
+	const NodeRecord *provider = value_source_provider(node);
+	if (!provider || !provider->enabled || !provider->ev3_input_ops) {
+		return -1;
+	}
+	*ops = provider->ev3_input_ops;
+	*instance = provider->ev3_input_instance;
+	return 0;
+}
+
 static sint32 resource_input_provide(void *context,
 	const AthrillDeviceInputOps *ops, void *instance)
 {
@@ -2464,6 +2643,22 @@ static void resource_request_tick(void *context)
 #endif
 }
 
+static sint32 resource_watch_gpio_drive(void *context, const char *property, uint32 index,
+	void (*changed)(void *, std_bool, std_bool), void *listener)
+{
+	NodeRecord *node = context;
+	AthrillDeviceSpecifier spec;
+	if (!property || decode_specifier(node, property, "#gpio-cells", index, &spec) != 0 ||
+	    !spec.cell_count || !spec.provider || spec.provider > node->runtime->node_count) {
+		return -1;
+	}
+	NodeRecord *provider = &node->runtime->nodes[spec.provider - 1];
+	if (!provider->created || provider->model != &athrill_device_am1808_gpio_model) {
+		return -1;
+	}
+	return am1808_gpio_watch(provider->instance, spec.cells[0], changed, listener);
+}
+
 static const AthrillDeviceResourceOps resource_ops = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceResourceOps), resource_get_interrupt,
@@ -2484,7 +2679,9 @@ static const AthrillDeviceResourceOps resource_ops = {
 	resource_get_fixed_clock, resource_range_scan_provide,
 	resource_get_range_scan, resource_bus_bits_per_second,
 	resource_input_provide, resource_get_input, resource_bus_cancel,
-	resource_bus_frame_start
+	resource_bus_frame_start, resource_get_analog_channel,
+	resource_ev3_input_provide, resource_get_ev3_input,
+	resource_watch_gpio_drive
 };
 
 static int add_spec_dependencies(AthrillDeviceRuntime *runtime, NodeRecord *node,
@@ -2503,6 +2700,9 @@ static int add_spec_dependencies(AthrillDeviceRuntime *runtime, NodeRecord *node
 	while (at < length / 4) {
 		uint32 phandle = fdt32_to_cpu(cells[at++]);
 		int provider = node_index_by_phandle(runtime, phandle), count;
+		if (!phandle && strcmp(property, "io-channels") == 0) {
+			continue;
+		}
 		if (provider < 0 || !runtime->nodes[provider].enabled) {
 			error_line("specifier", node->path, property, "missing-provider");
 			return -1;
@@ -2571,6 +2771,7 @@ static int is_spi_controller(const NodeRecord *node)
 		node_has_compatible(node, "st,stm32-spi-fifo") ||
 		node_has_compatible(node, "st,stm32-spi") ||
 		node_has_compatible(node, "brcm,bcm2835-spi") ||
+		node_has_compatible(node, "ti,da830-spi") ||
 		node_has_compatible(node, "athrill,test-spi-controller");
 }
 
@@ -2586,6 +2787,8 @@ static int is_uart_controller(const NodeRecord *node)
 	return node_has_compatible(node, "st,stm32-usart") ||
 		node_has_compatible(node, "st,stm32-uart") ||
 		node_has_compatible(node, "arm,pl011") ||
+		node_has_compatible(node, "ti,da830-uart") ||
+		node_has_compatible(node, "ti,am1808-mcasp") ||
 		node_has_compatible(node, "athrill,test-uart-controller");
 }
 
@@ -2599,7 +2802,8 @@ static int build_dependencies(AthrillDeviceRuntime *runtime)
 		{"pwms", "#pwm-cells"}, {"interrupts-extended", "#interrupt-cells"},
 		{"phys", "#phy-cells"}, {"io-channels", "#io-channel-cells"},
 		{"cs-gpios", "#gpio-cells"}, {"cd-gpios", "#gpio-cells"},
-		{"int-gpios", "#gpio-cells"}, {"reset-gpios", "#gpio-cells"}
+		{"int-gpios", "#gpio-cells"}, {"reset-gpios", "#gpio-cells"},
+		{"a0-gpios", "#gpio-cells"}
 	};
 	uint32 i, j;
 	for (i = 0U; i < runtime->node_count; i++) {
@@ -3287,15 +3491,16 @@ static int bind_bus_children(AthrillDeviceRuntime *runtime)
 		reg = fdt_getprop(runtime->dtb, node->offset, "reg", &length);
 		if (is_spi_controller(parent) && node->model->spi != NULL &&
 		    native_controller(parent)) {
-			/* The controller is an athrill-device model: it calls the child
-			 * itself (get_spi_peripheral) and watches its cs-gpios line. */
-			AthrillDeviceSpecifier gpio;
+			/* A hardware chip select needs no GPIO tuple. */
+			AthrillDeviceSpecifier gpio = {0};
+			std_bool hardware_cs = node_has_compatible(parent, "ti,da830-spi") &&
+				fdt_getprop(runtime->dtb, parent->offset, "cs-gpios", NULL) == NULL;
 			if (!abi_header_ok(node->model->spi->abi_major,
 				node->model->spi->abi_minor, node->model->spi->struct_size,
 				sizeof(AthrillDeviceSpiPeripheralOps)) ||
 			    reg == NULL || length != 4 ||
-			    decode_specifier(parent, "cs-gpios", "#gpio-cells",
-				fdt32_to_cpu(*reg), &gpio) != 0) {
+			    (!hardware_cs && decode_specifier(parent, "cs-gpios", "#gpio-cells",
+				fdt32_to_cpu(*reg), &gpio) != 0)) {
 				error_line("spi-bind", node->path, "cs-gpios", "missing-index");
 				return -1;
 			}
@@ -3397,6 +3602,12 @@ static int bind_bus_children(AthrillDeviceRuntime *runtime)
 				return -1;
 			}
 			node->uart_endpoint.value = (uint64)node->preorder + 1U;
+			if (parent->model == &athrill_device_am1808_mcasp_model &&
+			    mcasp_attach(parent->instance, &node->public_node, node->model->uart,
+				node->instance, &node->uart_receive, &node->uart_receive_instance)) {
+				error_line("uart-bind", node->path, "athrill,axr", "invalid serial peer");
+				return -1;
+			}
 			node->uart_native = TRUE;
 			node->uart_bound = TRUE;
 			fprintf(stderr, "DEVICE_UART_CHILD controller=");
@@ -3476,12 +3687,19 @@ static int resolve_node_dmas(NodeRecord *node)
 static int register_and_connect(AthrillDeviceRuntime *runtime)
 {
 	uint32 oi, wi;
+	void *syscfg = NULL;
 	for (oi = 0U; oi < runtime->order_count; oi++) {
 		NodeRecord *node = &runtime->nodes[runtime->order[oi]];
+		if (node->model == &athrill_device_am1808_control_model &&
+		    node_has_compatible(node, "ti,da850-syscfg0")) {
+			syscfg = node->instance;
+		}
 		for (wi = 0U; wi < node->window_count; wi++) {
 			if (runtime->target_ops->mmio_register == NULL ||
 			    runtime->target_ops->mmio_register(runtime->target,
-			                                       node->windows[wi].address, node->windows[wi].size, node->model->mmio, node->instance,
+			                                       node->windows[wi].address, node->windows[wi].size,
+			                                       node->model->mmio,
+			                                       node->instance,
 			                                       &node->windows[wi].token) != 0) {
 				error_line("mmio-register", node->path, "reg", "target-rejected");
 				return -1;
@@ -3506,12 +3724,30 @@ static int register_and_connect(AthrillDeviceRuntime *runtime)
 				"target-rejected");
 			return -1;
 		}
+		if (node->model == &athrill_device_am1808_mcasp_model) {
+			uint32 phandle;
+			if (node_get_u32(node, "athrill,pruss", 0, &phandle) == 0) {
+				int index = node_index_by_phandle(runtime, phandle);
+				if (index < 0 || !runtime->nodes[index].created ||
+				    runtime->nodes[index].model != &athrill_device_am1808_pruss_model ||
+				    am1808_link_serial(runtime->nodes[index].instance, node->instance)) {
+					error_line("connect", node->path, "athrill,pruss", "invalid PRUSS link");
+					return -1;
+				}
+			}
+		}
 		if (node->model->connect != NULL) {
 			AthrillDeviceConnectArgs args = {&resource_ops, node};
 			if (node->model->connect(node->instance, &args) != 0) {
 				error_line("connect", node->path, "-", node->model->model_name);
 				return -1;
 			}
+		}
+		if ((node->model == &athrill_device_am1808_ehrpwm_model ||
+		     node->model == &athrill_device_am1808_ecap_model) &&
+		    am1808_pwm_bind(node->instance, syscfg) != 0) {
+			error_line("connect", node->path, "athrill,pinmux", "invalid-syscfg");
+			return -1;
 		}
 		if (runtime->bus_ports.bus.ops != NULL && !node->bus_connected &&
 		    fdt_getprop(runtime->dtb, node->offset, "athrill,bus", NULL) != NULL) {
@@ -3663,6 +3899,7 @@ sint32 athrill_device_rebuild(AthrillDeviceRuntime *old_runtime,
 	runtime->hash[64] = 0;
 	if (load_plugins(runtime, options) != 0 || inventory_nodes(runtime, options) != 0 ||
 	    select_models(runtime, options) != 0 ||
+	    validate_screens(runtime) != 0 ||
 	    validate_sensor_host_wiring(runtime, options) != 0 ||
 	    build_dependencies(runtime) != 0 ||
 	    validate_common_properties(runtime) != 0 ||
@@ -3861,14 +4098,42 @@ sint32 athrill_device_tick(AthrillDeviceRuntime *runtime, uint64 now,
 	return 0;
 }
 
+#if defined(ATHRILL_DEVICE_NET_TESTING) && !defined(_WIN32)
+sint32 athrill_device_test_open_panel(AthrillDeviceRuntime *runtime, NetSocket socket)
+{
+	for (uint32 i = 0; i < runtime->node_count; i++) {
+		NodeRecord *node = &runtime->nodes[i];
+		if (node->created && node->model == &athrill_device_st7586s_model) {
+			return st7586s_test_open_screen(node->instance, socket);
+		}
+	}
+	return -1;
+}
+#endif
+
 void athrill_device_finish(AthrillDeviceRuntime *runtime)
 {
+	static const struct {
+		const AthrillDeviceModelOps *model;
+		void (*finish)(void *);
+	} outputs[] = {
+		{ &athrill_device_st7586s_model, st7586s_finish },
+		{ &athrill_device_pwm_beeper_model, pwm_beeper_finish }
+	};
 	uint32 i, j;
 	if (runtime == NULL) {
 		return;
 	}
 	if (runtime->bus_ports.count != 0U) {
 		athrill_bus_ports_close(&runtime->bus_ports, runtime->target_ops->time_now(runtime->target));
+	}
+	for (i = 0; i < runtime->node_count; i++) {
+		NodeRecord *node = &runtime->nodes[i];
+		for (j = 0; node->created && j < sizeof(outputs) / sizeof(outputs[0]); j++) {
+			if (node->model == outputs[j].model) {
+				outputs[j].finish(node->instance);
+			}
+		}
 	}
 	for (i = 0; i < runtime->plugin_count; ++i) {
 		PluginRecord *plugin = &runtime->plugins[i];

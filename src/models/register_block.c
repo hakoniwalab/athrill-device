@@ -18,6 +18,7 @@
  *        shift is to the right): a ready bit follows its enable bit
  *   athrill,read-clear   = <offset mask>...       these bits read 0 (busy)
  *   athrill,read-set     = <offset mask>...       these bits read 1 (ready)
+ *   athrill,read-invert  = <offset mask>...       invert these bits after copying
  *   athrill,read-random  = <offset>...            a fixed sequence of numbers
  *        (x * 1664525 + 1013904223, from athrill,random-seed, default
  *        0x7436c001)
@@ -55,7 +56,7 @@
 #define H7_ADC_LSHIFT_SHIFT 28U
 #define H7_ADC_LSHIFT_MASK 0xfU
 
-typedef enum { RULE_COPY, RULE_FOLLOW, RULE_CLEAR, RULE_SET, RULE_RANDOM } RuleKind;
+typedef enum { RULE_COPY, RULE_FOLLOW, RULE_CLEAR, RULE_SET, RULE_INVERT, RULE_RANDOM } RuleKind;
 
 typedef struct {
 	RuleKind kind;
@@ -155,6 +156,7 @@ static std_bool add_rules(RegisterBlock *b, const AthrillDeviceNode *node, const
 			break;
 		case RULE_CLEAR:
 		case RULE_SET:
+		case RULE_INVERT:
 			r->mask = cell(node, name, i + 1U);
 			break;
 		default:
@@ -193,7 +195,7 @@ static uint32 stored(RegisterBlock *b, uint32 offset)
 
 static uint32 apply_rules(RegisterBlock *b, uint32 offset, uint32 v)
 {
-	static const RuleKind order[] = { RULE_COPY, RULE_FOLLOW, RULE_CLEAR, RULE_SET, RULE_RANDOM };
+	static const RuleKind order[] = { RULE_COPY, RULE_FOLLOW, RULE_CLEAR, RULE_SET, RULE_INVERT, RULE_RANDOM };
 	uint32 k, i;
 
 	for (k = 0U; k < sizeof(order) / sizeof(order[0]); k++) {
@@ -219,6 +221,9 @@ static uint32 apply_rules(RegisterBlock *b, uint32 offset, uint32 v)
 				break;
 			case RULE_SET:
 				v |= r->mask;
+				break;
+			case RULE_INVERT:
+				v ^= r->mask;
 				break;
 			case RULE_RANDOM:
 				b->random = (b->random * 1664525U) + 1013904223U;
@@ -353,6 +358,7 @@ static sint32 block_create(const AthrillDeviceCreateArgs *args, void **instance)
 	    !add_rules(b, node, "athrill,read-follow", RULE_FOLLOW, 4U) ||
 	    !add_rules(b, node, "athrill,read-clear", RULE_CLEAR, 2U) ||
 	    !add_rules(b, node, "athrill,read-set", RULE_SET, 2U) ||
+	    !add_rules(b, node, "athrill,read-invert", RULE_INVERT, 2U) ||
 	    !add_rules(b, node, "athrill,read-random", RULE_RANDOM, 1U)) {
 		goto fail;
 	}
@@ -464,5 +470,5 @@ const AthrillDeviceModelOps athrill_device_register_block_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "register-block", "1", NULL,
 	block_create, block_destroy, &block_mmio, NULL, NULL, NULL,
-	block_connect, block_reset, NULL
+	block_connect, block_reset, NULL, NULL, NULL
 };

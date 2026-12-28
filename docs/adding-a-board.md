@@ -205,11 +205,15 @@ not board interfaces.
 | Kind | Registered compatible strings |
 | --- | --- |
 | Board and SoC roots (structural) | `holybro,pixhawk4`; `holybro,pixhawk6c`; `holybro,pixhawk6x`; `st,stm32f767zi-nucleo`; `st,stm32h743zi-nucleo`; `openhwgroup,erbium`; `st,stm32f765`; `st,stm32f767`; `st,stm32f7`; `st,stm32h743`; `st,stm32h7` |
-| Structural nodes | `simple-bus`; `simple-mfd`; `syscon`; `fixed-clock`; `zephyr,memory-region`; `zephyr,memory-attr`; `mmio-sram`; `st,stm32f7-pinctrl`; `st,stm32-pinctrl`; `st,stm32-reset`; `st,stm32-rcc`; `st,stm32-rcc-rctl`; `st,stm32-nv-flash`; `soc-nv-flash`; `st,stm32-nvm-otp`; `fixed-layout`; `usb-nop-xceiv`; `st,stm32-smbus`; `st,stm32-pwm`; Zephyr's description-only nodes `zephyr,mapped-partition`; `fixed-partitions`; `gpio-leds`; `pwm-leds`; `gpio-keys`; `arduino-header-r3`; `st,stm32-hse-clock`; `st,stm32fx-pll-clock`; `st,stm32h7-pll-clock`; `st,stm32-vref`; `st,stm32-vbat`; `st,stm32-temp-cal` |
+| Structural nodes | `simple-bus`; `simple-mfd`; `syscon`; `fixed-clock`; `zephyr,memory-region`; `zephyr,memory-attr`; `mmio-sram`; `st,stm32f7-pinctrl`; `st,stm32-pinctrl`; `st,stm32-reset`; `st,stm32-rcc`; `st,stm32-rcc-rctl`; `st,stm32-nv-flash`; `soc-nv-flash`; `st,stm32-nvm-otp`; `fixed-layout`; `usb-nop-xceiv`; `st,stm32-smbus`; `st,stm32-pwm`; Zephyr's description-only nodes `zephyr,mapped-partition`; `fixed-partitions`; `gpio-leds`; `pwm-leds`; `arduino-header-r3`; `st,stm32-hse-clock`; `st,stm32fx-pll-clock`; `st,stm32h7-pll-clock`; `st,stm32-vref`; `st,stm32-vbat`; `st,stm32-temp-cal` |
 | STM32 on-chip models | `st,stm32-gpio`; `st,stm32-exti`; `st,stm32f7-syscfg`; `st,stm32h7-syscfg`; `st,stm32-dma-v1`; `st,stm32-dmamux`; `st,stm32-spi-fifo`; `st,stm32-spi`; `st,stm32h7-spi`; `st,stm32-i2c-v2`; `st,stm32-timers`; `st,stm32-usart`; `st,stm32-uart`; `st,stm32-sdmmc` |
 | Input lines held high ([`gpios`](configuration.md#input-lines-held-high)) | `athrill,gpio-high` |
 | STM32 ADC (immediate software conversion of SQ1, pin voltages on the first ADC only) | `athrill,stm32h7-adc`; `athrill,stm32f7-adc` |
 | Register blocks (start-up registers whose read rules are in the DTS) | `athrill,register-block`; `st,stm32f4-rcc`; `st,stm32h7-rcc`; `st,stm32h7-pwr`; `st,stm32-flash-controller`; `st,stm32f7-flash-controller`; `st,stm32h7-flash-controller`; `zephyr,flash-controller`; `st,stm32-rtc`; `st,stm32-adc`; `st,stm32f4-adc`; `st,stm32-rng`; `zephyr,entropy`; `st,stm32-otgfs`; `st,stm32-watchdog`; `zephyr,crc`; `openhwgroup,erbium-mram-controller` |
+| GPIO buttons | `gpio-keys` with `gpios`, `linux,code` and `label` per child. Point the display's `athrill,screen-input` at the keys for [VNC input](configuration.md#vnc-screen). |
+| Buzzer | `pwm-beeper` with one `pwms` reference and optional `enable-gpios` for the amplifier. See [Buzzer](configuration.md#buzzer). |
+| AM1808 on-chip models | `ti,da830-timer` (Timer64P), `ti,da830-uart` (16550 with FIFO and flow control), `ti,dm6441-gpio` (nine banks), `ti,da850-psc0`, `ti,da850-psc1`, `ti,da850-pll0`, `ti,da850-pll1`, `ti,da850-syscfg0`, `ti,da850-syscfg1` |
+| AM1808 DMA and serial buses | `ti,edma3-tpcc` (EDMA3 channel controller), `ti,da830-spi` (SPI master), `ti,da830-mmc` (MMC/SD host), `sitronix,st7586s` (SPI display) |
 | RISC-V (Erbium) on-chip models | `riscv,machine-timer`; `openhwgroup,shakti-uart-v1` |
 | Armv8-A on-chip models | `arm,pl011`; `brcm,bcm2711-gpio` and `brcm,bcm2835-gpio` (functions and levels of the pins, and events where the node has `interrupts`; no pull resistors); `brcm,bcm2835-spi` (SPI 0; chips selected by `cs-gpios`; DMA where the node has `dmas`); `brcm,bcm2835-i2c`; `brcm,bcm2835-pwm` with its clock (mark-space mode only; its outputs reach the pins through the GPIO node's `athrill,alternate-gpios`); `brcm,bcm2835-dma` (no 2D mode); `brcm,bcm2835-sdhost` with a `zephyr,sdmmc-disk` below it; `brcm,bcm2835-usb` (DWC2 host with [optional USB input](#raspberry-pi-usb)); `brcm,bcm2835-mbox` (the properties that the Raspberry Pi's firmware gives: the board, clocks, power, and the GPIO expander, `vcgencmd` and an [optional display](#raspberry-pi-mailbox)); `brcm,bcm2835-pm` (the watchdog, which restarts the computer and switches it off); `virtio,mmio` (a network card, whatever the board: [its cable](configuration.md#network-card)) |
 | Off-chip chip models | `invensense,icm20689`; `invensense,icm42688`; `invensense,icm4268x`; `bosch,bma280` (BMI055 accelerometer); `bosch,bmg160` (BMI055 gyroscope); `infineon,fm25xxx`; `ramtron,fm25v02a`; `microchip,24lc64` ([image settings](configuration.md#i2c-eeprom)); `ti,ina228` (I2C power monitor at 0x40–0x4F, with fixed inputs or motor voltage and current from its `value-source`); `isentek,ist8310`; `meas,ms5611`; `u-blox,m8`; `zephyr,sdmmc-disk` ([image settings](configuration.md#sd-card)); `wiznet,w5500` (an Ethernet chip on SPI, as a network card without the chip's own TCP/IP: [its cable](configuration.md#network-card)); `microchip,mcp2515` ([CAN](configuration.md#can)); `microchip,mcp3204` (its `value-source` gives the voltages, `athrill,vref-microvolt` the reference); `athrill,raspimouse-pulse-counter` (counts the edges of `pulse-gpios`) |
@@ -217,7 +221,56 @@ not board interfaces.
 | Value sources and sinks | `athrill,bench-sensor-source`; `athrill,pwm-actuator-map`; `athrill,raspimouse-light-sensors` (the voltages of the Raspberry Pi Mouse's distance sensors: fixed by the node, or from the analog inputs of its `value-source`) |
 | Plugin (not built in) | `hakoniwa,sensor-device` (STM32 boards) and `hakoniwa,sensor-registers` (Erbium), from the `board/common/` library (`libhako_sensor_device`) |
 | STM32 target-owned architectural nodes | `arm,cortex-m7`; `arm,v7m-nvic`; `arm,armv7m-systick`; `arm,armv7m-mpu`; `arm,armv7m-dwt`; `arm,dtcm` |
+| ARM926 target-owned architectural nodes | `arm,arm926ej-s`, `ti,cp-intc` (use the target's [AINTC library](../include/athrill_aintc.h)) |
 | RISC-V target-owned architectural nodes | `riscv`; `riscv,cpu-intc`; `sifive,plic-1.0.0` |
+
+### AM1808
+
+The [SoC description](../boards/ti-am1808/am1808.dtsi) uses one interrupt cell
+per input. The target supplies `irq_resolve` and `irq_set` and owns an
+`AthrillAintc` instance. Pass the input number and level to
+`athrill_aintc_set_line`. Use byte offsets from the controller base for
+register accesses. Sample FIQ and IRQ after input changes and MMIO accesses.
+
+Give each timer and UART a fixed clock in `clocks` or a local
+`clock-frequency`. Timer interrupts are ordered by half, then CMP0 through
+CMP7 when connected. For a shared interrupt, name the first entry
+`combined` and follow it with the compare inputs. A UART child can use
+`UartFlowOps` for CTS and RTS. For DMA, name the two `dmas` entries `rx`
+and `tx`. The GPIO controller needs nine bank interrupts in ascending order.
+The optional `athrill,pull-up` list contains pin numbers 0 through 143.
+Set `athrill,enabled-modules` on each PSC to list the modules the boot loader
+has enabled in addition to those enabled at reset.
+
+Use one DMA cell for the event number on `ti,edma3-tpcc`. List completion
+interrupts in region order, starting at region 0, followed by the error
+interrupt. The AM1808 routes only region 0 to the ARM. DRAE gates both
+shadow accesses and completion pulses. The transfer controller windows use
+register blocks with idle status.
+
+Give each SPI controller a clock, one interrupt and `rx` and `tx` DMA tuples.
+Use `#address-cells = <1>` and `#size-cells = <0>` for children. Each child
+needs a chip select in `reg` and a `spi-max-frequency` property. With
+`cs-gpios` the GPIO selects the child. Without it, SPIDAT1 drives the select.
+The ST7586S needs `width`, `height`, `a0-gpios` and `reset-gpios`. An optional
+`column-offset` counts groups of three pixels before the first visible column.
+
+Give `ti,da830-mmc` a function clock, MMC and SDIO interrupts in that order,
+and `rx` and `tx` DMA tuples. Put a `zephyr,sdmmc-disk` child below it for
+[image-backed SDHC storage](configuration.md#sd-card). The controller uses
+the programmed clock divider and bus width. Each 32- or 64-byte FIFO burst
+has its own deadline. A short final burst also requests service. MMCST0
+reads clear the event flags and retain the two FIFO readiness flags.
+The card provides no CRC errors, removal events or SDIO functions.
+
+For revision 2 or later, set `athrill,kick-disabled` on SYSCFG0. The default
+models the protected variant with the two unlock keys.
+
+For an active-low status bit, `athrill,read-invert = <offset mask>` in a
+register block flips the indicated bits after the copy, follow, clear and set
+rules.
+
+### Virtual disks
 
 Give each virtual disk its own register window, interrupt and name. Use 1 to 16
 ASCII letters, digits or underscores for the name. Add the empty property
@@ -274,7 +327,7 @@ The guest can pan within the virtual buffer. Overscan leaves black margins.
 Use an allocation tag in the same message as a change to the allocated
 buffer's size. An allocation tag's value below 0xc0000000 is the alignment.
 From 0xc0000000 it is the bus address of memory that the guest provides, as
-Raspberry Pi's Linux driver does. See [screen configuration](configuration.md#raspberry-pi-screen)
+Raspberry Pi's Linux driver does. See [screen configuration](configuration.md#vnc-screen)
 for the optional viewer.
 
 The property channel also answers `vcgencmd` with or without a framebuffer.
@@ -310,7 +363,7 @@ board DTS.
 
 The device has a boot keyboard on interface 0 (interrupt IN endpoint 0x81)
 and a pointer on interface 1 (0x82). The optional mailbox property connects
-the [VNC viewer](configuration.md#raspberry-pi-screen) to this controller.
+the [VNC viewer](configuration.md#vnc-screen) to this controller.
 Use the mailbox label from your board DTS.
 
 The host completes DMA transfers when the channel is enabled. A port reset

@@ -68,6 +68,8 @@ RaspimouseWorld *raspimouse_world_open(const AthrillDeviceTargetOps *target_ops,
 	config.aircraft_config_path = host_value(target_ops, target, "DEVICE_CONFIG_RASPIMOUSE_MANIFEST");
 	config.sensor_library_path = host_value(target_ops, target, "DEVICE_CONFIG_RASPIMOUSE_SENSOR_LIBRARY");
 	config.sensor_library_function = host_value(target_ops, target, "DEVICE_CONFIG_RASPIMOUSE_SENSOR_FUNCTION");
+	config.runtime_commands = host_value(target_ops, target, "DEVICE_CONFIG_ROBOT_RUNTIME_COMMANDS");
+	config.runtime_send = host_value(target_ops, target, "DEVICE_CONFIG_ROBOT_RUNTIME_SEND");
 	config.pose_body = "body_state/base_footprint";
 	if (config.aircraft_config_path == NULL) {
 		fprintf(stderr, "ERROR: the Raspberry Pi Mouse's body needs DEVICE_CONFIG_RASPIMOUSE_MANIFEST\n");

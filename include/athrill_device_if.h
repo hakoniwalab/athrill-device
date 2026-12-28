@@ -5,6 +5,8 @@
 #ifndef ATHRILL_DEVICE_IF_H
 #define ATHRILL_DEVICE_IF_H
 
+#include <stddef.h>
+
 /*
  * Athrill targets provide std_types.h.  The standalone definition is useful
  * for consumers which build this library before selecting an Athrill target.
@@ -31,7 +33,7 @@ typedef int std_bool; /* same size as Athrill std_types.h */
 #include "athrill_device_bus.h"
 
 #define ATHRILL_DEVICE_ABI_MAJOR       1U
-#define ATHRILL_DEVICE_ABI_MINOR       33U
+#define ATHRILL_DEVICE_ABI_MINOR       35U
 #define ATHRILL_DEVICE_NO_EVENT        ((uint64)-1)
 #define ATHRILL_DEVICE_MAX_SPEC_CELLS  8U
 #define ATHRILL_DEVICE_PLUGIN_MAGIC    0x41544450U /* "ATDP" */
@@ -79,6 +81,9 @@ typedef struct {
 typedef void (*AthrillDevicePwmPeriodCallback)(void *listener, uint32 channel,
 	uint64 time, uint64 periods, const AthrillDevicePwmSample *sample);
 
+typedef void (*AthrillDevicePwmChangeCallback)(void *listener, uint32 channel,
+	uint64 time, const AthrillDevicePwmSample *sample);
+
 typedef struct AthrillDevicePwmProviderOps {
 	uint32 abi_major;
 	uint32 abi_minor;
@@ -90,6 +95,23 @@ typedef struct AthrillDevicePwmProviderOps {
 	 * channel the provider does not have. Check struct_size first. */
 	sint32 (*watch)(void *instance, uint32 channel,
 	                AthrillDevicePwmPeriodCallback callback, void *listener);
+	/* ABI 1.35. Check abi_minor, struct_size and the function pointer.
+	 * Count high target clocks in [from, to), since reset and through
+	 * time_now. A disconnected pin contributes zero. A stopped counter
+	 * holds its last level. Return -1 for an unavailable interval. */
+	sint32 (*high_time)(void *instance, uint32 channel, uint64 from,
+	                    uint64 to, uint64 *high_clocks);
+	/* ABI 1.35. One listener per channel, NULL removes it. Report active
+	 * configuration changes at their effective time, including shadow
+	 * transfers and pin selection. No initial callback or periodic calls.
+	 * As with watch, a callback must not re-enter the provider. */
+	sint32 (*watch_changes)(void *instance, uint32 channel,
+	                        AthrillDevicePwmChangeCallback callback, void *listener);
+	/* ABI 1.35. At a shared-time boundary, count [from, to) without
+	 * calling the target. The conductor supplies the stopping clock
+	 * as to. Return -1 if a pending hardware event precedes it. */
+	sint32 (*high_time_at_boundary)(void *instance, uint32 channel, uint64 from,
+	                                uint64 to, uint64 *high_clocks);
 } AthrillDevicePwmProviderOps;
 
 typedef struct {
@@ -181,6 +203,64 @@ typedef struct AthrillDeviceUartPeripheralOps {
 	uint32 struct_size;
 	sint32 (*receive_byte)(void *instance, uint8 data);
 } AthrillDeviceUartPeripheralOps;
+
+/* ABI 1.35. Optional UART line state. A zero baud means disconnected.
+ * During a break the transmitter holds the line low. */
+typedef struct {
+	uint32 baud;
+	std_bool break_active;
+} AthrillDeviceUartLine;
+
+/* The existing four-wire flow interface is the prefix of a line-aware
+ * peripheral. A controller can read line_state without binding flow. */
+typedef struct {
+	void *controller;
+	void (*set_cts)(void *controller, std_bool ready);
+	uint32 baud;
+	std_bool rts;
+} AthrillDeviceUartFlow;
+
+typedef struct {
+	AthrillDeviceUartPeripheralOps uart;
+	void (*bind)(void *child, AthrillDeviceUartFlow *flow);
+	void (*rts_changed)(void *child);
+} AthrillDeviceUartFlowOps;
+
+typedef struct {
+	AthrillDeviceUartFlowOps flow;
+	AthrillDeviceUartLine (*line_state)(void *child);
+} AthrillDeviceUartLineOps;
+
+static inline const AthrillDeviceUartLineOps *athrill_device_uart_line_ops(
+	const AthrillDeviceUartPeripheralOps *ops)
+{
+	if (!ops || ops->abi_minor < 35 || ops->struct_size < sizeof(AthrillDeviceUartLineOps)) {
+		return NULL;
+	}
+	const AthrillDeviceUartLineOps *line = (const AthrillDeviceUartLineOps *)ops;
+	return line->line_state ? line : NULL;
+}
+
+/* A robot supplies one physical sample at the requested machine clock.
+ * Touch indices follow the configured touch sensors in input port order.
+ * Light is in percent, RGB in [0,1], distance in metres (+inf for no echo),
+ * angle in degrees and rate in degrees per second. */
+typedef struct {
+	std_bool touch[2];
+	double reflected, ambient, red, green, blue;
+	double distance, angle, rate;
+} AthrillDeviceEv3Sample;
+
+typedef struct {
+	uint32 abi_major;
+	uint32 abi_minor;
+	uint32 struct_size;
+	sint32 (*sample_at)(void *instance, uint64 clock, AthrillDeviceEv3Sample *sample);
+	/* Optional. First change strictly after clock, or NO_EVENT. */
+	uint64 (*next_change)(void *instance, uint64 clock);
+	/* Optional supply voltage in millivolts. Check struct_size before use. */
+	uint32 (*battery_mv)(void *instance);
+} AthrillDeviceEv3InputOps;
 
 typedef void (*AthrillDeviceGpioEdge)(void *instance, std_bool level);
 
@@ -556,6 +636,12 @@ typedef struct AthrillDeviceTargetOps {
 	 * passes its receiver start clock as since. Check abi_minor, struct_size
 	 * and the callback before calling. Channel 0 is the console. */
 	std_bool (*console_read)(void *target, uint32 channel, uint64 since, uint8 *data);
+	/* ABI 1.34. Claim a node that has no model, such as the CPU or its
+	 * interrupt controller. */
+	std_bool (*owns_node)(void *target, const AthrillDeviceNode *node);
+	/* ABI 1.35. This MMIO read has no side effects and its value stays
+	 * fixed until the next event or a write. Check minor, size and hook. */
+	void (*stable_read)(void *target);
 } AthrillDeviceTargetOps;
 
 /*
@@ -775,6 +861,20 @@ typedef struct AthrillDeviceResourceOps {
 	 * bus, or when the sender has no common time with this machine.
 	 * Check struct_size before calling. */
 	uint64 (*bus_frame_start)(void *context);
+	/* ABI 1.35. Resolve one io-channels tuple. An empty slot returns
+	 * success with NULL ops. A missing tuple returns 1, an invalid one -1. */
+	sint32 (*get_analog_channel)(void *context, uint32 index, uint32 *channel,
+	                             const AthrillDeviceAnalogInputOps **ops, void **instance);
+	sint32 (*ev3_input_provide)(void *context, const AthrillDeviceEv3InputOps *ops,
+	                            void *instance);
+	sint32 (*get_ev3_input)(void *context, const char *property,
+	                        const AthrillDeviceEv3InputOps **ops, void **instance);
+	/* ABI 1.35. Observe the controller's drive on a GPIO property tuple.
+	 * One listener per pin. Called immediately and on changes, including
+	 * release. When output is false, level is false. Check struct_size. */
+	sint32 (*watch_gpio_drive)(void *context, const char *property, uint32 index,
+	                          void (*changed)(void *instance, std_bool output, std_bool level),
+	                          void *instance);
 } AthrillDeviceResourceOps;
 
 typedef struct {

@@ -302,12 +302,19 @@ static uint32 colour(const Picture *picture, uint32 x, uint32 y)
 	uint32 last;
 	uint32 opacity = 255U;
 
+	if (f->scale > 1U) {
+		x /= f->scale;
+		y /= f->scale;
+	}
 	if (f->blank || (x >= f->width) || (y >= f->height) ||
 	    (x < f->overscan[2]) || (x >= f->width - f->overscan[3]) ||
 	    (y < f->overscan[0]) || (y >= f->height - f->overscan[1])) {
 		return 0U;
 	}
 	p = picture->pixels + (y * f->width + x) * (f->depth / 8U);
+	if (f->depth == 8U) {
+		return p[0] * 0x010101U;
+	}
 	if (f->depth == 16U) {
 		uint32 pixel = p[0] | ((uint32)p[1] << 8);
 
@@ -558,6 +565,29 @@ static ScreenVnc *start_server(NetSocket socket, void *(*thread)(void *), uint32
 	return s;
 }
 
+sint32 screen_vnc_port(const AthrillDeviceTargetOps *ops, void *target, const char *path, uint16 *port)
+{
+	const char *key = "DEVICE_CONFIG_SCREEN_VNC_PORT";
+	const char *text = NULL;
+	char *end;
+	unsigned long number;
+
+	*port = 0;
+	if (ops->host_value == NULL || ops->host_value(target, key, &text) != 0) {
+		return 0;
+	}
+	if (text == NULL) {
+		return -1;
+	}
+	number = strtoul(text, &end, 10);
+	if (*text < '0' || *text > '9' || *end != '\0' || number == 0U || number > 65535U) {
+		fprintf(stderr, "%s: %s is not a port\n", path, key);
+		return -1;
+	}
+	*port = (uint16)number;
+	return 0;
+}
+
 ScreenVnc *screen_vnc_open(uint16 *port, uint32 width, uint32 height, ScreenInput input, void *context)
 {
 	NetAddr address = { NET_LOOPBACK, *port };
@@ -639,9 +669,13 @@ static void capture(Picture *back, const ScreenFrame *f, const AthrillDeviceTarg
 	}
 	back->frame = *f;
 	bytes = f->width * (f->depth / 8U);
-	address = f->address + (uint64)f->y * f->pitch + f->x * (f->depth / 8U);
+	address = (uint64)f->y * f->pitch + f->x * (f->depth / 8U);
+	back->frame.pixels = NULL;
 	for (y = 0U; y < f->height; y++) {
-		if (ops->memory_read(target, address, back->pixels + y * bytes, bytes) != 0) {
+		uint8 *row = back->pixels + y * bytes;
+		if (f->pixels != NULL) {
+			memcpy(row, f->pixels + address, bytes);
+		} else if (ops->memory_read(target, f->address + address, row, bytes) != 0) {
 			back->frame.blank = TRUE;
 			return;
 		}

@@ -16,6 +16,22 @@ add_library(athrill_device STATIC
   src/protocol_uart.c
   src/bus_ports.c
   src/athrill_device.c
+  src/aintc.c
+  src/models/am1808_timer.c
+  src/models/am1808_uart.c
+  src/models/am1808_gpio.c
+  src/models/am1808_control.c
+  src/models/am1808_pwm.c
+  src/models/am1808_ehrpwm.c
+  src/models/am1808_ecap.c
+  src/models/am1808_edma.c
+  src/models/am1808_spi.c
+  src/models/am1808_mmc.c
+  src/models/pru_core.c
+  src/models/pru_decode.c
+  src/models/am1808_pruss.c
+  src/models/am1808_mcasp.c
+  src/models/st7586s.c
   src/models/adis16470.c
   src/models/battery_source.c
   src/models/bmi055.c
@@ -33,6 +49,8 @@ add_library(athrill_device STATIC
   src/models/mount_rotation.c
   src/models/ms5611.c
   src/models/pwm_actuator.c
+  src/models/pwm_beeper.c
+  src/models/pwm_beeper_speaker.c
   src/bindings.c
   src/bindings_v1.c
   src/models/stm32_adc.c
@@ -91,12 +109,17 @@ add_library(athrill_device STATIC
   src/models/w5500.c
   src/models/raspimouse_pulse_counter.c
   src/models/mcp3204.c
+  src/models/ads7957.c
+  src/models/ev3_config.c
+  src/models/ev3_ports.c
+  src/models/ev3_uart_sensor.c
   src/models/raspimouse_light_sensors.c
   src/models/shakti_uart.c
   src/models/shakti_uart_tcp.c
   src/models/bench_sensor.c
   src/models/esc_fault_bypass.c
   src/models/gpio_high.c
+  src/models/gpio_keys.c
   src/models/dshot_esc.c
   src/models/esc_fault_schedule.c
   src/models/stm32_i2c.c
@@ -173,6 +196,9 @@ if(UNIX)
 endif()
 target_include_directories(athrill_device PRIVATE ${YAML_INCLUDE_DIRS})
 target_link_libraries(athrill_device PUBLIC ${CMAKE_DL_LIBS} ${ATHRILL_DEVICE_LIBM} ${ATHRILL_DEVICE_YAML} Threads::Threads)
+if(APPLE)
+  target_link_libraries(athrill_device PUBLIC "-framework AudioToolbox")
+endif()
 # Native Windows (MSVC, Zig): dlfcn.h, dirent.h, and pthread.h map onto Win32 from
 # compat/windows, and unistd.h comes from Athrill core's compat headers.
 if(WIN32)
@@ -210,25 +236,37 @@ target_link_libraries(athrill_hakoniwa_sensor PRIVATE Threads::Threads)
 set_target_properties(athrill_hakoniwa_sensor PROPERTIES
   PREFIX "" OUTPUT_NAME "athrill_hakoniwa_sensor")
 
-# The Raspberry Pi Mouse's body in the Hakoniwa Robot Runtime (MuJoCo), a plugin.
-# Needs an installed Robot Runtime: give its prefix in CMAKE_PREFIX_PATH.
+set(robot_link_sources
+  board/robot-runtime/src/hako_sensor_device_link_robot_runtime.c
+  board/common/src/hako_sensor_physics_module.c)
+set(ev3_sources board/ev3/src/ev3_body.c board/ev3/src/ev3_motors.c
+  src/models/ev3_config.c board/ev3/src/ev3_runtime.c board/common/src/hako_step_worker.c)
+set(robot_includes include board/common/src board/common/include board/robot-runtime/src src/models)
+
 option(ATHRILL_DEVICE_WITH_ROBOT_RUNTIME "Build the plugins that use the Hakoniwa Robot Runtime" OFF)
 if(ATHRILL_DEVICE_WITH_ROBOT_RUNTIME)
   enable_language(CXX)
   find_package(hakoniwa_robot_runtime CONFIG REQUIRED)
-  add_library(athrill_raspimouse MODULE
-    board/raspimouse/src/raspimouse_body.c
-    board/raspimouse/src/raspimouse_world.c
-    board/robot-runtime/src/hako_sensor_device_link_robot_runtime.c
-    board/common/src/hako_sensor_physics_module.c)
-  target_include_directories(athrill_raspimouse PRIVATE include board/raspimouse/src board/common/src board/common/include)
-  target_compile_definitions(athrill_raspimouse PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
-  target_link_libraries(athrill_raspimouse PRIVATE hakoniwa::robot_runtime Threads::Threads ${CMAKE_DL_LIBS})
-  if(NOT WIN32)
-    target_link_libraries(athrill_raspimouse PRIVATE m)
+  find_package(hakoniwa_robot_runtime_link CONFIG QUIET)
+  if(TARGET hakoniwa::robot_runtime_link)
+    set(robot_outputs hakoniwa::robot_runtime_link)
+  elseif(TARGET hakoniwa_robot_runtime_link)
+    set(robot_outputs hakoniwa_robot_runtime_link)
   endif()
-  set_target_properties(athrill_raspimouse PROPERTIES
-    PREFIX "" OUTPUT_NAME "athrill_raspimouse" C_VISIBILITY_PRESET hidden)
+  add_library(athrill_raspimouse MODULE ${robot_link_sources}
+    board/raspimouse/src/raspimouse_body.c board/raspimouse/src/raspimouse_world.c)
+  add_library(athrill_ev3 MODULE ${robot_link_sources} ${ev3_sources})
+  foreach(target IN ITEMS athrill_raspimouse athrill_ev3)
+    target_include_directories(${target} PRIVATE ${robot_includes} board/ev3/src board/raspimouse/src)
+    target_compile_definitions(${target} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+    target_link_libraries(${target} PRIVATE hakoniwa::robot_runtime Threads::Threads
+      ${CMAKE_DL_LIBS} ${ATHRILL_DEVICE_LIBM})
+    if(robot_outputs)
+      target_compile_definitions(${target} PRIVATE HAKO_ROBOT_RUNTIME_LINK)
+      target_link_libraries(${target} PRIVATE ${robot_outputs})
+    endif()
+    set_target_properties(${target} PROPERTIES PREFIX "" C_VISIBILITY_PRESET hidden LINKER_LANGUAGE CXX)
+  endforeach()
 endif()
 
 # The bus between the machines of one athrill3 (docs/device-bus.md), a module that athrill3 loads. A target that builds
@@ -436,6 +474,10 @@ if(BUILD_TESTING)
       "${TEST_DTB_DIR}/gpio.dtb"
       "${TEST_DTB_DIR}/exti.dtb"
       "${TEST_DTB_DIR}/timer-pwm.dtb"
+      "${TEST_DTB_DIR}/pwm-beeper.dtb"
+      "${TEST_DTB_DIR}/pwm-beeper-low.dtb"
+      "${TEST_DTB_DIR}/pwm-beeper-plain.dtb"
+      "${TEST_DTB_DIR}/pwm-beeper-timer.dtb"
       "${TEST_DTB_DIR}/timer-h7-pwm.dtb"
       "${TEST_DTB_DIR}/tick-skip-runtime.dtb"
       "${TEST_DTB_DIR}/tick-skip-contract.dtb"
@@ -452,6 +494,7 @@ if(BUILD_TESTING)
       "${TEST_DTB_DIR}/dma-request.dtb"
       "${TEST_DTB_DIR}/range-scan.dtb"
       "${TEST_DTB_DIR}/screen-input.dtb"
+      "${TEST_DTB_DIR}/two-screens.dtb"
       "${TEST_DTB_DIR}/disabled-provider.dtb"
       "${TEST_DTB_DIR}/duplicate-phandle.dtb"
       "${TEST_DTB_DIR}/duplicate-spi.dtb"
@@ -562,6 +605,52 @@ if(BUILD_TESTING)
   add_test(NAME register-block COMMAND test_register_block)
   add_test(NAME ADV-DT-006.T1 COMMAND test_register_block)
   add_test(NAME ADV-DT-006.T2 COMMAND test_register_block)
+  foreach(model IN ITEMS aintc am1808 am1808_edma am1808_spi am1808_mmc am1808_pruss am1808_mcasp am1808_pwm)
+    add_executable(test_${model} tests/test_${model}.c)
+    target_compile_definitions(test_${model} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+    target_include_directories(test_${model} PRIVATE src/models)
+    target_link_libraries(test_${model} PRIVATE athrill_device)
+    add_test(NAME ${model} COMMAND test_${model})
+  endforeach()
+
+  foreach(model IN ITEMS am1808_spi am1808_mmc am1808_pruss am1808_mcasp am1808_pwm)
+    target_compile_definitions(test_${model} PRIVATE
+      EV3_DTB="${CMAKE_CURRENT_SOURCE_DIR}/boards/lego-ev3/ev3.dtb")
+  endforeach()
+
+  add_executable(test_pwm_beeper tests/test_pwm_beeper.c)
+  target_compile_definitions(test_pwm_beeper PRIVATE
+    ATHRILL_DEVICE_STANDALONE_TYPES TEST_DTB_DIR="${TEST_DTB_DIR}")
+  target_include_directories(test_pwm_beeper PRIVATE src/models)
+  target_link_libraries(test_pwm_beeper PRIVATE athrill_device)
+  add_dependencies(test_pwm_beeper generate-test-dtbs)
+  add_test(NAME pwm-beeper COMMAND test_pwm_beeper)
+
+  add_executable(test_ev3_screen tests/test_ev3_screen.c)
+  target_compile_definitions(test_ev3_screen PRIVATE
+    ATHRILL_DEVICE_STANDALONE_TYPES ATHRILL_DEVICE_NET_TESTING
+    EV3_DTB="${CMAKE_CURRENT_SOURCE_DIR}/boards/lego-ev3/ev3.dtb"
+    TEST_DTB_DIR="${TEST_DTB_DIR}")
+  target_include_directories(test_ev3_screen PRIVATE src/models src/net)
+  target_link_libraries(test_ev3_screen PRIVATE athrill_device)
+  add_dependencies(test_ev3_screen generate-test-dtbs)
+  add_test(NAME ev3-screen COMMAND test_ev3_screen)
+  add_executable(test_ev3_sensors tests/test_ev3_sensors.c)
+  target_compile_definitions(test_ev3_sensors PRIVATE
+    ATHRILL_DEVICE_STANDALONE_TYPES EV3_DTB="${CMAKE_CURRENT_SOURCE_DIR}/boards/lego-ev3/ev3.dtb")
+  target_include_directories(test_ev3_sensors PRIVATE src/models)
+  target_link_libraries(test_ev3_sensors PRIVATE athrill_device)
+  add_test(NAME ev3-sensors COMMAND test_ev3_sensors)
+  if(TARGET athrill_ev3)
+    add_executable(test_ev3_drive tests/test_ev3_drive.c)
+    target_compile_definitions(test_ev3_drive PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES
+      EV3_DTB="${CMAKE_CURRENT_SOURCE_DIR}/boards/lego-ev3/ev3.dtb")
+    target_include_directories(test_ev3_drive PRIVATE src/models)
+    target_link_libraries(test_ev3_drive PRIVATE athrill_device)
+    add_dependencies(test_ev3_drive athrill_ev3)
+  endif()
+  set_tests_properties(ev3-screen PROPERTIES TIMEOUT 30)
+
   add_executable(test_riscv_mtimer tests/test_riscv_mtimer.c)
   target_compile_definitions(test_riscv_mtimer PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
   target_include_directories(test_riscv_mtimer PRIVATE src/models)
@@ -700,6 +789,23 @@ if(BUILD_TESTING)
     target_link_libraries(test_raspimouse_body PRIVATE m)
   endif()
   add_test(NAME raspimouse-body COMMAND test_raspimouse_body)
+  # A fake Runtime with the declarations that the link uses
+  set(ev3_fake_sources tests/ev3/fake_runtime.c ${robot_link_sources} ${ev3_sources})
+  add_executable(test_ev3_body tests/test_ev3_body.c tests/ev3/test_parallel.c ${ev3_fake_sources}
+    board/raspimouse/src/raspimouse_world.c)
+  target_include_directories(test_ev3_body PRIVATE board/raspimouse/src)
+  add_library(test_ev3_plugin MODULE ${ev3_fake_sources})
+  target_compile_definitions(test_ev3_body PRIVATE HAKO_ROBOT_RUNTIME_LINK)
+  foreach(target IN ITEMS test_ev3_body test_ev3_plugin)
+    target_compile_definitions(${target} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+    target_include_directories(${target} PRIVATE ${robot_includes} board/ev3/src tests/ev3)
+    target_link_libraries(${target} PRIVATE Threads::Threads ${ATHRILL_DEVICE_LIBM} ${CMAKE_DL_LIBS})
+  endforeach()
+  add_dependencies(test_ev3_sensors test_ev3_plugin)
+  add_test(NAME ev3-body-ports COMMAND test_ev3_sensors $<TARGET_FILE:test_ev3_plugin>)
+  add_test(NAME ev3-body COMMAND test_ev3_body)
+  add_test(NAME ev3-body-parallel COMMAND test_ev3_body parallel)
+  set_tests_properties(ev3-body-parallel PROPERTIES TIMEOUT 30)
 
   add_executable(test_shakti_uart tests/test_shakti_uart.c)
   target_compile_definitions(test_shakti_uart PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
@@ -1338,7 +1444,7 @@ if(ATHRILL_DEVICE_YAML_SOURCE_DIR)
 endif()
 install(TARGETS athrill_device EXPORT athrill-device-targets
   ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
-install(FILES include/athrill_device_if.h include/athrill_channel.h
+install(FILES include/athrill_aintc.h include/athrill_device_if.h include/athrill_channel.h
   include/athrill_protocol_spi.h
   include/athrill_protocol_i2c.h
   include/athrill_protocol_sd.h

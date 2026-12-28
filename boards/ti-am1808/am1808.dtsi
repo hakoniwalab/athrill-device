@@ -1,0 +1,308 @@
+/* SPDX-License-Identifier: MIT
+ * Addresses from SPRS653E 3.2 and 6.33, interrupt inputs from SPRUH82C 11.2.
+ * Clock sources follow SPRUH82C 6 and 7. DMA events follow SPRS653E 6.9.1.
+ */
+/ {
+	#address-cells = <1>;
+	#size-cells = <1>;
+	compatible = "ti,am1808";
+	interrupt-parent = <&aintc>;
+
+	cpus {
+		#address-cells = <1>;
+		#size-cells = <0>;
+		cpu0: cpu@0 {
+			device_type = "cpu";
+			compatible = "arm,arm926ej-s";
+			reg = <0>;
+		};
+	};
+
+	auxclk: clock-aux {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <24000000>;
+	};
+
+	sysclk2: clock-sysclk2 {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <150000000>;
+	};
+
+	async3: clock-async3 {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <150000000>;
+	};
+
+	aintc: interrupt-controller@fffee000 {
+		compatible = "ti,cp-intc";
+		reg = <0xfffee000 0x2000>;
+		interrupt-controller;
+		#interrupt-cells = <1>;
+		#address-cells = <0>;
+		ti,intc-size = <101>;
+	};
+
+	soc {
+		compatible = "simple-bus";
+		#address-cells = <1>;
+		#size-cells = <1>;
+		ranges;
+
+		psc0: power-controller@1c10000 {
+			compatible = "ti,da850-psc0";
+			reg = <0x01c10000 0x1000>;
+			interrupts = <18>;
+		};
+
+		psc1: power-controller@1e27000 {
+			compatible = "ti,da850-psc1";
+			reg = <0x01e27000 0x1000>;
+			interrupts = <55>;
+		};
+
+		pll0: clock-controller@1c11000 {
+			compatible = "ti,da850-pll0";
+			reg = <0x01c11000 0x1000>;
+		};
+
+		pll1: clock-controller@1e1a000 {
+			compatible = "ti,da850-pll1";
+			reg = <0x01e1a000 0x1000>;
+		};
+
+		syscfg0: syscon@1c14000 {
+			compatible = "ti,da850-syscfg0";
+			reg = <0x01c14000 0x1000>;
+		};
+
+		syscfg1: syscon@1e2c000 {
+			compatible = "ti,da850-syscfg1";
+			reg = <0x01e2c000 0x1000>;
+		};
+
+		timer0: timer@1c20000 {
+			compatible = "ti,da830-timer";
+			reg = <0x01c20000 0x1000>;
+			clocks = <&auxclk>;
+			interrupts = <21 22>;
+			interrupt-names = "tint12", "tint34";
+		};
+
+		timer1: timer@1c21000 {
+			compatible = "ti,da830-timer";
+			reg = <0x01c21000 0x1000>;
+			clocks = <&auxclk>;
+			interrupts = <23 24>;
+			interrupt-names = "tint12", "tint34";
+		};
+
+		timer2: timer@1f0c000 {
+			compatible = "ti,da830-timer";
+			reg = <0x01f0c000 0x1000>;
+			clocks = <&async3>;
+			interrupts = <68 74 75 76 77 78 79 80 81>;
+			interrupt-names = "combined", "cmp0", "cmp1", "cmp2", "cmp3",
+				"cmp4", "cmp5", "cmp6", "cmp7";
+		};
+
+		timer3: timer@1f0d000 {
+			compatible = "ti,da830-timer";
+			reg = <0x01f0d000 0x1000>;
+			clocks = <&async3>;
+			interrupts = <96 82 83 84 85 86 87 88 89>;
+			interrupt-names = "combined", "cmp0", "cmp1", "cmp2", "cmp3",
+				"cmp4", "cmp5", "cmp6", "cmp7";
+		};
+
+		uart0: serial@1c42000 {
+			compatible = "ti,da830-uart";
+			reg = <0x01c42000 0x1000>;
+			clocks = <&sysclk2>;
+			interrupts = <25>;
+			dmas = <&edma0 8>, <&edma0 9>;
+			dma-names = "rx", "tx";
+		};
+
+		uart1: serial@1d0c000 {
+			compatible = "ti,da830-uart";
+			reg = <0x01d0c000 0x1000>;
+			clocks = <&async3>;
+			interrupts = <53>;
+			dmas = <&edma0 12>, <&edma0 13>;
+			dma-names = "rx", "tx";
+		};
+
+		uart2: serial@1d0d000 {
+			compatible = "ti,da830-uart";
+			reg = <0x01d0d000 0x1000>;
+			clocks = <&async3>;
+			interrupts = <61>;
+			dmas = <&edma0 30>, <&edma0 31>;
+			dma-names = "rx", "tx";
+		};
+
+		gpio: gpio@1e26000 {
+			compatible = "ti,dm6441-gpio";
+			reg = <0x01e26000 0x1000>;
+			gpio-controller;
+			#gpio-cells = <2>;
+			ngpios = <144>;
+			interrupts = <42 43 44 45 46 47 48 49 50>;
+		};
+
+		edma0: dma-controller@1c00000 {
+			compatible = "ti,edma3-tpcc";
+			reg = <0x01c00000 0x8000>;
+			#dma-cells = <1>;
+			interrupts = <11 12>;
+			interrupt-names = "region0", "error";
+		};
+
+		edma1: dma-controller@1e30000 {
+			compatible = "ti,edma3-tpcc";
+			reg = <0x01e30000 0x8000>;
+			#dma-cells = <1>;
+			interrupts = <93 94>;
+			interrupt-names = "region0", "error";
+		};
+
+		/* Idle transfer controllers, SPRUH82C 17.4.3. */
+		dma-transfer@1c08000 {
+			compatible = "athrill,register-block";
+			reg = <0x01c08000 0x400>;
+			interrupts = <13>;
+			athrill,read-clear = <0x00 0xffffffff>, <0x04 0xffffffff>,
+				<0x100 0xffffffff>, <0x120 0xffffffff>;
+			athrill,read-set = <0x00 0x40003b00>, <0x04 0x212>;
+		};
+
+		dma-transfer@1c08400 {
+			compatible = "athrill,register-block";
+			reg = <0x01c08400 0x400>;
+			interrupts = <32>;
+			athrill,read-clear = <0x00 0xffffffff>, <0x04 0xffffffff>,
+				<0x100 0xffffffff>, <0x120 0xffffffff>;
+			athrill,read-set = <0x00 0x40003b00>, <0x04 0x212>;
+		};
+
+		dma-transfer@1e38000 {
+			compatible = "athrill,register-block";
+			reg = <0x01e38000 0x400>;
+			interrupts = <95>;
+			athrill,read-clear = <0x00 0xffffffff>, <0x04 0xffffffff>,
+				<0x100 0xffffffff>, <0x120 0xffffffff>;
+			athrill,read-set = <0x00 0x40003b00>, <0x04 0x213>;
+		};
+
+		spi0: spi@1c41000 {
+			compatible = "ti,da830-spi";
+			reg = <0x01c41000 0x1000>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			clocks = <&sysclk2>;
+			interrupts = <20>;
+			dmas = <&edma0 14>, <&edma0 15>;
+			dma-names = "rx", "tx";
+		};
+
+		spi1: spi@1f0e000 {
+			compatible = "ti,da830-spi";
+			reg = <0x01f0e000 0x1000>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			clocks = <&async3>;
+			interrupts = <56>;
+			dmas = <&edma0 18>, <&edma0 19>;
+			dma-names = "rx", "tx";
+		};
+
+		mmc0: mmc@1c40000 {
+			compatible = "ti,da830-mmc";
+			reg = <0x01c40000 0x1000>;
+			clocks = <&sysclk2>;
+			interrupts = <16 17>;
+			dmas = <&edma0 16>, <&edma0 17>;
+			dma-names = "rx", "tx";
+		};
+
+		mmc1: mmc@1e1b000 {
+			compatible = "ti,da830-mmc";
+			reg = <0x01e1b000 0x1000>;
+			clocks = <&sysclk2>;
+			interrupts = <72 73>;
+			dmas = <&edma1 28>, <&edma1 29>;
+			dma-names = "rx", "tx";
+			status = "disabled";
+		};
+
+		mcasp0: audio@1d00000 {
+			compatible = "ti,am1808-mcasp";
+			clocks = <&auxclk>;
+			athrill,pruss = <&pruss>;
+			reg = <0x01d00000 0x3000>;
+			interrupts = <54>;
+		};
+
+		usb0: usb@1e00000 {
+			compatible = "athrill,register-block";
+			reg = <0x01e00000 0x10000>;
+			interrupts = <58>;
+			/* SPRUH82C 34.4.2. The controller completes soft reset immediately. */
+			athrill,read-clear = <0x04 1>;
+		};
+
+		pruss: pruss@1c30000 {
+			compatible = "ti,am1808-pruss";
+			reg = <0x01c30000 0x10000>;
+			interrupts = <3 4 5 6 7 8 9 10>;
+		};
+
+		ehrpwm0: pwm@1f00000 {
+			compatible = "ti,am1808-ehrpwm";
+			reg = <0x01f00000 0x2000>;
+			clocks = <&async3>;
+			#pwm-cells = <1>;
+			athrill,pinmux = <3 0 2 3 1 2>;
+			interrupts = <63 64>;
+		};
+
+		ehrpwm1: pwm@1f02000 {
+			compatible = "ti,am1808-ehrpwm";
+			reg = <0x01f02000 0x2000>;
+			clocks = <&async3>;
+			#pwm-cells = <1>;
+			athrill,pinmux = <5 0 2 5 1 2>;
+			interrupts = <65 66>;
+		};
+
+		ecap0: capture@1f06000 {
+			compatible = "ti,am1808-ecap";
+			reg = <0x01f06000 0x1000>;
+			clocks = <&async3>;
+			#pwm-cells = <1>;
+			athrill,pinmux = <2 7 2>;
+			interrupts = <69>;
+		};
+
+		ecap1: capture@1f07000 {
+			compatible = "ti,am1808-ecap";
+			reg = <0x01f07000 0x1000>;
+			clocks = <&async3>;
+			#pwm-cells = <1>;
+			athrill,pinmux = <1 7 4>;
+			interrupts = <70>;
+		};
+
+		ecap2: capture@1f08000 {
+			compatible = "ti,am1808-ecap";
+			reg = <0x01f08000 0x1000>;
+			clocks = <&async3>;
+			#pwm-cells = <1>;
+			athrill,pinmux = <1 0 4>;
+			interrupts = <71>;
+		};
+	};
+};

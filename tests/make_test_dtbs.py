@@ -30,7 +30,8 @@ PROPERTY_NAMES = [
     "value-source", "fault-model",
     "athrill,test-chip-only",
     "athrill,usb-input", "athrill,screen-input", "athrill,framebuffer-memory",
-    "athrill,framebuffer-size",
+    "athrill,framebuffer-size", "athrill,pinmux", "athrill,kick-disabled",
+    "clock-frequency", "enable-gpios",
 ]
 STRING_BLOCK = strings(*PROPERTY_NAMES)
 STRING_OFFSETS: dict[str, int] = {}
@@ -276,7 +277,21 @@ def main() -> None:
                extra=[("interrupt-parent", be32(2)), ("interrupts", be32(38)),
                       ("#address-cells", be32(1)), ("#size-cells", be32(0))]),
     ])
-    timer_pwm = board([
+    beeper_devices = [
+        provider("intc", 2, "#interrupt-cells", 1),
+        device("syscon@1c14000", 0x01c14000, 0x1000, compatible="ti,da850-syscfg0",
+               extra=[("athrill,kick-disabled", b"")]),
+        device("gpio@1e26000", 0x01e26000, 0x1000, compatible="ti,dm6441-gpio",
+               extra=[("phandle", be32(3)), ("#gpio-cells", be32(2)),
+                      ("interrupt-parent", be32(2)), ("interrupts", be32(*range(42, 51)))]),
+        device("pwm@1f00000", 0x01f00000, 0x2000, compatible="ti,am1808-ehrpwm",
+               extra=[("phandle", be32(5)), ("#pwm-cells", be32(1)),
+                      ("clock-frequency", be32(150_000_000)),
+                      ("athrill,pinmux", be32(3, 0, 2, 3, 1, 2)),
+                      ("interrupt-parent", be32(2)), ("interrupts", be32(63, 64))]),
+    ]
+    beeper = [("compatible", strings("pwm-beeper")), ("pwms", be32(5, 2))]
+    timer_devices = [
         provider("intc", 2, "#interrupt-cells", 1),
         node("timers@40000800", [
             ("compatible", strings("st,stm32-timers")),
@@ -289,6 +304,8 @@ def main() -> None:
             ("#pwm-cells", be32(3)),
             ("phandle", be32(5)),
         ], [])]),
+    ]
+    timer_pwm = board(timer_devices + [
         node("pwm-actuator-map", [
             ("compatible", strings("athrill,pwm-actuator-map")),
             ("pwms", be32(5, 1, 20_000_000, 0)),
@@ -490,6 +507,14 @@ def main() -> None:
         "exti.dtb": exti,
         "runtime-isolation.dtb": runtime_isolation,
         "timer-pwm.dtb": timer_pwm,
+        "pwm-beeper.dtb": board(beeper_devices + [
+            node("beeper", beeper + [("enable-gpios", be32(3, 111, 0))], [])]),
+        "pwm-beeper-low.dtb": board(beeper_devices + [
+            node("beeper", beeper + [("enable-gpios", be32(3, 111, 1))], [])]),
+        "pwm-beeper-plain.dtb": board(beeper_devices + [node("beeper", beeper, [])]),
+        "pwm-beeper-timer.dtb": board(timer_devices + [node("beeper", [
+            ("compatible", strings("pwm-beeper")), ("pwms", be32(5, 1, 20_000_000, 0)),
+        ], [])]),
         "timer-h7-pwm.dtb": timer_h7_pwm,
         "tick-skip-runtime.dtb": tick_skip_runtime,
         "tick-skip-contract.dtb": tick_skip_contract,
@@ -567,6 +592,11 @@ def main() -> None:
             device("device@3000", 0x3000, 0x100,
                    compatible="vendor,range-source",
                    extra=[("phandle", be32(9))]),
+        ]),
+        "two-screens.dtb": board([
+            device("mailbox@3f00b880", 0x3f00b880, 0x40, compatible="brcm,bcm2835-mbox",
+                   extra=[("athrill,framebuffer-memory", be32(0x100000, 4096))]),
+            node("display", [("compatible", strings("sitronix,st7586s"))], []),
         ]),
         "screen-input.dtb": board([
             provider("intc", 2, "#interrupt-cells", 1),
