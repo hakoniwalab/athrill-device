@@ -31,7 +31,7 @@ typedef int std_bool; /* same size as Athrill std_types.h */
 #include "athrill_device_bus.h"
 
 #define ATHRILL_DEVICE_ABI_MAJOR       1U
-#define ATHRILL_DEVICE_ABI_MINOR       34U
+#define ATHRILL_DEVICE_ABI_MINOR       35U
 #define ATHRILL_DEVICE_NO_EVENT        ((uint64)-1)
 #define ATHRILL_DEVICE_MAX_SPEC_CELLS  8U
 #define ATHRILL_DEVICE_PLUGIN_MAGIC    0x41544450U /* "ATDP" */
@@ -559,6 +559,9 @@ typedef struct AthrillDeviceTargetOps {
 	/* ABI 1.34. Claim a node that has no model, such as the CPU or its
 	 * interrupt controller. */
 	std_bool (*owns_node)(void *target, const AthrillDeviceNode *node);
+	/* ABI 1.35. This MMIO read has no side effects and its value stays
+	 * fixed until the next event or a write. Check minor, size and hook. */
+	void (*stable_read)(void *target);
 } AthrillDeviceTargetOps;
 
 /*

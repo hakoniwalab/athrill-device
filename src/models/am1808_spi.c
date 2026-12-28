@@ -262,7 +262,7 @@ static uint32 read_word(Spi *s, unsigned offset, std_bool data)
 		uint32 flags = r[FLAGS / 4];
 		uint32 word = s->receive | (flags & RX ? 0 : 1U << 31) |
 			(flags & OVERRUN ? 1U << 30 : 0) | (s->full ? 1U << 29 : 0);
-		if (data) {
+		if (data && (flags & RX || s->backup_full)) {
 			consume(s);
 		}
 		return word;
@@ -283,8 +283,15 @@ static sint32 read_register(void *instance, uint64 address, uint32 size, uint64 
 		return -1;
 	}
 	unsigned offset = (address - s->device.base) & ~3U;
+	std_bool empty = offset == BUFFER && !(s->registers[FLAGS / 4] & RX) && !s->backup_full;
 	*value = am1808_extract(read_word(s, offset, (address & 3) < 2), address, size);
 	interrupt(s);
+	const AthrillDeviceTargetOps *ops = s->device.target_ops;
+	if (empty && ops->abi_minor >= 35 &&
+	    ops->struct_size >= offsetof(AthrillDeviceTargetOps, stable_read) + sizeof(ops->stable_read) &&
+	    ops->stable_read) {
+		ops->stable_read(s->device.target);
+	}
 	return 0;
 }
 

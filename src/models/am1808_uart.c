@@ -156,8 +156,8 @@ static void restart_timeout(Uart *u, uint64 clock)
 	if (u->rx.count && (u->fcr & FIFO) && u->divisor) {
 		/* The timeout includes a parity slot even with parity disabled. */
 		u->rx_due = clock + character_clocks(u, 4 * (8 + (u->lcr & 3U)));
-		am1808_reschedule(&u->device);
 	}
+	am1808_reschedule(&u->device);
 }
 
 static sint32 receive_byte(Uart *u, uint8 data, uint64 clock)
@@ -422,6 +422,8 @@ static sint32 uart_write(void *instance, uint64 address, uint32 size, uint64 val
 	} else if (!(offset & 3U)) {
 		write_register(u, offset, (uint32)value);
 	}
+	/* Power, loopback and FIFO changes can admit a queued console byte. */
+	am1808_reschedule(&u->device);
 	return 0;
 }
 
@@ -439,6 +441,7 @@ static sint32 uart_tick(void *instance, uint64 clock, AthrillDeviceTickResult *r
 		u->next_input = clock + character_clocks(u, frame_bits(u));
 	}
 	result->contract = ATHRILL_DEVICE_TICK_DEADLINE;
+	result->can_skip = TRUE;
 	result->next_event_interval = ATHRILL_DEVICE_NO_EVENT;
 	uint64 due[] = { u->tx_due, u->rx_due, u->next_input };
 	for (unsigned i = 0; i < 3; i++) {
