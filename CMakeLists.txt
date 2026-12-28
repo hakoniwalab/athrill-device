@@ -19,6 +19,7 @@ add_library(athrill_device STATIC
   src/aintc.c
   src/models/am1808_timer.c
   src/models/am1808_uart.c
+  src/models/uart_16550.c
   src/models/am1808_gpio.c
   src/models/am1808_control.c
   src/models/am1808_pwm.c
@@ -678,6 +679,11 @@ if(BUILD_TESTING)
   target_include_directories(test_pl011_uart PRIVATE src/models)
   target_link_libraries(test_pl011_uart PRIVATE athrill_device)
   add_test(NAME pl011-uart COMMAND test_pl011_uart)
+  add_executable(test_uart_16550 tests/test_uart_16550.c)
+  target_compile_definitions(test_uart_16550 PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_include_directories(test_uart_16550 PRIVATE src/models)
+  target_link_libraries(test_uart_16550 PRIVATE athrill_device)
+  add_test(NAME uart-16550 COMMAND test_uart_16550)
   foreach(model bcm2835_aux uart_flow bcm_bt bcm_bt_patch hci hci_init le_link le_connection)
     add_executable(test_${model} tests/test_${model}.c)
     target_compile_definitions(test_${model} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
