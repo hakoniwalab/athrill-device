@@ -280,6 +280,19 @@ static sint32 control_write(void *instance, uint64 address, uint32 size, uint64 
 	return 0;
 }
 
+static sint32 control_connect(void *instance, const AthrillDeviceConnectArgs *args)
+{
+	Control *c = instance;
+	if (c->kind == PSC) {
+		AthrillDeviceIrqLine line;
+		/* The PSC completes transitions synchronously and leaves this line idle. */
+		if (args->resources->get_interrupt(args->context, NULL, 0, &line) == 0) {
+			c->device.target_ops->irq_set(c->device.target, line, FALSE);
+		}
+	}
+	return 0;
+}
+
 static sint32 control_tick(void *instance, uint64 now, AthrillDeviceTickResult *result)
 {
 	(void)instance;
@@ -296,5 +309,5 @@ static const AthrillDeviceMmioOps mmio = {
 const AthrillDeviceModelOps athrill_device_am1808_control_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "am1808-control", "1", NULL,
-	control_create, free, &mmio, NULL, NULL, NULL, NULL, control_reset, control_tick, NULL, NULL
+	control_create, free, &mmio, NULL, NULL, NULL, control_connect, control_reset, control_tick, NULL, NULL
 };

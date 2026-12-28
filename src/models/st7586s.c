@@ -1,0 +1,353 @@
+/* ST7586S four-wire serial display. Pixel packing and commands per stage b2.
+ * SPDX-License-Identifier: MIT
+ */
+#include "am1808.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+typedef struct {
+	uint16 first, last, current;
+} Range;
+
+typedef struct {
+	Am1808Device device;
+	AthrillDeviceGpioLine command_line, reset_line;
+	AthrillClockRate rate;
+	unsigned width, height, columns, offset;
+	/* The panel is a view of the packed display RAM. */
+	uint8 *ram, *pixels, *previous;
+	uint8 command, parameters[256][4], count;
+	Range column, row;
+	std_bool selected, asleep, visible, inverted, mono, pending, has_frame;
+	char *path;
+	unsigned frames;
+	uint64 next_write;
+} Lcd;
+
+static void render(Lcd *lcd)
+{
+	uint8 scan = lcd->parameters[0x36][0];
+	unsigned start = lcd->parameters[0x37][0];
+	for (unsigned y = 0; y < lcd->height; y++) {
+		unsigned row = (scan & 0x80) ? lcd->height - 1 - y : y;
+		row = (row + start) % lcd->height;
+		for (unsigned x = 0; x < lcd->width; x++) {
+			unsigned column = (scan & 0x40) ? lcd->width - 1 - x : x;
+			uint8 packed = lcd->ram[row * lcd->columns + column / 3];
+			unsigned shade = (packed >> (6 - 3 * (column % 3))) & 3;
+			if (lcd->mono) {
+				shade = shade ? 3 : 0;
+			}
+			if (lcd->inverted) {
+				shade = 3 - shade;
+			}
+			lcd->pixels[y * lcd->width + x] = lcd->asleep || !lcd->visible ? 255 : 255 - 85 * shade;
+		}
+	}
+}
+
+static void write_frame(Lcd *lcd, uint64 now)
+{
+	lcd->pending = FALSE;
+	if (!lcd->path) {
+		return;
+	}
+	size_t size = lcd->width * lcd->height;
+	if (lcd->frames && !memcmp(lcd->pixels, lcd->previous, size)) {
+		return;
+	}
+	const char *path = lcd->path;
+	size_t length = strlen(path);
+	char *numbered = NULL;
+	if (length < 4 || strcmp(path + length - 4, ".pgm")) {
+		numbered = malloc(length + 24);
+		if (!numbered) {
+			return;
+		}
+		snprintf(numbered, length + 24, "%s-%06u.pgm", path, lcd->frames);
+		path = numbered;
+	}
+	FILE *file = fopen(path, "wb");
+	std_bool success = FALSE;
+	if (file) {
+		success = fprintf(file, "P5\n%u %u\n255\n", lcd->width, lcd->height) > 0 &&
+			fwrite(lcd->pixels, 1, size, file) == size;
+		if (fclose(file) != 0) {
+			success = FALSE;
+		}
+	}
+	if (success) {
+		memcpy(lcd->previous, lcd->pixels, size);
+		lcd->frames++;
+		lcd->next_write = now + athrill_clock_at_units_up(lcd->rate, 20, ATHRILL_MSEC_PER_SECOND);
+	} else {
+		fprintf(stderr, "ST7586S: cannot write %s\n", path);
+	}
+	free(numbered);
+}
+
+static void frame(Lcd *lcd)
+{
+	lcd->has_frame = TRUE;
+	render(lcd);
+	if (!lcd->path) {
+		return;
+	}
+	uint64 now = lcd->device.target_ops->time_now(lcd->device.target);
+	if (now >= lcd->next_write) {
+		write_frame(lcd, now);
+	} else if (!lcd->pending) {
+		lcd->pending = TRUE;
+		am1808_reschedule(&lcd->device);
+	}
+}
+
+static sint32 tick(void *instance, uint64 now, AthrillDeviceTickResult *result)
+{
+	Lcd *lcd = instance;
+	if (lcd->pending && now >= lcd->next_write) {
+		write_frame(lcd, now);
+	}
+	result->contract = ATHRILL_DEVICE_TICK_DEADLINE;
+	result->can_skip = TRUE;
+	result->next_event_interval = lcd->pending ? lcd->next_write - now : ATHRILL_DEVICE_NO_EVENT;
+	return 0;
+}
+
+static void reset_panel(Lcd *lcd)
+{
+	lcd->command = lcd->count = 0;
+	lcd->asleep = TRUE;
+	lcd->visible = lcd->inverted = lcd->mono = FALSE;
+	lcd->column = (Range){ lcd->offset, lcd->offset + lcd->columns - 1, lcd->offset };
+	lcd->row = (Range){ 0, lcd->height - 1, 0 };
+	memset(lcd->parameters, 0, sizeof(lcd->parameters));
+	memset(lcd->ram, 0, lcd->columns * lcd->height);
+	memset(lcd->pixels, 255, lcd->width * lcd->height);
+}
+
+static void reset_edge(void *instance, std_bool high)
+{
+	Lcd *lcd = instance;
+	if (!high) {
+		reset_panel(lcd);
+		if (lcd->has_frame) {
+			frame(lcd);
+		}
+	}
+}
+
+static void command(Lcd *lcd, uint8 code)
+{
+	lcd->command = code;
+	lcd->count = 0;
+	switch (code) {
+	case 0x01:
+		reset_panel(lcd);
+		break;
+	case 0x10:
+	case 0x11:
+		lcd->asleep = code == 0x10;
+		break;
+	case 0x20:
+	case 0x21:
+		lcd->inverted = code == 0x21;
+		break;
+	case 0x28:
+	case 0x29:
+		lcd->visible = code == 0x29;
+		break;
+	case 0x2c:
+		lcd->column.current = lcd->column.first;
+		lcd->row.current = lcd->row.first;
+		return;
+	case 0x38:
+	case 0x39:
+		lcd->mono = code == 0x39;
+		break;
+	default:
+		return;
+	}
+	if (lcd->has_frame) {
+		frame(lcd);
+	}
+}
+
+static std_bool advance(Range *range)
+{
+	if (range->current < range->last) {
+		range->current++;
+		return FALSE;
+	}
+	range->current = range->first;
+	return TRUE;
+}
+
+static void pixel_data(Lcd *lcd, uint8 data)
+{
+	unsigned column = lcd->column.current - lcd->offset;
+	unsigned row = lcd->row.current;
+	if (column < lcd->columns && row < lcd->height) {
+		lcd->ram[row * lcd->columns + column] = data;
+	}
+	if (advance(&lcd->column) && advance(&lcd->row)) {
+		frame(lcd);
+	}
+}
+
+static void parameter(Lcd *lcd, uint8 data)
+{
+	uint8 *bytes = lcd->parameters[lcd->command];
+	if (lcd->count == 4) {
+		return;
+	}
+	bytes[lcd->count++] = data;
+	if (lcd->command == 0x2a || lcd->command == 0x2b) {
+		if (lcd->count == 4) {
+			Range *range = lcd->command == 0x2a ? &lcd->column : &lcd->row;
+			range->first = (bytes[0] << 8) | bytes[1];
+			range->last = (bytes[2] << 8) | bytes[3];
+			range->current = range->first;
+		}
+	} else if (lcd->command == 0x36 || lcd->command == 0x37) {
+		if (lcd->has_frame) {
+			frame(lcd);
+		}
+	}
+}
+
+static void select_chip(void *instance, std_bool asserted)
+{
+	Lcd *lcd = instance;
+	lcd->selected = asserted;
+}
+
+static uint8 exchange(void *instance, uint8 data)
+{
+	Lcd *lcd = instance;
+	const Am1808Device *dev = &lcd->device;
+	std_bool high, reset;
+	if (!lcd->selected || dev->resources->gpio_read(dev->context, lcd->reset_line, &reset) != 0 ||
+	    !reset || dev->resources->gpio_read(dev->context, lcd->command_line, &high) != 0) {
+		return 0xff;
+	}
+	if (!high) {
+		command(lcd, data);
+	} else if (lcd->command == 0x2c) {
+		pixel_data(lcd, data);
+	} else {
+		parameter(lcd, data);
+	}
+	return 0xff;
+}
+
+static const AthrillDeviceSpiPeripheralOps peripheral = {
+	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR, sizeof(peripheral), select_chip, exchange
+};
+
+static sint32 connect(void *instance, const AthrillDeviceConnectArgs *args)
+{
+	Lcd *lcd = instance;
+	am1808_connect(&lcd->device, args);
+	const AthrillDeviceResourceOps *r = args->resources;
+	if (r->get_gpio(args->context, "a0-gpios", 0, &lcd->command_line) != 0 ||
+	    r->get_gpio(args->context, "reset-gpios", 0, &lcd->reset_line) != 0) {
+		return -1;
+	}
+	return r->watch_gpio(args->context, lcd->reset_line, reset_edge, lcd);
+}
+
+static sint32 reset(void *instance)
+{
+	Lcd *lcd = instance;
+	lcd->selected = lcd->pending = lcd->has_frame = FALSE;
+	lcd->next_write = 0;
+	reset_panel(lcd);
+	return 0;
+}
+
+void st7586s_finish(void *instance)
+{
+	Lcd *lcd = instance;
+	if (lcd->path && lcd->pixels && lcd->ram) {
+		render(lcd);
+		write_frame(lcd, lcd->device.target_ops->time_now(lcd->device.target));
+	}
+}
+
+static void destroy(void *instance)
+{
+	Lcd *lcd = instance;
+	st7586s_finish(lcd);
+	free(lcd->path);
+	free(lcd->ram);
+	free(lcd->pixels);
+	free(lcd->previous);
+	free(lcd);
+}
+
+static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
+{
+	Lcd *lcd = calloc(1, sizeof(*lcd));
+	if (!lcd) {
+		return -1;
+	}
+	lcd->device.target_ops = args->target_ops;
+	lcd->device.target = args->target;
+	lcd->rate.hz = args->target_ops->time_frequency_hz(args->target);
+	const AthrillDeviceNode *node = args->node;
+	if (!lcd->rate.hz || !node->ops->get_u32 ||
+	    node->ops->get_u32(node->context, "width", 0, &lcd->width) != 0 ||
+	    node->ops->get_u32(node->context, "height", 0, &lcd->height) != 0 ||
+	    !lcd->width || !lcd->height || lcd->width > 4096 || lcd->height > 4096) {
+		free(lcd);
+		return -1;
+	}
+	lcd->columns = (lcd->width + 2) / 3;
+	if (node->ops->get_u32(node->context, "column-offset", 0, &lcd->offset) != 0) {
+		lcd->offset = 0;
+	}
+	if (lcd->offset > 65536 - lcd->columns) {
+		free(lcd);
+		return -1;
+	}
+	lcd->ram = calloc(lcd->columns, lcd->height);
+	lcd->pixels = malloc(lcd->width * lcd->height);
+	const char *path = NULL;
+	if (args->target_ops->host_value &&
+	    args->target_ops->host_value(args->target, "DEVICE_CONFIG_LCD_FILE", &path) == 0 &&
+	    path && *path) {
+		lcd->previous = malloc(lcd->width * lcd->height);
+		lcd->path = malloc(strlen(path) + 1);
+		if (!lcd->path || !lcd->previous) {
+			free(lcd->path);
+			lcd->path = NULL;
+			destroy(lcd);
+			return -1;
+		}
+		strcpy(lcd->path, path);
+	}
+	if (!lcd->ram || !lcd->pixels) {
+		destroy(lcd);
+		return -1;
+	}
+	reset_panel(lcd);
+	*instance = lcd;
+	return 0;
+}
+
+const AthrillDeviceModelOps athrill_device_st7586s_model = {
+	.abi_major = ATHRILL_DEVICE_ABI_MAJOR,
+	.abi_minor = ATHRILL_DEVICE_ABI_MINOR,
+	.struct_size = sizeof(AthrillDeviceModelOps),
+	.model_name = "st7586s",
+	.model_version = "1",
+	.create = create,
+	.destroy = destroy,
+	.spi = &peripheral,
+	.connect = connect,
+	.reset = reset,
+	.tick = tick
+};

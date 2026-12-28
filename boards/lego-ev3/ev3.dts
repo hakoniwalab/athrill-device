@@ -33,6 +33,20 @@
 	athrill,console;
 };
 
+&spi1 {
+	cs-gpios = <&gpio 44 1>;
+
+	display@0 {
+		compatible = "sitronix,st7586s";
+		reg = <0>;
+		spi-max-frequency = <10000000>;
+		a0-gpios = <&gpio 43 0>;
+		reset-gpios = <&gpio 80 1>;
+		width = <178>;
+		height = <128>;
+	};
+};
+
 /* Assumed boot loader state. PSC0 supplies SPI0, ARM RAM and the CPU.
  * PSC1 supplies DDR, UART1 and the shared RAM. */
 &psc0 {

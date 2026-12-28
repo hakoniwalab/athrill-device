@@ -36,6 +36,18 @@ injection or the target's `console_read` hook when the receiver is enabled.
 For a serial peer, place the peripheral under the UART node and omit
 `athrill,console`. The UART delivers each byte after its configured frame time.
 
+## AM1808 LCD
+
+Set `DEVICE_CONFIG_LCD_FILE` to a filename ending in `.pgm` to replace that
+file on each update. For a sequence, give a prefix such as `lcd` to produce
+`lcd-000000.pgm`, `lcd-000001.pgm` and so on. The binary PGM contains one
+byte per pixel, with white at 255 and black at 0.
+
+The display writes changed pictures after the programmed window wraps.
+Updates within 20 ms of virtual time are combined. The last picture is
+saved at shutdown, including a partially written window. Leave the option
+unset to keep the image in memory only.
+
 ## PL011 input
 
 The last PL011 (`arm,pl011`) to listen on channel 0 takes debugger input and

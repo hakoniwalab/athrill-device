@@ -14,6 +14,30 @@ typedef struct {
 	uint64 base;
 } Am1808Device;
 
+typedef struct {
+	std_bool active, repeat;
+} Am1808DmaEvent;
+
+/* A DMA register access may request the same line before the first pulse
+ * returns. Finish its falling edge before issuing the next rising edge. */
+static inline void am1808_dma_event(const Am1808Device *dev, Am1808DmaEvent *event, const char *name)
+{
+	if (!dev->resources->dma_request) {
+		return;
+	}
+	if (event->active) {
+		event->repeat = TRUE;
+		return;
+	}
+	event->active = TRUE;
+	do {
+		event->repeat = FALSE;
+		dev->resources->dma_request(dev->context, name, TRUE);
+		dev->resources->dma_request(dev->context, name, FALSE);
+	} while (event->repeat);
+	event->active = FALSE;
+}
+
 static inline sint32 am1808_init(Am1808Device *dev, const AthrillDeviceCreateArgs *args, uint32 minimum)
 {
 	uint64 size;

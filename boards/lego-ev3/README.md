@@ -6,7 +6,7 @@ This board is compatible with LEGO(R) MINDSTORMS(R) EV3; LEGO is a trademark of 
 `dtc -I dts -O dtb -o ev3.dtb ev3.dts`:
 
 ```text
-05d4c436ecb8c36dc25ddae05b8ea2dd921e02429c396f9d31b683e8ce2bec5b  ev3.dtb
+ca8aedaf1eec9c369716bb67561299c1a5bacc311a63b44457e9c59baae35c9b  ev3.dtb
 ```
 
 The board includes [am1808.dtsi](../ti-am1808/am1808.dtsi). The ARM926 target
@@ -20,6 +20,18 @@ and ASYNC3. UART1 carries console channel 0. The image starts at 0xc0008000
 in the 64 MiB DDR region. The other memory regions are 128 KiB of shared RAM
 and 8 KiB of local RAM for the high vectors.
 
-The EDMA3, SPI, MMCSD, McASP, USB, PRUSS, PWM and capture windows provide
-register storage only. The board can support kernel start-up register accesses.
-LCD transfers and SD card detection need further device models.
+EDMA0 has two event queues and EDMA1 has one. Both provide 128 PaRAM sets.
+The ARM receives region 0 completion and channel-controller error pulses on
+inputs 11 and 12 for EDMA0 and 93 and 94 for EDMA1. The transfer controller
+windows report idle. SPI0 uses SYSCLK2 and SPI1 uses ASYNC3. The SPI1 receive
+and transmit events use EDMA0 channels 18 and 19.
+
+The 178 × 128 ST7586S panel is on SPI1. The assumed wiring uses GP2[11] for
+data/command, GP2[12] for active-low chip select and GP5[0] for active-low reset.
+The board test exercises those pins through the GPIO registers. The wiring
+and the 10 MHz child frequency limit still need checking against the program.
+Set [DEVICE_CONFIG_LCD_FILE](../../docs/configuration.md#am1808-lcd) to save
+the display as a PGM.
+
+MMCSD0 reports an empty FIFO and a response timeout for commands expecting
+a card. MMCSD0, McASP, USB, PRUSS, PWM and capture use register blocks.

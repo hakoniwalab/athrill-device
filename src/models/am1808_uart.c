@@ -24,6 +24,7 @@ typedef struct {
 	const UartFlowOps *flow_ops;
 	void *child;
 	UartFlow flow;
+	Am1808DmaEvent tx_event, rx_event;
 	std_bool console, dma, cts, irq_level;
 	std_bool empty_interrupt, timeout, overrun;
 	uint8 ier, fcr, lcr, mcr, msr, scratch, mdr, shift;
@@ -107,11 +108,10 @@ static void update_irq(Uart *u)
 	}
 }
 
-static void dma_event(Uart *u, const char *name)
+static void dma_event(Uart *u, std_bool transmit)
 {
-	if (u->dma && u->device.resources->dma_request && (u->fcr & (FIFO | DMA)) == (FIFO | DMA)) {
-		u->device.resources->dma_request(u->device.context, name, TRUE);
-		u->device.resources->dma_request(u->device.context, name, FALSE);
+	if (u->dma && (u->fcr & (FIFO | DMA)) == (FIFO | DMA)) {
+		am1808_dma_event(&u->device, transmit ? &u->tx_event : &u->rx_event, transmit ? "tx" : "rx");
 	}
 }
 
@@ -175,7 +175,7 @@ static sint32 receive_byte(Uart *u, uint8 data, uint64 clock)
 	update_rts(u);
 	update_irq(u);
 	if (u->rx.count == trigger(u)) {
-		dma_event(u, "rx");
+		dma_event(u, FALSE);
 	}
 	return 0;
 }
@@ -206,7 +206,7 @@ static void start_tx(Uart *u, uint64 clock)
 	if (!u->tx.count) {
 		u->empty_interrupt = TRUE;
 		update_irq(u);
-		dma_event(u, "tx");
+		dma_event(u, TRUE);
 	}
 }
 
@@ -235,7 +235,7 @@ static void advance(Uart *u, uint64 clock)
 		u->rx_due = 0;
 		u->timeout = TRUE;
 		update_irq(u);
-		dma_event(u, "rx");
+		dma_event(u, FALSE);
 	}
 }
 
@@ -332,7 +332,7 @@ static void write_power(Uart *u, uint16 value)
 		u->empty_interrupt = FALSE;
 	} else if (!(previous & TX_ON)) {
 		u->empty_interrupt = TRUE;
-		dma_event(u, "tx");
+		dma_event(u, TRUE);
 	}
 }
 

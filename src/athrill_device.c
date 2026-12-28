@@ -500,6 +500,9 @@ static const char *const register_block_compatibles[] = {
 static const char *const am1808_timer_compatibles[] = { "ti,da830-timer" };
 static const char *const am1808_uart_compatibles[] = { "ti,da830-uart" };
 static const char *const am1808_gpio_compatibles[] = { "ti,dm6441-gpio" };
+static const char *const am1808_edma_compatibles[] = { "ti,edma3-tpcc" };
+static const char *const am1808_spi_compatibles[] = { "ti,da830-spi" };
+static const char *const st7586s_compatibles[] = { "sitronix,st7586s" };
 static const char *const am1808_control_compatibles[] = {
 	"ti,da850-psc0", "ti,da850-psc1", "ti,da850-pll0", "ti,da850-pll1",
 	"ti,da850-syscfg0", "ti,da850-syscfg1"
@@ -588,6 +591,9 @@ static const AthrillDeviceModelRegistration builtin_models[] = {
 	{ am1808_timer_compatibles, 1U, &athrill_device_am1808_timer_model },
 	{ am1808_uart_compatibles, 1U, &athrill_device_am1808_uart_model },
 	{ am1808_gpio_compatibles, 1U, &athrill_device_am1808_gpio_model },
+	{ am1808_edma_compatibles, 1U, &athrill_device_am1808_edma_model },
+	{ am1808_spi_compatibles, 1U, &athrill_device_am1808_spi_model },
+	{ st7586s_compatibles, 1U, &athrill_device_st7586s_model },
 	{ am1808_control_compatibles, 6U, &athrill_device_am1808_control_model },
 	{ riscv_mtimer_compatibles, 1U, &athrill_device_riscv_mtimer_model },
 	{ test_watchdog_compatibles, 1U, &athrill_device_test_watchdog_model },
@@ -2591,6 +2597,7 @@ static int is_spi_controller(const NodeRecord *node)
 		node_has_compatible(node, "st,stm32-spi-fifo") ||
 		node_has_compatible(node, "st,stm32-spi") ||
 		node_has_compatible(node, "brcm,bcm2835-spi") ||
+		node_has_compatible(node, "ti,da830-spi") ||
 		node_has_compatible(node, "athrill,test-spi-controller");
 }
 
@@ -2620,7 +2627,8 @@ static int build_dependencies(AthrillDeviceRuntime *runtime)
 		{"pwms", "#pwm-cells"}, {"interrupts-extended", "#interrupt-cells"},
 		{"phys", "#phy-cells"}, {"io-channels", "#io-channel-cells"},
 		{"cs-gpios", "#gpio-cells"}, {"cd-gpios", "#gpio-cells"},
-		{"int-gpios", "#gpio-cells"}, {"reset-gpios", "#gpio-cells"}
+		{"int-gpios", "#gpio-cells"}, {"reset-gpios", "#gpio-cells"},
+		{"a0-gpios", "#gpio-cells"}
 	};
 	uint32 i, j;
 	for (i = 0U; i < runtime->node_count; i++) {
@@ -3308,15 +3316,16 @@ static int bind_bus_children(AthrillDeviceRuntime *runtime)
 		reg = fdt_getprop(runtime->dtb, node->offset, "reg", &length);
 		if (is_spi_controller(parent) && node->model->spi != NULL &&
 		    native_controller(parent)) {
-			/* The controller is an athrill-device model: it calls the child
-			 * itself (get_spi_peripheral) and watches its cs-gpios line. */
-			AthrillDeviceSpecifier gpio;
+			/* A hardware chip select needs no GPIO tuple. */
+			AthrillDeviceSpecifier gpio = {0};
+			std_bool hardware_cs = node_has_compatible(parent, "ti,da830-spi") &&
+				fdt_getprop(runtime->dtb, parent->offset, "cs-gpios", NULL) == NULL;
 			if (!abi_header_ok(node->model->spi->abi_major,
 				node->model->spi->abi_minor, node->model->spi->struct_size,
 				sizeof(AthrillDeviceSpiPeripheralOps)) ||
 			    reg == NULL || length != 4 ||
-			    decode_specifier(parent, "cs-gpios", "#gpio-cells",
-				fdt32_to_cpu(*reg), &gpio) != 0) {
+			    (!hardware_cs && decode_specifier(parent, "cs-gpios", "#gpio-cells",
+				fdt32_to_cpu(*reg), &gpio) != 0)) {
 				error_line("spi-bind", node->path, "cs-gpios", "missing-index");
 				return -1;
 			}
@@ -3890,6 +3899,12 @@ void athrill_device_finish(AthrillDeviceRuntime *runtime)
 	}
 	if (runtime->bus_ports.count != 0U) {
 		athrill_bus_ports_close(&runtime->bus_ports, runtime->target_ops->time_now(runtime->target));
+	}
+	for (i = 0; i < runtime->node_count; i++) {
+		NodeRecord *node = &runtime->nodes[i];
+		if (node->created && node->model == &athrill_device_st7586s_model) {
+			st7586s_finish(node->instance);
+		}
 	}
 	for (i = 0; i < runtime->plugin_count; ++i) {
 		PluginRecord *plugin = &runtime->plugins[i];

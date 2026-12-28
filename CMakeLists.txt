@@ -21,6 +21,9 @@ add_library(athrill_device STATIC
   src/models/am1808_uart.c
   src/models/am1808_gpio.c
   src/models/am1808_control.c
+  src/models/am1808_edma.c
+  src/models/am1808_spi.c
+  src/models/st7586s.c
   src/models/adis16470.c
   src/models/battery_source.c
   src/models/bmi055.c
@@ -567,13 +570,16 @@ if(BUILD_TESTING)
   add_test(NAME register-block COMMAND test_register_block)
   add_test(NAME ADV-DT-006.T1 COMMAND test_register_block)
   add_test(NAME ADV-DT-006.T2 COMMAND test_register_block)
-  foreach(model IN ITEMS aintc am1808)
+  foreach(model IN ITEMS aintc am1808 am1808_edma am1808_spi)
     add_executable(test_${model} tests/test_${model}.c)
     target_compile_definitions(test_${model} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
     target_include_directories(test_${model} PRIVATE src/models)
     target_link_libraries(test_${model} PRIVATE athrill_device)
     add_test(NAME ${model} COMMAND test_${model})
   endforeach()
+
+  target_compile_definitions(test_am1808_spi PRIVATE
+    EV3_DTB="${CMAKE_CURRENT_SOURCE_DIR}/boards/lego-ev3/ev3.dtb")
 
   add_executable(test_riscv_mtimer tests/test_riscv_mtimer.c)
   target_compile_definitions(test_riscv_mtimer PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)

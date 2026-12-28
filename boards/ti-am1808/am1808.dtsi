@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MIT
  * Addresses from SPRS653E 3.2 and 6.33, interrupt inputs from SPRUH82C 11.2.
- * Clock sources follow SPRUH82C 6 and 7. The board supplies the rates.
+ * Clock sources follow SPRUH82C 6 and 7. DMA events follow SPRS653E 6.9.1.
  */
 / {
 	#address-cells = <1>;
@@ -122,6 +122,8 @@
 			reg = <0x01c42000 0x1000>;
 			clocks = <&sysclk2>;
 			interrupts = <25>;
+			dmas = <&edma0 8>, <&edma0 9>;
+			dma-names = "rx", "tx";
 		};
 
 		uart1: serial@1d0c000 {
@@ -129,6 +131,8 @@
 			reg = <0x01d0c000 0x1000>;
 			clocks = <&async3>;
 			interrupts = <53>;
+			dmas = <&edma0 12>, <&edma0 13>;
+			dma-names = "rx", "tx";
 		};
 
 		uart2: serial@1d0d000 {
@@ -136,6 +140,8 @@
 			reg = <0x01d0d000 0x1000>;
 			clocks = <&async3>;
 			interrupts = <61>;
+			dmas = <&edma0 30>, <&edma0 31>;
+			dma-names = "rx", "tx";
 		};
 
 		gpio: gpio@1e26000 {
@@ -147,35 +153,87 @@
 			interrupts = <42 43 44 45 46 47 48 49 50>;
 		};
 
-		/* Storage for start-up accesses pending the peripheral models. */
 		edma0: dma-controller@1c00000 {
-			compatible = "athrill,register-block";
+			compatible = "ti,edma3-tpcc";
 			reg = <0x01c00000 0x8000>;
+			#dma-cells = <1>;
 			interrupts = <11 12>;
+			interrupt-names = "region0", "error";
 		};
 
 		edma1: dma-controller@1e30000 {
-			compatible = "athrill,register-block";
+			compatible = "ti,edma3-tpcc";
 			reg = <0x01e30000 0x8000>;
+			#dma-cells = <1>;
 			interrupts = <93 94>;
+			interrupt-names = "region0", "error";
+		};
+
+		/* Idle transfer controllers, SPRUH82C 17.4.3. */
+		dma-transfer@1c08000 {
+			compatible = "athrill,register-block";
+			reg = <0x01c08000 0x400>;
+			interrupts = <13>;
+			athrill,read-clear = <0x00 0xffffffff>, <0x04 0xffffffff>,
+				<0x100 0xffffffff>, <0x120 0xffffffff>;
+			athrill,read-set = <0x00 0x40003b00>, <0x04 0x212>;
+		};
+
+		dma-transfer@1c08400 {
+			compatible = "athrill,register-block";
+			reg = <0x01c08400 0x400>;
+			interrupts = <32>;
+			athrill,read-clear = <0x00 0xffffffff>, <0x04 0xffffffff>,
+				<0x100 0xffffffff>, <0x120 0xffffffff>;
+			athrill,read-set = <0x00 0x40003b00>, <0x04 0x212>;
+		};
+
+		dma-transfer@1e38000 {
+			compatible = "athrill,register-block";
+			reg = <0x01e38000 0x400>;
+			interrupts = <95>;
+			athrill,read-clear = <0x00 0xffffffff>, <0x04 0xffffffff>,
+				<0x100 0xffffffff>, <0x120 0xffffffff>;
+			athrill,read-set = <0x00 0x40003b00>, <0x04 0x213>;
 		};
 
 		spi0: spi@1c41000 {
-			compatible = "athrill,register-block";
+			compatible = "ti,da830-spi";
 			reg = <0x01c41000 0x1000>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			clocks = <&sysclk2>;
 			interrupts = <20>;
+			dmas = <&edma0 14>, <&edma0 15>;
+			dma-names = "rx", "tx";
 		};
 
 		spi1: spi@1f0e000 {
-			compatible = "athrill,register-block";
+			compatible = "ti,da830-spi";
 			reg = <0x01f0e000 0x1000>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			clocks = <&async3>;
 			interrupts = <56>;
+			dmas = <&edma0 18>, <&edma0 19>;
+			dma-names = "rx", "tx";
 		};
 
+		/* Empty FIFO and response timeouts for commands expecting a card. */
 		mmc0: mmc@1c40000 {
 			compatible = "athrill,register-block";
 			reg = <0x01c40000 0x1000>;
 			interrupts = <16 17>;
+			dmas = <&edma0 16>, <&edma0 17>;
+			dma-names = "rx", "tx";
+			athrill,reset-values = <0x04 0xff>;
+			athrill,read-clear = <0x08 0xffffffe0>, <0x0c 0xfffffffd>,
+				<0x30 0x10000>;
+			athrill,read-copy = <0x0c 0x04 8 1 1>;
+			athrill,read-invert = <0x0c 0x02>;
+			athrill,read-follow = <0x08 0x30 0x200 0xfffffffb>,
+				<0x08 0x30 0x400 0xfffffffa>;
+			athrill,read-set = <0x08 0x200>, <0x0c 0x24>;
 		};
 
 		mcasp0: audio@1d00000 {

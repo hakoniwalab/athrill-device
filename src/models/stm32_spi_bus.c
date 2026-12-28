@@ -39,22 +39,27 @@ static const AthrillSpiChildOps channel_child_ops = {
 };
 
 /* A chip-select line changed: low selects (as the target's pins_changed). */
-static void chip_select_edge(void *instance, std_bool level)
+static void select_chip(Stm32SpiBusChip *chip, std_bool level, uint64 now)
 {
-	Stm32SpiBusChip *chip = instance;
 	std_bool selected = level ? FALSE : TRUE;
 	uint32 index = (uint32)(chip - chip->bus->chips);
 	if (selected == chip->selected) {
 		return;
 	}
 	if (selected) {
-		if (athrill_spi_select(chip->protocol, index, bus_now(chip->bus)) == 1) {
+		if (athrill_spi_select(chip->protocol, index, now) == 1) {
 			chip->selected = TRUE;
 		}
 	} else {
-		(void)athrill_spi_deselect(chip->protocol, bus_now(chip->bus));
+		(void)athrill_spi_deselect(chip->protocol, now);
 		chip->selected = FALSE;
 	}
+}
+
+static void chip_select_edge(void *instance, std_bool level)
+{
+	Stm32SpiBusChip *chip = instance;
+	select_chip(chip, level, bus_now(chip->bus));
 }
 
 static sint32 attach(Stm32SpiBus *bus, uint32 chip_select,
@@ -92,25 +97,54 @@ static sint32 attach(Stm32SpiBus *bus, uint32 chip_select,
 	return 0;
 }
 
-sint32 stm32_spi_bus_connect(Stm32SpiBus *bus, const AthrillDeviceConnectArgs *args)
+static sint32 connect_chips(Stm32SpiBus *bus, const AthrillDeviceConnectArgs *args,
+	std_bool allow_hardware)
 {
 	uint32 chip_select;
-	for (chip_select = 0U; chip_select < STM32_SPI_BUS_CHIPS; chip_select++) {
+	uint32 limit = allow_hardware ? 8U : STM32_SPI_BUS_CHIPS;
+	for (chip_select = 0U; chip_select < limit; chip_select++) {
 		const AthrillDeviceSpiPeripheralOps *ops;
 		void *instance;
-		AthrillDeviceGpioLine line;
 		if (args->resources->get_spi_peripheral(args->context, chip_select,
 			&ops, &instance) != 0) {
 			continue;
 		}
-		if (attach(bus, chip_select, ops, instance) != 0 ||
-		    args->resources->get_gpio(args->context, "cs-gpios", chip_select, &line) != 0 ||
-		    args->resources->watch_gpio(args->context, line, chip_select_edge,
-			&bus->chips[bus->chip_count - 1U]) != 0) {
+		if (attach(bus, chip_select, ops, instance) != 0) {
+			return -1;
+		}
+		Stm32SpiBusChip *chip = &bus->chips[bus->chip_count - 1U];
+		if (args->resources->get_gpio(args->context, "cs-gpios", chip_select, &chip->line) != 0) {
+			if (allow_hardware) {
+				continue;
+			}
+			return -1;
+		}
+		chip->gpio_select = TRUE;
+		if (args->resources->watch_gpio(args->context, chip->line, chip_select_edge, chip) != 0) {
 			return -1;
 		}
 	}
 	return 0;
+}
+
+sint32 stm32_spi_bus_connect(Stm32SpiBus *bus, const AthrillDeviceConnectArgs *args)
+{
+	return connect_chips(bus, args, FALSE);
+}
+
+sint32 spi_bus_connect_master(Stm32SpiBus *bus, const AthrillDeviceConnectArgs *args)
+{
+	return connect_chips(bus, args, TRUE);
+}
+
+void spi_bus_select(Stm32SpiBus *bus, uint32 levels, uint64 now)
+{
+	for (uint32 i = 0; i < bus->chip_count; i++) {
+		Stm32SpiBusChip *chip = &bus->chips[i];
+		if (!chip->gpio_select) {
+			select_chip(chip, (levels & (1U << chip->chip_select)) != 0, now);
+		}
+	}
 }
 
 void stm32_spi_bus_destroy(Stm32SpiBus *bus)
@@ -136,12 +170,17 @@ void stm32_spi_bus_reset(Stm32SpiBus *bus)
 
 uint8 stm32_spi_bus_exchange(Stm32SpiBus *bus, uint8 mosi)
 {
+	return spi_bus_exchange_at(bus, mosi, bus_now(bus));
+}
+
+uint8 spi_bus_exchange_at(Stm32SpiBus *bus, uint8 mosi, uint64 now)
+{
 	uint32 i;
 	uint8 miso;
 	for (i = 0U; i < bus->chip_count; i++) {
 		if (bus->chips[i].selected) {
 			if (athrill_spi_exchange(bus->chips[i].protocol, mosi, &miso,
-				bus_now(bus)) == 0) {
+				now) == 0) {
 				return miso;
 			}
 			return 0xFFU;

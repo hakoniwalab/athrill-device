@@ -27,6 +27,8 @@ typedef struct {
 	AthrillChannel *channel;
 	AthrillSpiProtocol *protocol;
 	std_bool selected;
+	std_bool gpio_select;
+	AthrillDeviceGpioLine line;
 } Stm32SpiBusChip;
 
 struct Stm32SpiBus {
@@ -38,6 +40,9 @@ struct Stm32SpiBus {
 
 /* The children and their chip-select lines, at the controller's connect. */
 sint32 stm32_spi_bus_connect(Stm32SpiBus *bus, const AthrillDeviceConnectArgs *args);
+sint32 spi_bus_connect_master(Stm32SpiBus *bus, const AthrillDeviceConnectArgs *args);
+void spi_bus_select(Stm32SpiBus *bus, uint32 levels, uint64 now);
+uint8 spi_bus_exchange_at(Stm32SpiBus *bus, uint8 mosi, uint64 now);
 void stm32_spi_bus_destroy(Stm32SpiBus *bus);
 /* No chip selected (reset). */
 void stm32_spi_bus_reset(Stm32SpiBus *bus);

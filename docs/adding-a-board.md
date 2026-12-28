@@ -211,6 +211,7 @@ not board interfaces.
 | STM32 ADC (immediate software conversion of SQ1, pin voltages on the first ADC only) | `athrill,stm32h7-adc`; `athrill,stm32f7-adc` |
 | Register blocks (start-up registers whose read rules are in the DTS) | `athrill,register-block`; `st,stm32f4-rcc`; `st,stm32h7-rcc`; `st,stm32h7-pwr`; `st,stm32-flash-controller`; `st,stm32f7-flash-controller`; `st,stm32h7-flash-controller`; `zephyr,flash-controller`; `st,stm32-rtc`; `st,stm32-adc`; `st,stm32f4-adc`; `st,stm32-rng`; `zephyr,entropy`; `st,stm32-otgfs`; `st,stm32-watchdog`; `zephyr,crc`; `openhwgroup,erbium-mram-controller` |
 | AM1808 on-chip models | `ti,da830-timer` (Timer64P), `ti,da830-uart` (16550 with FIFO and flow control), `ti,dm6441-gpio` (nine banks), `ti,da850-psc0`, `ti,da850-psc1`, `ti,da850-pll0`, `ti,da850-pll1`, `ti,da850-syscfg0`, `ti,da850-syscfg1` |
+| AM1808 DMA and SPI | `ti,edma3-tpcc` (EDMA3 channel controller), `ti,da830-spi` (SPI master), `sitronix,st7586s` (SPI display) |
 | RISC-V (Erbium) on-chip models | `riscv,machine-timer`; `openhwgroup,shakti-uart-v1` |
 | Armv8-A on-chip models | `arm,pl011`; `brcm,bcm2711-gpio` and `brcm,bcm2835-gpio` (functions and levels of the pins, and events where the node has `interrupts`; no pull resistors); `brcm,bcm2835-spi` (SPI 0; chips selected by `cs-gpios`; DMA where the node has `dmas`); `brcm,bcm2835-i2c`; `brcm,bcm2835-pwm` with its clock (mark-space mode only; its outputs reach the pins through the GPIO node's `athrill,alternate-gpios`); `brcm,bcm2835-dma` (no 2D mode); `brcm,bcm2835-sdhost` with a `zephyr,sdmmc-disk` below it; `brcm,bcm2835-usb` (DWC2 host with [optional USB input](#raspberry-pi-usb)); `brcm,bcm2835-mbox` (the properties that the Raspberry Pi's firmware gives: the board, clocks, power, and the GPIO expander, `vcgencmd` and an [optional display](#raspberry-pi-mailbox)); `brcm,bcm2835-pm` (the watchdog, which restarts the computer and switches it off); `virtio,mmio` (a network card, whatever the board: [its cable](configuration.md#network-card)) |
 | Off-chip chip models | `invensense,icm20689`; `invensense,icm42688`; `invensense,icm4268x`; `bosch,bma280` (BMI055 accelerometer); `bosch,bmg160` (BMI055 gyroscope); `infineon,fm25xxx`; `ramtron,fm25v02a`; `microchip,24lc64` ([image settings](configuration.md#i2c-eeprom)); `ti,ina228` (I2C power monitor at 0x40–0x4F, with fixed inputs or motor voltage and current from its `value-source`); `isentek,ist8310`; `meas,ms5611`; `u-blox,m8`; `zephyr,sdmmc-disk` ([image settings](configuration.md#sd-card)); `wiznet,w5500` (an Ethernet chip on SPI, as a network card without the chip's own TCP/IP: [its cable](configuration.md#network-card)); `microchip,mcp2515` ([CAN](configuration.md#can)); `microchip,mcp3204` (its `value-source` gives the voltages, `athrill,vref-microvolt` the reference); `athrill,raspimouse-pulse-counter` (counts the edges of `pulse-gpios`) |
@@ -238,6 +239,23 @@ and `tx`. The GPIO controller needs nine bank interrupts in ascending order.
 The optional `athrill,pull-up` list contains pin numbers 0 through 143.
 Set `athrill,enabled-modules` on each PSC to list the modules the boot loader
 has enabled in addition to those enabled at reset.
+
+Use one DMA cell for the event number on `ti,edma3-tpcc`. List completion
+interrupts in region order, starting at region 0, followed by the error
+interrupt. The AM1808 routes only region 0 to the ARM. DRAE gates both
+shadow accesses and completion pulses. The transfer controller windows use
+register blocks with idle status.
+
+Give each SPI controller a clock, one interrupt and `rx` and `tx` DMA tuples.
+Use `#address-cells = <1>` and `#size-cells = <0>` for children. Each child
+needs a chip select in `reg` and a `spi-max-frequency` property. With
+`cs-gpios` the GPIO selects the child. Without it, SPIDAT1 drives the select.
+The ST7586S needs `width`, `height`, `a0-gpios` and `reset-gpios`. An optional
+`column-offset` counts groups of three pixels before the first visible column.
+
+For an active-low status bit, `athrill,read-invert = <offset mask>` in a
+register block flips the indicated bits after the copy, follow, clear and set
+rules. MMCSD0 uses this to report a stopped clock when CLKEN is clear.
 
 ### Virtual disks
 

@@ -140,6 +140,7 @@ class GpioChipSelect:
     gpio: Specifier
     gpio_base: int
     native: bool = False
+    write_only: bool = False
 
 
 @dataclasses.dataclass(frozen=True)
@@ -186,6 +187,9 @@ MMIO_MODEL_COMPATIBLES = {
     "virtio,mmio",
     "athrill,virtio-block",
     "hakoniwa,sensor-registers",
+    "ti,da830-timer", "ti,da830-uart", "ti,dm6441-gpio", "ti,da830-spi", "ti,edma3-tpcc",
+    "ti,da850-psc0", "ti,da850-psc1", "ti,da850-pll0", "ti,da850-pll1",
+    "ti,da850-syscfg0", "ti,da850-syscfg1",
 }
 # I2C controllers that are athrill-device models: their children are bound to
 # the controller, not to the target, so the harness finds them by driving the
@@ -194,11 +198,14 @@ NATIVE_I2C_COMPATIBLES = {"st,stm32-i2c-v2"}
 # SPI controllers that are athrill-device models: the runtime logs each child
 # it binds to them (DEVICE_SPI_CHILD); the harness selects a child with its
 # cs-gpios line through the GPIO model's registers and exchanges bytes
-# through the controller's registers (kind 0: F7 DR, 1: H7 TXDR/RXDR).
-NATIVE_SPI_COMPATIBLES = {"st,stm32-spi-fifo": 0, "st,stm32-spi": 0, "st,stm32h7-spi": 1}
+# through the controller's registers (kind 0: F7 DR, 1: H7 TXDR/RXDR,
+# 2: AM1808 with a write-only display).
+NATIVE_SPI_COMPATIBLES = {"st,stm32-spi-fifo": 0, "st,stm32-spi": 0,
+                          "st,stm32h7-spi": 1, "ti,da830-spi": 2}
 # Compatibles of the Hakoniwa sensor plugin (board/common).
 HAKONIWA_PLUGIN_COMPATIBLES = {"hakoniwa,sensor-device", "hakoniwa,sensor-registers", "hakoniwa,sensor-instance"}
 TARGET_ARCHITECTURAL_COMPATIBLES = {
+    "arm,arm926ej-s", "ti,cp-intc",
     "arm,armv7m-systick", "arm,v7m-nvic", "arm,cortex-m7", "arm,armv7m-mpu",
     # RISC-V (Erbium): the hart, its local interrupt controller and the PLIC
     "riscv", "riscv,cpu-intc", "sifive,plic-1.0.0",
@@ -342,6 +349,8 @@ def compatible(node: Node) -> list[str]:
 
 def is_model_instance(node: Node) -> bool:
     values = compatible(node)
+    if node.path == "/" and "ti,am1808" in values:
+        return False
     return enabled(node) and bool(values) and not TARGET_ARCHITECTURAL_COMPATIBLES.intersection(values)
 
 
@@ -455,6 +464,7 @@ def negative_dtb(fdt: Fdt, output: Path) -> Node:
 
 def is_spi_controller(node: Node) -> bool:
     return enabled(node) and (
+        "ti,da830-spi" in compatible(node) or
         "athrill,test-spi-controller" in compatible(node) or
         any(item.startswith("st,stm32") and "spi" in item
             for item in compatible(node))
@@ -471,7 +481,7 @@ def is_i2c_controller(node: Node) -> bool:
 
 def is_uart_controller(node: Node) -> bool:
     return enabled(node) and bool(
-        {"st,stm32-usart", "st,stm32-uart"}.intersection(compatible(node))
+        {"st,stm32-usart", "st,stm32-uart", "ti,da830-uart"}.intersection(compatible(node))
     )
 
 
@@ -666,7 +676,8 @@ def find_gpio_chip_selects(fdt: Fdt, controllers: list[SpiController]) -> list[G
             result.append(GpioChipSelect(
                 controller.node.path, child.node.path, child.chip_select,
                 child.cs_gpio, windows[0].address,
-                any(c in NATIVE_SPI_COMPATIBLES for c in compatible(controller.node))))
+                any(c in NATIVE_SPI_COMPATIBLES for c in compatible(controller.node)),
+                "sitronix,st7586s" in compatible(child.node)))
     return result
 
 
@@ -1304,23 +1315,33 @@ def render_case(case: dict[str, object]) -> str:
     elif case["kind"] == "gpio-chip-select" and case.get("native"):
         chip_select = case["chip_select"]
         assert isinstance(chip_select, GpioChipSelect)
-        # The cs-gpios line selects the child: deselected, nothing answers
-        # (0xFF); selected, the chip drives MISO; deselected again, 0xFF.
-        lines.extend([
-            f"\tindex = find_binding({c_string(chip_select.controller_path)}, {chip_select.chip_select}U);",
-            "\tCHECK(index < target.binding_count);",
-            "\t{ uint8 miso[4]; uint32 at; std_bool driven = FALSE;",
-            "\t  CHECK(native_spi_select(&target.bindings[index], FALSE) == 0);",
-            "\t  CHECK(native_spi_byte(&target.bindings[index], 0xF5U, &miso[0]) == 0 && miso[0] == 0xFFU);",
-            "\t  CHECK(native_spi_select(&target.bindings[index], TRUE) == 0);",
-            "\t  for (at = 0U; at < 4U; at++) {",
-            "\t\tCHECK(native_spi_byte(&target.bindings[index], at == 0U ? 0xF5U : 0U, &miso[at]) == 0);",
-            "\t\tif (miso[at] != 0xFFU) driven = TRUE;",
-            "\t  }",
-            "\t  CHECK(driven);",
-            "\t  CHECK(native_spi_select(&target.bindings[index], FALSE) == 0);",
-            "\t  CHECK(native_spi_byte(&target.bindings[index], 0xF5U, &miso[0]) == 0 && miso[0] == 0xFFU); }",
-        ])
+        # A write-only panel leaves MISO floating. Verify the actual pin
+        # levels and binding here, and the pixels in test_am1808_spi.
+        if chip_select.write_only:
+            lines.extend([
+                f"\tindex = find_binding({c_string(chip_select.controller_path)}, {chip_select.chip_select}U);",
+                "\tCHECK(index < target.binding_count);",
+                "\tCHECK(native_spi_select(&target.bindings[index], FALSE) == 0);",
+                "\tCHECK(native_spi_select(&target.bindings[index], TRUE) == 0);",
+                "\tCHECK(native_spi_select(&target.bindings[index], FALSE) == 0);",
+            ])
+        else:
+            # Check MISO before, during and after selection.
+            lines.extend([
+                f"\tindex = find_binding({c_string(chip_select.controller_path)}, {chip_select.chip_select}U);",
+                "\tCHECK(index < target.binding_count);",
+                "\t{ uint8 miso[4]; uint32 at; std_bool driven = FALSE;",
+                "\t  CHECK(native_spi_select(&target.bindings[index], FALSE) == 0);",
+                "\t  CHECK(native_spi_byte(&target.bindings[index], 0xF5U, &miso[0]) == 0 && miso[0] == 0xFFU);",
+                "\t  CHECK(native_spi_select(&target.bindings[index], TRUE) == 0);",
+                "\t  for (at = 0U; at < 4U; at++) {",
+                "\t\tCHECK(native_spi_byte(&target.bindings[index], at == 0U ? 0xF5U : 0U, &miso[at]) == 0);",
+                "\t\tif (miso[at] != 0xFFU) driven = TRUE;",
+                "\t  }",
+                "\t  CHECK(driven);",
+                "\t  CHECK(native_spi_select(&target.bindings[index], FALSE) == 0);",
+                "\t  CHECK(native_spi_byte(&target.bindings[index], 0xF5U, &miso[0]) == 0 && miso[0] == 0xFFU); }",
+            ])
     elif case["kind"] == "gpio-chip-select":
         chip_select = case["chip_select"]
         assert isinstance(chip_select, GpioChipSelect)
@@ -1544,7 +1565,7 @@ typedef struct {{
 \tvoid *instance;
 \tstd_bool selected;
 \tuint64 native_base;	/* nonzero: a child of this native SPI controller */
-\tuint32 native_kind;	/* 0 F7, 1 H7 */
+\tuint32 native_kind;	/* 0 F7, 1 H7, 2 AM1808 */
 \tuint64 cs_gpio_base;
 \tuint32 cs_pin;
 \tstd_bool cs_active_low;
@@ -2115,6 +2136,14 @@ static int native_spi_select(const Binding *binding, std_bool selected)
 {{
 \tuint32 moder = 0U;
 \tstd_bool high = selected ? !binding->cs_active_low : binding->cs_active_low;
+\tif (binding->native_kind == 2U) {{
+\t\tuint64 pair = binding->cs_gpio_base + 0x10U + 0x28U * (binding->cs_pin / 32U);
+\t\tuint32 bit = 1U << (binding->cs_pin % 32U);
+\t\tif (mmio_read32(pair, &moder) != 0 || mmio_write32(pair, moder & ~bit) != 0 ||
+\t\t    mmio_write32(pair + (high ? 8U : 12U), bit) != 0 ||
+\t\t    mmio_read32(pair + 0x10U, &moder) != 0) return -1;
+\t\treturn ((moder & bit) != 0U) == high ? 0 : -1;
+\t}}
 \tif (mmio_read32(binding->cs_gpio_base, &moder) != 0 ||
 \t    mmio_write32(binding->cs_gpio_base, (moder & ~(3U << (2U * binding->cs_pin))) |
 \t\t(1U << (2U * binding->cs_pin))) != 0) return -1;
