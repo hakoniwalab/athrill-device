@@ -39,7 +39,7 @@ typedef struct {
 	uint32 width;
 	uint32 height;
 	std_bool incremental;
-} Rectangle;
+} UpdateRequest;
 
 typedef struct {
 	ScreenFrame frame;
@@ -65,7 +65,7 @@ typedef struct {
 	ScreenVnc *screen;
 	NetSocket socket;
 	PixelFormat format;
-	Rectangle request;
+	UpdateRequest request;
 	Picture front;
 	uint32 *previous;
 	uint8 *row;
@@ -218,14 +218,14 @@ static std_bool set_format(Client *c, const uint8 *p)
 static std_bool request_update(Client *c, const uint8 *p)
 {
 	ScreenVnc *s = c->screen;
-	Rectangle r = { get16(p + 1U), get16(p + 3U), get16(p + 5U), get16(p + 7U), p[0] != 0U };
+	UpdateRequest r = { get16(p + 1U), get16(p + 3U), get16(p + 5U), get16(p + 7U), p[0] != 0U };
 
 	if ((r.width == 0U) || (r.height == 0U) || (r.x + r.width > s->width) || (r.y + r.height > s->height)) {
 		return FALSE;
 	}
 	/* One update may answer several outstanding requests. */
 	if (c->request.width != 0U) {
-		Rectangle old = c->request;
+		UpdateRequest old = c->request;
 		uint32 right = r.x + r.width;
 		uint32 bottom = r.y + r.height;
 
@@ -353,7 +353,7 @@ static void encode_pixel(const PixelFormat *format, uint32 rgb, uint8 *out)
  * must still describe what the client saw there. */
 static uint32 changed_rows(Client *c)
 {
-	const Rectangle *r = &c->request;
+	const UpdateRequest *r = &c->request;
 	uint32 rectangles = 0U;
 	uint32 y;
 
@@ -379,7 +379,7 @@ static uint32 changed_rows(Client *c)
 
 static std_bool send_rows(Client *c, uint32 first, uint32 end)
 {
-	const Rectangle *r = &c->request;
+	const UpdateRequest *r = &c->request;
 	uint8 header[12] = { 0U };	/* encoding 0, Raw */
 	uint32 y;
 
