@@ -16,7 +16,7 @@
  * EOT/TXTF/SUSP. The global interrupt follows EOTIE and EOT|SUSP|TXC (NuttX
  * enables EOTIE after its DMA and waits for TXC).
  * What changed with the move: the base and the interrupt come from the node,
- * the chips are per controller (stm32_spi_bus.c), and a register read ends
+ * the chips are per controller (spi_bus.c), and a register read ends
  * the CPU batch through end_batch (the target's read barrier did it).
  * DMA (step 4-5): the controller raises its "tx" request while CFG1
  * TXDMAEN is set and SR TXP, its "rx" request while RXDMAEN is set and SR
@@ -29,7 +29,7 @@
  * SPDX-License-Identifier: MIT
  */
 #include "models.h"
-#include "stm32_spi_bus.h"
+#include "spi_bus.h"
 #include "stm32_spi_bindings.h"
 #include "stm32_spi_config.h"
 
@@ -94,7 +94,7 @@ static const uint32 h7_bases[] = {
 #define SPI_NUM	(sizeof(h7_bases) / sizeof(h7_bases[0]))
 
 typedef struct {
-	Stm32SpiBus bus;
+	SpiBus bus;
 	uint32 base;
 	AthrillDeviceIrqLine irq;
 	uint32 regs[SPI_WORDS];
@@ -184,7 +184,7 @@ static uint32 exchange(H7SpiType *s, uint32 size, uint32 value, std_bool queue)
 			frame = reverse_bits(frame, bits);
 		}
 		while (j > 0U) {
-			uint8 byte = stm32_spi_bus_exchange(&s->bus,
+			uint8 byte = spi_bus_exchange(&s->bus,
 				(uint8)(frame >> (8U * (j - 1U))));
 
 			received |= (uint32)byte << (8U * (j - 1U));
@@ -441,7 +441,7 @@ static sint32 spi_create(const AthrillDeviceCreateArgs *args, void **instance)
 static void spi_destroy(void *instance)
 {
 	H7SpiType *s = instance;
-	stm32_spi_bus_destroy(&s->bus);
+	spi_bus_destroy(&s->bus);
 	free(s);
 }
 
@@ -455,7 +455,7 @@ static sint32 spi_connect(void *instance, const AthrillDeviceConnectArgs *args)
 	}
 	s->resources = args->resources;
 	s->context = args->context;
-	return stm32_spi_bus_connect(&s->bus, args);
+	return spi_bus_connect(&s->bus, args);
 }
 
 static sint32 spi_reset(void *instance)
@@ -474,7 +474,7 @@ static sint32 spi_reset(void *instance)
 	s->txtf = FALSE;
 	s->susp = FALSE;
 	s->irq_level = FALSE;
-	stm32_spi_bus_reset(&s->bus);
+	spi_bus_reset(&s->bus);
 	return 0;
 }
 

@@ -156,7 +156,9 @@ static sint32 connect(void *instance, const AthrillDeviceConnectArgs *args)
 {
 	Converter *chip = instance;
 	const AthrillDeviceResourceOps *resources = args->resources;
-	if (resources->abi_minor < 35 || resources->struct_size < offsetof(AthrillDeviceResourceOps, ev3_input_provide) ||
+	if (resources->abi_minor < 35 ||
+	    resources->struct_size < offsetof(AthrillDeviceResourceOps, get_analog_channel) +
+		sizeof(resources->get_analog_channel) ||
 	    !resources->get_analog_channel) {
 		return -1;
 	}
