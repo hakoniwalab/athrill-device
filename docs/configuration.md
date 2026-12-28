@@ -28,6 +28,14 @@ advance at that virtual clock. The base `pixhawk4.dtb` keeps the node disabled a
 such edges, so SIH and bench runs need no plugin. Host-only link, channel,
 airframe, and trace settings remain in `device_config.txt`.
 
+## AM1808 UART
+
+The `ti,da830-uart` node with `athrill,console` uses console channel 0.
+The transmitter delivers each byte immediately. Input comes from debugger
+injection or the target's `console_read` hook when the receiver is enabled.
+For a serial peer, place the peripheral under the UART node and omit
+`athrill,console`. The UART delivers each byte after its configured frame time.
+
 ## PL011 input
 
 The last PL011 (`arm,pl011`) to listen on channel 0 takes debugger input and

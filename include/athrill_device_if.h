@@ -31,7 +31,7 @@ typedef int std_bool; /* same size as Athrill std_types.h */
 #include "athrill_device_bus.h"
 
 #define ATHRILL_DEVICE_ABI_MAJOR       1U
-#define ATHRILL_DEVICE_ABI_MINOR       33U
+#define ATHRILL_DEVICE_ABI_MINOR       34U
 #define ATHRILL_DEVICE_NO_EVENT        ((uint64)-1)
 #define ATHRILL_DEVICE_MAX_SPEC_CELLS  8U
 #define ATHRILL_DEVICE_PLUGIN_MAGIC    0x41544450U /* "ATDP" */
@@ -556,6 +556,9 @@ typedef struct AthrillDeviceTargetOps {
 	 * passes its receiver start clock as since. Check abi_minor, struct_size
 	 * and the callback before calling. Channel 0 is the console. */
 	std_bool (*console_read)(void *target, uint32 channel, uint64 since, uint8 *data);
+	/* ABI 1.34. Claim a node that has no model, such as the CPU or its
+	 * interrupt controller. */
+	std_bool (*owns_node)(void *target, const AthrillDeviceNode *node);
 } AthrillDeviceTargetOps;
 
 /*

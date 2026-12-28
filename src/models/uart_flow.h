@@ -19,4 +19,17 @@ typedef struct {
 	void (*rts_changed)(void *child);
 } UartFlowOps;
 
+/* The rate of the UART's clock, from the Devicetree; 0 when it does not tell */
+static inline uint64 uart_clock(const AthrillDeviceNode *node, const AthrillDeviceConnectArgs *args)
+{
+	uint32 of_node;
+	uint64 of_clock;
+
+	if ((node->ops->get_u32 != NULL) && (node->ops->get_u32(node->context, "clock-frequency", 0U, &of_node) == 0)) {
+		return of_node;
+	}
+	return (args->resources->get_fixed_clock != NULL &&
+		args->resources->get_fixed_clock(args->context, 0U, &of_clock) == 0) ? of_clock : 0U;
+}
+
 #endif

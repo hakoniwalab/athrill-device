@@ -496,6 +496,14 @@ static const char *const register_block_compatibles[] = {
 	"zephyr,entropy", "st,stm32-otgfs", "zephyr,crc",
 	"openhwgroup,erbium-mram-controller"
 };
+/* AM1808 */
+static const char *const am1808_timer_compatibles[] = { "ti,da830-timer" };
+static const char *const am1808_uart_compatibles[] = { "ti,da830-uart" };
+static const char *const am1808_gpio_compatibles[] = { "ti,dm6441-gpio" };
+static const char *const am1808_control_compatibles[] = {
+	"ti,da850-psc0", "ti,da850-psc1", "ti,da850-pll0", "ti,da850-pll1",
+	"ti,da850-syscfg0", "ti,da850-syscfg1"
+};
 /* RISC-V (Erbium) */
 static const char *const riscv_mtimer_compatibles[] = { "riscv,machine-timer" };
 static const char *const test_watchdog_compatibles[] = { "athrill,test-wdog" };
@@ -577,6 +585,10 @@ static const AthrillDeviceModelRegistration builtin_models[] = {
 	{ stm32f7_uart_compatibles, 2U, &athrill_device_stm32_uart_model },
 	{ stm32_sdmmc_compatibles, 1U, &athrill_device_stm32_sdmmc_model },
 	{ register_block_compatibles, sizeof(register_block_compatibles) / sizeof(register_block_compatibles[0]), &athrill_device_register_block_model },
+	{ am1808_timer_compatibles, 1U, &athrill_device_am1808_timer_model },
+	{ am1808_uart_compatibles, 1U, &athrill_device_am1808_uart_model },
+	{ am1808_gpio_compatibles, 1U, &athrill_device_am1808_gpio_model },
+	{ am1808_control_compatibles, 6U, &athrill_device_am1808_control_model },
 	{ riscv_mtimer_compatibles, 1U, &athrill_device_riscv_mtimer_model },
 	{ test_watchdog_compatibles, 1U, &athrill_device_test_watchdog_model },
 	{ stm32_iwdg_compatibles, 1U, &athrill_device_stm32_iwdg_model },
@@ -1085,6 +1097,14 @@ static int select_models(AthrillDeviceRuntime *runtime,
 				node->provider_name = "target";
 				break;
 			}
+		}
+		const AthrillDeviceTargetOps *ops = runtime->target_ops;
+		if (node->model == NULL && !node->structural &&
+		    ops->struct_size >= offsetof(AthrillDeviceTargetOps, owns_node) + sizeof(ops->owns_node) &&
+		    ops->owns_node != NULL && ops->owns_node(runtime->target, &node->public_node)) {
+			node->structural = TRUE;
+			node->matched = list;
+			node->provider_name = "target";
 		}
 		if (node->model == NULL && !node->structural && node->parent_index < 0) {
 			node->structural = TRUE;
@@ -2586,6 +2606,7 @@ static int is_uart_controller(const NodeRecord *node)
 	return node_has_compatible(node, "st,stm32-usart") ||
 		node_has_compatible(node, "st,stm32-uart") ||
 		node_has_compatible(node, "arm,pl011") ||
+		node_has_compatible(node, "ti,da830-uart") ||
 		node_has_compatible(node, "athrill,test-uart-controller");
 }
 

@@ -1,0 +1,44 @@
+/dts-v1/;
+/* SPDX-License-Identifier: MIT */
+/include/ "../ti-am1808/am1808.dtsi"
+
+/ {
+	compatible = "lego,ev3", "ti,am1808";
+
+	chosen {
+		stdout-path = &uart1;
+	};
+
+	memory@c0000000 {
+		device_type = "memory";
+		reg = <0xc0000000 0x04000000>;
+	};
+
+	memory@80000000 {
+		device_type = "memory";
+		reg = <0x80000000 0x00020000>;
+	};
+
+	memory@ffff0000 {
+		device_type = "memory";
+		reg = <0xffff0000 0x00002000>;
+	};
+};
+
+&cpu0 {
+	clock-frequency = <300000000>;
+};
+
+&uart1 {
+	athrill,console;
+};
+
+/* Assumed boot loader state. PSC0 supplies SPI0, ARM RAM and the CPU.
+ * PSC1 supplies DDR, UART1 and the shared RAM. */
+&psc0 {
+	athrill,enabled-modules = <4 7 14>;
+};
+
+&psc1 {
+	athrill,enabled-modules = <6 12 31>;
+};
