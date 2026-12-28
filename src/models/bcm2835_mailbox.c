@@ -55,7 +55,7 @@
 #define CODE_SUCCESS 0x80000000U
 #define CODE_ERROR 0x80000001U
 #define TAG_ANSWERED 0x80000000U
-#define MESSAGE_WORDS 1024U
+#define MESSAGE_WORDS 2048U		/* vcgencmd has sent 4124 bytes since May 2026 */
 #define MESSAGE_HEADER 2U
 #define TAG_HEADER 3U
 #define ARM_ADDRESS_MASK 0x3FFFFFFFU	/* without the alias that chooses the GPU's cache */
@@ -794,21 +794,23 @@ static std_bool answer_tags(Bcm2835Mailbox *m, uint32 words)
 static void answer_message(Bcm2835Mailbox *m, uint32 letter)
 {
 	uint64 address = letter & ARM_ADDRESS_MASK & ~CHANNEL_MASK;
-	uint32 size = 0U;
+	uint32 size;
+	uint32 sent = 0U;
 	std_bool good;
 
-	if ((m->target_ops->memory_read(m->target, address, &size, sizeof(size)) != 0) ||
-	    (size < (4U * (MESSAGE_HEADER + 1U))) || (size > sizeof(m->message)) ||
-	    (m->target_ops->memory_read(m->target, address, m->message, size & ~3U) != 0)) {
+	if ((m->target_ops->memory_read(m->target, address, &sent, sizeof(sent)) != 0) ||
+	    (sent < (4U * (MESSAGE_HEADER + 1U))) || (sent > sizeof(m->message)) ||
+	    (m->target_ops->memory_read(m->target, address, m->message, sent & ~3U) != 0)) {
 		size = 4U * MESSAGE_HEADER;
 		m->message[0] = size;
 		good = FALSE;
 	} else {
+		size = sent;
 		good = answer_tags(m, size / 4U);
 	}
 	m->message[1] = good ? CODE_SUCCESS : CODE_ERROR;
 	if (!good) {
-		fprintf(stderr, "WARNING: %s: a wrong message of %u bytes at 0x%08llx\n", m->node->path, size, (unsigned long long)address);
+		fprintf(stderr, "WARNING: %s: a wrong message of %u bytes at 0x%08llx\n", m->node->path, sent, (unsigned long long)address);
 	}
 	(void)m->target_ops->memory_write(m->target, address, m->message, size & ~3U);
 }
