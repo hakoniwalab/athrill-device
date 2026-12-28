@@ -105,6 +105,12 @@ Set `DEVICE_CONFIG_ROBOT_RUNTIME_SEND 1` to publish the manifest's state
 outputs after each step. This needs `hakoniwa_robot_runtime_link` and valid
 output endpoints. Sending defaults to off.
 
+Set `DEVICE_CONFIG_ROBOT_RUNTIME_PARALLEL 1` to run EV3 physics on a worker
+while the CPU executes the same interval. Sensors update at each step boundary.
+Motor commands take effect one step later. The first step after reset coasts.
+The default is `0` (synchronous). Use `0` with `--physics` or when tests copy
+the machine.
+
 Each bridge input follows its GPIO output or, when released, the shared PWM
 net. The body integrates the four bridge states over each physics step.
 Forward minus reverse gives duty. The velocity target adds the driven speed

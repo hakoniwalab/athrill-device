@@ -6,6 +6,7 @@
 #include <string.h>
 
 FakeRuntime world;
+int32_t (*fake_step_hook)(unsigned step);
 struct HakoRobotRuntime {
 	double targets[3], position, effort;
 };
@@ -132,6 +133,12 @@ int32_t hako_robot_runtime_write_typed(HakoRobotRuntime *handle, const HakoRobot
 int32_t hako_robot_runtime_step(HakoRobotRuntime *handle, uint32_t count)
 {
 	TEST_CHECK(handle == &runtime && count == 1 && world.steps < STEPS);
+	if (fake_step_hook) {
+		int32_t result = fake_step_hook(world.steps);
+		if (result != HAKO_ROBOT_RUNTIME_OK) {
+			return result;
+		}
+	}
 	unsigned step = world.steps++;
 	memcpy(world.targets[step], runtime.targets, sizeof(runtime.targets));
 	world.position[step] = runtime.position;

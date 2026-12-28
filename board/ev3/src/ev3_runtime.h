@@ -26,6 +26,8 @@ typedef struct {
 	Ev3Sensor sensors[EV3_PORTS];
 	uint64 time_usec;
 	FILE *trace;
+	const char *error;
+	char sensor_error[64];
 } Ev3Runtime;
 
 sint32 ev3_runtime_open(Ev3Runtime *runtime, const AthrillDeviceCreateArgs *args);

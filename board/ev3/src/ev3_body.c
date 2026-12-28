@@ -2,6 +2,7 @@
 #include "ev3_runtime.h"
 #include "athrill_clock_rate.h"
 #include "hako_sensor_physics_module.h"
+#include "hako_step_worker.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -31,6 +32,10 @@ typedef struct Body {
 	size_t sample_capacity;
 	WorldStep *pending;
 	size_t count, capacity;
+	std_bool parallel;
+	HakoStepWorker *worker;
+	Ev3Drive drives[EV3_PORTS];
+	AthrillDeviceEv3Sample next_sample;
 	std_bool failed;
 } Body;
 
@@ -113,11 +118,19 @@ static sint32 start_history(Body *body)
 	return ev3_runtime_reset(&body->runtime, &body->samples[0]);
 }
 
+static sint32 step_failed(const Body *body)
+{
+	if (body->runtime.error) {
+		fprintf(stderr, "ev3-body: %s\n", body->runtime.error);
+	}
+	return -1;
+}
+
 static sint32 run_step(Body *body, const WorldStep *step)
 {
 	AthrillDeviceEv3Sample *sample = &body->samples[body->sample_count % body->sample_capacity];
 	if (ev3_runtime_step(&body->runtime, step->commands, sample) != 0) {
-		return -1;
+		return step_failed(body);
 	}
 	body->sample_count++;
 	return 0;
@@ -148,15 +161,44 @@ static sint32 queue_step(Body *body, const WorldStep *step)
 	return 0;
 }
 
-static sint32 finish_step(Body *body, std_bool boundary)
+static int step_in_worker(void *context)
 {
-	WorldStep step = { .end = body->deadline };
+	Body *body = context;
+	return ev3_runtime_step(&body->runtime, body->drives, &body->next_sample);
+}
+
+static sint32 measure_commands(Body *body, std_bool boundary, Ev3Drive commands[])
+{
 	for (uint32 i = 0; i < EV3_PORTS; i++) {
-		if (ev3_motor_command(&body->motors[i], step.end, body->duration, boundary, &step.commands[i]) != 0) {
+		if (ev3_motor_command(&body->motors[i], body->deadline, body->duration, boundary, &commands[i]) != 0) {
 			return -1;
 		}
 	}
 	body->deadline += body->duration;
+	return 0;
+}
+
+static sint32 finish_parallel_step(Body *body)
+{
+	if (hako_step_worker_wait(body->worker) != 0) {
+		return step_failed(body);
+	}
+	/* The next ring slot can still hold the oldest readable sample. */
+	body->samples[body->sample_count % body->sample_capacity] = body->next_sample;
+	body->sample_count++;
+	if (schedule_motors(body, body->deadline) != 0 || measure_commands(body, FALSE, body->drives) != 0) {
+		return -1;
+	}
+	hako_step_worker_start(body->worker, step_in_worker, body);
+	return 0;
+}
+
+static sint32 finish_step(Body *body, std_bool boundary)
+{
+	WorldStep step = { .end = body->deadline };
+	if (measure_commands(body, boundary, step.commands) != 0) {
+		return -1;
+	}
 	if (hako_sensor_physics_cycle_usec()) {
 		return queue_step(body, &step);
 	}
@@ -164,6 +206,15 @@ static sint32 finish_step(Body *body, std_bool boundary)
 		return -1;
 	}
 	return schedule_motors(body, step.end);
+}
+
+static std_bool incompatible_physics(const Body *body)
+{
+	if (body->parallel && hako_sensor_physics_cycle_usec()) {
+		fprintf(stderr, "ev3-body: DEVICE_CONFIG_ROBOT_RUNTIME_PARALLEL 1 cannot be used with --physics\n");
+		return TRUE;
+	}
+	return FALSE;
 }
 
 /* At the shared boundary the PWM history is stable. The conductor can
@@ -174,6 +225,10 @@ uint32 hako_sensor_device_take_on(uint64 begin_usec, uint64 end_usec)
 	for (Body *body = bodies; body; body = body->next) {
 		count++;
 		if (begin_usec == end_usec || body->failed) {
+			continue;
+		}
+		if (incompatible_physics(body)) {
+			body->failed = TRUE;
 			continue;
 		}
 		uint64 now = athrill_clock_at_usec_up(body->rate, begin_usec);
@@ -197,6 +252,10 @@ static sint32 body_tick(void *instance, uint64 now, AthrillDeviceTickResult *res
 	if (body->failed) {
 		return -1;
 	}
+	if (incompatible_physics(body)) {
+		body->failed = TRUE;
+		return -1;
+	}
 	for (;;) {
 		uint64 next = body->deadline;
 		for (uint32 i = 0; i < EV3_PORTS; i++) {
@@ -215,7 +274,12 @@ static sint32 body_tick(void *instance, uint64 now, AthrillDeviceTickResult *res
 			result->next_event_interval = next - now;
 			return 0;
 		}
-		if (finish_step(body, FALSE) != 0) {
+		if (body->parallel) {
+			body->failed = finish_parallel_step(body) != 0;
+			if (body->failed) {
+				return -1;
+			}
+		} else if (finish_step(body, FALSE) != 0) {
 			return -1;
 		}
 	}
@@ -224,11 +288,16 @@ static sint32 body_tick(void *instance, uint64 now, AthrillDeviceTickResult *res
 static sint32 body_reset(void *instance)
 {
 	Body *body = instance;
+	hako_step_worker_destroy(body->worker);
+	body->worker = NULL;
+	body->failed = TRUE;
+	if (incompatible_physics(body)) {
+		return -1;
+	}
 	uint64 now = body->target_ops->time_now(body->target);
 	body->origin = now;
 	body->deadline = now + body->duration;
 	body->count = 0;
-	body->failed = FALSE;
 	if (start_history(body) != 0) {
 		return -1;
 	}
@@ -237,6 +306,18 @@ static sint32 body_reset(void *instance)
 			return -1;
 		}
 	}
+	if (body->parallel) {
+		body->worker = hako_step_worker_create();
+		if (!body->worker) {
+			fprintf(stderr, "ev3-body: cannot create physics worker\n");
+			return -1;
+		}
+		for (uint32 i = 0; i < EV3_PORTS; i++) {
+			body->drives[i] = (Ev3Drive){ .coast = 1 };
+		}
+		hako_step_worker_start(body->worker, step_in_worker, body);
+	}
+	body->failed = FALSE;
 	return 0;
 }
 
@@ -274,6 +355,7 @@ static void body_destroy(void *instance)
 		*link = body->next;
 	}
 	unlock();
+	hako_step_worker_destroy(body->worker);
 	free(body->pending);
 	free(body->samples);
 	ev3_runtime_close(&body->runtime);
@@ -293,7 +375,14 @@ static sint32 body_create(const AthrillDeviceCreateArgs *args, void **instance)
 	body->target_ops = ops;
 	body->target = args->target;
 	body->node = args->node;
-	if (ev3_runtime_open(&body->runtime, args) != 0) {
+	const char *parallel = ev3_setting(args, "DEVICE_CONFIG_ROBOT_RUNTIME_PARALLEL");
+	if (parallel && strcmp(parallel, "0") && strcmp(parallel, "1")) {
+		fprintf(stderr, "ev3-body: DEVICE_CONFIG_ROBOT_RUNTIME_PARALLEL: expected 0 or 1\n");
+		body_destroy(body);
+		return -1;
+	}
+	body->parallel = parallel && !strcmp(parallel, "1");
+	if (incompatible_physics(body) || ev3_runtime_open(&body->runtime, args) != 0) {
 		body_destroy(body);
 		return -1;
 	}

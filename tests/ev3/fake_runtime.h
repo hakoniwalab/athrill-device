@@ -13,5 +13,6 @@ typedef struct {
 } FakeRuntime;
 
 extern FakeRuntime world;
+extern int32_t (*fake_step_hook)(unsigned step);
 
 #endif

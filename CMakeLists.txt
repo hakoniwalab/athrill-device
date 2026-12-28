@@ -235,7 +235,7 @@ set(robot_link_sources
   board/robot-runtime/src/hako_sensor_device_link_robot_runtime.c
   board/common/src/hako_sensor_physics_module.c)
 set(ev3_sources board/ev3/src/ev3_body.c board/ev3/src/ev3_motors.c
-  src/models/ev3_config.c board/ev3/src/ev3_runtime.c)
+  src/models/ev3_config.c board/ev3/src/ev3_runtime.c board/common/src/hako_step_worker.c)
 set(robot_includes include board/common/src board/common/include board/robot-runtime/src src/models)
 
 option(ATHRILL_DEVICE_WITH_ROBOT_RUNTIME "Build the plugins that use the Hakoniwa Robot Runtime" OFF)
@@ -774,7 +774,7 @@ if(BUILD_TESTING)
   add_test(NAME raspimouse-body COMMAND test_raspimouse_body)
   # A fake Runtime with the declarations that the link uses
   set(ev3_fake_sources tests/ev3/fake_runtime.c ${robot_link_sources} ${ev3_sources})
-  add_executable(test_ev3_body tests/test_ev3_body.c ${ev3_fake_sources}
+  add_executable(test_ev3_body tests/test_ev3_body.c tests/ev3/test_parallel.c ${ev3_fake_sources}
     board/raspimouse/src/raspimouse_world.c)
   target_include_directories(test_ev3_body PRIVATE board/raspimouse/src)
   add_library(test_ev3_plugin MODULE ${ev3_fake_sources})
@@ -787,6 +787,8 @@ if(BUILD_TESTING)
   add_dependencies(test_ev3_sensors test_ev3_plugin)
   add_test(NAME ev3-body-ports COMMAND test_ev3_sensors $<TARGET_FILE:test_ev3_plugin>)
   add_test(NAME ev3-body COMMAND test_ev3_body)
+  add_test(NAME ev3-body-parallel COMMAND test_ev3_body parallel)
+  set_tests_properties(ev3-body-parallel PROPERTIES TIMEOUT 30)
 
   add_executable(test_shakti_uart tests/test_shakti_uart.c)
   target_compile_definitions(test_shakti_uart PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)

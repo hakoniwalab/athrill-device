@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "athrill_device_if.h"
-#include "ev3/fake_runtime.h"
+#include "ev3/body_fixture.h"
 #include "athrill_physics.h"
 #include "raspimouse_world.h"
 #include "test_check.h"
@@ -16,16 +16,15 @@
 extern const AthrillDevicePlugin athrill_device_plugin_v1;
 const AthrillPhysicsModule *athrill_physics_module(void);
 
-enum { STEP = 3000 };
-enum { IN0, IN1, DET };
 static const AthrillDeviceEv3InputOps *input_ops;
 static const char *ports[] = { "ultrasonic=sonar", "touch=bumper", "colour=camera", "gyro=imu" };
 static const char *motors[] = { "large=left", "medium=middle", "large=right", NULL };
-static const char *manifest = "fake.json", *battery = "9000", *commands, *send, *trace, *pose;
-static unsigned reset_step;
-static const AthrillDeviceModelOps *model;
-static void *body;
-static uint64 clock_now;
+static const char *manifest = "fake.json", *battery = "9000", *commands, *pose;
+const char *parallel, *send, *trace;
+unsigned reset_step;
+const AthrillDeviceModelOps *model;
+void *body;
+uint64 clock_now;
 static std_bool conducting;
 
 static uint64 now(void *target)
@@ -46,9 +45,9 @@ static sint32 host(void *target, const char *name, const char **value)
 	(void)target;
 	const char *keys[] = { "DEVICE_CONFIG_EV3_MANIFEST", "DEVICE_CONFIG_EV3_BATTERY_MV",
 		"DEVICE_CONFIG_ROBOT_RUNTIME_COMMANDS", "DEVICE_CONFIG_ROBOT_RUNTIME_SEND",
-		"DEVICE_CONFIG_EV3_TRACE_FILE", "DEVICE_CONFIG_EV3_BODY" };
-	const char *settings[] = { manifest, battery, commands, send, trace, pose };
-	for (unsigned i = 0; i < 6; i++) {
+		"DEVICE_CONFIG_EV3_TRACE_FILE", "DEVICE_CONFIG_EV3_BODY", "DEVICE_CONFIG_ROBOT_RUNTIME_PARALLEL" };
+	const char *settings[] = { manifest, battery, commands, send, trace, pose, parallel };
+	for (unsigned i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) {
 		if (!strcmp(name, keys[i]) && settings[i]) {
 			*value = settings[i];
 			return 0;
@@ -86,8 +85,8 @@ typedef struct {
 static Watch watches[4][3];
 static std_bool levels[8];
 static int counts[4];
-static uint64 edges[4][STEPS * 4];
-static unsigned edge_count[4];
+uint64 edges[4][STEPS * 4];
+unsigned edge_count[4];
 
 static sint32 watch(void *context, const char *name, uint32 index,
 	void (*changed)(void *, std_bool, std_bool), void *listener)
@@ -99,7 +98,7 @@ static sint32 watch(void *context, const char *name, uint32 index,
 	return 0;
 }
 
-static void input(unsigned motor, unsigned pin, int level)
+void input(unsigned motor, unsigned pin, int level)
 {
 	Watch *w = &watches[motor][pin];
 	w->changed(w->listener, level >= 0, level > 0);
@@ -127,7 +126,7 @@ static sint32 drive(void *context, AthrillDeviceGpioLine line, std_bool high)
 	return 0;
 }
 
-static unsigned duty = 100;
+unsigned duty = 100;
 static uint64 change_at = UINT64_MAX;
 
 static std_bool pwm_level(uint64 time)
@@ -166,7 +165,7 @@ static sint32 provide(void *context, const AthrillDeviceEv3InputOps *ops, void *
 	return 0;
 }
 
-static void check_sample(uint64 clock, unsigned step, uint64 next)
+void check_sample(uint64 clock, unsigned step, uint64 next)
 {
 	AthrillDeviceEv3Sample sample;
 	TEST_CHECK(input_ops->sample_at(body, clock, &sample) == 0);
@@ -214,7 +213,7 @@ static sint32 connect(std_bool with_input)
 	return model->connect(body, &connect);
 }
 
-static void start(void)
+void start(void)
 {
 	TEST_CHECK(connect(TRUE) == 0);
 	TEST_CHECK(input_ops);
@@ -231,7 +230,7 @@ static uint64 tick(void)
 	return result.next_event_interval;
 }
 
-static void until(uint64 end)
+void until(uint64 end)
 {
 	while (clock_now < end) {
 		uint64 interval = tick();
@@ -240,7 +239,7 @@ static void until(uint64 end)
 	tick();
 }
 
-static void check_command(unsigned step, unsigned motor, double duty, double coast)
+void check_command(unsigned step, unsigned motor, double duty, double coast)
 {
 	double rpm = motor == 1 ? 260 : 175;
 	double current_ratio = motor == 1 ? 0.080 / 0.8 : 0.060 / 1.8;
@@ -411,7 +410,7 @@ static void samples(std_bool with_conductor)
 	model->destroy(body);
 }
 
-static void rejected(std_bool with_input, const char *message)
+void rejected(std_bool with_input, const char *message)
 {
 	FILE *log = tmpfile();
 	TEST_CHECK(log);
@@ -608,8 +607,12 @@ static void mouse_trace(void)
 	trace = commands = send = NULL;
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
+	if (argc == 2 && !strcmp(argv[1], "parallel")) {
+		test_parallel();
+		return 0;
+	}
 	mouse_trace();
 	invalid_settings();
 	samples(FALSE);

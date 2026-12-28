@@ -267,7 +267,9 @@ static sint32 read_state(Ev3Runtime *runtime, AthrillDeviceEv3Sample *sample)
 		}
 		int32_t result = read_sensor(runtime, i, sample);
 		if (result != HAKO_ROBOT_RUNTIME_OK && result != HAKO_ROBOT_RUNTIME_NOT_READY) {
-			fprintf(stderr, "ev3-body: sensor %u read failed (%d)\n", i + 1, result);
+			snprintf(runtime->sensor_error, sizeof(runtime->sensor_error),
+				"sensor %u read failed (%d)", i + 1, result);
+			runtime->error = runtime->sensor_error;
 			return -1;
 		}
 	}
@@ -276,17 +278,25 @@ static sint32 read_state(Ev3Runtime *runtime, AthrillDeviceEv3Sample *sample)
 
 sint32 ev3_runtime_reset(Ev3Runtime *runtime, AthrillDeviceEv3Sample *sample)
 {
+	runtime->error = NULL;
 	for (unsigned i = 0; i < EV3_PORTS; i++) {
 		Ev3Sensor *sensor = &runtime->sensors[i];
 		sensor->angle = 0;
 		sensor->time_usec = runtime->time_usec;
 		sensor->sampled = FALSE;
 	}
-	return read_state(runtime, sample);
+	if (read_state(runtime, sample) != 0) {
+		if (runtime->error) {
+			fprintf(stderr, "ev3-body: %s\n", runtime->error);
+		}
+		return -1;
+	}
+	return 0;
 }
 
 sint32 ev3_runtime_step(Ev3Runtime *runtime, const Ev3Drive drives[], AthrillDeviceEv3Sample *sample)
 {
+	runtime->error = NULL;
 	for (unsigned i = 0; i < EV3_PORTS; i++) {
 		MotorKind kind = runtime->config.motors[i];
 		if (kind) {
@@ -302,9 +312,8 @@ sint32 ev3_runtime_step(Ev3Runtime *runtime, const Ev3Drive drives[], AthrillDev
 	bool has_gps;
 	if (!hako_sensor_link_advance(runtime->link, runtime->time_usec) ||
 	    !hako_sensor_link_read(runtime->link, runtime->time_usec, &time, &gps, &has_gps)) {
-		const char *reason = "no sample";
-		(void)hako_sensor_link_state(runtime->link, &reason);
-		fprintf(stderr, "ev3-body: %s\n", reason);
+		runtime->error = "no sample";
+		(void)hako_sensor_link_state(runtime->link, &runtime->error);
 		return -1;
 	}
 	runtime->time_usec = time.time_usec;
