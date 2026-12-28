@@ -92,7 +92,7 @@ static void records(const char *setting, unsigned depth)
 	TEST_CHECK(fd >= 0);
 	close(fd);
 	trace = path;
-	send = "1";
+	runtime_send = "1";
 	fake_step_hook = moving_step;
 	char reference[4096], data[4096];
 	uint64 synchronous_edges[32];
@@ -157,7 +157,7 @@ static void records(const char *setting, unsigned depth)
 		}
 	}
 	remove(path);
-	trace = send = NULL;
+	trace = runtime_send = NULL;
 }
 
 static int32_t slow_step(unsigned step)
