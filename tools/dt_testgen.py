@@ -187,7 +187,7 @@ MMIO_MODEL_COMPATIBLES = {
     "virtio,mmio",
     "athrill,virtio-block",
     "hakoniwa,sensor-registers",
-    "ti,da830-timer", "ti,da830-uart", "ti,dm6441-gpio", "ti,da830-spi", "ti,edma3-tpcc",
+    "ti,da830-timer", "ti,da830-uart", "ti,dm6441-gpio", "ti,da830-spi", "ti,da830-mmc", "ti,edma3-tpcc",
     "ti,da850-psc0", "ti,da850-psc1", "ti,da850-pll0", "ti,da850-pll1",
     "ti,da850-syscfg0", "ti,da850-syscfg1",
 }
@@ -593,8 +593,8 @@ def find_sd_cards(fdt: Fdt) -> list[SdCard]:
     for node in fdt.nodes:
         if not enabled(node) or "zephyr,sdmmc-disk" not in compatible(node):
             continue
-        if node.parent is None or "st,stm32-sdmmc" not in compatible(node.parent):
-            raise ValueError(f"{node.path}: SD card is not below an STM32 SDMMC controller")
+        if node.parent is None or not {"st,stm32-sdmmc", "ti,da830-mmc"}.intersection(compatible(node.parent)):
+            raise ValueError(f"{node.path}: SD card is not below a supported SD controller")
         result.append(SdCard(node, node.parent))
     return result
 

@@ -151,6 +151,9 @@ depends on the host, so runs with a client are not the same as each other.
 `DEVICE_CONFIG_STM32_SDCARD_IMAGE` is the older name of the key and means the same on
 every board.
 
+On the EV3, the controller reads the image through MMCSD0. Without an image,
+commands expecting a response time out according to MMCTOR.
+
 The card has no erase, unlike a real one, and says so in its CSD: a system does not try it.
 `fstrim -a` leaves the card out, `fstrim /` tells that it is not supported.
 

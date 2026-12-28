@@ -502,6 +502,7 @@ static const char *const am1808_uart_compatibles[] = { "ti,da830-uart" };
 static const char *const am1808_gpio_compatibles[] = { "ti,dm6441-gpio" };
 static const char *const am1808_edma_compatibles[] = { "ti,edma3-tpcc" };
 static const char *const am1808_spi_compatibles[] = { "ti,da830-spi" };
+static const char *const am1808_mmc_compatibles[] = { "ti,da830-mmc" };
 static const char *const st7586s_compatibles[] = { "sitronix,st7586s" };
 static const char *const am1808_control_compatibles[] = {
 	"ti,da850-psc0", "ti,da850-psc1", "ti,da850-pll0", "ti,da850-pll1",
@@ -593,6 +594,7 @@ static const AthrillDeviceModelRegistration builtin_models[] = {
 	{ am1808_gpio_compatibles, 1U, &athrill_device_am1808_gpio_model },
 	{ am1808_edma_compatibles, 1U, &athrill_device_am1808_edma_model },
 	{ am1808_spi_compatibles, 1U, &athrill_device_am1808_spi_model },
+	{ am1808_mmc_compatibles, 1U, &athrill_device_am1808_mmc_model },
 	{ st7586s_compatibles, 1U, &athrill_device_st7586s_model },
 	{ am1808_control_compatibles, 6U, &athrill_device_am1808_control_model },
 	{ riscv_mtimer_compatibles, 1U, &athrill_device_riscv_mtimer_model },

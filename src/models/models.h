@@ -61,6 +61,7 @@ extern const AthrillDeviceModelOps athrill_device_am1808_gpio_model;
 extern const AthrillDeviceModelOps athrill_device_am1808_control_model;
 extern const AthrillDeviceModelOps athrill_device_am1808_edma_model;
 extern const AthrillDeviceModelOps athrill_device_am1808_spi_model;
+extern const AthrillDeviceModelOps athrill_device_am1808_mmc_model;
 extern const AthrillDeviceModelOps athrill_device_st7586s_model;
 void st7586s_finish(void *instance);
 extern const AthrillDeviceModelOps athrill_device_riscv_mtimer_model;

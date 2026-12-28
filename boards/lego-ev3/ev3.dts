@@ -33,6 +33,18 @@
 	athrill,console;
 };
 
+/* The reported silicon revision is 2.2 (SPRUH82C 10.2.2, 10.5.4). */
+&syscfg0 {
+	athrill,kick-disabled;
+};
+
+&mmc0 {
+	sd-card {
+		compatible = "zephyr,sdmmc-disk";
+		disk-name = "SD";
+	};
+};
+
 &spi1 {
 	cs-gpios = <&gpio 44 1>;
 

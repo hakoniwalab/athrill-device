@@ -1,159 +1,13 @@
 /* AM1808 SPI, ST7586S and end-to-end EDMA requests through the board DTB.
  * SPDX-License-Identifier: MIT
  */
-#include "models.h"
-#include "test_check.h"
-
-#include <string.h>
-#ifndef _WIN32
-#include <unistd.h>
-#endif
+#include "am1808_board.h"
 
 enum { SPI = 0x01f0e000, EDMA = 0x01c00000, GPIO = 0x01e26000, MMC = 0x01c40000 };
 enum { TX = 0x200, RX = 0x100, OVERRUN = 0x40, DMA = 0x10000, HOLD = 0x10000000 };
 enum { A0 = 1 << 11, CS = 1 << 12, RESET = 1 << 16 };
 
-static uint64 clock_now;
-static unsigned interrupts[101];
-static std_bool active[101];
-static uint8 console_bytes[8];
-static unsigned console_count;
 static char path[128];
-static const char *output;
-static uint8 memory[256];
-
-static uint64 now(void *target)
-{
-	(void)target;
-	return clock_now;
-}
-
-static uint64 frequency(void *target)
-{
-	(void)target;
-	return 300000000;
-}
-
-static sint32 host(void *target, const char *key, const char **value)
-{
-	(void)target;
-	if (output && !strcmp(key, "DEVICE_CONFIG_LCD_FILE")) {
-		*value = output;
-		return 0;
-	}
-	return -1;
-}
-
-static sint32 irq(void *target, AthrillDeviceIrqLine line, std_bool high)
-{
-	(void)target;
-	TEST_CHECK(line.value < 101);
-	active[line.value] = high;
-	if (high) {
-		interrupts[line.value]++;
-	}
-	return 0;
-}
-
-static sint32 resolve(void *target, const AthrillDeviceSpecifier *spec, AthrillDeviceIrqLine *line)
-{
-	(void)target;
-	line->value = spec->cells[0];
-	return 0;
-}
-
-static void end_batch(void *target)
-{
-	(void)target;
-}
-
-static sint32 console(void *target, uint32 channel, uint8 data)
-{
-	(void)target;
-	TEST_CHECK(channel == 0 && console_count < sizeof(console_bytes));
-	console_bytes[console_count++] = data;
-	return 0;
-}
-
-typedef struct {
-	uint64 address, size;
-	const AthrillDeviceMmioOps *ops;
-	void *instance;
-} Window;
-
-static Window windows[48];
-static unsigned count;
-
-static sint32 register_window(void *target, uint64 address, uint64 size,
-	const AthrillDeviceMmioOps *ops, void *instance, AthrillDeviceMmioToken *token)
-{
-	(void)target;
-	TEST_CHECK(count < 48);
-	windows[count++] = (Window){ address, size, ops, instance };
-	token->value = count;
-	return 0;
-}
-
-static Window *window(uint64 address)
-{
-	for (unsigned i = 0; i < count; i++) {
-		if (address >= windows[i].address && address < windows[i].address + windows[i].size) {
-			return &windows[i];
-		}
-	}
-	TEST_CHECK(0);
-	return NULL;
-}
-
-static sint32 memory_read(void *target, uint64 address, void *data, uint32 size)
-{
-	(void)target;
-	if (address < sizeof(memory)) {
-		TEST_CHECK(address + size <= sizeof(memory));
-		memcpy(data, memory + address, size);
-		return 0;
-	}
-	Window *w = window(address);
-	uint64 value;
-	TEST_CHECK(w->ops->read(w->instance, address, size, &value) == 0);
-	memcpy(data, &value, size);
-	return 0;
-}
-
-static sint32 memory_write(void *target, uint64 address, const void *data, uint32 size)
-{
-	(void)target;
-	if (address < sizeof(memory)) {
-		TEST_CHECK(address + size <= sizeof(memory));
-		memcpy(memory + address, data, size);
-		return 0;
-	}
-	Window *w = window(address);
-	uint64 value = 0;
-	memcpy(&value, data, size);
-	return w->ops->write(w->instance, address, size, value);
-}
-
-static const AthrillDeviceTargetOps target = {
-	.abi_major = ATHRILL_DEVICE_ABI_MAJOR, .abi_minor = ATHRILL_DEVICE_ABI_MINOR,
-	.struct_size = sizeof(target), .time_now = now, .time_frequency_hz = frequency,
-	.irq_set = irq, .irq_resolve = resolve, .host_value = host, .end_batch = end_batch,
-	.mmio_register = register_window, .memory_read = memory_read, .memory_write = memory_write,
-	.console_write = console
-};
-
-static void write_reg(unsigned address, uint32 data)
-{
-	TEST_CHECK(memory_write(NULL, address, &data, 4) == 0);
-}
-
-static uint32 read_reg(unsigned address)
-{
-	uint32 data;
-	TEST_CHECK(memory_read(NULL, address, &data, 4) == 0);
-	return data;
-}
-
 static const AthrillDeviceModelOps *spi = &athrill_device_am1808_spi_model;
 static const AthrillDeviceModelOps *lcd = &athrill_device_st7586s_model;
 static void *master, *panel;
@@ -476,13 +330,6 @@ static void frame_sequence(void)
 	output = path;
 }
 
-static void board_tick(AthrillDeviceRuntime *runtime, uint64 time)
-{
-	AthrillDeviceTickResult result;
-	clock_now = time;
-	TEST_CHECK(athrill_device_tick(runtime, time, &result) == 0);
-}
-
 static void command(AthrillDeviceRuntime *runtime, uint8 byte)
 {
 	write_reg(SPI + 0x3c, byte);
@@ -515,7 +362,7 @@ static void peripheral_transfers(void)
 	TEST_CHECK(console_count == 3 && !memcmp(console_bytes, "ABC", 3));
 	TEST_CHECK(read_reg(EDMA + 0x1068) & (1 << 13));
 	write_reg(EDMA + 0x1070, 1 << 13);
-	/* The MMC FIFO window is register storage on this board. */
+	/* EDMA can read the controller's data register even with an empty FIFO. */
 	write_reg(MMC + 0x28, 0x456789ab);
 	write_reg(EDMA + 0x4004, MMC + 0x28);
 	write_reg(EDMA + 0x4008, 0x10004);
@@ -528,22 +375,19 @@ static void peripheral_transfers(void)
 
 static void board(void)
 {
-	AthrillDeviceRuntime *runtime;
-	const char *const compatibles[] = { "lego,ev3", "ti,am1808", "arm,arm926ej-s", "ti,cp-intc" };
-	AthrillDeviceHostValue skip = { ATHRILL_DEVICE_TICK_SKIP_HOST_VALUE, "1" };
-	AthrillDeviceBuildOptions options = {
-		.dtb_path = EV3_DTB, .target_compatibles = compatibles, .target_compatible_count = 4,
-		.host_values = &skip, .host_value_count = 1
-	};
-	clock_now = 0;
-	memset(interrupts, 0, sizeof(interrupts));
-	TEST_CHECK(athrill_device_build(&options, &target, NULL, &runtime) == 0);
+	AthrillDeviceRuntime *runtime = build_board();
 	TEST_CHECK(read_reg(EDMA + 4) == 0x213344 && read_reg(0x01e30004) == 0x203344);
 	TEST_CHECK(read_reg(0x01c08004) == 0x212 && read_reg(0x01c08400) == 0x40003b00);
 	TEST_CHECK(read_reg(0x01e38004) == 0x213 && !read_reg(0x01e38100));
+	write_reg(0x01c14184, 0x4942);
+	TEST_CHECK(read_reg(0x01c14184) == 0x24942);
+	write_reg(0x01e00004, 0x11);
+	TEST_CHECK(read_reg(0x01e00004) == 0x10);
 	TEST_CHECK(read_reg(MMC + 8) == 0x200 && read_reg(MMC + 12) == 0x26);
 	write_reg(MMC + 4, 0x100);
+	write_reg(MMC + 0x14, 8);
 	write_reg(MMC + 0x30, 0x208);
+	board_tick(runtime, (48 + 8) * 4);
 	TEST_CHECK(read_reg(MMC + 8) == 0x210 && read_reg(MMC + 12) == 0x24);
 	write_reg(GPIO + 0x10 + 2 * 0x28, ~RESET);
 	write_reg(GPIO + 0x18 + 2 * 0x28, RESET);

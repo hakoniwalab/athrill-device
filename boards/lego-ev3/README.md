@@ -6,7 +6,7 @@ This board is compatible with LEGO(R) MINDSTORMS(R) EV3; LEGO is a trademark of 
 `dtc -I dts -O dtb -o ev3.dtb ev3.dts`:
 
 ```text
-ca8aedaf1eec9c369716bb67561299c1a5bacc311a63b44457e9c59baae35c9b  ev3.dtb
+511e2e8994f36bcf91fa3311fe8692c2d963bef0fab7867919aec52ce1293b47  ev3.dtb
 ```
 
 The board includes [am1808.dtsi](../ti-am1808/am1808.dtsi). The ARM926 target
@@ -28,10 +28,17 @@ and transmit events use EDMA0 channels 18 and 19.
 
 The 178 × 128 ST7586S panel is on SPI1. The assumed wiring uses GP2[11] for
 data/command, GP2[12] for active-low chip select and GP5[0] for active-low reset.
-The board test exercises those pins through the GPIO registers. The wiring
-and the 10 MHz child frequency limit still need checking against the program.
+The board test exercises those pins through the GPIO registers. The program
+uses them to initialize the panel and draw the console at 10 MHz.
 Set [DEVICE_CONFIG_LCD_FILE](../../docs/configuration.md#am1808-lcd) to save
 the display as a PGM.
 
-MMCSD0 reports an empty FIFO and a response timeout for commands expecting
-a card. MMCSD0, McASP, USB, PRUSS, PWM and capture use register blocks.
+MMCSD0 uses SYSCLK2, interrupts 16 and 17 and EDMA0 channels 16 (receive)
+and 17 (transmit). MMCSD1 is disabled. Set
+[DEVICE_CONFIG_SDCARD_IMAGE](../../docs/configuration.md#sd-card) to a writable
+whole-card image. The board models no card-detect line. Without an image
+the card gives no response.
+
+The board selects the revision 2.2 SYSCFG behavior, with the kicker disabled
+(SPRUH82C 10.2.2 and 10.5.4). McASP, USB, PRUSS, PWM and capture use register
+blocks. USB reports completion of a controller soft reset on the first read.

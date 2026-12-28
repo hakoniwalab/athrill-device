@@ -41,7 +41,7 @@ The checked-in boards, each with its source and blob documented:
 | [`pixhawk6c`](boards/pixhawk6c/README.md) | STM32H743 | PX4 |
 | [`nucleo-f767zi`](boards/nucleo-f767zi/README.md) | STM32F767 | Zephyr samples, built for Zephyr's `nucleo_f767zi` |
 | [`nucleo-h743zi`](boards/nucleo-h743zi/README.md) | STM32H743 | Zephyr samples, built for Zephyr's `nucleo_h743zi` |
-| [`lego-ev3`](boards/lego-ev3/README.md) | AM1808 (ARM926EJ-S) | Kernel start-up devices, EDMA3, SPI and LCD |
+| [`lego-ev3`](boards/lego-ev3/README.md) | AM1808 (ARM926EJ-S) | Kernel start-up devices, EDMA3, MMC/SD, SPI and LCD |
 | [`erbium`](boards/erbium/README.md) | Erbium (RV64) | PX4, and Zephyr samples built for Zephyr's `erbium` |
 
 The nucleo boards include Zephyr's own board files unchanged. To add

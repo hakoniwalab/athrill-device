@@ -219,21 +219,23 @@
 			dma-names = "rx", "tx";
 		};
 
-		/* Empty FIFO and response timeouts for commands expecting a card. */
 		mmc0: mmc@1c40000 {
-			compatible = "athrill,register-block";
+			compatible = "ti,da830-mmc";
 			reg = <0x01c40000 0x1000>;
+			clocks = <&sysclk2>;
 			interrupts = <16 17>;
 			dmas = <&edma0 16>, <&edma0 17>;
 			dma-names = "rx", "tx";
-			athrill,reset-values = <0x04 0xff>;
-			athrill,read-clear = <0x08 0xffffffe0>, <0x0c 0xfffffffd>,
-				<0x30 0x10000>;
-			athrill,read-copy = <0x0c 0x04 8 1 1>;
-			athrill,read-invert = <0x0c 0x02>;
-			athrill,read-follow = <0x08 0x30 0x200 0xfffffffb>,
-				<0x08 0x30 0x400 0xfffffffa>;
-			athrill,read-set = <0x08 0x200>, <0x0c 0x24>;
+		};
+
+		mmc1: mmc@1e1b000 {
+			compatible = "ti,da830-mmc";
+			reg = <0x01e1b000 0x1000>;
+			clocks = <&sysclk2>;
+			interrupts = <72 73>;
+			dmas = <&edma1 28>, <&edma1 29>;
+			dma-names = "rx", "tx";
+			status = "disabled";
 		};
 
 		mcasp0: audio@1d00000 {
@@ -246,6 +248,8 @@
 			compatible = "athrill,register-block";
 			reg = <0x01e00000 0x10000>;
 			interrupts = <58>;
+			/* SPRUH82C 34.4.2. The controller completes soft reset immediately. */
+			athrill,read-clear = <0x04 1>;
 		};
 
 		pruss: pruss@1c30000 {

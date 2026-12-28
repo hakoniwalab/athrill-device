@@ -15,7 +15,7 @@ typedef struct {
 	unsigned unit;
 	uint32 enabled;
 	uint32 registers[0xa80 / 4];
-	std_bool first_key, unlocked, warned;
+	std_bool first_key, unlocked, warned, kick_disabled;
 } Control;
 
 static void module_transition(Control *c, unsigned module)
@@ -157,8 +157,7 @@ static void reset_syscfg(Control *c)
 	r[0x18c / 4] = 0xff00;
 }
 
-/* SPRUH82C 10.2.2. Use the protected variant requested for this board.
- * SYSCFG1 has its own window and no key registers. */
+/* SPRUH82C 10.2.2. Revision 2 and later disable the kicker. */
 static void write_syscfg(Control *c, uint32 offset, uint32 value)
 {
 	if (c->unit) {
@@ -173,6 +172,9 @@ static void write_syscfg(Control *c, uint32 offset, uint32 value)
 		}
 		return;
 	}
+	if (c->kick_disabled && (offset == 0x38 || offset == 0x3c)) {
+		return;
+	}
 	if (offset == 0x38) {
 		c->registers[offset / 4] = value;
 		c->first_key = value == 0x83e70b13;
@@ -181,7 +183,7 @@ static void write_syscfg(Control *c, uint32 offset, uint32 value)
 		c->registers[offset / 4] = value;
 		c->unlocked = (c->first_key || c->unlocked) && value == 0x95a4f1e0;
 		c->first_key = FALSE;
-	} else if (c->unlocked && offset >= 0xe0 && offset <= 0x18c) {
+	} else if ((c->unlocked || c->kick_disabled) && offset >= 0xe0 && offset <= 0x18c) {
 		if (offset == 0x184) {
 			value &= ~0x30000U;
 			if (!(value & 0x8400U)) {
@@ -217,6 +219,10 @@ static sint32 control_create(const AthrillDeviceCreateArgs *args, void **instanc
 		c->kind = PLL;
 	} else {
 		c->kind = SYSCFG;
+		const void *data;
+		uint32 length;
+		c->kick_disabled = !c->unit && node->ops->get_property &&
+			node->ops->get_property(node->context, "athrill,kick-disabled", &data, &length) == 0;
 	}
 	uint32 size = c->kind == PSC ? 0xa80 : c->kind == PLL ? 0x1f8 : c->unit ? 0x1c : 0x190;
 	if (am1808_init(&c->device, args, size) != 0) {
