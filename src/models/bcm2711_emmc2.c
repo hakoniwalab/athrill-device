@@ -1,0 +1,726 @@
+/*
+ * The Raspberry Pi 4's SD card controller (brcm,bcm2711-emmc2), following
+ * the SD Association's SD Host Controller Simplified Specification 3.00.
+ *
+ *   reg, interrupts
+ *   The card is the node's child (zephyr,sdmmc-disk, sdcard.c).
+ *
+ * The command is answered as soon as its high byte is written. PIO gives
+ * access to one block at a time. SDMA stops at a boundary until the address
+ * is written again. ADMA2 follows the table in memory. No transfer takes time.
+ *
+ * Left out: tuning, 1.8 V signalling (host control 2 is kept), 64-bit ADMA2,
+ * SDIO card interrupts, suspend/resume, boot, eMMC and CRC errors.
+ *
+ * Copyright 2026 Hakoniwa Laboratory
+ * SPDX-License-Identifier: MIT
+ */
+#include "models.h"
+#include "athrill_protocol_sd.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+#define REGISTERS 0x100U
+#define SDMA 0x00U
+#define BLOCK 0x04U
+#define ARGUMENT 0x08U
+#define COMMAND 0x0CU
+#define RESPONSE 0x10U
+#define DATA 0x20U
+#define PRESENT 0x24U
+#define CONTROL 0x28U
+#define CLOCK 0x2CU
+#define STATUS 0x30U
+#define ENABLE 0x34U
+#define SIGNAL 0x38U
+#define AUTO_ERROR 0x3CU
+#define CAPABILITIES 0x40U
+#define FORCE 0x50U
+#define ADMA_ERROR 0x54U
+#define ADMA 0x58U
+#define VERSION 0xFCU
+
+#define MODE_DMA 0x01U
+#define MODE_COUNT 0x02U
+#define MODE_AUTO 0x0CU
+#define AUTO_CMD12 0x04U
+#define AUTO_CMD23 0x08U
+#define MODE_READ 0x10U
+#define MODE_MULTI 0x20U
+#define CMD_INDEX_CHECK 0x10U
+#define CMD_DATA 0x20U
+#define CMD_ABORT 0xC0U
+
+#define CMD_DONE 0x01U
+#define DATA_DONE 0x02U
+#define DMA_IRQ 0x08U
+#define WRITE_READY 0x10U
+#define READ_READY 0x20U
+#define ANY_ERROR 0x8000U
+#define CMD_TIMEOUT (1U << 16)
+#define CMD_INDEX_ERROR (1U << 19)
+#define DATA_TIMEOUT (1U << 20)
+#define AUTO_CMD_ERROR (1U << 24)
+#define ADMA_IRQ (1U << 25)
+#define ERROR_BITS 0x037F0000U
+
+#define ADMA_VALID 0x01U
+#define ADMA_END 0x02U
+#define ADMA_INTERRUPT 0x04U
+#define ADMA_ACTION 0x30U
+#define ADMA_TRANSFER 0x20U
+#define ADMA_LINK 0x30U
+#define ADMA_FETCH 1U
+#define ADMA_MOVE 3U
+#define ADMA_LENGTH 4U
+#define MAX_DESCRIPTORS 65536U
+
+typedef struct {
+	AthrillSdDataDirection direction;
+	uint32 mode;
+	uint32 index;
+	uint32 argument;
+	uint32 size;
+	uint32 position;
+	uint32 remaining;		/* blocks, unless open-ended */
+	std_bool open;
+	std_bool sdma_paused;
+	uint8 buffer[2048];
+} Transfer;
+
+typedef struct {
+	const AthrillDeviceTargetOps *ops;
+	void *target;
+	const AthrillDeviceResourceOps *resources;
+	void *context;
+	uint64 base;
+	AthrillDeviceIrqLine irq;
+	std_bool level;
+	AthrillSdProtocol *card;
+	uint32 reg[REGISTERS / 4U];
+	Transfer data;
+} Host;
+
+static void update_irq(Host *h)
+{
+	uint32 status = h->reg[STATUS / 4U] & ~ANY_ERROR;
+
+	if (status & ERROR_BITS) {
+		status |= ANY_ERROR;
+	}
+	h->reg[STATUS / 4U] = status;
+	std_bool level = (status & h->reg[SIGNAL / 4U]) != 0U;
+	if (level != h->level) {
+		h->level = level;
+		(void)h->ops->irq_set(h->target, h->irq, level);
+	}
+}
+
+static void raise_status(Host *h, uint32 bits)
+{
+	h->reg[STATUS / 4U] |= bits & h->reg[ENABLE / 4U];
+	update_irq(h);
+}
+
+static void drop_data(Host *h)
+{
+	h->data.direction = ATHRILL_SD_DATA_NONE;
+	h->data.position = 0U;
+	h->data.sdma_paused = FALSE;
+}
+
+static void reset_lines(Host *h, uint32 flags)
+{
+	if (flags & 1U) {
+		memset(h->reg, 0, sizeof(h->reg));
+		drop_data(h);
+	} else {
+		if (flags & 2U) {
+			h->reg[STATUS / 4U] &= ~CMD_DONE;
+		}
+		if (flags & 4U) {
+			drop_data(h);
+			h->reg[STATUS / 4U] &= ~(DATA_DONE | DMA_IRQ | WRITE_READY | READ_READY);
+		}
+	}
+	update_irq(h);
+}
+
+static uint32 present(const Host *h)
+{
+	uint32 state = 0x01F80000U;	/* CMD and DAT high, writable */
+
+	if (h->card != NULL) {
+		state |= 0x00070000U;
+	}
+	if (h->data.direction != ATHRILL_SD_DATA_NONE) {
+		state |= 0x06U;
+		state |= h->data.direction == ATHRILL_SD_DATA_READ ? 0x200U : 0x100U;
+		if (!(h->data.mode & MODE_DMA)) {
+			state |= h->data.direction == ATHRILL_SD_DATA_READ ? 0x800U : 0x400U;
+		}
+	}
+	return state;
+}
+
+/* The card gives bits 127..96 first. The host starts with bits 39..8. */
+static void save_response(Host *h, const AthrillSdResponse *response)
+{
+	uint32 *r = &h->reg[RESPONSE / 4U];
+	const uint32 *w = response->words;
+
+	if (response->kind == ATHRILL_SD_RESPONSE_LONG) {
+		r[0] = (w[3] >> 8) | (w[2] << 24);
+		r[1] = (w[2] >> 8) | (w[1] << 24);
+		r[2] = (w[1] >> 8) | (w[0] << 24);
+		r[3] = w[0] >> 8;
+	} else if (response->kind == ATHRILL_SD_RESPONSE_SHORT) {
+		r[0] = w[0];
+	}
+}
+
+static std_bool auto_command(Host *h, uint32 index, uint32 argument)
+{
+	AthrillSdResponse response;
+
+	if (athrill_sd_command(h->card, index, argument, &response) != 0 ||
+	    response.kind != ATHRILL_SD_RESPONSE_SHORT) {
+		h->reg[AUTO_ERROR / 4U] |= 2U;
+		raise_status(h, AUTO_CMD_ERROR);
+		return FALSE;
+	}
+	if (index == 12U) {
+		h->reg[RESPONSE / 4U + 3U] = response.words[0];
+	}
+	return TRUE;
+}
+
+static void finish_data(Host *h)
+{
+	drop_data(h);
+	if ((h->data.mode & MODE_AUTO) == AUTO_CMD12 && !auto_command(h, 12U, 0U)) {
+		return;
+	}
+	raise_status(h, DATA_DONE);
+}
+
+static void data_error(Host *h, uint32 error)
+{
+	drop_data(h);
+	raise_status(h, error);
+}
+
+/*
+ * The SD protocol allows one read or write per command. For each further
+ * block, ask the card for the next block address, keeping the first answer
+ * in the controller's response registers.
+ */
+static std_bool prepare_block(Host *h)
+{
+	Transfer *d = &h->data;
+	AthrillSdResponse response;
+
+	if (athrill_sd_pending(h->card) == ATHRILL_SD_DATA_NONE &&
+	    (athrill_sd_command(h->card, d->index, d->argument, &response) != 0 ||
+	     response.data != d->direction)) {
+		data_error(h, DATA_TIMEOUT);
+		return FALSE;
+	}
+	if (d->direction == ATHRILL_SD_DATA_READ &&
+	    athrill_sd_read(h->card, d->buffer, d->size) != 0) {
+		data_error(h, DATA_TIMEOUT);
+		return FALSE;
+	}
+	return TRUE;
+}
+
+static void block_done(Host *h)
+{
+	Transfer *d = &h->data;
+
+	if ((d->direction == ATHRILL_SD_DATA_WRITE &&
+	     athrill_sd_write(h->card, d->buffer, d->size) != 0) ||
+	    athrill_sd_transfer_done(h->card) != 0) {
+		data_error(h, DATA_TIMEOUT);
+		return;
+	}
+	d->position = 0U;
+	d->argument++;
+	if (!d->open) {
+		d->remaining--;
+		if (d->mode & MODE_COUNT) {
+			h->reg[BLOCK / 4U] = (h->reg[BLOCK / 4U] & 0xFFFFU) | (d->remaining << 16);
+		}
+	}
+}
+
+static void pio_ready(Host *h)
+{
+	Transfer *d = &h->data;
+
+	if (!d->open && d->remaining == 0U) {
+		finish_data(h);
+	} else if (prepare_block(h)) {
+		raise_status(h, d->direction == ATHRILL_SD_DATA_READ ? READ_READY : WRITE_READY);
+	}
+}
+
+static uint32 pio(Host *h, AthrillSdDataDirection direction, uint32 size, uint32 value)
+{
+	Transfer *d = &h->data;
+	uint32 result = 0U;
+
+	if (d->direction != direction || (d->mode & MODE_DMA)) {
+		return 0U;
+	}
+	for (uint32 i = 0U; i < size && d->position < d->size; i++) {
+		if (direction == ATHRILL_SD_DATA_READ) {
+			result |= (uint32)d->buffer[d->position] << (8U * i);
+		} else {
+			d->buffer[d->position] = (uint8)(value >> (8U * i));
+		}
+		d->position++;
+	}
+	if (d->position == d->size) {
+		block_done(h);
+		if (d->direction != ATHRILL_SD_DATA_NONE) {
+			pio_ready(h);
+		}
+	}
+	return result;
+}
+
+/* The two windows onto the first GiB, on the two revisions of the chip. */
+static std_bool physical(uint32 address, uint32 length, uint64 *result)
+{
+	if (address >= 0xC0000000U) {
+		address -= 0xC0000000U;
+	}
+	if (address >= 0x40000000U || length > 0x40000000U - address) {
+		return FALSE;
+	}
+	*result = address;
+	return TRUE;
+}
+
+static void adma_error(Host *h, uint32 state)
+{
+	h->reg[ADMA_ERROR / 4U] = state;
+	data_error(h, ADMA_IRQ);
+}
+
+static uint32 bytes_left(const Transfer *d)
+{
+	return d->remaining * d->size - d->position;
+}
+
+/* A descriptor or an SDMA boundary may split a block anywhere. */
+static std_bool move_data(Host *h, uint32 address, uint32 length)
+{
+	Transfer *d = &h->data;
+	uint64 memory;
+
+	if (!physical(address, length, &memory)) {
+		adma_error(h, ADMA_MOVE);
+		return FALSE;
+	}
+	while (length != 0U) {
+		uint32 n = d->size - d->position;
+		if (n > length) {
+			n = length;
+		}
+		if (d->position == 0U && !prepare_block(h)) {
+			return FALSE;
+		}
+		uint8 *p = &d->buffer[d->position];
+		sint32 rc;
+		if (d->direction == ATHRILL_SD_DATA_READ) {
+			rc = h->ops->memory_write(h->target, memory, p, n);
+		} else {
+			rc = h->ops->memory_read(h->target, memory, p, n);
+		}
+		if (rc != 0) {
+			adma_error(h, ADMA_MOVE);
+			return FALSE;
+		}
+		memory += n;
+		length -= n;
+		d->position += n;
+		if (d->position == d->size) {
+			block_done(h);
+			if (d->direction == ATHRILL_SD_DATA_NONE) {
+				return FALSE;
+			}
+		}
+	}
+	return TRUE;
+}
+
+static void sdma(Host *h)
+{
+	Transfer *d = &h->data;
+	uint32 address = h->reg[SDMA / 4U];
+	uint32 boundary = 4096U << ((h->reg[BLOCK / 4U] >> 12) & 7U);
+	uint32 length = boundary - (address & (boundary - 1U));
+
+	d->sdma_paused = FALSE;
+	if (!d->open && length > bytes_left(d)) {
+		length = bytes_left(d);
+	}
+	if (!move_data(h, address, length)) {
+		return;
+	}
+	h->reg[SDMA / 4U] = address + length;
+	if (!d->open && d->remaining == 0U) {
+		finish_data(h);
+	} else {
+		d->sdma_paused = TRUE;
+		raise_status(h, DMA_IRQ);
+	}
+}
+
+static uint32 little_endian(const uint8 *p, uint32 size)
+{
+	uint32 value = 0U;
+
+	for (uint32 i = 0U; i < size; i++) {
+		value |= (uint32)p[i] << (8U * i);
+	}
+	return value;
+}
+
+static std_bool descriptor(Host *h, uint32 *attributes)
+{
+	uint32 table = h->reg[ADMA / 4U];
+	uint64 memory;
+	uint8 entry[8];
+
+	if (!physical(table, sizeof(entry), &memory) ||
+	    h->ops->memory_read(h->target, memory, entry, sizeof(entry)) != 0 ||
+	    !(entry[0] & ADMA_VALID)) {
+		adma_error(h, ADMA_FETCH);
+		return FALSE;
+	}
+	*attributes = little_endian(entry, 2U);
+	uint32 address = little_endian(entry + 4U, 4U);
+	h->reg[ADMA / 4U] = table + sizeof(entry);
+	switch (*attributes & ADMA_ACTION) {
+	case ADMA_LINK:
+		h->reg[ADMA / 4U] = address;
+		break;
+	case ADMA_TRANSFER: {
+		uint32 length = little_endian(entry + 2U, 2U);
+		if (length == 0U) {
+			length = 65536U;
+		}
+		if (!h->data.open && length > bytes_left(&h->data)) {
+			adma_error(h, ADMA_MOVE | ADMA_LENGTH);
+			return FALSE;
+		}
+		return move_data(h, address, length);
+	}
+	default:			/* both forms of NOP */
+		break;
+	}
+	return TRUE;
+}
+
+static void adma(Host *h)
+{
+	for (uint32 i = 0U; i < MAX_DESCRIPTORS; i++) {
+		uint32 attributes;
+		if (!descriptor(h, &attributes)) {
+			return;
+		}
+		if (attributes & ADMA_INTERRUPT) {
+			raise_status(h, DMA_IRQ);
+		}
+		if (attributes & ADMA_END) {
+			if (h->data.open) {
+				return;		/* wait for CMD12 */
+			}
+			if (h->data.remaining != 0U) {
+				adma_error(h, ADMA_LENGTH);
+			} else {
+				finish_data(h);
+			}
+			return;
+		}
+	}
+	adma_error(h, ADMA_FETCH);
+}
+
+static void start_data(Host *h, uint32 index, AthrillSdDataDirection direction)
+{
+	Transfer *d = &h->data;
+	uint32 block = h->reg[BLOCK / 4U];
+
+	d->mode = h->reg[COMMAND / 4U] & 0xFFFFU;
+	d->size = block & 0xFFFU;
+	d->index = index;
+	d->argument = h->reg[ARGUMENT / 4U];
+	d->position = 0U;
+	d->remaining = (d->mode & MODE_COUNT) ? block >> 16 : 1U;
+	d->open = (d->mode & (MODE_MULTI | MODE_COUNT)) == MODE_MULTI;
+	d->direction = (d->mode & MODE_READ) ? ATHRILL_SD_DATA_READ : ATHRILL_SD_DATA_WRITE;
+	h->reg[ADMA_ERROR / 4U] = 0U;
+	if (d->remaining == 0U) {
+		drop_data(h);
+		raise_status(h, DATA_DONE);
+	} else if (d->size == 0U || d->size > sizeof(d->buffer) || direction != d->direction) {
+		data_error(h, DATA_TIMEOUT);
+	} else if (!(d->mode & MODE_DMA)) {
+		pio_ready(h);
+	} else if ((h->reg[CONTROL / 4U] & 0x18U) == 0x10U) {
+		adma(h);
+	} else {
+		sdma(h);
+	}
+}
+
+static void command(Host *h)
+{
+	uint32 value = h->reg[COMMAND / 4U];
+	uint32 cmd = value >> 16;
+	uint32 index = (cmd >> 8) & 63U;
+	uint32 type = cmd & 3U;
+	AthrillSdResponse response;
+
+	if (index == 12U && (cmd & CMD_ABORT) == CMD_ABORT) {
+		drop_data(h);
+	}
+	if (h->data.direction != ATHRILL_SD_DATA_NONE) {
+		raise_status(h, CMD_INDEX_ERROR);
+		return;
+	}
+	if (h->card == NULL) {
+		raise_status(h, CMD_TIMEOUT);
+		return;
+	}
+	if ((cmd & CMD_DATA) && (value & MODE_AUTO) == AUTO_CMD23 &&
+	    !auto_command(h, 23U, h->reg[SDMA / 4U])) {
+		return;
+	}
+	if (athrill_sd_command(h->card, index, h->reg[ARGUMENT / 4U], &response) != 0 ||
+	    (type != 0U && response.kind == ATHRILL_SD_RESPONSE_NONE)) {
+		raise_status(h, CMD_TIMEOUT);
+		return;
+	}
+	if ((type == 1U && response.kind != ATHRILL_SD_RESPONSE_LONG) ||
+	    (type >= 2U && response.kind != ATHRILL_SD_RESPONSE_SHORT) ||
+	    ((cmd & CMD_INDEX_CHECK) && !response.has_index)) {
+		raise_status(h, CMD_INDEX_ERROR);
+		return;
+	}
+	if (type != 0U) {
+		save_response(h, &response);
+	}
+	raise_status(h, CMD_DONE);
+	if (cmd & CMD_DATA) {
+		start_data(h, index, response.data);
+	} else if (type == 3U) {
+		raise_status(h, DATA_DONE);	/* the card is already free */
+	}
+}
+
+static uint32 read_register(const Host *h, uint32 offset)
+{
+	switch (offset) {
+	case PRESENT:
+		return present(h);
+	case CAPABILITIES:
+		return 0x45EE6432U;
+	case CAPABILITIES + 4U:
+		return 0x0000A525U;
+	case VERSION:
+		return 0x10020000U | (h->level ? 1U : 0U);
+	default:
+		return h->reg[offset / 4U];
+	}
+}
+
+static void force_event(Host *h, uint32 value)
+{
+	uint32 errors = value & ERROR_BITS;
+
+	if (value & 0xFFFFU) {
+		h->reg[AUTO_ERROR / 4U] |= value & 0xFFFFU;
+		errors |= AUTO_CMD_ERROR;
+	}
+	raise_status(h, errors);
+}
+
+/* Only the addressed bytes take part in a write, especially for W1C. */
+static void write_register(Host *h, uint32 offset, uint32 mask, uint32 value)
+{
+	uint32 *reg = &h->reg[offset / 4U];
+	uint32 merged = (*reg & ~mask) | value;
+
+	switch (offset) {
+	case SDMA:
+		*reg = merged;
+		if (h->data.sdma_paused) {
+			sdma(h);
+		}
+		break;
+	case BLOCK:
+	case ARGUMENT:
+	case CONTROL:
+	case ADMA:
+		*reg = merged;
+		break;
+	case COMMAND:
+		*reg = merged;
+		if (mask & 0xFF000000U) {
+			command(h);
+		}
+		break;
+	case CLOCK:
+		*reg = (merged & 0x00FFFFFDU) | ((merged & 1U) << 1);
+		reset_lines(h, value >> 24);
+		break;
+	case STATUS:
+		*reg &= ~(value & ~ANY_ERROR);
+		update_irq(h);
+		break;
+	case ENABLE:
+	case SIGNAL:
+		*reg = merged;
+		update_irq(h);
+		break;
+	case AUTO_ERROR:
+		*reg = (merged & 0xFFFF0000U) | (*reg & 0xFFFFU);
+		break;
+	case FORCE:
+		force_event(h, value);
+		break;
+	default:
+		break;
+	}
+}
+
+static std_bool valid(const Host *h, uint64 address, uint32 size)
+{
+	return (size == 1U || size == 2U || size == 4U) &&
+		address >= h->base && address - h->base < REGISTERS &&
+		((address - h->base) & (size - 1U)) == 0U;
+}
+
+static sint32 read_mmio(void *instance, uint64 address, uint32 size, uint64 *value)
+{
+	Host *h = instance;
+
+	if (!valid(h, address, size)) {
+		return -1;
+	}
+	uint32 offset = (uint32)(address - h->base);
+	uint32 word = offset & ~3U;
+	uint32 shift = (offset & 3U) * 8U;
+	uint32 mask = UINT32_MAX >> (32U - size * 8U);
+
+	if (word == DATA) {
+		*value = pio(h, ATHRILL_SD_DATA_READ, size, 0U);
+	} else {
+		*value = (read_register(h, word) >> shift) & mask;
+	}
+	return 0;
+}
+
+static sint32 write_mmio(void *instance, uint64 address, uint32 size, uint64 value)
+{
+	Host *h = instance;
+
+	if (!valid(h, address, size)) {
+		return -1;
+	}
+	uint32 offset = (uint32)(address - h->base);
+	uint32 word = offset & ~3U;
+	uint32 shift = (offset & 3U) * 8U;
+	uint32 mask = UINT32_MAX >> (32U - size * 8U);
+
+	if (word == DATA) {
+		(void)pio(h, ATHRILL_SD_DATA_WRITE, size, (uint32)value);
+	} else {
+		write_register(h, word, mask << shift, ((uint32)value & mask) << shift);
+	}
+	return 0;
+}
+
+static const AthrillDeviceMmioOps mmio = {
+	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
+	sizeof(AthrillDeviceMmioOps), read_mmio, write_mmio
+};
+
+static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
+{
+	const AthrillDeviceNode *node = args->node;
+	const AthrillDeviceTargetOps *ops = args->target_ops;
+	uint64 base, size;
+
+	if (ops == NULL || ops->irq_set == NULL || ops->memory_read == NULL ||
+	    ops->memory_write == NULL || node->ops->get_reg == NULL ||
+	    node->ops->get_reg(node->context, 0U, &base, &size) != 0 || size < REGISTERS) {
+		return -1;
+	}
+	Host *h = calloc(1U, sizeof(*h));
+	if (h == NULL) {
+		return -1;
+	}
+	h->base = base;
+	h->ops = ops;
+	h->target = args->target;
+	*instance = h;
+	return 0;
+}
+
+static sint32 connect(void *instance, const AthrillDeviceConnectArgs *args)
+{
+	Host *h = instance;
+
+	h->resources = args->resources;
+	h->context = args->context;
+	if (h->resources->struct_size < sizeof(*h->resources) || !h->resources->get_sd_card) {
+		return -1;
+	}
+	return h->resources->get_interrupt(h->context, NULL, 0U, &h->irq);
+}
+
+static sint32 reset(void *instance)
+{
+	Host *h = instance;
+	const void *ops;
+	void *card;
+
+	reset_lines(h, 1U);
+	athrill_sd_protocol_destroy(h->card);
+	h->card = NULL;
+	if (h->resources->get_sd_card(h->context, &ops, &card) == 0) {
+		return athrill_sd_protocol_create(ops, card, &h->card);
+	}
+	return 0;
+}
+
+static void destroy(void *instance)
+{
+	Host *h = instance;
+
+	athrill_sd_protocol_destroy(h->card);
+	free(h);
+}
+
+static sint32 tick(void *instance, uint64 now, AthrillDeviceTickResult *result)
+{
+	(void)instance;
+	(void)now;
+	result->contract = ATHRILL_DEVICE_TICK_DEADLINE;
+	result->can_skip = TRUE;
+	result->next_event_interval = ATHRILL_DEVICE_NO_EVENT;
+	return 0;
+}
+
+const AthrillDeviceModelOps athrill_device_bcm2711_emmc2_model = {
+	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
+	sizeof(AthrillDeviceModelOps), "bcm2711-emmc2", "1", NULL,
+	create, destroy, &mmio, NULL, NULL, NULL, connect, reset, tick, NULL, NULL
+};
