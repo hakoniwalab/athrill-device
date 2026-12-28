@@ -463,8 +463,8 @@ static void invalid_settings(void)
 	send = "1";
 	rejected(TRUE, "missing endpoint");
 	manifest = "fake.json";
-	send = "yes";
-	rejected(TRUE, "ROBOT_RUNTIME_SEND");
+	send = "missing.json";
+	rejected(TRUE, "ROBOT_RUNTIME_SEND: cannot send with missing.json");
 	send = NULL;
 	const char *bad[] = { "", "1:arm:position:1,", "0:arm:position:1,,1:arm:position:1",
 		"1:arm:position:1,0:arm:position:2", "0:unknown:position:1", "0:arm:velocity:1",
@@ -502,11 +502,12 @@ static void time_modes(void)
 	const AthrillPhysicsModule *physics = athrill_physics_module();
 	char first[4096], second[4096];
 	size_t length = 0;
-	for (unsigned mode = 0; mode < 2; mode++) {
+	const char *destinations[] = { "0", "1", "window/other.json" };
+	for (unsigned mode = 0; mode < 3; mode++) {
 		if (mode) {
 			TEST_CHECK(physics->open(3000000) == 1);
-			send = "1";
 		}
+		send = destinations[mode];
 		start();
 		input(0, IN1, 0);
 		duty = 37;
@@ -526,7 +527,8 @@ static void time_modes(void)
 				check_command(i - 1, 0, 0.37, 0.63);
 			}
 		}
-		TEST_CHECK(world.targets[4][0] == 6 && world.writes == 3 && world.sent == mode * 6);
+		TEST_CHECK(world.targets[4][0] == 6 && world.writes == 3 && world.sent == (mode ? 6 : 0));
+		TEST_CHECK(!strcmp(world.destination, mode == 0 ? "" : mode == 1 ? manifest : send));
 		model->destroy(body);
 		physics->close();
 		FILE *file = fopen(path, "r");

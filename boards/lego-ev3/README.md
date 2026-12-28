@@ -104,9 +104,18 @@ Both robot plugins accept `DEVICE_CONFIG_ROBOT_RUNTIME_COMMANDS` with entries
 such as `0:arm:position:0.5,20:load:effort:-1,40:wheel:velocity:3`. Times are
 nondecreasing milliseconds. Each command takes effect before the first step
 starting at or after its time, after the board's motor writes for that step.
-Set `DEVICE_CONFIG_ROBOT_RUNTIME_SEND 1` to publish the manifest's state
-outputs after each step. This needs `hakoniwa_robot_runtime_link` and valid
-output endpoints. Sending defaults to off.
+`DEVICE_CONFIG_ROBOT_RUNTIME_SEND` publishes the robot's state after each step:
+
+| Value | Meaning |
+| --- | --- |
+| `0` or not set | Send nothing. |
+| `1` | Send the outputs of the robot's own manifest to its endpoint. |
+| Path of a manifest | Send the outputs of that manifest to its endpoint. The robot still comes from its own manifest. |
+
+Runs with the same endpoint mix in one viewer. For several runs at once, give
+each its own manifest and endpoint configuration with a free port, and start
+its viewer with the same manifest. Sending needs `hakoniwa_robot_runtime_link`
+at build time.
 
 Set `DEVICE_CONFIG_ROBOT_RUNTIME_PARALLEL 1` to run EV3 physics on a worker
 while the CPU executes the same interval. Sensors update at each step boundary.

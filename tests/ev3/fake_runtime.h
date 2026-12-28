@@ -10,6 +10,7 @@ typedef struct {
 	double targets[STEPS][3];
 	unsigned steps, sent, writes;
 	double position[STEPS], effort[STEPS];
+	char destination[32];
 } FakeRuntime;
 
 extern FakeRuntime world;
