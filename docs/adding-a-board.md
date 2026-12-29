@@ -397,6 +397,32 @@ Test reset values, identity registers, read/write masks, command sequencing,
 and one representative sample-to-register conversion. Test the bus protocol
 through the channel engine separately from the chip register tests.
 
+A new model can also be saved and restored. The test `state-coverage` fails
+until all of this is there, and names what is missing:
+
+1. **The specification**, `docs/design/state/<name>.md`: what the model does
+   next, `next X, outputs = F(X, P, T)`, from the manual and not from the code.
+   See [State specifications](design/state/README.md) for the form, and add a
+   row with the source file to its table.
+   [The watchdog](design/state/stm32-iwdg.md) is a small one to start from.
+2. **The saved state**: the values of X, in the model's `.state`. See
+   [Saving and restoring a device model](design/snapshot.md). A model without
+   state says so with version 0, and needs neither specification nor test.
+3. **The test**, `tests/state/<name>.c`, with `_` for each `-`, added to the
+   list of parts in `CMakeLists.txt`, which registers it as
+   `state-spec-<name>`. See
+   [Tests that every part has](design/state/README.md#tests-that-every-part-has)
+   and `tests/state/stm32_iwdg.c`.
+
+Models that do not have all three yet are in `docs/spec/state-missing.txt`. Do
+not add new ones; take a model out when it is done. The same file has the
+boards declared complete: no model on them may be missing. Saving the CPU and a
+whole run are tested in the target's repository.
+
+The test sees only that the three are there. Whether the specification is right,
+somebody has to check against the manual. It does not see plugins, nor models
+that settings add at the start.
+
 ### Supply a model plugin
 
 A plugin library exports the single data symbol `athrill_device_plugin_v1` as

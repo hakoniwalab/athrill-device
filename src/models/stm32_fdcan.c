@@ -1415,7 +1415,86 @@ static sint32 fdcan_tick(void *instance, uint64 now, AthrillDeviceTickResult *re
 	return 0;
 }
 
+static void ring_fields(const AthrillStateIo *io, Ring *ring, uint32 most)
+{
+	ATHRILL_STATE_U32(io, ring, get, UINT32_MAX);
+	ATHRILL_STATE_U32(io, ring, put, most);
+	ATHRILL_STATE_U32(io, ring, count, UINT32_MAX);
+}
+
+/* The other words of regs are never written. */
+static std_bool is_kept(uint32 offset)
+{
+	uint32 i;
+
+	for (i = 0U; i < PLAIN_REGISTERS; i++) {
+		if (plain_registers[i].offset == offset) {
+			return TRUE;
+		}
+	}
+	return (offset >= FDCAN_TT) || (offset == FDCAN_CCCR) || (offset == FDCAN_TEST) || (offset == FDCAN_IR) ||
+		((offset >= FDCAN_HPMS) && (offset <= FDCAN_NDAT2)) || (offset == FDCAN_TXBRP) ||
+		((offset >= FDCAN_TXBCR) && (offset <= FDCAN_TXBCF));
+}
+
+static void fdcan_fields(void *instance, const AthrillStateIo *io)
+{
+	Fdcan *c = instance;
+	uint32 pending = 0U, first = 0U, i;
+
+	for (i = 0U; i < (FDCAN_BLOCK / 4U); i++) {
+		if (!is_kept(4U * i)) {
+			continue;
+		}
+		const uint32 value = ATHRILL_STATE_U32(io, c, regs[i], UINT32_MAX);
+
+		pending = (i == (FDCAN_TXBRP / 4U)) ? value : pending;
+		first = (i == (FDCAN_TXBC / 4U)) ? ((value >> 16U) & 0x3FU) : first;
+	}
+	ATHRILL_STATE_U32(io, c, state, UINT32_MAX);
+	ATHRILL_STATE_U64(io, c, normal_at);
+	ATHRILL_STATE_U32(io, c, errors, UINT32_MAX);
+	ATHRILL_STATE_U32(io, c, logged, UINT32_MAX);
+	ATHRILL_STATE_U32(io, c, lec, UINT32_MAX);
+	ATHRILL_STATE_U32(io, c, dlec, UINT32_MAX);
+	ATHRILL_STATE_U32(io, c, received_fd, UINT32_MAX);
+	ATHRILL_STATE_U64(io, c, timestamp_from);
+	ATHRILL_STATE_U64(io, c, timestamp_wraps);
+	ring_fields(io, &c->receive[0], 63U);
+	ring_fields(io, &c->receive[1], 63U);
+	ring_fields(io, &c->events, 31U);
+	/* The number of the buffer, first + index, is a shift count. */
+	const uint32 most = (first < BUFFERS) ? (BUFFERS - 1U - first) : 0U;
+	ATHRILL_STATE_U32(io, c, fifo_get, most);
+	ATHRILL_STATE_U32(io, c, fifo_put, most);
+	const int on_line = ATHRILL_STATE_S32(io, c, on_line);
+	if (on_line >= (int)BUFFERS) {
+		io->refuse(io->context, "no such transmit buffer on the line");
+	}
+	ATHRILL_STATE_U64(io, c, line_free_at);
+	ATHRILL_STATE_U64(io, c, pause_until);
+	ATHRILL_STATE_U32(io, c, bus_state, UINT32_MAX);
+	ATHRILL_STATE_U32(io, c, asserted, UINT32_MAX);
+	ATHRILL_STATE_BOOL(io, c, ram_failed);
+	ATHRILL_STATE_BOOL(io, c, fd_dropped);
+	for (i = 0U; i < BUFFERS; i++) {
+		if (ATHRILL_STATE_BOOL(io, c, transmit[i].booked) || (((pending >> i) & 1U) != 0U) || (on_line == (int)i)) {
+			ATHRILL_STATE_U32(io, c, transmit[i].head[0], UINT32_MAX);
+			ATHRILL_STATE_U32(io, c, transmit[i].head[1], UINT32_MAX);
+			ATHRILL_STATE_BYTES(io, c, transmit[i].data);
+			ATHRILL_STATE_BOOL(io, c, transmit[i].cancelling);
+			ATHRILL_STATE_BOOL(io, c, transmit[i].single_shot);
+			ATHRILL_STATE_U64(io, c, transmit[i].request);
+		}
+	}
+}
+
+static const AthrillDeviceStateOps fdcan_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "st,stm32h7-fdcan", 1, NULL, fdcan_fields, NULL, NULL
+};
+
 const AthrillDeviceModelOps athrill_device_stm32_fdcan_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR, sizeof(AthrillDeviceModelOps), "stm32-fdcan", "1", NULL,
-	fdcan_create, fdcan_destroy, &fdcan_mmio, NULL, NULL, NULL, fdcan_connect, fdcan_reset, fdcan_tick
+	fdcan_create, fdcan_destroy, &fdcan_mmio, NULL, NULL, NULL, fdcan_connect, fdcan_reset, fdcan_tick,
+	NULL, NULL, &fdcan_state
 };

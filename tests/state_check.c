@@ -93,6 +93,12 @@ static void refuse(void *context, const char *reason)
 	exit(EXIT_FAILURE);
 }
 
+static void outside(void *context, const char *kind, const char *need)
+{
+	(void)context;
+	TEST_CHECK(kind && need);
+}
+
 static void disk(void *context, const char *setting, const char *path)
 {
 	(void)context;
@@ -114,7 +120,7 @@ AthrillStateIo state_io(StateBuffer *buffer, AthrillStateMode mode)
 		buffer->size = 0U;
 	}
 	return (AthrillStateIo){ATHRILL_STATE_ABI, sizeof(AthrillStateIo), mode, buffer,
-		value, bytes, refuse, NULL, disk, own_setting};
+		value, bytes, refuse, outside, disk, own_setting};
 }
 
 void state_check(const AthrillDeviceStateOps *state, void *original, void *restored)

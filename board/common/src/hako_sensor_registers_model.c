@@ -494,6 +494,7 @@ static sint32 registers_create(const AthrillDeviceCreateArgs *args, void **insta
 			link.worker_spin_usec = (spin == NULL) ? 0U : (uint32_t)strtoul(spin, NULL, 0);
 			link.aircraft_worker = (worker == NULL) || (strtoul(worker, NULL, 0) != 0U);
 			link.physics_step_usec = (step == NULL) ? 0U : strtoull(step, NULL, 0);
+			link.wind = host_value(m, "HAKO_AIRCRAFT_WIND");
 			link.truth_log_path = host_value(m, "HAKO_SENSOR_DEVICE_TRUTH_LOG");
 			if (!hako_sensor_link_initialize(&link, &m->link)) {
 				printf("ERROR: hako_sensor_device: can not create aircraft from %s\n", text);

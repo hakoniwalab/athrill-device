@@ -299,11 +299,12 @@ def syntax_tree(clang, source, flags, roots):
     return tree
 
 
-def check_members(filename, declared, saved, omitted, errors):
+def check_members(filename, declared, saved, omitted, used, errors):
     for name in sorted(declared):
         key = (filename, name)
         if key in omitted:
-            reason = omitted.pop(key)
+            reason = omitted[key]
+            used.add(key)  # another state function of the file may share the record
             if name in saved:
                 errors.append(f"{filename}: {name} both saved and omitted")
             if reason[:2] == ["saved", "as"] and (len(reason) < 3 or "@" + reason[2] not in saved):
@@ -315,14 +316,14 @@ def check_members(filename, declared, saved, omitted, errors):
             errors.append(f"{filename}: {name} does not exist")
 
 
-def parts(sources, clang, flags, roots, omitted, errors):
+def parts(sources, clang, flags, roots, omitted, used, errors):
     # Check each record under its own name. Follow calls across files for
     # the order of values between begin and end.
     functions = {}
     declared = {}
     entries = []
     for source in sources:
-        names = roots.pop(source.name)
+        names = roots.pop(source.name, {})  # {}: only helpers
         tree = syntax_tree(clang, source, flags, names)
         types = records(tree)
         for node in tree["inner"]:
@@ -367,7 +368,7 @@ def parts(sources, clang, flags, roots, omitted, errors):
                  if isinstance(name, str)]
         # A named C++ function owns the direct members of its records.
         saved = [name if name.startswith("@") else ".".join(name.split(".")[:2]) for name in saved]
-        check_members(filename, fields, saved, omitted, errors)
+        check_members(filename, fields, saved, omitted, used, errors)
 
 
 def device_flags():
@@ -404,6 +405,7 @@ def check(sources, spec, clang, flags, roots, variant="passive"):
                          "hakoniwa,sensor-device-linked")}
     errors = []
     seen = set()
+    used = set()
 
     def check_version(kind, version, saved):
         key = (kind, str(version))
@@ -416,7 +418,7 @@ def check(sources, spec, clang, flags, roots, variant="passive"):
             errors.append(f"{kind} version {version} changed: {' '.join(saved)}")
 
     if roots:
-        for kind, version, saved in parts(sources, clang, flags, roots, omitted, errors):
+        for kind, version, saved in parts(sources, clang, flags, roots, omitted, used, errors):
             check_version(kind, version, saved)
         sources = []
     for source in sources:
@@ -445,9 +447,9 @@ def check(sources, spec, clang, flags, roots, variant="passive"):
             if fields and not roots:
                 raise ValueError(f"{source.name}: no state members found for {kind}")
             declared = {name for root in roots for name in members(types[root], root, types, roots)}
-            check_members(source.name, declared, saved, omitted, errors)
+            check_members(source.name, declared, saved, omitted, used, errors)
             check_version(kind, version, saved)
-    for filename, name in sorted(omitted):
+    for filename, name in sorted(set(omitted) - used):
         errors.append(f"{filename}: omitted member {name} does not exist")
     for kind, version in sorted(set(versions) - seen):
         if not any(k == kind and int(v) > int(version) for k, v in seen):

@@ -269,9 +269,25 @@ static sint32 gpio_tick(void *instance, uint64 now,
 	return 0;
 }
 
+static void gpio_fields(void *instance, const AthrillStateIo *io)
+{
+	Stm32GpioInstance *port = instance;
+	for (uint32 offset = 0U; offset < GPIO_REGS; offset += 4U) {
+		if (offset != GPIO_IDR && offset != GPIO_BSRR) {
+			ATHRILL_STATE_U32(io, port, gpio.regs[offset / 4U], UINT32_MAX);
+		}
+	}
+	/* Not the levels of the lines: an output hides what drives the pin. */
+	ATHRILL_STATE_U32(io, port, gpio.inputs, UINT32_MAX);
+}
+
+static const AthrillDeviceStateOps gpio_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "st,stm32-gpio", 1, NULL, gpio_fields, NULL, NULL
+};
+
 const AthrillDeviceModelOps athrill_device_stm32_gpio_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "stm32-gpio", "1", gpio_validate,
 	gpio_create, free, &gpio_mmio, NULL, NULL, NULL, gpio_connect,
-	gpio_reset, gpio_tick
+	gpio_reset, gpio_tick, NULL, NULL, &gpio_state
 };

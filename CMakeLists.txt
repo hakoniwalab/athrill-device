@@ -416,6 +416,12 @@ if(BUILD_TESTING)
   add_test(NAME state-fields-tests
     COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_state_fields.py")
   set_tests_properties(state-fields-tests PROPERTIES SKIP_RETURN_CODE 77)
+  # Each built-in model can be saved and has a specification with a test, or is in docs/spec/state-missing.txt.
+  add_test(NAME state-coverage
+    COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/state_coverage.py" --ctest "${CMAKE_CTEST_COMMAND}"
+    WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+  add_test(NAME state-coverage-tests
+    COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_state_coverage.py")
   # The state specifications, docs/design/state. One tool, a table for each part.
   # The sources of each part's model, for the test with broken values. It needs the sanitizers in the model too.
   set(state_model_uart_16550 am1808_uart uart_16550)
@@ -440,6 +446,37 @@ if(BUILD_TESTING)
   set(state_model_am1808_mcasp am1808_mcasp)
   set(state_model_ev3_ports ev3_ports ev3_config)
   set(state_model_ev3_uart_sensor ev3_uart_sensor)
+  set(state_model_stm32_iwdg stm32_iwdg)
+  set(state_model_stm32_gpio stm32_gpio)
+  set(state_model_stm32_exti) # these two tests include it
+  set(state_model_stm32_syscfg)
+  set(state_model_stm32_adc battery_source) # and this one its model
+  set(state_model_stm32_i2c stm32_i2c ../protocol_i2c)
+  set(state_model_stm32_spi stm32_spi stm32_spi_bindings spi_bus)
+  set(state_model_stm32_dma stm32_dma ../protocol_dma)
+  set(state_model_stm32_dmamux stm32_dmamux)
+  set(state_link_stm32_dmamux athrill_device) # for the bindings
+  set(state_model_stm32_fdcan stm32_fdcan stm32_fdcan_filter ../can_frame)
+  set(state_link_stm32_fdcan athrill_device) # for the clock rates
+  set(state_model_ist8310 ist8310 mount_rotation)
+  set(state_model_ms5611 ms5611)
+  set(state_model_fm25v02 fm25v02)
+  set(state_model_eeprom_24lc64 eeprom_24lc64)
+  set(state_model_bench_sensor bench_sensor)
+  set(state_model_pwm_actuator pwm_actuator)
+  set(state_model_ublox_m8 ublox_m8)
+  set(state_model_dshot_esc dshot_esc)
+  set(state_model_imu_filter imu_filter)
+  set(state_model_icm20689 icm20689 imu_filter chip_rates mount_rotation)
+  set(state_model_icm42688p icm42688p imu_filter chip_rates mount_rotation)
+  set(state_model_bmi055 bmi055 imu_filter chip_rates mount_rotation)
+  set(state_model_stm32_sdmmc stm32_sdmmc stm32h7_sdmmc ../protocol_sd)
+  set(state_model_stm32_tim stm32_tim)
+  set(state_model_stm32_uart stm32_uart_link) # the test includes the model
+  set(state_link_stm32_uart athrill_device) # for the clock rates
+  set(state_model_stm32h7_spi stm32h7_spi stm32_spi_bindings spi_bus)
+  set(state_link_stm32h7_spi athrill_device)
+  set(state_link_stm32_spi athrill_device) # both for the bindings, which need no sanitizer
   if(NOT WIN32)
     include(CheckCSourceCompiles)
     set(state_sanitizers -fsanitize=address,undefined -fno-sanitize-recover=all)
@@ -449,7 +486,10 @@ if(BUILD_TESTING)
   endif()
   foreach(part IN ITEMS uart_16550 sd_card am1808_timer ads7957 am1808_edma am1808_mmc am1808_ehrpwm am1808_ecap aintc
       channel st7586s spi_bus am1808_spi am1808_pruss
-      am1808_gpio gpio_keys am1808_control register_block pwm_beeper am1808_mcasp ev3_ports ev3_uart_sensor)
+      am1808_gpio gpio_keys am1808_control register_block pwm_beeper am1808_mcasp ev3_ports ev3_uart_sensor
+      stm32_iwdg stm32_gpio stm32_exti stm32_syscfg stm32_adc stm32_i2c stm32_spi stm32h7_spi stm32_tim stm32_uart stm32_dma
+      stm32_dmamux stm32_sdmmc stm32_fdcan ist8310 ms5611 fm25v02 eeprom_24lc64
+      bench_sensor pwm_actuator ublox_m8 dshot_esc imu_filter icm20689 icm42688p bmi055)
     add_executable(test_state_${part} tests/state/${part}.c tests/state/part_check.c)
     target_compile_definitions(test_state_${part} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
     target_include_directories(test_state_${part} PRIVATE tests tests/state src/models src/net)
@@ -460,10 +500,11 @@ if(BUILD_TESTING)
       add_executable(test_state_${part}_broken tests/state/${part}.c tests/state/part_check.c ${sources}
         src/protocol_spi.c src/protocol_uart.c src/channel.c)
       target_compile_definitions(test_state_${part}_broken PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
-      target_include_directories(test_state_${part}_broken PRIVATE include src src/models src/net tests tests/state)
+      target_include_directories(test_state_${part}_broken PRIVATE include src src/models src/net tests tests/state
+        targets/stm32/config)
       target_compile_options(test_state_${part}_broken PRIVATE -O1 ${state_sanitizers})
       target_link_options(test_state_${part}_broken PRIVATE ${state_sanitizers})
-      target_link_libraries(test_state_${part}_broken PRIVATE ${ATHRILL_DEVICE_LIBM})
+      target_link_libraries(test_state_${part}_broken PRIVATE ${state_link_${part}} ${ATHRILL_DEVICE_LIBM})
       add_test(NAME state-broken-${part} COMMAND "${Python3_EXECUTABLE}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/state/state_checks.py" $<TARGET_FILE:test_state_${part}_broken>)
       set_tests_properties(state-broken-${part} PROPERTIES SKIP_RETURN_CODE 77)
@@ -757,10 +798,11 @@ if(BUILD_TESTING)
   add_test(NAME register-block COMMAND test_register_block)
   add_test(NAME ADV-DT-006.T1 COMMAND test_register_block)
   add_test(NAME ADV-DT-006.T2 COMMAND test_register_block)
-  foreach(model IN ITEMS register_block am1808_control am1808_gpio am1808_timer)
+  foreach(model IN ITEMS register_block am1808_control am1808_gpio am1808_timer stm32_dma stm32_gpio stm32_uart stm32_spi stm32_sdmmc stm32_i2c stm32_tim stm32_iwdg stm32_adc stm32_fdcan
+	ist8310 ms5611 fm25v02 eeprom_24lc64)
     add_executable(test_${model}_state tests/test_${model}_state.c tests/state_check.c)
     target_compile_definitions(test_${model}_state PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
-    target_include_directories(test_${model}_state PRIVATE src/models)
+    target_include_directories(test_${model}_state PRIVATE src/models src/net)
     target_link_libraries(test_${model}_state PRIVATE athrill_device)
     add_test(NAME ${model}-state COMMAND test_${model}_state)
   endforeach()
@@ -772,7 +814,7 @@ if(BUILD_TESTING)
     add_test(NAME ${model} COMMAND test_${model})
   endforeach()
 
-  foreach(model IN ITEMS am1808_spi ads7957 st7586s)
+  foreach(model IN ITEMS am1808_spi ads7957 st7586s icm42688p icm20689 bmi055)
     add_executable(test_${model}_state tests/test_${model}_state.c tests/state_check.c)
     target_compile_definitions(test_${model}_state PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
     target_include_directories(test_${model}_state PRIVATE src/models src/net)
@@ -829,7 +871,7 @@ if(BUILD_TESTING)
   target_include_directories(test_ev3_sensors PRIVATE src/models)
   target_link_libraries(test_ev3_sensors PRIVATE athrill_device)
   add_test(NAME ev3-sensors COMMAND test_ev3_sensors)
-  foreach(model IN ITEMS am1808_uart am1808_mcasp ev3_uart_sensor)
+  foreach(model IN ITEMS am1808_uart am1808_mcasp ev3_uart_sensor ublox_m8 pwm_actuator bench_sensor dshot_esc)
     add_executable(test_${model}_state tests/test_${model}_state.c tests/state_check.c)
     target_compile_definitions(test_${model}_state PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
     target_include_directories(test_${model}_state PRIVATE src/models)

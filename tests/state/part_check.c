@@ -11,7 +11,7 @@
 /* What happened in one event */
 typedef struct {
 	unsigned count, wakes;
-	struct { char kind; uint64 value; } entries[1024];
+	struct { char kind; uint64 value; } entries[4096];
 } Outputs;
 
 /* One saved value. Its name is without the index: values of one name follow in their order. */
@@ -319,12 +319,12 @@ static Entry *saved(Pass *p, const char *name)
 
 static std_bool omitted(const Pass *p, const Entry *e)
 {
-	char name[64];
-	if (p->omit == NULL) {
+	size_t length = strlen(e->name);
+	if (p->omit == NULL || strncmp(p->omit, e->name, length) != 0) {
 		return FALSE;
 	}
-	unit(e, name, sizeof(name));
-	return strcmp(p->omit, name) == 0;
+	/* As unit() writes it, without the time that this takes */
+	return p->omit[length] == '\0' || (p->omit[length] == '[' && strtoul(p->omit + length + 1U, NULL, 10) == e->index);
 }
 
 static std_bool switched_off(const Pass *p, const char *kind, const char *name)
@@ -734,7 +734,7 @@ static void run_events(const Run *run, Machines *m)
 		output = NULL;
 		std_bool reached = wanted != NULL && wanted->when(m->f);
 		/* Without a comparison only the X at the end counts */
-		if (compared || run->restore || collecting != NULL || reached || i + 1U == steps) {
+		if (compared || (run->restore && run->omit == NULL) || collecting != NULL || reached || i + 1U == steps) {
 			save(m->unbroken, &m->x);
 		}
 		if (collecting != NULL) {

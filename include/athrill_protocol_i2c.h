@@ -23,6 +23,8 @@ sint32 athrill_i2c_protocol_create(AthrillChannel *channel,
 	const AthrillI2cChildOps *child_ops, void *child_context,
 	AthrillI2cProtocol **protocol);
 void athrill_i2c_protocol_destroy(AthrillI2cProtocol *protocol);
+/* Restore an addressed transfer on a fresh channel without listeners. */
+void athrill_i2c_protocol_restore(AthrillI2cProtocol *protocol, std_bool read);
 
 /* START returns 1 for address ACK, 0 for address NACK, and -1 for misuse. */
 sint32 athrill_i2c_start(AthrillI2cProtocol *protocol, uint16 address,

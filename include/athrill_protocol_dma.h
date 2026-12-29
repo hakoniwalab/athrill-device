@@ -35,6 +35,23 @@ sint32 athrill_dma_stop(AthrillDmaProtocol *protocol, uint64 time);
 uint64 athrill_dma_remaining(const AthrillDmaProtocol *protocol);
 uint64 athrill_dma_completion_time(const AthrillDmaProtocol *protocol);
 
+/* A running stream with a one-item FIFO, between requests. */
+typedef struct {
+	uint8 peripheral_width;
+	uint8 memory_width;
+	uint32 selection;
+	uint32 directions;
+	std_bool circular;
+	std_bool memory_increment;
+	uint8 packed_bytes;
+	uint32 packed;
+} AthrillDmaState;
+
+void athrill_dma_get_state(const AthrillDmaProtocol *protocol, AthrillDmaState *state);
+void athrill_dma_restore(AthrillDmaProtocol *protocol, const AthrillDmaState *state);
+void athrill_dma_loaded(AthrillDmaProtocol *protocol, uint32 initial_address, uint32 remaining);
+void athrill_channel_restore_dma(AthrillChannel *channel, uint64 remaining);
+
 #ifdef __cplusplus
 }
 #endif

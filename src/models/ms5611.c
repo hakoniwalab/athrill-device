@@ -26,6 +26,7 @@ typedef struct {
 	uint8 out[3];
 	uint32 out_len;
 	uint32 out_pos;
+	uint32 adc;	/* what the last ADC read found */
 	uint32 d1;
 	uint32 d2;
 	std_bool has_d2;
@@ -162,6 +163,21 @@ static void raw(const Ms5611 *chip, float32 pressure, float32 temperature,
 	*d1 = search(chip, TRUE, *d2, hundredths(pressure));
 }
 
+static inline void reply(Ms5611 *chip)
+{
+	if (chip->command == CMD_ADC_READ) {
+		chip->out[0] = (uint8)(chip->adc >> 16);
+		chip->out[1] = (uint8)(chip->adc >> 8);
+		chip->out[2] = (uint8)chip->adc;
+		chip->out_len = 3U;
+	} else if ((chip->command & 0xf0U) == CMD_PROM_READ) {
+		uint16 word = chip->prom[(chip->command >> 1) & 7U];
+		chip->out[0] = (uint8)(word >> 8);
+		chip->out[1] = (uint8)word;
+		chip->out_len = 2U;
+	}
+}
+
 static void command(Ms5611 *chip, uint8 value)
 {
 	AthrillDeviceSensorSample sample = {
@@ -198,21 +214,15 @@ static void command(Ms5611 *chip, uint8 value)
 			chip->target_ops->time_frequency_hz(chip->target) *
 			conversion_us[osr < 5U ? osr : 4U] / 1000000U;
 		chip->converting = TRUE;
-	} else if (value == CMD_ADC_READ) {
-		uint32 adc = 0U;
-		if (chip->converting && chip->target_ops->time_now(chip->target) >= chip->ready_at) {
-			adc = chip->result;
-			chip->converting = FALSE;	/* a second read gives 0 */
+	} else {
+		if (value == CMD_ADC_READ) {
+			chip->adc = 0U;
+			if (chip->converting && chip->target_ops->time_now(chip->target) >= chip->ready_at) {
+				chip->adc = chip->result;
+				chip->converting = FALSE;	/* a second read gives 0 */
+			}
 		}
-		chip->out[0] = (uint8)(adc >> 16);
-		chip->out[1] = (uint8)(adc >> 8);
-		chip->out[2] = (uint8)adc;
-		chip->out_len = 3U;
-	} else if ((value & 0xf0U) == CMD_PROM_READ) {
-		uint16 word = chip->prom[(value >> 1) & 7U];
-		chip->out[0] = (uint8)(word >> 8);
-		chip->out[1] = (uint8)word;
-		chip->out_len = 2U;
+		reply(chip);
 	}
 }
 
@@ -348,8 +358,36 @@ static const AthrillDeviceI2cPeripheralOps i2c_ops = {
 	i2c_start, i2c_write_byte, i2c_read_byte, i2c_stop
 };
 
+static void ms5611_fields(void *instance, const AthrillStateIo *io)
+{
+	Ms5611 *chip = instance;
+
+	uint8 command = ATHRILL_STATE_U8(io, chip, command, UINT8_MAX);
+	ATHRILL_STATE_U32(io, chip, out_pos, UINT32_MAX);
+	if (command == CMD_ADC_READ) {
+		ATHRILL_STATE_U32(io, chip, adc, UINT32_MAX);
+	}
+	if (ATHRILL_STATE_BOOL(io, chip, has_d2)) {
+		ATHRILL_STATE_U32(io, chip, d2, UINT32_MAX);
+	}
+	ATHRILL_STATE_U64(io, chip, noise_state);
+	if (ATHRILL_STATE_BOOL(io, chip, converting)) {
+		ATHRILL_STATE_U64(io, chip, ready_at);
+		ATHRILL_STATE_U32(io, chip, result, UINT32_MAX);
+	}
+}
+
+static void ms5611_loaded(void *instance)
+{
+	reply(instance);
+}
+
+static const AthrillDeviceStateOps ms5611_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "meas,ms5611", 2, NULL, ms5611_fields, ms5611_loaded, NULL
+};
+
 const AthrillDeviceModelOps athrill_device_ms5611_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "ms5611", "1", NULL,
-	create, free, NULL, &spi_ops, &i2c_ops, NULL, connect_model, reset, tick
+	create, free, NULL, &spi_ops, &i2c_ops, NULL, connect_model, reset, tick, NULL, NULL, &ms5611_state
 };

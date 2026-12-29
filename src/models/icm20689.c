@@ -177,7 +177,7 @@ static uint64 sample_clocks(const Icm20689 *chip)
 }
 
 /* [ADV-CHIP-ICM20689-003] DLPF_CFG/A_DLPF_CFG bandwidths and bypass bits. */
-static void configure_filters(Icm20689 *chip)
+static void configure_filters(Icm20689 *chip, uint64 now)
 {
 	static const float32 gyro_bandwidth[8] = {
 		250.0F, 176.0F, 92.0F, 41.0F, 20.0F, 10.0F, 5.0F, 3281.0F
@@ -193,7 +193,6 @@ static void configure_filters(Icm20689 *chip)
 	uint8 accel_order = (chip->registers[REG_ACCEL_CONFIG2] & 0x08U) == 0U ? 2U : 0U;
 	float32 gyro_bw = gyro_bandwidth[chip->registers[REG_CONFIG] & 7U];
 	float32 accel_bw = accel_bandwidth[chip->registers[REG_ACCEL_CONFIG2] & 7U];
-	uint64 now = time_now(chip);
 	imu_filter_configure(&chip->gyro_filter, now,
 		chip_rate_clocks(chip->frequency_hz, gyro_rate),
 		(float32)gyro_rate / 1000.0F, &gyro_order, &gyro_bw, 1U);
@@ -453,7 +452,7 @@ static void write_register(Icm20689 *chip, uint8 address, uint8 value)
 	case REG_PWR_MGMT_1:
 		if ((value & PWR_MGMT_1_RESET_BIT) != 0U) {
 			reset_registers(chip);
-			configure_filters(chip);
+			configure_filters(chip, time_now(chip));
 			fifo_restart(chip);
 			return;
 		}
@@ -482,7 +481,7 @@ static void write_register(Icm20689 *chip, uint8 address, uint8 value)
 	chip->registers[address & 0x7fU] = value;
 	if (address == REG_SMPLRT_DIV || address == REG_CONFIG ||
 	    address == REG_GYRO_CONFIG || address == REG_ACCEL_CONFIG2) {
-		configure_filters(chip);
+		configure_filters(chip, time_now(chip));
 	}
 	if (!was_on && fifo_on(chip)) {
 		fifo_restart(chip);
@@ -524,7 +523,7 @@ static sint32 reset(void *instance)
 {
 	Icm20689 *chip = instance;
 	reset_registers(chip);
-	configure_filters(chip);
+	configure_filters(chip, time_now(chip));
 	chip->started = FALSE;
 	chip->reading = FALSE;
 	chip->address = 0U;
@@ -562,7 +561,7 @@ static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 		args->node->context, "athrill,ideal-filters", &ideal,
 		&ideal_size) == 0;
 	reset_registers(chip);
-	configure_filters(chip);
+	configure_filters(chip, time_now(chip));
 	*instance = chip;
 	return 0;
 }
@@ -625,6 +624,47 @@ static sint32 tick(void *instance, uint64 now,
 	return 0;
 }
 
+static void icm20689_fields(void *instance, const AthrillStateIo *io)
+{
+	Icm20689 *chip = instance;
+	Icm20689 check = {.frequency_hz = chip->frequency_hz};
+	Icm20689 *design = io->mode == ATHRILL_STATE_CHECK ? &check : chip;
+
+	for (uint32 i = 0; i < sizeof(chip->registers); i++) {
+		check.registers[i] = ATHRILL_STATE_U8(io, chip, registers[i], UINT8_MAX);
+	}
+	ATHRILL_STATE_BOOL(io, chip, started);
+	ATHRILL_STATE_BOOL(io, chip, reading);
+	ATHRILL_STATE_U8(io, chip, address, UINT8_MAX);
+	ATHRILL_STATE_U64(io, chip, fifo_start);
+	ATHRILL_STATE_U64(io, chip, fifo_read_bytes);
+	ATHRILL_STATE_U64(io, chip, fifo_taken);
+	ATHRILL_STATE_U64(io, chip, reported_gyro_ns);
+	ATHRILL_STATE_U64(io, chip, reported_accel_ns);
+	ATHRILL_STATE_U64(io, chip, next_sample);
+	ATHRILL_STATE_BYTES(io, chip, record);
+	for (uint32 i = 0; i < 3; i++) {
+		ATHRILL_STATE_VALUE(io, chip, acceleration_held[i], ATHRILL_STATE_TYPE_U16, 2, UINT16_MAX);
+	}
+	uint32 hi = ATHRILL_STATE_U32(io, chip, fifo_materialized_bytes, FIFO_BYTES);
+	ATHRILL_STATE_U32(io, chip, fifo_materialized_read, hi);
+	io->bytes(io->context, "fifo_materialized", chip->fifo_materialized, FIFO_BYTES);
+
+	if (io->mode == ATHRILL_STATE_CHECK || io->mode == ATHRILL_STATE_LOAD) {
+		configure_filters(design, 0);
+	}
+	uint64 step = design->gyro_filter.period;
+	if (step == 0) {
+		io->refuse(io->context, "zero IMU sample interval");
+	}
+	imu_filter_state(&design->accel_filter, io);
+	imu_filter_state(&design->gyro_filter, io);
+}
+
+static const AthrillDeviceStateOps icm20689_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "invensense,icm20689", 1, NULL, icm20689_fields, NULL, NULL
+};
+
 static const AthrillDeviceSpiPeripheralOps spi_ops = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceSpiPeripheralOps), select_chip, exchange
@@ -633,5 +673,5 @@ static const AthrillDeviceSpiPeripheralOps spi_ops = {
 const AthrillDeviceModelOps athrill_device_icm20689_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "icm20689", "1", NULL,
-	create, free, NULL, &spi_ops, NULL, NULL, connect_model, reset, tick
+	create, free, NULL, &spi_ops, NULL, NULL, connect_model, reset, tick, NULL, NULL, &icm20689_state
 };

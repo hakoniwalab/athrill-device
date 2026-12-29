@@ -4,6 +4,7 @@
 
 #ifdef HAKO_SENSOR_DEVICE_SNAPSHOT
 #include "hako_runtime_state.h"
+#include "../../../src/models/input_list.h"
 #ifdef _WIN32
 #include <windows.h>
 #else
@@ -24,6 +25,7 @@ AIRCRAFT_EXTENSION_ENTRY(HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION_NAME)(
 #endif
 
 #include <algorithm>
+#include <cerrno>
 #include <cmath>
 #include <condition_variable>
 #include <array>
@@ -198,13 +200,26 @@ public:
 	}
 	HakoCpp_Disturbance disturbance{};
 #else
-	bool load(uint32_t, ServicePduDataType&) override { return true; }
+	bool load(uint32_t index, ServicePduDataType& data) override
+	{
+		if (data.id == hako::service::SERVICE_PDU_DATA_ID_TYPE_DISTURBANCE && index < wind.size() && wind[index]) {
+			data.pdu.disturbance.d_wind.value = *wind[index];
+		}
+		return true;
+	}
+	/* of each aircraft with HAKO_AIRCRAFT_WIND, once its first entry has come */
+	std::vector<std::optional<HakoCpp_Vector3>> wind;
 #endif
 	bool reset_data() override { return true; }
 	void sync_time(uint64_t) override {}
 };
 
 struct AircraftWorld;
+
+struct WindEntry {
+	uint64_t usec;
+	HakoCpp_Vector3 velocity;	/* as the aircraft service takes it: north, west, up */
+};
 
 struct InProcessLink {
 	AircraftWorld *world{nullptr};
@@ -227,6 +242,12 @@ struct InProcessLink {
 	bool has_actuator{false};
 	bool worker_enabled{true};
 	uint64_t worker_after_usec{0};
+	/* The first sample is of the machine's time 0. The aircraft adds an epoch of its own to its times. */
+	uint64_t first_usec{0};
+	/* the machine's time at which the steps of the last sensor period began, with the wind of that time */
+	uint64_t round_usec{0};
+	std::string wind_list;
+	std::vector<WindEntry> wind;
 	bool worker_sample_ready{false};
 	bool finished{false};
 	const char *failure{nullptr};
@@ -277,6 +298,83 @@ struct AircraftWorld {
 
 std::mutex owner_mutex;
 std::unique_ptr<AircraftWorld> owner;
+
+#ifndef HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION_NAME
+/* One "ms north east down", in m/s */
+bool parseWindEntry(const std::string& text, WindEntry& entry)
+{
+	const std::size_t digits = text.find_first_not_of("0123456789");
+	char *end = nullptr;
+	errno = 0;
+	const unsigned long long msec = std::strtoull(text.c_str(), &end, 10);
+	if (digits == 0U || digits == std::string::npos || errno != 0 || msec > UINT64_MAX / 1000U) {
+		return false;
+	}
+	double value[3];
+	for (double& v : value) {
+		if (end[0] != ' ' || std::string("+-.0123456789").find(end[1]) == std::string::npos || end[1] == '\0') {
+			return false;
+		}
+		const char *begin = end + 1;
+		v = std::strtod(begin, &end);
+		if (end == begin || !std::isfinite(v)) {
+			return false;
+		}
+	}
+	entry = {msec * 1000U, {value[0], -value[1], -value[2]}};
+	return *end == '\0';
+}
+#endif
+
+bool loadWind(InProcessLink& state, const char *text)
+{
+	state.wind.clear();
+	state.wind_list = text != nullptr ? text : "";
+	if (text == nullptr) {
+		return true;
+	}
+#ifdef HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION_NAME
+	std::fprintf(stderr, "ERROR: HAKO_AIRCRAFT_WIND is unavailable with an aircraft extension\n");
+	return false;
+#else
+	auto aircraft = state.aircraft_container->getAirCraft(state.index);
+	if (!aircraft || !aircraft->is_enabled_disturbance()) {
+		std::fprintf(stderr, "ERROR: HAKO_AIRCRAFT_WIND needs components.droneDynamics.enable_disturbance=true\n");
+		return false;
+	}
+	for (std::size_t begin = 0U;;) {
+		const std::size_t end = std::min(state.wind_list.find(',', begin), state.wind_list.size());
+		const std::string item = state.wind_list.substr(begin, end - begin);
+		WindEntry entry{};
+		if (!parseWindEntry(item, entry) || (!state.wind.empty() && entry.usec <= state.wind.back().usec)) {
+			std::fprintf(stderr, "ERROR: HAKO_AIRCRAFT_WIND: invalid entry %zu (%s)\n",
+				state.wind.size() + 1U, item.c_str());
+			return false;
+		}
+		state.wind.push_back(entry);
+		if (end == state.wind_list.size()) {
+			return true;
+		}
+		begin = end + 1U;
+	}
+#endif
+}
+
+/* The wind for the steps that begin now */
+void startRound(InProcessLink& state)
+{
+	state.round_usec = state.first_usec != 0U ? state.worker_after_usec - state.first_usec : 0U;
+#ifndef HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION_NAME
+	auto& wind = state.pdu_syncher->wind;
+	wind.resize(state.world->aircraft.size());
+	for (auto entry = state.wind.rbegin(); entry != state.wind.rend(); ++entry) {
+		if (entry->usec <= state.round_usec) {
+			wind[state.index] = entry->velocity;
+			break;
+		}
+	}
+#endif
+}
 
 uint64_t usecFromMsec(const std::optional<uint64_t>& msec)
 {
@@ -401,6 +499,9 @@ const char *stepUntilSensor(AircraftWorld& world)
 		? first.sensor_period_usec : first.physics_step_usec * 3U;
 	const uint64_t max_steps = (period + first.physics_step_usec - 1U) / first.physics_step_usec + 1U;
 
+	for (auto& state : world.aircraft) {
+		startRound(*state);
+	}
 	for (uint64_t step = 0U; step <= max_steps; ++step) {
 		bool all_ready = true;
 		for (const auto& state : world.aircraft) {
@@ -410,6 +511,9 @@ const char *stepUntilSensor(AircraftWorld& world)
 			if (!state->mavlink_service->readSensor(sensor, gps, has_gps)
 				|| sensor.time_usec <= state->worker_after_usec) {
 				all_ready = false;
+			}
+			else if (state->first_usec == 0U) {
+				state->first_usec = sensor.time_usec;
 			}
 		}
 		if (all_ready) {
@@ -934,6 +1038,9 @@ void link_fields(const AthrillStateIo *io, InProcessLink *link)
 	LINK_BOOL(io, link, has_actuator);
 	ATHRILL_STATE_U64(io, link, gps_time_usec);
 	ATHRILL_STATE_U64(io, link, worker_after_usec);
+	input_list_state(io, "HAKO_AIRCRAFT_WIND", link->wind_list.c_str(), link->round_usec);
+	ATHRILL_STATE_U64(io, link, round_usec);
+	ATHRILL_STATE_U64(io, link, first_usec);
 	bool ready = LINK_BOOL(io, link, worker_sample_ready);
 	uint32_t count = static_cast<uint32_t>(link->worker_motors.size());
 	count = athrill_state_u32(io->value(io->context, "worker_motors", ATHRILL_STATE_TYPE_U32, &count, 64U));
@@ -1034,7 +1141,7 @@ extern "C" void hako_sensor_link_state_parts(HakoSensorLink *handle, const Athri
 			parts->refuse(parts->context, "link", name, "the vehicle library lacks hako_aircraft_service_state");
 			return;
 		}
-		const auto *io = parts->begin(parts->context, "link", name, "hakoniwa,in-process-link", 1);
+		const auto *io = parts->begin(parts->context, "link", name, "hakoniwa,in-process-link", 2);
 		if (io) {
 			link_fields(io, link);
 			parts->end(parts->context);
@@ -1125,6 +1232,13 @@ extern "C" bool hako_sensor_link_initialize(const HakoSensorLinkConfig *config, 
 		if (requested_step != state.physics_step_usec) {
 			std::fprintf(stderr, "ERROR: HAKO_AIRCRAFT_PHYSICS_STEP_USEC differs: %llu and %llu us\n",
 				(unsigned long long)state.physics_step_usec, (unsigned long long)requested_step);
+			return false;
+		}
+		if (!loadWind(state, config->wind)) {
+			lock.unlock();
+			if (world.users == 0) {
+				owner.reset();
+			}
 			return false;
 		}
 		if (config->conductor_steps && world.aircraft.size() > 1) {

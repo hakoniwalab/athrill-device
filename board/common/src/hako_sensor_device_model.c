@@ -765,6 +765,7 @@ static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 #endif
 			link.aircraft_worker = host_u32(model,
 				"HAKO_AIRCRAFT_WORKER", 1U) != 0U;
+			link.wind = host_value(model, "HAKO_AIRCRAFT_WIND");
 			link.conductor_steps = hako_sensor_physics_cycle_usec() != 0U;
 			link.worker_spin_usec = host_u32(model, "HAKO_AIRCRAFT_WORKER_SPIN_USEC", 0U);
 			{

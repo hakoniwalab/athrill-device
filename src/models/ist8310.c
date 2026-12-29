@@ -39,7 +39,7 @@ typedef struct {
 	AthrillMountRotation mount_rotation;
 	std_bool measuring;
 	uint64 ready_at;
-	int16_t measured[3];	/* taken at the command, shown at ready_at */
+	uint8 measured[6];	/* the data registers from ready_at on, taken at the command */
 } Ist8310;
 
 static int16_t saturate(float32 value)
@@ -87,7 +87,9 @@ static void measure(Ist8310 *chip)
 		float32 scale =
 			(chip->registers[REG_CNTL3] & (CNTL3_16BIT_X << i)) != 0U ?
 			LSB_PER_GAUSS_16BIT : LSB_PER_GAUSS_DEFAULT;
-		chip->measured[i] = saturate(raw[i] * scale);
+		uint16 value = (uint16)saturate(raw[i] * scale);
+		chip->measured[2U * i] = (uint8)value;
+		chip->measured[2U * i + 1U] = (uint8)(value >> 8);
 	}
 	/* [ADV-CHIP-IST8310-002] The manual (1.5, 3.1.2) gives the shortest interval between two measurements,
 	 * 5 ms, and 6 ms with 16 averages. That is the longest a measurement can take. It gives neither the
@@ -101,14 +103,10 @@ static void measure(Ist8310 *chip)
 /* Without a tick: what a finished measurement gives is put in place before the next access. */
 static void finish(Ist8310 *chip)
 {
-	uint32 i;
 	if (!chip->measuring || chip->target_ops->time_now(chip->target) < chip->ready_at) {
 		return;
 	}
-	for (i = 0U; i < 3U; i++) {
-		chip->registers[REG_DATAXL + 2U * i] = (uint8)chip->measured[i];
-		chip->registers[REG_DATAXL + 2U * i + 1U] = (uint8)((uint16)chip->measured[i] >> 8);
-	}
+	memcpy(&chip->registers[REG_DATAXL], chip->measured, sizeof(chip->measured));
 	chip->registers[REG_STAT1] = STAT1_DRDY;
 	chip->registers[REG_CNTL1] = 0U;
 	chip->measuring = FALSE;
@@ -265,8 +263,27 @@ static const AthrillDeviceI2cPeripheralOps i2c_ops = {
 	start, write_byte, read_byte, stop
 };
 
+static void ist8310_fields(void *instance, const AthrillStateIo *io)
+{
+	Ist8310 *chip = instance;
+
+	for (uint32 i = 1U; i < sizeof(chip->registers); i++) {
+		ATHRILL_STATE_U8(io, chip, registers[i], UINT8_MAX);
+	}
+	ATHRILL_STATE_U8(io, chip, pointer, UINT8_MAX);
+	ATHRILL_STATE_BOOL(io, chip, address_next);
+	if (ATHRILL_STATE_BOOL(io, chip, measuring)) {
+		ATHRILL_STATE_U64(io, chip, ready_at);
+		ATHRILL_STATE_BYTES(io, chip, measured);
+	}
+}
+
+static const AthrillDeviceStateOps ist8310_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "isentek,ist8310", 2, NULL, ist8310_fields, NULL, NULL
+};
+
 const AthrillDeviceModelOps athrill_device_ist8310_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "ist8310", "1", NULL,
-	create, free, NULL, NULL, &i2c_ops, NULL, connect_model, reset, tick
+	create, free, NULL, NULL, &i2c_ops, NULL, connect_model, reset, tick, NULL, NULL, &ist8310_state
 };

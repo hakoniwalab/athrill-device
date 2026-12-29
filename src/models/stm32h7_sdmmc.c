@@ -35,7 +35,6 @@
 #define R_MASK		0x3CU
 #define R_IDMACTRL	0x50U
 #define R_IDMABASE0	0x58U
-#define REGS		(0x84U / 4U)
 
 #define CLKCR_WIDBUS_SHIFT	14U
 
@@ -56,24 +55,10 @@
 #define STA_DATAEND	(1U << 8)
 #define STA_DBCKEND	(1U << 10)
 #define STA_DABORT	(1U << 11)
-#define STA_DPSMACT	(1U << 12)
 #define ICR_MASK	0x1FE00FFFU
 
 #define KERNEL_HZ	240000000U	/* fmu-v6c PLL1Q, PX4 board clock profile */
 #define COMMAND_BITS	100U
-
-struct H7Sdmmc {
-	Stm32SdmmcHost host;
-	uint32 regs[REGS];
-	uint32 sta;
-	AthrillClockRate rate;
-	uint64 now;
-	AthrillSdProtocol *protocol;
-	AthrillSdDataDirection pending;
-	std_bool started;	/* the data path was started: CMDTRANS, or DCTRL DTEN */
-	uint64 done_at;
-	uint32 asserted;
-};
 
 static uint32 reg(const H7Sdmmc *sd, uint32 offset)
 {
@@ -88,6 +73,11 @@ static void set_reg(H7Sdmmc *sd, uint32 offset, uint32 value)
 static uint32 status(const H7Sdmmc *sd)
 {
 	return sd->sta | ((sd->done_at != 0U) ? STA_DPSMACT : 0U);
+}
+
+void stm32h7_sdmmc_loaded(H7Sdmmc *sd)
+{
+	sd->asserted |= (sd->sta & reg(sd, R_MASK)) & ~STA_DPSMACT;
 }
 
 static void update_interrupt(H7Sdmmc *sd)
@@ -228,7 +218,7 @@ uint32 stm32h7_sdmmc_read(H7Sdmmc *sd, uint32 offset)
 	if (offset == R_ICR) {
 		return 0U;
 	}
-	return (offset < (REGS * 4U)) ? reg(sd, offset) : 0U;
+	return (offset < (STM32_SDMMC_REGS * 4U)) ? reg(sd, offset) : 0U;
 }
 
 void stm32h7_sdmmc_write(H7Sdmmc *sd, uint32 offset, uint32 value, uint32 mask)
@@ -242,7 +232,7 @@ void stm32h7_sdmmc_write(H7Sdmmc *sd, uint32 offset, uint32 value, uint32 mask)
 	if ((offset == R_STA) || (offset == R_RESPCMD) || (offset == R_DCOUNT)) {
 		return;
 	}
-	if (offset < (REGS * 4U)) {
+	if (offset < (STM32_SDMMC_REGS * 4U)) {
 		set_reg(sd, offset, (reg(sd, offset) & ~mask) | value);
 	}
 	if (offset == R_DLEN) {

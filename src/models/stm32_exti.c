@@ -176,16 +176,29 @@ static sint32 exti_create(const AthrillDeviceCreateArgs *args, void **instance)
 	return 0;
 }
 
-/* An interrupt is high while an open line of its group is pending. A target may
- * take only the rise, so one that stays high after its handler rises again. */
-static void update_irqs(Stm32Exti *exti)
+/* An interrupt is high while an open line of its group is pending. */
+static uint32 raised(const Stm32Exti *exti)
 {
 	static const uint32 groups[EXTI_IRQS] = {0x1U, 0x2U, 0x4U, 0x8U, 0x10U, 0x3e0U, 0xfc00U};
 	uint32 live = exti->regs[exti->pr / 4U] & exti->regs[exti->imr / 4U];
+	uint32 high = 0U;
+	uint32 i;
+	for (i = 0U; i < EXTI_IRQS; i++) {
+		if ((live & groups[i]) != 0U) {
+			high |= 1U << i;
+		}
+	}
+	return high;
+}
+
+/* A target may take only the rise, so one that stays high after its handler rises again. */
+static void update_irqs(Stm32Exti *exti)
+{
+	uint32 high = raised(exti);
 	uint32 i;
 	for (i = 0U; i < EXTI_IRQS; i++) {
 		uint32 bit = 1U << i;
-		if ((live & groups[i]) != 0U) {
+		if ((high & bit) != 0U) {
 			if ((exti->asserted & bit) == 0U ||
 			    !exti->target_ops->irq_is_active(exti->target, exti->irqs[i])) {
 				(void)exti->target_ops->irq_set(exti->target, exti->irqs[i], TRUE);
@@ -494,16 +507,52 @@ static void syscfg_destroy(void *instance)
 	free(syscfg);
 }
 
+/* EXTI and SYSCFG share EXTICR, and a board may have only one of them: each saves the words it maps. */
+static void syscfg_words(Stm32ExtiFabric *fabric, const AthrillStateIo *io, uint32 first, uint32 end)
+{
+	for (uint32 i = first; i < end; i++) {
+		ATHRILL_STATE_U32(io, fabric, syscfg[i], UINT32_MAX);
+	}
+}
+
+static void exti_fields(void *instance, const AthrillStateIo *io)
+{
+	Stm32Exti *exti = instance;
+	for (uint32 i = 0U; i < EXTI_REGS / 4U; i++) {
+		ATHRILL_STATE_U32(io, exti, regs[i], UINT32_MAX);
+	}
+	syscfg_words(exti->fabric, io, 2U, 2U + EXTICR_SIZE / 4U);
+}
+
+static void exti_loaded(void *instance)
+{
+	Stm32Exti *exti = instance;
+	exti->asserted = raised(exti);
+}
+
+static void syscfg_fields(void *instance, const AthrillStateIo *io)
+{
+	syscfg_words(((Stm32Syscfg *)instance)->fabric, io, 0U, SYSCFG_REGS / 4U);
+}
+
+static const AthrillDeviceStateOps exti_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "st,stm32-exti", 1, NULL, exti_fields, exti_loaded, NULL
+};
+
+static const AthrillDeviceStateOps syscfg_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "st,stm32-syscfg", 1, NULL, syscfg_fields, NULL, NULL
+};
+
 const AthrillDeviceModelOps athrill_device_stm32_exti_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "stm32-exti", "1", exti_validate,
 	exti_create, exti_destroy, &exti_mmio, NULL, NULL, NULL, exti_connect,
-	exti_reset, exti_tick
+	exti_reset, exti_tick, NULL, NULL, &exti_state
 };
 
 const AthrillDeviceModelOps athrill_device_stm32_syscfg_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "stm32-syscfg", "1", syscfg_validate,
 	syscfg_create, syscfg_destroy, &syscfg_mmio, NULL, NULL, NULL, NULL,
-	syscfg_reset, syscfg_tick
+	syscfg_reset, syscfg_tick, NULL, NULL, &syscfg_state
 };

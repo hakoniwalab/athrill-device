@@ -1,6 +1,7 @@
 # State specifications
 
-Status: saving and restoring works for the EV3 board (`lego-ev3`) only, and the form of the saved files may still change.
+Status: saving and restoring works for the EV3 board (`lego-ev3`), Pixhawk 4 and Pixhawk 6C, and the form of the
+saved files may still change.
 How to save, and the interface for a model: [Saving and restoring a device model](../snapshot.md).
 
 A state specification says what a part does next, as formulas. What has to be saved to go on with a simulation later
@@ -59,13 +60,46 @@ New here? Read this page up to *How to read a formula*, then [the UART](uart-165
 | [EV3 UART sensors](ev3-uart-sensor.md) | `ev3_uart_sensor.c` | a talk of many steps, with values that a script changes |
 | [EV3 robot side](ev3-body.md) | `ev3_body.c`, `ev3_motors.c`, `ev3_runtime.c` | a part with a world of its own, which may be steps ahead of the board |
 
+### Processor chips of the flight controllers (STM32F7, STM32H7)
+
+| Specification | Part | Why it is hard |
+|---|---|---|
+| [Independent watchdog](stm32-iwdg.md) | `stm32_iwdg.c` | small: a clock that is only state while the watchdog counts |
+| [GPIO port](stm32-gpio.md) | `stm32_gpio.c` | small: the registers, and what comes from outside for each pin, also while the pin drives |
+| [External interrupts](stm32-exti.md) | `stm32_exti.c` | small: the registers. Whether an interrupt is high is worked out |
+| [System configuration](stm32-syscfg.md) | `stm32_exti.c` | small: 256 words, four of them shared with the external interrupts |
+| [ADC](stm32-adc.md) | `stm32_adc.c` | small: the registers and three messages. A conversion ends in the write that starts it |
+| [I2C](stm32-i2c.md) | `stm32_i2c.c`, `protocol_i2c.c` | which chip is being spoken to, how many bytes are left, and bytes kept for chips that take whole messages |
+| [SPI, F7](stm32-spi.md) | `stm32_spi.c` | what has been received and not read. A frame ends in the write that starts it |
+| [SPI, H7](stm32h7-spi.md) | `stm32h7_spi.c` | the same, and how many frames of a transfer are left |
+| [TIM](stm32-tim.md) | `stm32_tim.c` | the counter at the clock it was last worked out, the values that count now beside those that wait, and a DMA burst under way |
+| [UART](stm32-uart.md) | `stm32_uart.c` | when the character on the line has left, the one behind it, received bytes that wait, and how far an input file has been read |
+| [DMA](stm32-dma.md) | `stm32_dma.c`, `protocol_dma.c`, `channel.c` | settings taken at the start, and requests that are served within a call |
+| [DMAMUX](stm32-dmamux.md) | `stm32_dmamux.c` | it passes on only changes, so it has to know what it said last |
+| [SDMMC](stm32-sdmmc.md) | `stm32_sdmmc.c`, `stm32h7_sdmmc.c`, `protocol_sd.c` | two hosts in one part, and data on the way to the card |
+| [FDCAN](stm32-fdcan.md) | `stm32_fdcan.c`, `stm32_fdcan_filter.c`, `can_frame.c` | frames that wait, are booked on a bus or on their way, and what the bus answers later |
+
+### What the flight controllers have around it
+
+| Specification | Part | Why it is hard |
+|---|---|---|
+| [IST8310](ist8310.md) | `ist8310.c`, `mount_rotation.c` | small: registers. A magnetometer that measures once for each command |
+| [MS5611](ms5611.md) | `ms5611.c` | small: a barometer whose words depend on the temperature it measured before |
+| [FM25V02](fm25v02.md) | `fm25v02.c` | small: an F-RAM. All of its contents are saved |
+| [24LC64](eeprom-24lc64.md) | `eeprom_24lc64.c` | small: an EEPROM with a page that waits for the stop |
+| [Bench sensor](bench-sensor.md) | `bench_sensor.c` | small: a still vehicle on a bench. Only the seed of its noise is state |
+| [Motor output](pwm-actuator.md) | `pwm_actuator.c` | small: pulses to commands. It tells only what changed |
+| [u-blox M8](ublox-m8.md) | `ublox_m8.c` | small: a GNSS receiver. Half a message, and what it sends by itself |
+| [DShot ESC](dshot-esc.md) | `dshot_esc.c` | small: up to eight motors. Half a frame, and the charge |
+| [IMU filter](imu-filter.md) | `imu_filter.c` | small: the filters in the three IMUs, worked out only when somebody reads |
+| [ICM-20689](icm20689.md) | `icm20689.c` | medium: an IMU with a FIFO. The frames are not there before they are read |
+| [ICM-42688-P, IIM-42652](icm42688p.md) | `icm42688p.c` | medium: the same with five banks, two stages of filters and frames of two sizes |
+| [BMI055](bmi055.md) | `bmi055.c` | medium: two chips, each with a FIFO of whole frames |
+
 ### Other boards: specifications only, these controllers cannot be saved
 
 | Specification | Part | Why it is hard |
 |---|---|---|
-| [DMA of the STM32](stm32-dma.md) | `stm32_dma.c`, `protocol_dma.c`, `channel.c` | settings taken at the start, and requests that are served within a call |
-| [DMAMUX of the STM32H7](stm32-dmamux.md) | `stm32_dmamux.c` | it passes on only changes, so it has to know what it said last |
-| [SDMMC of the STM32](stm32-sdmmc.md) | `stm32_sdmmc.c`, `stm32h7_sdmmc.c`, `protocol_sd.c` | two hosts in one part, and data on the way to the card |
 | [SD host of the BCM2711](bcm2711-emmc2.md) | `bcm2711_emmc2.c`, `protocol_sd.c` | transfers that wait halfway; no time |
 
 ## Four levels

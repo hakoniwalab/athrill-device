@@ -37,11 +37,57 @@ ti,am1808-mcasp 1 Mcasp.now Mcasp.registers Mcasp.pins Mcasp.warnings Mcasp.inte
 ti,am1808-pruss 1 Pruss.now Pruss.next_tick Pruss.bus_error Pruss.ram Pruss.intc.pending Pruss.intc.enabled Pruss.intc.polarity Pruss.intc.type Pruss.intc.hosts Pruss.intc.outputs Pruss.intc.control Pruss.intc.global Pruss.intc.channel Pruss.intc.host Pruss.intc.level Pruss.intc.global_level Pruss.intc.servicing Pruss.intc.mcasp Pruss.cores[].registers Pruss.cores[].constants Pruss.cores[].control Pruss.cores[].wakeup Pruss.cores[].cycles Pruss.cores[].stalls Pruss.cores[].pc Pruss.cores[].status Pruss.cores[].pending_stalls Pruss.cores[].carry Pruss.cores[].wake_on_status Pruss.cores[].waiting Pruss.cores[].wait_mask Pruss.cores[].next Pruss.cores[].code
 ti,da830-spi 1 Spi.due Spi.rest Spi.registers Spi.shift Spi.format Spi.queued Spi.receive Spi.backup Spi.selects Spi.busy Spi.full Spi.backup_full Spi.irq_level Spi.releasing SpiBus.chip_count SpiBus.chips[].selected AthrillSpiProtocol.selected AthrillSpiProtocol.frame_items AthrillChannel.open AthrillChannel.config.count_kind AthrillChannel.config.count AthrillChannel.config.circular AthrillChannel.remaining AthrillChannel.completed AthrillChannel.cycles AthrillChannel.completion_time AthrillChannel.half_reported AthrillChannel.fifo[].fill AthrillChannel.fifo[].overflow AthrillChannel.fifo[].underflow AthrillChannel.fifo[].items
 ti,ads7957 1 Converter.command Converter.reply Converter.enabled Converter.mode Converter.last Converter.control Converter.direction Converter.channel Converter.sampled Converter.sampled_range Converter.program_mask Converter.reset_pending Converter.asleep Converter.second_byte
+# IMUs save clocks_per_sample only when configuration gives a zero step.
+# The shared imu_filter_state follows, accel then gyro for the ICMs, one stream for BMI055.
+# Each stream has anchor initialized reached, then x1 x2 y1 y2 per axis of each live section.
+invensense,icm42688 1 Icm42688p.regs Icm42688p.bank Icm42688p.started Icm42688p.reading Icm42688p.address Icm42688p.fifo_start Icm42688p.fifo_read_bytes Icm42688p.reported_gyro_ns Icm42688p.reported_accel_ns Icm42688p.next_data_ready Icm42688p.record Icm42688p.fifo_materialized_bytes Icm42688p.fifo_materialized_read Icm42688p.fifo_materialized Icm42688p.clocks_per_sample
+invensense,iim42652 1 Icm42688p.regs Icm42688p.bank Icm42688p.started Icm42688p.reading Icm42688p.address Icm42688p.fifo_start Icm42688p.fifo_read_bytes Icm42688p.reported_gyro_ns Icm42688p.reported_accel_ns Icm42688p.next_data_ready Icm42688p.record Icm42688p.fifo_materialized_bytes Icm42688p.fifo_materialized_read Icm42688p.fifo_materialized Icm42688p.clocks_per_sample
+invensense,icm20689 1 Icm20689.registers Icm20689.started Icm20689.reading Icm20689.address Icm20689.fifo_start Icm20689.fifo_read_bytes Icm20689.fifo_taken Icm20689.reported_gyro_ns Icm20689.reported_accel_ns Icm20689.next_sample Icm20689.record Icm20689.acceleration_held Icm20689.fifo_materialized_bytes Icm20689.fifo_materialized_read Icm20689.fifo_materialized
+bosch,bmi055 1 Bmi055.registers Bmi055.started Bmi055.reading Bmi055.address Bmi055.fifo_start Bmi055.fifo_read_frames Bmi055.reported_period_ns Bmi055.next_data_ready Bmi055.record Bmi055.fifo_materialized_frames Bmi055.fifo_materialized_read Bmi055.fifo_materialized Bmi055.clocks_per_sample
 sitronix,st7586s 1 Lcd.ram Lcd.pixels Lcd.command Lcd.parameters Lcd.count Lcd.column.first Lcd.column.last Lcd.column.current Lcd.row.first Lcd.row.last Lcd.row.current Lcd.selected Lcd.asleep Lcd.visible Lcd.inverted Lcd.mono Lcd.pending Lcd.has_frame Lcd.next_write Lcd.frames Lcd.previous ScreenInputQueue.count ScreenInputQueue.events[].usage ScreenInputQueue.events[].down ScreenInputQueue.events[].x ScreenInputQueue.events[].y ScreenInputQueue.events[].buttons ScreenInputQueue.events[].wheel ScreenInputQueue.events[].move ScreenInputQueue.held ScreenInputQueue.buttons ScreenInputQueue.x ScreenInputQueue.y
 ti,am1808-ehrpwm 1 Am1808Pwm.gate Am1808Pwm.selected Am1808Pwm.level Am1808Pwm.before Am1808Pwm.running Am1808Pwm.next Am1808Pwm.step Am1808Pwm.due Am1808Pwm.ticks Am1808Pwm.reset_time PwmWave.start PwmWave.first PwmWave.step PwmWave.period PwmWave.phase PwmWave.count PwmWave.edges[].phase PwmWave.edges[].action PwmWave.level PwmWave.selected PwmWave.running PwmWave.inverted Am1808Pwm.history_count Ehrpwm.reg Ehrpwm.high_resolution Ehrpwm.period Ehrpwm.force Ehrpwm.warned Ehrpwm.compare Ehrpwm.one_shot Ehrpwm.down Ehrpwm.sync Ehrpwm.first Ehrpwm.force_pending Ehrpwm.started
 ti,am1808-ecap 1 Am1808Pwm.gate Am1808Pwm.selected Am1808Pwm.level Am1808Pwm.before Am1808Pwm.running Am1808Pwm.next Am1808Pwm.step Am1808Pwm.due Am1808Pwm.ticks Am1808Pwm.reset_time PwmWave.start PwmWave.first PwmWave.step PwmWave.period PwmWave.phase PwmWave.count PwmWave.edges[].phase PwmWave.edges[].action PwmWave.level PwmWave.selected PwmWave.running PwmWave.inverted Am1808Pwm.history_count Ecap.reg Ecap.warned Ecap.wrap
 pwm-beeper 1 Beeper.enabled Beeper.running Beeper.warned Beeper.since Beeper.period Beeper.high
 gpio-keys 2 @input_list.until @input_list.entries GpioKeys.next Button.viewer Button.scripted
+st,stm32-dma-v1 1 DmaType.isr DmaType.stream DmaType.stream DmaType.requested DmaType.ndtr_start
+	AthrillDmaState.peripheral_width AthrillDmaState.memory_width AthrillDmaState.selection
+	AthrillDmaState.directions AthrillDmaState.circular AthrillDmaState.memory_increment
+	AthrillDmaState.packed_bytes AthrillDmaState.packed
+st,stm32-gpio 1 Stm32GpioInstance.gpio.regs Stm32GpioInstance.gpio.inputs
+st,stm32-exti 1 Stm32Exti.regs Stm32ExtiFabric.syscfg
+st,stm32-syscfg 1 Stm32ExtiFabric.syscfg
+st,stm32h7-fdcan 1 Fdcan.regs Fdcan.state Fdcan.normal_at Fdcan.errors Fdcan.logged
+	Fdcan.lec Fdcan.dlec Fdcan.received_fd Fdcan.timestamp_from Fdcan.timestamp_wraps
+	Ring.get Ring.put Ring.count Fdcan.fifo_get Fdcan.fifo_put
+	Fdcan.on_line Fdcan.line_free_at Fdcan.pause_until Fdcan.bus_state Fdcan.asserted Fdcan.ram_failed Fdcan.fd_dropped
+	Fdcan.transmit[].booked Fdcan.transmit[].head Fdcan.transmit[].head Fdcan.transmit[].data
+	Fdcan.transmit[].cancelling Fdcan.transmit[].single_shot Fdcan.transmit[].request
+st,stm32-dmamux 1 Stm32Dmamux.regs Stm32Dmamux.requested
+st,stm32-i2c-v2 1 Stm32I2c.regs Stm32I2c.regs I2cLatches.flags I2cLatches.rx I2cLatches.slot
+	I2cLatches.read Stm32I2c.remaining Stm32I2c.chips[].pending_count Stm32I2c.chips[].pending
+# H7 adds seen and permit after started. F7 adds permit and present after tx_request,
+# then for a present FIFO the write size if pending a write, the unread length and bytes.
+st,stm32-sdmmc 1 H7Sdmmc.regs Sdmmc.f7.regs H7Sdmmc.sta H7Sdmmc.pending H7Sdmmc.done_at H7Sdmmc.started
+	Sdmmc.f7.sta Sdmmc.f7.pending Sdmmc.f7.done_at Sdmmc.f7.tx_request Sdmmc.f7.fifo_size
+st,stm32-spi 1 SpiType.regs SpiType.rx_count SpiType.rx SpiType.tx_request
+	SpiBus.chip_count SpiBus.chips[].selected AthrillSpiProtocol.selected AthrillSpiProtocol.frame_items AthrillChannel.open AthrillChannel.config.count_kind AthrillChannel.config.count AthrillChannel.config.circular AthrillChannel.remaining AthrillChannel.completed AthrillChannel.cycles AthrillChannel.completion_time AthrillChannel.half_reported AthrillChannel.fifo[].fill AthrillChannel.fifo[].overflow AthrillChannel.fifo[].underflow AthrillChannel.fifo[].items
+st,stm32h7-spi 1 H7SpiType.regs H7SpiType.count H7SpiType.rx H7SpiType.remaining H7SpiType.eot H7SpiType.txtf H7SpiType.susp H7SpiType.tx_request
+	SpiBus.chip_count SpiBus.chips[].selected AthrillSpiProtocol.selected AthrillSpiProtocol.frame_items AthrillChannel.open AthrillChannel.config.count_kind AthrillChannel.config.count AthrillChannel.config.circular AthrillChannel.remaining AthrillChannel.completed AthrillChannel.cycles AthrillChannel.completion_time AthrillChannel.half_reported AthrillChannel.fifo[].fill AthrillChannel.fifo[].overflow AthrillChannel.fifo[].underflow AthrillChannel.fifo[].items
+st,stm32-watchdog 1 Iwdg.pr Iwdg.rlr Iwdg.winr Iwdg.access Iwdg.enabled Iwdg.fired Iwdg.deadline
+athrill,stm32-adc 1 Adc.reg Adc.warned_sequence Adc.warned_continuous Adc.warned_dma
+isentek,ist8310 2 Ist8310.registers Ist8310.pointer Ist8310.address_next Ist8310.measuring Ist8310.ready_at Ist8310.measured
+meas,ms5611 2 Ms5611.command Ms5611.out_pos Ms5611.adc Ms5611.has_d2 Ms5611.d2 Ms5611.noise_state Ms5611.converting Ms5611.ready_at Ms5611.result
+ramtron,fm25v02a 1 Fm25v02.data Fm25v02.status Fm25v02.command Fm25v02.count Fm25v02.address
+microchip,24lc64 1 Eeprom24lc64.data Eeprom24lc64.pointer Eeprom24lc64.phase Eeprom24lc64.high Eeprom24lc64.page Eeprom24lc64.busy Eeprom24lc64.write_started
+st,stm32-timers 1 TimType.regs TimType.cnt TimType.down TimType.arr TimType.psc TimType.ccr TimType.rep TimType.last_clock TimType.remainder TimType.asserted TimType.dma_index TimType.burst_left
+st,stm32-usart 1 Uart.regs Uart.regs UartLatches.last Uart.tdr_full Uart.sending Uart.shift_end Uart.tc Uart.overrun
+	UartLatches.front Uart.rxne Uart.input_count Uart.input Uart.rx_next Uart.rx_terminal_next Uart.rx_start
+	Uart.rx_file_poll UartLatches.position UartLatches.beginning Uart.asserted Uart.bus_warned Uart.overrun_warned
+u-blox,m8 1 UbloxM8.frame_len UbloxM8.frame UbloxM8.pvt_rate UbloxM8.dop_rate UbloxM8.measurement_period_ms UbloxM8.measurements UbloxM8.next_clock
+athrill,bench-sensor-source 1 BenchSensor.noise_state
+athrill,pwm-actuator-map 1 PwmActuator.pulses PwmActuator.commands
+athrill,dshot-esc 1 DshotEsc.motors[].bits DshotEsc.motors[].count DshotEsc.motors[].broken DshotEsc.motors[].need_idle
+	DshotEsc.motors[].bit_period DshotEsc.motors[].command DshotEsc.motors[].last_valid DshotEsc.motors[].consumption_mah
 hakoniwa,sensor-device 1
 	HakoSensorModel.sample.acceleration HakoSensorModel.sample.angular_velocity HakoSensorModel.sample.magnetic_field
 	HakoSensorModel.sample.pressure_hpa HakoSensorModel.sample.temperature_c HakoSensorModel.has_gps
@@ -259,10 +305,11 @@ hakoniwa,sensor-device-motor 1
 	HakoSensorModel.instance_gps[].time_usec HakoSensorModel.sequence HakoSensorModel.fault_count
 	HakoSensorModel.fault_scale HakoSensorModel.fault_file_next_usec HakoSensorModel.flight_started
 	HakoSensorModel.flight_next_usec
-link/hakoniwa,in-process-link 1
+link/hakoniwa,in-process-link 2
 	@worker_enabled @physics_step_usec @sensor_period_usec InProcessLink.actuator.time_usec
 	InProcessLink.actuator.controls InProcessLink.actuator.mode InProcessLink.actuator.flags InProcessLink.has_actuator
-	InProcessLink.gps_time_usec InProcessLink.worker_after_usec InProcessLink.worker_sample_ready @worker_motors
+	InProcessLink.gps_time_usec InProcessLink.worker_after_usec @input_list.until @input_list.entries
+	InProcessLink.round_usec InProcessLink.first_usec InProcessLink.worker_sample_ready @worker_motors
 	HakoMotorStatusSample.rpm HakoMotorStatusSample.current_a HakoMotorStatusSample.voltage_v HakoMotorStatusSample.duty
 	HakoMotorStatusSample.has_current @read_motors HakoMotorStatusSample.rpm HakoMotorStatusSample.current_a
 	HakoMotorStatusSample.voltage_v HakoMotorStatusSample.duty HakoMotorStatusSample.has_current InProcessLink.has_pose

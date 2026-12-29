@@ -9,6 +9,7 @@
 
 #include "models.h"
 
+#include <errno.h>
 #include <fcntl.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -102,21 +103,34 @@ static std_bool write_image(int fd, uint32 offset, const uint8 *data, uint32 siz
 #endif
 }
 
-static std_bool open_image(Eeprom24lc64 *chip, const char *path)
+static void close_image(Eeprom24lc64 *chip)
+{
+	if (chip->fd >= 0) {
+#ifdef _WIN32
+		(void)_close(chip->fd);
+#else
+		(void)close(chip->fd);
+#endif
+	}
+	chip->fd = -1;
+}
+
+/* With snapshots the file is only read: every byte is in the snapshot. */
+static std_bool open_image(Eeprom24lc64 *chip, const char *path, std_bool snapshots)
 {
 	int64_t size;
 #ifdef _WIN32
-	chip->fd = _sopen(path, _O_RDWR | _O_CREAT | _O_BINARY | _O_NOINHERIT,
+	chip->fd = _sopen(path, (snapshots ? _O_RDONLY : _O_RDWR | _O_CREAT) | _O_BINARY | _O_NOINHERIT,
 		_SH_DENYWR, _S_IREAD | _S_IWRITE);
 #else
-	chip->fd = open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0644);
+	chip->fd = open(path, (snapshots ? O_RDONLY : O_RDWR | O_CREAT) | O_CLOEXEC, 0644);
 #endif
 	if (chip->fd < 0) {
-		return FALSE;
+		return snapshots && errno == ENOENT;
 	}
 	size = image_size(chip->fd);
 	if (size == 0) {
-		return write_image(chip->fd, 0U, chip->data, EEPROM_SIZE);
+		return snapshots || write_image(chip->fd, 0U, chip->data, EEPROM_SIZE);
 	}
 	if (size != EEPROM_SIZE) {
 		return FALSE;
@@ -151,10 +165,16 @@ static sint32 load_image(Eeprom24lc64 *chip, const AthrillDeviceNode *node)
 	    chip->target_ops->host_value(chip->target, key, &path) != 0 || path == NULL) {
 		return 0;
 	}
-	if (!open_image(chip, path)) {
+	const AthrillDeviceTargetOps *ops = chip->target_ops;
+	std_bool snapshots = ops->abi_minor >= 36U && ops->struct_size >= sizeof(*ops) &&
+		ops->changes_directory != NULL && ops->changes_directory(chip->target) != NULL;
+	if (!open_image(chip, path, snapshots)) {
 		fprintf(stderr, "%s: %s needs a readable, writable 8192-byte EEPROM image\n",
 			node->path, key);
 		return -1;
+	}
+	if (snapshots) {
+		close_image(chip);
 	}
 	return 0;
 }
@@ -165,13 +185,7 @@ static void destroy(void *instance)
 	if (chip == NULL) {
 		return;
 	}
-	if (chip->fd >= 0) {
-#ifdef _WIN32
-		(void)_close(chip->fd);
-#else
-		(void)close(chip->fd);
-#endif
-	}
+	close_image(chip);
 	free(chip);
 }
 
@@ -335,6 +349,29 @@ static const AthrillDeviceI2cPeripheralOps i2c_ops = {
 	start, write_byte, read_byte, stop
 };
 
+static void eeprom_24lc64_fields(void *instance, const AthrillStateIo *io)
+{
+	Eeprom24lc64 *chip = instance;
+
+	ATHRILL_STATE_BYTES(io, chip, data);
+	ATHRILL_STATE_U32(io, chip, pointer, EEPROM_SIZE - 1U);
+	uint32 phase = ATHRILL_STATE_U32(io, chip, phase, UINT32_MAX);
+	if (phase == ADDRESS_LOW) {
+		ATHRILL_STATE_U8(io, chip, high, UINT8_MAX);
+	}
+	if (phase == PAGE_PENDING) {
+		ATHRILL_STATE_BYTES(io, chip, page);
+	}
+	if (ATHRILL_STATE_BOOL(io, chip, busy)) {
+		ATHRILL_STATE_U64(io, chip, write_started);
+	}
+}
+
+static const AthrillDeviceStateOps eeprom_24lc64_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "microchip,24lc64", 1, NULL,
+	eeprom_24lc64_fields, NULL, NULL
+};
+
 const AthrillDeviceModelOps athrill_device_eeprom_24lc64_model = {
 	.abi_major = ATHRILL_DEVICE_ABI_MAJOR,
 	.abi_minor = ATHRILL_DEVICE_ABI_MINOR,
@@ -345,5 +382,6 @@ const AthrillDeviceModelOps athrill_device_eeprom_24lc64_model = {
 	.create = create,
 	.destroy = destroy,
 	.i2c = &i2c_ops,
-	.reset = reset
+	.reset = reset,
+	.state = &eeprom_24lc64_state
 };

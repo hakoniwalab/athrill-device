@@ -525,6 +525,132 @@ ads7957.c Converter.inputs[].channel set up from the device tree and clocks
 ads7957.c Converter.inputs[].instance link made at start
 ads7957.c Converter.inputs[].ops link made at start
 ads7957.c Converter.reference set up from the device tree and clocks
+icm42688p.c Icm42688p.accel_filter.anchor saved by imu_filter_state as ImuFilterStream.anchor
+icm42688p.c Icm42688p.accel_filter.initialized saved by imu_filter_state as ImuFilterStream.initialized
+icm42688p.c Icm42688p.accel_filter.output derived from the last live section y1 on load
+icm42688p.c Icm42688p.accel_filter.period derived by filter configuration from the registers and clock frequency
+icm42688p.c Icm42688p.accel_filter.reached saved by imu_filter_state as ImuFilterStream.reached
+icm42688p.c Icm42688p.accel_filter.stage_count derived by filter configuration from the registers and clock frequency
+icm42688p.c Icm42688p.accel_filter.stages[].count derived by filter configuration from the registers and clock frequency
+icm42688p.c Icm42688p.accel_filter.stages[].sections[].a1 derived by filter configuration from the registers and clock frequency
+icm42688p.c Icm42688p.accel_filter.stages[].sections[].a2 derived by filter configuration from the registers and clock frequency
+icm42688p.c Icm42688p.accel_filter.stages[].sections[].b0 derived by filter configuration from the registers and clock frequency
+icm42688p.c Icm42688p.accel_filter.stages[].sections[].b1 derived by filter configuration from the registers and clock frequency
+icm42688p.c Icm42688p.accel_filter.stages[].sections[].b2 derived by filter configuration from the registers and clock frequency
+icm42688p.c Icm42688p.accel_filter.stages[].sections[].x1 saved by imu_filter_state as ImuFilterSection.x1
+icm42688p.c Icm42688p.accel_filter.stages[].sections[].x2 saved by imu_filter_state as ImuFilterSection.x2
+icm42688p.c Icm42688p.accel_filter.stages[].sections[].y1 saved by imu_filter_state as ImuFilterSection.y1
+icm42688p.c Icm42688p.accel_filter.stages[].sections[].y2 saved by imu_filter_state as ImuFilterSection.y2
+icm42688p.c Icm42688p.data_ready.value link made by connect
+icm42688p.c Icm42688p.data_ready_resolved link made by connect
+icm42688p.c Icm42688p.frequency_hz set up by create from the target and node
+icm42688p.c Icm42688p.gpio_context link made by connect
+icm42688p.c Icm42688p.gpio_resources link made by connect
+icm42688p.c Icm42688p.gyro_filter.anchor saved by imu_filter_state as ImuFilterStream.anchor
+icm42688p.c Icm42688p.gyro_filter.initialized saved by imu_filter_state as ImuFilterStream.initialized
+icm42688p.c Icm42688p.gyro_filter.output derived from the last live section y1 on load
+icm42688p.c Icm42688p.gyro_filter.period derived by filter configuration from the registers and clock frequency
+icm42688p.c Icm42688p.gyro_filter.reached saved by imu_filter_state as ImuFilterStream.reached
+icm42688p.c Icm42688p.gyro_filter.stage_count derived by filter configuration from the registers and clock frequency
+icm42688p.c Icm42688p.gyro_filter.stages[].count derived by filter configuration from the registers and clock frequency
+icm42688p.c Icm42688p.gyro_filter.stages[].sections[].a1 derived by filter configuration from the registers and clock frequency
+icm42688p.c Icm42688p.gyro_filter.stages[].sections[].a2 derived by filter configuration from the registers and clock frequency
+icm42688p.c Icm42688p.gyro_filter.stages[].sections[].b0 derived by filter configuration from the registers and clock frequency
+icm42688p.c Icm42688p.gyro_filter.stages[].sections[].b1 derived by filter configuration from the registers and clock frequency
+icm42688p.c Icm42688p.gyro_filter.stages[].sections[].b2 derived by filter configuration from the registers and clock frequency
+icm42688p.c Icm42688p.gyro_filter.stages[].sections[].x1 saved by imu_filter_state as ImuFilterSection.x1
+icm42688p.c Icm42688p.gyro_filter.stages[].sections[].x2 saved by imu_filter_state as ImuFilterSection.x2
+icm42688p.c Icm42688p.gyro_filter.stages[].sections[].y1 saved by imu_filter_state as ImuFilterSection.y1
+icm42688p.c Icm42688p.gyro_filter.stages[].sections[].y2 saved by imu_filter_state as ImuFilterSection.y2
+icm42688p.c Icm42688p.ideal_filters set up by create from the target and node
+icm42688p.c Icm42688p.intf_config0_reset set up by create from the target and node
+icm42688p.c Icm42688p.mount_rotation.body_to_sensor derived at create from the mount rotation setting
+icm42688p.c Icm42688p.node set up by create from the target and node
+icm42688p.c Icm42688p.period_instance link made by connect
+icm42688p.c Icm42688p.period_ops link made by connect
+icm42688p.c Icm42688p.source.instance link made by connect
+icm42688p.c Icm42688p.source.ops link made by connect
+icm42688p.c Icm42688p.target link made by create
+icm42688p.c Icm42688p.target_ops link made by create
+icm42688p.c Icm42688p.who_am_i set up by create from the target and node
+icm20689.c Icm20689.accel_filter.anchor saved by imu_filter_state as ImuFilterStream.anchor
+icm20689.c Icm20689.accel_filter.initialized saved by imu_filter_state as ImuFilterStream.initialized
+icm20689.c Icm20689.accel_filter.output derived from the last live section y1 on load
+icm20689.c Icm20689.accel_filter.period derived by filter configuration from the registers and clock frequency
+icm20689.c Icm20689.accel_filter.reached saved by imu_filter_state as ImuFilterStream.reached
+icm20689.c Icm20689.accel_filter.stage_count derived by filter configuration from the registers and clock frequency
+icm20689.c Icm20689.accel_filter.stages[].count derived by filter configuration from the registers and clock frequency
+icm20689.c Icm20689.accel_filter.stages[].sections[].a1 derived by filter configuration from the registers and clock frequency
+icm20689.c Icm20689.accel_filter.stages[].sections[].a2 derived by filter configuration from the registers and clock frequency
+icm20689.c Icm20689.accel_filter.stages[].sections[].b0 derived by filter configuration from the registers and clock frequency
+icm20689.c Icm20689.accel_filter.stages[].sections[].b1 derived by filter configuration from the registers and clock frequency
+icm20689.c Icm20689.accel_filter.stages[].sections[].b2 derived by filter configuration from the registers and clock frequency
+icm20689.c Icm20689.accel_filter.stages[].sections[].x1 saved by imu_filter_state as ImuFilterSection.x1
+icm20689.c Icm20689.accel_filter.stages[].sections[].x2 saved by imu_filter_state as ImuFilterSection.x2
+icm20689.c Icm20689.accel_filter.stages[].sections[].y1 saved by imu_filter_state as ImuFilterSection.y1
+icm20689.c Icm20689.accel_filter.stages[].sections[].y2 saved by imu_filter_state as ImuFilterSection.y2
+icm20689.c Icm20689.data_ready.value link made by connect
+icm20689.c Icm20689.data_ready_resolved link made by connect
+icm20689.c Icm20689.fifo_overflow write only
+icm20689.c Icm20689.frequency_hz set up by create from the target and node
+icm20689.c Icm20689.gpio_context link made by connect
+icm20689.c Icm20689.gpio_resources link made by connect
+icm20689.c Icm20689.gyro_filter.anchor saved by imu_filter_state as ImuFilterStream.anchor
+icm20689.c Icm20689.gyro_filter.initialized saved by imu_filter_state as ImuFilterStream.initialized
+icm20689.c Icm20689.gyro_filter.output derived from the last live section y1 on load
+icm20689.c Icm20689.gyro_filter.period derived by filter configuration from the registers and clock frequency
+icm20689.c Icm20689.gyro_filter.reached saved by imu_filter_state as ImuFilterStream.reached
+icm20689.c Icm20689.gyro_filter.stage_count derived by filter configuration from the registers and clock frequency
+icm20689.c Icm20689.gyro_filter.stages[].count derived by filter configuration from the registers and clock frequency
+icm20689.c Icm20689.gyro_filter.stages[].sections[].a1 derived by filter configuration from the registers and clock frequency
+icm20689.c Icm20689.gyro_filter.stages[].sections[].a2 derived by filter configuration from the registers and clock frequency
+icm20689.c Icm20689.gyro_filter.stages[].sections[].b0 derived by filter configuration from the registers and clock frequency
+icm20689.c Icm20689.gyro_filter.stages[].sections[].b1 derived by filter configuration from the registers and clock frequency
+icm20689.c Icm20689.gyro_filter.stages[].sections[].b2 derived by filter configuration from the registers and clock frequency
+icm20689.c Icm20689.gyro_filter.stages[].sections[].x1 saved by imu_filter_state as ImuFilterSection.x1
+icm20689.c Icm20689.gyro_filter.stages[].sections[].x2 saved by imu_filter_state as ImuFilterSection.x2
+icm20689.c Icm20689.gyro_filter.stages[].sections[].y1 saved by imu_filter_state as ImuFilterSection.y1
+icm20689.c Icm20689.gyro_filter.stages[].sections[].y2 saved by imu_filter_state as ImuFilterSection.y2
+icm20689.c Icm20689.ideal_filters set up by create from the target and node
+icm20689.c Icm20689.node set up by create from the target and node
+icm20689.c Icm20689.period_instance link made by connect
+icm20689.c Icm20689.period_ops link made by connect
+icm20689.c Icm20689.rotated set up by create from the target and node
+icm20689.c Icm20689.source.instance link made by connect
+icm20689.c Icm20689.source.ops link made by connect
+icm20689.c Icm20689.target link made by create
+icm20689.c Icm20689.target_ops link made by create
+bmi055.c Bmi055.data_ready.value link made by connect
+bmi055.c Bmi055.data_ready_resolved link made by connect
+bmi055.c Bmi055.filter.anchor saved by imu_filter_state as ImuFilterStream.anchor
+bmi055.c Bmi055.filter.initialized saved by imu_filter_state as ImuFilterStream.initialized
+bmi055.c Bmi055.filter.output derived from the last live section y1 on load
+bmi055.c Bmi055.filter.period derived by filter configuration from the registers and clock frequency
+bmi055.c Bmi055.filter.reached saved by imu_filter_state as ImuFilterStream.reached
+bmi055.c Bmi055.filter.stage_count derived by filter configuration from the registers and clock frequency
+bmi055.c Bmi055.filter.stages[].count derived by filter configuration from the registers and clock frequency
+bmi055.c Bmi055.filter.stages[].sections[].a1 derived by filter configuration from the registers and clock frequency
+bmi055.c Bmi055.filter.stages[].sections[].a2 derived by filter configuration from the registers and clock frequency
+bmi055.c Bmi055.filter.stages[].sections[].b0 derived by filter configuration from the registers and clock frequency
+bmi055.c Bmi055.filter.stages[].sections[].b1 derived by filter configuration from the registers and clock frequency
+bmi055.c Bmi055.filter.stages[].sections[].b2 derived by filter configuration from the registers and clock frequency
+bmi055.c Bmi055.filter.stages[].sections[].x1 saved by imu_filter_state as ImuFilterSection.x1
+bmi055.c Bmi055.filter.stages[].sections[].x2 saved by imu_filter_state as ImuFilterSection.x2
+bmi055.c Bmi055.filter.stages[].sections[].y1 saved by imu_filter_state as ImuFilterSection.y1
+bmi055.c Bmi055.filter.stages[].sections[].y2 saved by imu_filter_state as ImuFilterSection.y2
+bmi055.c Bmi055.frequency_hz set up by create from the target and node
+bmi055.c Bmi055.gpio_context link made by connect
+bmi055.c Bmi055.gpio_resources link made by connect
+bmi055.c Bmi055.ideal_filters set up by create from the target and node
+bmi055.c Bmi055.kind set up by create from the target and node
+bmi055.c Bmi055.mount_rotation.body_to_sensor derived at create from the mount rotation setting
+bmi055.c Bmi055.node set up by create from the target and node
+bmi055.c Bmi055.period_instance link made by connect
+bmi055.c Bmi055.period_ops link made by connect
+bmi055.c Bmi055.source.instance link made by connect
+bmi055.c Bmi055.source.ops link made by connect
+bmi055.c Bmi055.target link made by create
+bmi055.c Bmi055.target_ops link made by create
 st7586s.c Lcd.columns set up from the device tree and clocks
 st7586s.c Lcd.command_line.value link made at start
 st7586s.c Lcd.context link made at start
@@ -796,7 +922,423 @@ gpio_keys.c GpioKeys.rate.hz set up from the board and clock
 pwm_beeper.c Beeper.restore_speaker set up from DEVICE_CONFIG_BUZZER_SPEAKER on restore
 pwm_beeper.c Beeper.restore_record set up from DEVICE_CONFIG_BUZZER_FILE on restore
 pwm_beeper.c Beeper.restore_wav set up from DEVICE_CONFIG_BUZZER_WAV on restore
+stm32_dma.c DmaType.base set up from reg
+stm32_dma.c DmaType.target_ops link made at start
+stm32_dma.c DmaType.target link made at start
+stm32_dma.c DmaType.irq[].value link made by connect
+stm32_dma.c DmaType.transferred derived by loaded from ndtr_start and NDTR, zero after a circular reload
+stm32_dma.c DmaType.channel allocated on load for each enabled stream
+stm32_dma.c DmaType.protocol allocated on load for each enabled stream
+stm32_dma.c DmaType.endpoint[].controller link to the owning controller
+stm32_dma.c DmaType.endpoint[].stream set up from the stream index
+stm32_dma.c DmaType.servicing clear between service calls
+stm32_dma.c DmaType.bus_error cleared before each move
+stm32_dma.c DmaType.moving clear between moves
+stm32_dma.c DmaType.stopped clear between moves
+# The DMA helpers are opaque to the model checker. AthrillDmaState carries
+# the opening widths, selection, directions, circular mode, increment and packing.
+# AthrillDmaProtocol.channel, ops, context are linked by stream allocation.
+# AthrillDmaProtocol.started and AthrillChannel.open follow EN.
+# AthrillDmaProtocol.initial_address comes from M0AR.
+# AthrillDmaProtocol.memory_address follows M0AR, the increment, widths,
+# completed items in this cycle and packed bytes.
+# AthrillDmaProtocol.cycles and AthrillChannel.cycles start equal at zero.
+# AthrillChannel.config.count comes from ndtr_start and remaining from NDTR.
+# AthrillChannel.config.capacity, threshold and burst are one.
+# AthrillChannel.config.selection.kind is REQUEST and count_kind is FIXED.
+# AthrillChannel.config.notifications is COMPLETE. notify and notify_context
+# are linked at allocation. protocol_ops and protocol_context are NULL.
+# AthrillChannel.fifo[].items are allocated empty. head, fill, ready,
+# overflow and underflow are zero between moves.
+# AthrillChannel.completed and completion_time have no reader here.
+# AthrillChannel.half_reported follows remaining and count.
+stm32_dmamux.c Stm32Dmamux.base set up from reg
+stm32_dmamux.c Stm32Dmamux.irq.value link made by connect
+stm32_dmamux.c Stm32Dmamux.id set up from the node
+stm32_dmamux.c Stm32Dmamux.resources link made by connect
+stm32_dmamux.c Stm32Dmamux.context link made by connect
+stm32_dmamux.c Stm32Dmamux.channels set up from dma-channels
+stm32_dmamux.c Stm32Dmamux.id_offset set up from the bindings
+stm32_dmamux.c Stm32Dmamux.id_shift set up from the bindings
+stm32_dmamux.c Stm32Dmamux.id_mask set up from the bindings
+stm32_dmamux.c Stm32Dmamux.passed derived by loaded from the selected request levels
+stm32_dmamux.c Stm32Dmamux.masters[].ops link looked up on demand
+stm32_dmamux.c Stm32Dmamux.masters[].instance link looked up on demand
+stm32_dmamux.c Stm32Dmamux.masters[].count cached dma-requests from the device tree
+stm32_dmamux.c Stm32Dmamux.master_count cached number of masters found
+stm32_dmamux.c Stm32Dmamux.masters_complete cached coverage of the channels
+stm32_gpio.c Stm32GpioInstance.gpio.target_ops link made by create or connect
+stm32_gpio.c Stm32GpioInstance.gpio.target link made by create or connect
+stm32_gpio.c Stm32GpioInstance.gpio.node link made by create or connect
+stm32_gpio.c Stm32GpioInstance.gpio.lines[].value link made by create or connect
+stm32_gpio.c Stm32GpioInstance.gpio.resources link made by create or connect
+stm32_gpio.c Stm32GpioInstance.gpio.resource_context link made by create or connect
+stm32_gpio.c Stm32GpioInstance.inputs[].gpio link made by create or connect
+stm32_gpio.c Stm32GpioInstance.gpio.base set up from reg
+stm32_gpio.c Stm32GpioInstance.inputs[].pin set up from the pin number
+stm32_exti.c Stm32Exti.target_ops link made by create or connect
+stm32_exti.c Stm32Exti.target link made by create or connect
+stm32_exti.c Stm32Exti.fabric link made by create or connect
+stm32_exti.c Stm32Exti.irqs[].value link made by create or connect
+stm32_exti.c Stm32Exti.inputs[].exti link made by create or connect
+stm32_exti.c Stm32Exti.inputs[].port set up from the port and pin
+stm32_exti.c Stm32Exti.inputs[].pin set up from the port and pin
+stm32_exti.c Stm32Exti.exti_base set up from reg
+stm32_exti.c Stm32Exti.exticr_base set up from reg
+stm32_exti.c Stm32Exti.gpio_base set up from reg
+stm32_exti.c Stm32Exti.imr set up from reg
+stm32_exti.c Stm32Exti.emr set up from reg
+stm32_exti.c Stm32Exti.rtsr set up from reg
+stm32_exti.c Stm32Exti.ftsr set up from reg
+stm32_exti.c Stm32Exti.swier set up from reg
+stm32_exti.c Stm32Exti.pr set up from reg
+stm32_exti.c Stm32Exti.mask_bits set up from reg
+stm32_exti.c Stm32Exti.imr_reset set up from reg
+stm32_exti.c Stm32Exti.asserted derived by loaded from PR and IMR
+stm32_exti.c Stm32Exti.node link made by create or connect
+stm32_exti.c Stm32Exti.resources link made by create or connect
+stm32_exti.c Stm32Exti.context link made by create or connect
+stm32_exti.c Stm32ExtiFabric.owner link between the parts that share the words
+stm32_exti.c Stm32ExtiFabric.references link between the parts that share the words
+stm32_exti.c Stm32ExtiFabric.next link between the parts that share the words
+stm32_exti.c Stm32ExtiFabric.exticr_base set up from reg
+stm32_exti.c Stm32Syscfg.base set up from reg
+stm32_exti.c Stm32Syscfg.fabric link made by create
+stm32_fdcan.c Fdcan.target_ops link made by create
+stm32_fdcan.c Fdcan.target link made by create
+stm32_fdcan.c Fdcan.resources link made by connect
+stm32_fdcan.c Fdcan.context link made by connect
+stm32_fdcan.c Fdcan.rate.hz set up from the target at create
+stm32_fdcan.c Fdcan.kernel_hz set up from the fixed clock at connect
+stm32_fdcan.c Fdcan.path link to the node made by create
+stm32_fdcan.c Fdcan.base set up from reg
+stm32_fdcan.c Fdcan.ram set up from message-ram-reg, the memory saves its words
+stm32_fdcan.c Fdcan.irqs[].value link made by connect
+stm32_fdcan.c Fdcan.on_bus set up by bus_connect
+stm32_fdcan.c Fdcan.receive[].get saved by ring_fields as Ring.get
+stm32_fdcan.c Fdcan.receive[].put saved by ring_fields as Ring.put
+stm32_fdcan.c Fdcan.receive[].count saved by ring_fields as Ring.count
+stm32_fdcan.c Fdcan.events.get saved by ring_fields as Ring.get
+stm32_fdcan.c Fdcan.events.put saved by ring_fields as Ring.put
+stm32_fdcan.c Fdcan.events.count saved by ring_fields as Ring.count
+# Fdcan.transmit saves booked for every slot. Only pending, booked or on-line slots need the other members.
+# Stm32I2c.regs[6] saves NACKF, STOPF, RXNE and TCR in flags. TXE is set by reset.
+# BUSY and DIR follow the link. TXIS and TC follow its direction, remaining and TCR.
+# regs[7] and regs[10] stay zero after reset. regs[9] is the saved rx byte with zero upper bits.
+# Without a link remaining is zero. Only chips without write_byte collect a pending prefix.
+stm32_i2c.c Stm32I2c.target_ops link made by create
+stm32_i2c.c Stm32I2c.target link made by create
+stm32_i2c.c Stm32I2c.resources link made by connect
+stm32_i2c.c Stm32I2c.resource_context link made by connect
+stm32_i2c.c Stm32I2c.base set up from reg
+stm32_i2c.c Stm32I2c.irq_event.value link made by connect
+stm32_i2c.c Stm32I2c.irq_error.value link made by connect
+stm32_i2c.c Stm32I2c.active derived from the presence of a slot
+stm32_i2c.c Stm32I2c.reading derived from the slot and its direction
+stm32_i2c.c Stm32I2c.chip link made on load from the saved slot
+stm32_i2c.c Stm32I2c.chip_count set up by connect from the attached chips
+stm32_i2c.c Stm32I2c.chips[].address set up by connect from the child address
+stm32_i2c.c Stm32I2c.chips[].ops link made by connect
+stm32_i2c.c Stm32I2c.chips[].instance link made by connect
+stm32_i2c.c Stm32I2c.chips[].channel link made by connect, opened only for the saved slot
+stm32_i2c.c Stm32I2c.chips[].protocol link made by connect, addressed with the saved direction only for the saved slot
+stm32_i2c.c Stm32I2c.chips[].reading derived from the selected slot, direction and absence of a start hook
+stm32_i2c.c Stm32I2c.chips[].failed written only, never read
+stm32_iwdg.c Iwdg.target_ops link made by create
+stm32_iwdg.c Iwdg.target link made by create
+stm32_iwdg.c Iwdg.resources link made by connect
+stm32_iwdg.c Iwdg.resource_context link made by connect
+stm32_iwdg.c Iwdg.reg_base set up from reg
+stm32_iwdg.c Iwdg.reg_size set up from reg
+stm32_iwdg.c Iwdg.rate.hz set up from the target at reset
+stm32_iwdg.c Iwdg.lsi_hz set up from clock-frequency or the default
+stm32_iwdg.c Iwdg.can_reset derived at create from DEVICE_CONFIG_IWDG_RESET and the target reset hook
+ist8310.c Ist8310.target_ops link made by create
+ist8310.c Ist8310.target link made by create
+ist8310.c Ist8310.node link made by create
+ist8310.c Ist8310.source.ops link made by connect
+ist8310.c Ist8310.source.instance link made by connect
+ist8310.c Ist8310.mount_rotation.body_to_sensor derived at create from athrill,mount-rotation
+# Ist8310.registers[0] is the fixed WAI value set by reset.
+ms5611.c Ms5611.target_ops link made by create
+ms5611.c Ms5611.target link made by create
+ms5611.c Ms5611.node link made by create
+ms5611.c Ms5611.source.ops link made by connect
+ms5611.c Ms5611.source.instance link made by connect
+ms5611.c Ms5611.prom derived at reset from fixed calibration and CRC
+ms5611.c Ms5611.out derived by loaded from command, adc and prom
+ms5611.c Ms5611.out_len derived by loaded from command
+ms5611.c Ms5611.d1 overwritten before use in each conversion
+ms5611.c Ms5611.noise set to true by reset
+# Ms5611.d2 is overwritten before use when has_d2 is false.
+fm25v02.c Fm25v02.fd not open with snapshots, the file is only read by create
+fm25v02.c Fm25v02.dirty_lo not used with snapshots, no file is written
+fm25v02.c Fm25v02.dirty_hi not used with snapshots, no file is written
+eeprom_24lc64.c Eeprom24lc64.target_ops link made by create
+eeprom_24lc64.c Eeprom24lc64.target link made by create
+eeprom_24lc64.c Eeprom24lc64.write_clocks derived at create from the target frequency
+eeprom_24lc64.c Eeprom24lc64.fd not open with snapshots, the file is only read by create
+# Eeprom24lc64.high is used only in ADDRESS_LOW, page only in PAGE_PENDING and write_started only while busy.
+stm32_adc.c Adc.node link made by create
+stm32_adc.c Adc.family set up from the matched compatible
+stm32_adc.c Adc.base set up from reg
+stm32_adc.c Adc.inputs[].kind set up from the channel properties
+stm32_adc.c Adc.inputs[].value set up from the channel properties
+stm32_adc.c Adc.battery.motor_state link made by connect
+stm32_adc.c Adc.battery.motor_instance link made by connect
+stm32_adc.c Adc.battery.bus_uv set up from athrill,bus-microvolt
+stm32_adc.c Adc.battery.current_ua set up from athrill,current-microamp
+stm32_adc.c Adc.reference_uv set up from athrill,adc-reference-microvolt or the default
+stm32_tim.c TimType.target_ops link made by create
+stm32_tim.c TimType.target link made by create
+stm32_tim.c TimType.node unused after create
+stm32_tim.c TimType.number set up from the timer table
+stm32_tim.c TimType.base set up from reg
+stm32_tim.c TimType.kind set up from the timer table
+stm32_tim.c TimType.bits set up from the timer table
+stm32_tim.c TimType.channels set up from the timer table
+stm32_tim.c TimType.divider set up from the timer table
+stm32_tim.c TimType.irq_update unused table entry
+stm32_tim.c TimType.irq_cc unused table entry
+stm32_tim.c TimType.irq_trg_com unused table entry
+stm32_tim.c TimType.irq_brk unused table entry
+stm32_tim.c TimType.up_raise clear between calls after flush_dma
+stm32_tim.c TimType.up_level derived by loaded from burst_left
+stm32_tim.c TimType.watch_callback[].enabled callback link made by timer_pwm_watch, sample supplied at notification
+stm32_tim.c TimType.watch_callback[].high_clocks callback link made by timer_pwm_watch, sample supplied at notification
+stm32_tim.c TimType.watch_callback[].period_clocks callback link made by timer_pwm_watch, sample supplied at notification
+stm32_tim.c TimType.watch_listener link made by timer_pwm_watch
+stm32_tim.c TimType.watched derived by timer_pwm_watch from the connected callbacks
+stm32_tim.c TimType.updates only its change within one advance step is used
+stm32_tim.c TimType.irq_update_line.value link made by connect
+stm32_tim.c TimType.irq_cc_line.value link made by connect
+stm32_tim.c TimType.irq_trg_com_line.value link made by connect
+stm32_tim.c TimType.irq_brk_line.value link made by connect
+stm32_tim.c TimType.resources link made by connect
+stm32_tim.c TimType.resource_context link made by connect
+stm32_uart.c Uart.target_ops link made by create
+stm32_uart.c Uart.target link made by create
+stm32_uart.c Uart.number set up from the base
+stm32_uart.c Uart.base set up from reg
+stm32_uart.c Uart.divider set up from the base and family
+stm32_uart.c Uart.h7 set up from the node
+stm32_uart.c Uart.irq.value link made by connect
+stm32_uart.c Uart.tdr derived by loaded from tdr_full and the last TDR write
+stm32_uart.c Uart.tx_instant set up from the console settings
+stm32_uart.c Uart.rdr saved in the byte UartLatches.front
+stm32_uart.c Uart.now set by the next advance before use
+stm32_uart.c Uart.input_head derived by loaded from the queue order starting at slot zero
+stm32_uart.c Uart.chip_ops link made by connect
+stm32_uart.c Uart.chip link made by connect
+stm32_uart.c Uart.links link made by create
+stm32_uart.c Uart.link.kind outside host link settings read by connect
+stm32_uart.c Uart.link.tcp_port outside host link settings read by connect
+stm32_uart.c Uart.link.udp_listen_port outside host link settings read by connect
+stm32_uart.c Uart.link.udp_destination_count outside host link settings read by connect
+stm32_uart.c Uart.link.udp_destinations[].address outside host link settings read by connect
+stm32_uart.c Uart.link.udp_destinations[].port outside host link settings read by connect
+stm32_uart.c Uart.tcp outside host link made by connect or loaded
+stm32_uart.c Uart.udp outside host link made by connect or loaded
+stm32_uart.c Uart.udp_quiet_min derived by reset from the CPU frequency
+stm32_uart.c Uart.channel made by channel_connect with one slot per direction
+stm32_uart.c Uart.protocol made by channel_connect for the current frame time
+stm32_uart.c Uart.console set up from the console settings
+stm32_uart.c Uart.console_read link made by reset
+stm32_uart.c Uart.rx_file outside input file opened by reset, its position saved as UartLatches.position
+stm32_uart.c Uart.tx_file outside output file opened by reset, or by loaded
+stm32_uart.c Uart.tx_path outside name from the console settings
+stm32_uart.c Uart.rx_file_start derived by reset from the console delay and CPU frequency
+stm32_uart.c Uart.tx_dma_enabled set up from the host settings
+stm32_uart.c Uart.resources link made by connect
+stm32_uart.c Uart.context link made by connect
+stm32_uart.c Uart.rx_request derived by loaded from the DMA callback, DMAR and RXNE
+stm32_uart.c Uart.tx_request derived by loaded from TE, DMAT and TDR
+stm32_uart.c Uart.advancing clear between calls
+stm32_uart.c Uart.peer_line set up from the node
+stm32_uart.c Uart.peer_baud set up from the node
+stm32_uart.c Uart.peer_data_bits set up from the node
+stm32_uart.c Uart.peer_parity set up from the node
+stm32_uart.c Uart.peer_stop_bits set up from the node
+stm32_uart.c Uart.peer_inverted set up from the node
+stm32_uart.c Uart.on_bus set up by connect
+stm32_uart.c Uart.bus_receiving derived by loaded from the bus connection, UE and RE
+stm32_sdmmc.c Sdmmc.base set up from reg
+stm32_sdmmc.c Sdmmc.h7 set up from the node marker
+stm32_sdmmc.c Sdmmc.h7_half allocated at create for H7 only
+stm32_sdmmc.c Sdmmc.d0.value link made by connect
+stm32_sdmmc.c Sdmmc.has_d0 set up by connect from the GPIO property
+stm32_sdmmc.c Sdmmc.f7.host.target_ops link made by create
+stm32_sdmmc.c Sdmmc.f7.host.target link made by create
+stm32_sdmmc.c Sdmmc.f7.host.irq.value link made by connect
+stm32_sdmmc.c Sdmmc.f7.rate.hz set up from the target at reset
+stm32_sdmmc.c Sdmmc.f7.now derived from the next access or tick time after reset
+stm32_sdmmc.c Sdmmc.f7.protocol link made at reset, permission saved by athrill_sd_protocol_state
+stm32_sdmmc.c Sdmmc.f7.fifo allocated on load from presence and size, live bytes saved by fifo_fields
+stm32_sdmmc.c Sdmmc.f7.fifo_len derived from the saved length of the unread run
+stm32_sdmmc.c Sdmmc.f7.fifo_pos derived from the unread run starting at zero
+stm32_sdmmc.c Sdmmc.f7.asserted derived by loaded from STA and MASK
+stm32_sdmmc.c Sdmmc.f7.resources link made by connect
+stm32_sdmmc.c Sdmmc.f7.context link made by connect
+stm32_sdmmc.c Sdmmc.f7.rx_request derived by loaded from the DMA callback, DMAEN and the receive FIFO
+stm32_sdmmc.c H7Sdmmc.host.target_ops link made by create
+stm32_sdmmc.c H7Sdmmc.host.target link made by create
+stm32_sdmmc.c H7Sdmmc.host.irq.value link made by connect
+stm32_sdmmc.c H7Sdmmc.rate.hz set up from the target at reset
+stm32_sdmmc.c H7Sdmmc.now derived from the next access or tick time after reset
+stm32_sdmmc.c H7Sdmmc.protocol link made at reset, permission saved by athrill_sd_protocol_state
+stm32_sdmmc.c H7Sdmmc.asserted bit 12 saved as seen, remaining bits derived by loaded from STA and MASK
+stm32_spi.c AthrillChannel.config.burst set up by chip attachment
+stm32_spi.c AthrillChannel.config.capacity set up by chip attachment
+stm32_spi.c AthrillChannel.config.directions set up by chip attachment
+stm32_spi.c AthrillChannel.config.memory_width set up by chip attachment
+stm32_spi.c AthrillChannel.config.notifications set up by chip attachment
+stm32_spi.c AthrillChannel.config.notify link made at start
+stm32_spi.c AthrillChannel.config.notify_context link made at start
+stm32_spi.c AthrillChannel.config.peripheral_width set up by chip attachment
+stm32_spi.c AthrillChannel.config.protocol_context link made at start
+stm32_spi.c AthrillChannel.config.protocol_ops link made at start
+stm32_spi.c AthrillChannel.config.selection.kind set up by chip attachment
+stm32_spi.c AthrillChannel.config.selection.value set up by chip attachment
+stm32_spi.c AthrillChannel.config.threshold set up by chip attachment
+stm32_spi.c AthrillChannel.fifo[].head derived from live item order
+stm32_spi.c AthrillChannel.fifo[].ready derived from fill and threshold by loaded
+stm32_spi.c AthrillSpiProtocol.channel link made at start
+stm32_spi.c AthrillSpiProtocol.child_context link made at start
+stm32_spi.c AthrillSpiProtocol.child_ops link made at start
+stm32_spi.c SpiBus.chips[].bus link made at start
+stm32_spi.c SpiBus.chips[].channel link made at start
+stm32_spi.c SpiBus.chips[].chip_select set up from the device tree
+stm32_spi.c SpiBus.chips[].gpio_select set up from the device tree
+stm32_spi.c SpiBus.chips[].instance link made at start
+stm32_spi.c SpiBus.chips[].line.value link made at start
+stm32_spi.c SpiBus.chips[].ops link made at start
+stm32_spi.c SpiBus.chips[].protocol link made at start
+stm32_spi.c SpiBus.target link made at start
+stm32_spi.c SpiBus.target_ops link made at start
+stm32_spi.c SpiType.bus.chip_count saved by spi_bus_state as SpiBus.chip_count
+stm32_spi.c SpiType.bus.chips[].bus checked under SpiBus.chips[].bus
+stm32_spi.c SpiType.bus.chips[].channel checked under SpiBus.chips[].channel
+stm32_spi.c SpiType.bus.chips[].chip_select checked under SpiBus.chips[].chip_select
+stm32_spi.c SpiType.bus.chips[].gpio_select checked under SpiBus.chips[].gpio_select
+stm32_spi.c SpiType.bus.chips[].instance checked under SpiBus.chips[].instance
+stm32_spi.c SpiType.bus.chips[].line.value checked under SpiBus.chips[].line.value
+stm32_spi.c SpiType.bus.chips[].ops checked under SpiBus.chips[].ops
+stm32_spi.c SpiType.bus.chips[].protocol checked under SpiBus.chips[].protocol
+stm32_spi.c SpiType.bus.chips[].selected saved by spi_bus_state as SpiBus.chips[].selected
+stm32_spi.c SpiType.bus.target checked under SpiBus.target
+stm32_spi.c SpiType.bus.target_ops checked under SpiBus.target_ops
+stm32_spi.c SpiType.base set up from reg
+stm32_spi.c SpiType.irq.value link made by connect
+stm32_spi.c SpiType.resources link made by connect
+stm32_spi.c SpiType.context link made by connect
+stm32_spi.c SpiType.rx_head derived by loaded from the FIFO order starting at slot zero
+stm32_spi.c SpiType.rx_request derived by loaded from the connected resources, RXDMAEN and RXNE
+stm32h7_spi.c AthrillChannel.config.burst set up by chip attachment
+stm32h7_spi.c AthrillChannel.config.capacity set up by chip attachment
+stm32h7_spi.c AthrillChannel.config.directions set up by chip attachment
+stm32h7_spi.c AthrillChannel.config.memory_width set up by chip attachment
+stm32h7_spi.c AthrillChannel.config.notifications set up by chip attachment
+stm32h7_spi.c AthrillChannel.config.notify link made at start
+stm32h7_spi.c AthrillChannel.config.notify_context link made at start
+stm32h7_spi.c AthrillChannel.config.peripheral_width set up by chip attachment
+stm32h7_spi.c AthrillChannel.config.protocol_context link made at start
+stm32h7_spi.c AthrillChannel.config.protocol_ops link made at start
+stm32h7_spi.c AthrillChannel.config.selection.kind set up by chip attachment
+stm32h7_spi.c AthrillChannel.config.selection.value set up by chip attachment
+stm32h7_spi.c AthrillChannel.config.threshold set up by chip attachment
+stm32h7_spi.c AthrillChannel.fifo[].head derived from live item order
+stm32h7_spi.c AthrillChannel.fifo[].ready derived from fill and threshold by loaded
+stm32h7_spi.c AthrillSpiProtocol.channel link made at start
+stm32h7_spi.c AthrillSpiProtocol.child_context link made at start
+stm32h7_spi.c AthrillSpiProtocol.child_ops link made at start
+stm32h7_spi.c SpiBus.chips[].bus link made at start
+stm32h7_spi.c SpiBus.chips[].channel link made at start
+stm32h7_spi.c SpiBus.chips[].chip_select set up from the device tree
+stm32h7_spi.c SpiBus.chips[].gpio_select set up from the device tree
+stm32h7_spi.c SpiBus.chips[].instance link made at start
+stm32h7_spi.c SpiBus.chips[].line.value link made at start
+stm32h7_spi.c SpiBus.chips[].ops link made at start
+stm32h7_spi.c SpiBus.chips[].protocol link made at start
+stm32h7_spi.c SpiBus.target link made at start
+stm32h7_spi.c SpiBus.target_ops link made at start
+stm32h7_spi.c H7SpiType.bus.chip_count saved by spi_bus_state as SpiBus.chip_count
+stm32h7_spi.c H7SpiType.bus.chips[].bus checked under SpiBus.chips[].bus
+stm32h7_spi.c H7SpiType.bus.chips[].channel checked under SpiBus.chips[].channel
+stm32h7_spi.c H7SpiType.bus.chips[].chip_select checked under SpiBus.chips[].chip_select
+stm32h7_spi.c H7SpiType.bus.chips[].gpio_select checked under SpiBus.chips[].gpio_select
+stm32h7_spi.c H7SpiType.bus.chips[].instance checked under SpiBus.chips[].instance
+stm32h7_spi.c H7SpiType.bus.chips[].line.value checked under SpiBus.chips[].line.value
+stm32h7_spi.c H7SpiType.bus.chips[].ops checked under SpiBus.chips[].ops
+stm32h7_spi.c H7SpiType.bus.chips[].protocol checked under SpiBus.chips[].protocol
+stm32h7_spi.c H7SpiType.bus.chips[].selected saved by spi_bus_state as SpiBus.chips[].selected
+stm32h7_spi.c H7SpiType.bus.target checked under SpiBus.target
+stm32h7_spi.c H7SpiType.bus.target_ops checked under SpiBus.target_ops
+stm32h7_spi.c H7SpiType.base set up from reg
+stm32h7_spi.c H7SpiType.irq.value link made by connect
+stm32h7_spi.c H7SpiType.resources link made by connect
+stm32h7_spi.c H7SpiType.context link made by connect
+stm32h7_spi.c H7SpiType.head derived by loaded from the FIFO order starting at slot zero
+stm32h7_spi.c H7SpiType.rx_request derived by loaded from the connected resources, RXDMAEN and RXP
+stm32h7_spi.c H7SpiType.fifo_bytes set up from the base and FIFO settings
+stm32h7_spi.c H7SpiType.irq_level derived by loaded from EOTIE, EOT, SUSP and TXC
 # The sensor device shares the same base fields in all builds.
+ublox_m8.c UbloxM8.target_ops link made by create
+ublox_m8.c UbloxM8.target link made by create
+ublox_m8.c UbloxM8.node link made by create
+ublox_m8.c UbloxM8.node_description link made by create
+ublox_m8.c UbloxM8.source.ops link made by connect
+ublox_m8.c UbloxM8.source.instance link made by connect
+ublox_m8.c UbloxM8.resources link made by connect
+ublox_m8.c UbloxM8.resource_context link made by connect
+ublox_m8.c UbloxM8.rate.hz set up from the target clock
+bench_sensor.c BenchSensor.target_ops link made by create
+bench_sensor.c BenchSensor.target link made by create
+bench_sensor.c BenchSensor.rate.hz set up by reset from the clock and bench setting
+bench_sensor.c BenchSensor.bench set up by reset from the clock and bench setting
+pwm_actuator.c PwmActuator.target_ops unused after create
+pwm_actuator.c PwmActuator.target unused after create
+pwm_actuator.c PwmActuator.node link made by create
+pwm_actuator.c PwmActuator.sink.ops link made by connect
+pwm_actuator.c PwmActuator.sink.instance link made by connect
+pwm_actuator.c PwmActuator.outputs[].ops link made by connect
+pwm_actuator.c PwmActuator.outputs[].instance link made by connect
+pwm_actuator.c PwmActuator.outputs[].channel set up from pwms
+pwm_actuator.c PwmActuator.output_count set up from pwms
+pwm_actuator.c PwmActuator.rate.hz set up from the target clock
+pwm_actuator.c PwmActuator.trace_path set up from the host setting on restore
+pwm_actuator.c PwmActuator.trace outside begins anew by loaded
+dshot_esc.c DshotEsc.target_ops unused after create
+dshot_esc.c DshotEsc.target unused after create
+dshot_esc.c DshotEsc.node link made by create
+dshot_esc.c DshotEsc.sink.ops link made by connect
+dshot_esc.c DshotEsc.sink.instance link made by connect
+dshot_esc.c DshotEsc.fault link made by connect
+dshot_esc.c DshotEsc.fault_instance link made by connect
+dshot_esc.c DshotEsc.resources link made by connect
+dshot_esc.c DshotEsc.resource_context link made by connect
+dshot_esc.c DshotEsc.motor_state link made by connect
+dshot_esc.c DshotEsc.motor_state_instance link made by connect
+dshot_esc.c DshotEsc.motors[].esc set up by connect from the owner and motor order
+dshot_esc.c DshotEsc.motors[].index set up by connect from the owner and motor order
+dshot_esc.c DshotEsc.motors[].channel.ops link made by connect
+dshot_esc.c DshotEsc.motors[].channel.instance link made by connect
+dshot_esc.c DshotEsc.motors[].channel.channel set up from pwms
+dshot_esc.c DshotEsc.motor_count set up from pwms
+dshot_esc.c DshotEsc.rate.hz set up from the target clock
+dshot_esc.c DshotEsc.timeout_clocks set up from the clock and configuration
+dshot_esc.c DshotEsc.full_erpm set up from the clock and configuration
+dshot_esc.c DshotEsc.full_current_a set up from the clock and configuration
+dshot_esc.c DshotEsc.voltage_v set up from the clock and configuration
+dshot_esc.c DshotEsc.temperature_c set up from the clock and configuration
+dshot_esc.c DshotEsc.pole_pairs set up from the clock and configuration
+dshot_esc.c DshotEsc.trace_path set up from the host setting on restore
+dshot_esc.c DshotEsc.trace outside begins anew by loaded
+dshot_esc.c DshotEsc.commands derived from each motor command on load
+dshot_esc.c DshotEsc.motors[].running derived from positive command on load
+dshot_esc.c DshotEsc.motors[].consumption_time derived from last_valid on load
+dshot_esc.c DshotEsc.motors[].frames_valid counters never read
+dshot_esc.c DshotEsc.motors[].frames_invalid counters never read
+dshot_esc.c DshotEsc.motors[].frames_dropped counters never read
 hako_sensor_device_model.c HakoSensorModel.next link in the list of devices
 hako_sensor_device_model.c HakoSensorModel.target_ops link made by create
 hako_sensor_device_model.c HakoSensorModel.target link made by create
@@ -849,6 +1391,8 @@ hako_sensor_device_link_inproc.cpp InProcessLink.configured_step_usec set up fro
 hako_sensor_device_link_inproc.cpp InProcessLink.physics_step_usec saved as physics_step_usec
 hako_sensor_device_link_inproc.cpp InProcessLink.sensor_period_usec saved as sensor_period_usec
 hako_sensor_device_link_inproc.cpp InProcessLink.worker_enabled saved as worker_enabled
+hako_sensor_device_link_inproc.cpp InProcessLink.wind_list saved as input_list.entries until round_usec
+hako_sensor_device_link_inproc.cpp InProcessLink.wind set up from HAKO_AIRCRAFT_WIND
 hako_sensor_device_link_inproc.cpp InProcessLink.finished outside an ended aircraft prevents a save
 hako_sensor_device_link_inproc.cpp InProcessLink.failure outside a failed step prevents a save
 hako_sensor_device_link_inproc.cpp InProcessLink.spin_ready derived from worker_sample_ready

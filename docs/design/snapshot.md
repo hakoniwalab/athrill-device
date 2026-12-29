@@ -1,7 +1,8 @@
 # Saving and restoring a device model
 
-Status: works for the EV3 board (`lego-ev3`) only. On other boards a save is refused, and names the part that cannot be
-saved. **The form of the saved files may still change**, and a file of an older form is refused. Issue: hakoniwalab/athrill-device#271.
+Status: works for the EV3 board (`lego-ev3`), Pixhawk 4 and Pixhawk 6C. A board with a model that cannot be saved yet
+is refused, with the name of the part. **The form of the saved files may still change**, and a file of an older form is
+refused. Issue: hakoniwalab/athrill-device#271.
 
 | To know | Read |
 |---|---|
@@ -176,6 +177,9 @@ it. On a restore these entries have to be the same, and later ones can differ. A
 would be made too late, so it is refused. After loading, a part whose list can have more entries than before asks for a
 tick, as the promise of when it has something to do is older than the list.
 
+An input file is alike: the STM32's console UART saves how far it has read `DEVICE_CONFIG_STM32_UART_RX_FILE` and a hash of
+that part. On a restore the file has to begin with it. What follows is free, and is read from the restore on.
+
 ## Forgotten members
 
 A forgotten member is the likely mistake, and a run can look right for long with one.
@@ -224,7 +228,7 @@ The whole-machine tests are in toppers/athrill.
 
 ## Boards
 
-Only the first is done. The others are the plan.
+The first is done. Of the second, `pixhawk4` and `pixhawk6c` can be saved. The third is the plan.
 
 | Order | Board | Adds |
 |---|---|---|

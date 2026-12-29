@@ -106,6 +106,7 @@
 #define RX_FIFO_SIZE	16U
 /* At the end of the input file, appended data is looked for this often (CPU clocks). */
 #define RX_FILE_POLL_CLOCKS	1000000U
+#define RX_FILE_KEY		"DEVICE_CONFIG_STM32_UART_RX_FILE"
 
 
 typedef struct Uart Uart;
@@ -142,6 +143,7 @@ struct Uart {
 	const AthrillDeviceUartPeripheralOps *chip_ops;
 	void *chip;
 	AthrillDeviceUartLinks *links;
+	Stm32UartLink link;
 	UartTcp *tcp;
 	UartUdp *udp;
 	uint64 udp_quiet_min;	/* 1 ms of guest time */
@@ -152,6 +154,7 @@ struct Uart {
 	std_bool (*console_read)(void *target, uint32 channel, uint64 since, uint8 *data);
 	FILE *rx_file;
 	FILE *tx_file;
+	const char *tx_path;
 	uint64 rx_file_poll;	/* next poll after EOF, or zero if the file is ready to read */
 	uint64 rx_file_start;
 	std_bool tx_dma_enabled;
@@ -503,12 +506,16 @@ static std_bool next_input(Uart *u, uint8 *data)
 	return FALSE;
 }
 
+static std_bool wants_byte(const Uart *u)
+{
+	return u->tx_dma_enabled && enabled(u, CR1_TE) && (reg(u, USART_CR3) & CR3_DMAT) != 0U && !u->tdr_full;
+}
+
 /* The DMA requests follow DMAT/TE/TXE and DMAR/RXNE; the DMA is told each
  * change (it may move a character at once, and so come back here). */
 static void update_requests(Uart *u)
 {
 	std_bool rx = u->rxne && ((reg(u, USART_CR3) & CR3_DMAR) != 0U);
-	std_bool tx;
 
 	if (u->resources == NULL || u->resources->dma_request == NULL) {
 		return;
@@ -518,8 +525,7 @@ static void update_requests(Uart *u)
 		(void)u->resources->dma_request(u->context, "rx", rx);
 	}
 	/* Not before: the DMA may have written TDR within the request above. */
-	tx = u->tx_dma_enabled && enabled(u, CR1_TE) &&
-		((reg(u, USART_CR3) & CR3_DMAT) != 0U) && !u->tdr_full;
+	std_bool tx = wants_byte(u);
 	if (tx != u->tx_request) {
 		u->tx_request = tx;
 		(void)u->resources->dma_request(u->context, "tx", tx);
@@ -985,15 +991,39 @@ static sint32 connect_bus(Uart *u, const AthrillDeviceConnectArgs *args)
 	return args->resources->bus_connect(args->context, ATHRILL_DEVICE_BUS_SERIAL, &bus_listener, u);
 }
 
+static std_bool is_restoring(const Uart *u)
+{
+	const AthrillDeviceTargetOps *ops = u->target_ops;
+
+	return ops->abi_minor >= 36U && ops->struct_size >= sizeof(*ops) && ops->restoring != NULL && ops->restoring(u->target);
+}
+
+static void open_link(Uart *u)
+{
+	if (u->link.kind == STM32_UART_LINK_TCP) {
+		UartTcp *existing = u->links != NULL ? u->links->tcp[u->number - 1U] : u->tcp;
+		u->tcp = stm32_uart_tcp_open(existing, u->number, u->link.tcp_port);
+		if (u->links != NULL && u->tcp != NULL) {
+			u->links->tcp[u->number - 1U] = u->tcp;
+		}
+	}
+	else if (u->link.kind == STM32_UART_LINK_UDP) {
+		UartUdp *existing = u->links != NULL ? u->links->udp[u->number - 1U] : u->udp;
+		u->udp = stm32_uart_udp_open(existing, u->number, &u->link);
+		if (u->links != NULL && u->udp != NULL) {
+			u->links->udp[u->number - 1U] = u->udp;
+		}
+	}
+}
+
 static sint32 uart_connect(void *instance, const AthrillDeviceConnectArgs *args)
 {
 	Uart *u = instance;
-	Stm32UartLink link;
 
-	if (uart_read_link(u, &link) != 0) {
+	if (uart_read_link(u, &u->link) != 0) {
 		return -1;
 	}
-	if (link.kind != STM32_UART_LINK_NONE && stm32_uart_link_apply_index(&link,
+	if (u->link.kind != STM32_UART_LINK_NONE && stm32_uart_link_apply_index(&u->link,
 		host_number(u, ATHRILL_DEVICE_MACHINE_INDEX_HOST_VALUE, 0U)) != 0) {
 		fprintf(stderr, "UART%u: local port plus machine index exceeds 65535\n", u->number);
 		return -1;
@@ -1015,7 +1045,7 @@ static sint32 uart_connect(void *instance, const AthrillDeviceConnectArgs *args)
 	case 0:
 		break;
 	case 1:
-		if (u->chip_ops != NULL || link.kind != STM32_UART_LINK_NONE) {
+		if (u->chip_ops != NULL || u->link.kind != STM32_UART_LINK_NONE) {
 			fprintf(stderr, "ERROR: USART%u: athrill,bus, a chip as its child and a host link exclude each other\n",
 				u->number);
 			return -1;
@@ -1026,27 +1056,28 @@ static sint32 uart_connect(void *instance, const AthrillDeviceConnectArgs *args)
 		return -1;
 	}
 	/* a host link replaces the chip, as the target attached it after the board */
-	if (link.kind == STM32_UART_LINK_TCP) {
-		UartTcp *existing = u->links != NULL ? u->links->tcp[u->number - 1U] : u->tcp;
-		u->tcp = stm32_uart_tcp_open(existing, u->number, link.tcp_port);
-		if (u->links != NULL && u->tcp != NULL) {
-			u->links->tcp[u->number - 1U] = u->tcp;
-		}
-	}
-	else if (link.kind == STM32_UART_LINK_UDP) {
-		UartUdp *existing = u->links != NULL ? u->links->udp[u->number - 1U] : u->udp;
-		u->udp = stm32_uart_udp_open(existing, u->number, &link);
-		if (u->links != NULL && u->udp != NULL) {
-			u->links->udp[u->number - 1U] = u->udp;
-		}
+	if (!is_restoring(u)) {
+		open_link(u);
 	}
 	return 0;
+}
+
+static void open_output(Uart *u)
+{
+	if (u->tx_path == NULL || u->tx_file != NULL) {
+		return;
+	}
+	u->tx_file = fopen(u->tx_path, "wb");
+	if (u->tx_file == NULL) {
+		printf("WARNING: can not open UART output file %s\n", u->tx_path);
+	}
 }
 
 static sint32 uart_reset(void *instance)
 {
 	Uart *u = instance;
-	const char *rx_path, *tx_path;
+	const AthrillDeviceTargetOps *ops = u->target_ops;
+	const char *rx_path;
 	uint32 console = host_number(u, "DEVICE_CONFIG_STM32_CONSOLE_UART", 3U);
 	uint32 rx_delay_ms = host_number(u, "DEVICE_CONFIG_STM32_UART_RX_DELAY_MS", 0U);
 	AthrillClockRate rate = { 0U };
@@ -1085,6 +1116,7 @@ static sint32 uart_reset(void *instance)
 		(host_number(u, "DEVICE_CONFIG_STM32_UART_TX_INSTANT", 0U) != 0U);
 	u->rx_file_poll = 0U;
 	u->console_read = NULL;
+	u->tx_path = u->console ? host_text(u, "DEVICE_CONFIG_STM32_UART_TX_FILE") : NULL;
 	if (u->console) {
 		if (!u->on_bus && u->target_ops->abi_minor >= 25U &&
 		    u->target_ops->struct_size >= offsetof(AthrillDeviceTargetOps, console_read) + sizeof(u->console_read)) {
@@ -1097,19 +1129,15 @@ static sint32 uart_reset(void *instance)
 		u->rx_file_start = u->on_bus ? 0U :
 			athrill_clock_at_units_up(rate, rx_delay_ms, ATHRILL_MSEC_PER_SECOND);
 		u->rx_next = u->rx_file_start;
-		rx_path = host_text(u, "DEVICE_CONFIG_STM32_UART_RX_FILE");
-		tx_path = host_text(u, "DEVICE_CONFIG_STM32_UART_TX_FILE");
+		rx_path = host_text(u, RX_FILE_KEY);
 		if (rx_path != NULL && !u->on_bus) {
 			u->rx_file = fopen(rx_path, "rb");
 			if (u->rx_file == NULL) {
 				printf("WARNING: can not open UART input file %s\n", rx_path);
 			}
 		}
-		if (tx_path != NULL) {
-			u->tx_file = fopen(tx_path, "wb");
-			if (u->tx_file == NULL) {
-				printf("WARNING: can not open UART output file %s\n", tx_path);
-			}
+		if (!is_restoring(u)) {
+			open_output(u);
 		}
 	}
 	(void)channel_connect(u);
@@ -1208,9 +1236,114 @@ static sint32 uart_tick(void *instance, uint64 now, AthrillDeviceTickResult *res
 	return 0;
 }
 
+typedef struct {
+	uint8 last;
+	uint8 front;
+	uint64 position;	/* in the input file */
+	uint64 beginning;	/* the hash of what is before it */
+} UartLatches;
+
+/* FNV-1a of the input file until then. 0: the file is shorter. */
+static uint64 file_beginning(FILE *file, uint64 size)
+{
+	uint64 hash = 14695981039346656037ULL;
+	if (file == NULL) {
+		return size == 0U ? hash : 0U;
+	}
+	long position = ftell(file);
+	rewind(file);
+	for (uint64 i = 0U; i < size && hash != 0U; i++) {
+		int c = fgetc(file);
+		hash = c == EOF ? 0U : (hash ^ (uint8)c) * 1099511628211ULL;
+	}
+	(void)fseek(file, position, SEEK_SET);
+	return hash;
+}
+
+/* A new connection after a restore: bytes that wait for it are lost, as when the cable is pulled. */
+static void uart_ask(void *instance, const AthrillStateIo *io)
+{
+	Uart *u = instance;
+	char key[64];
+
+	if (u->tcp != NULL) {
+		(void)snprintf(key, sizeof(key), STM32_UART_TCP_PORT_KEY, u->number);
+		io->outside(io->context, "UART over TCP", key);
+	}
+	if (u->udp != NULL) {
+		(void)snprintf(key, sizeof(key), STM32_UART_UDP_PEER_KEY, u->number, 1U);
+		io->outside(io->context, "UART over UDP", key);
+	}
+}
+
+static void uart_fields(void *instance, const AthrillStateIo *io)
+{
+	Uart *u = instance;
+	Uart zero = {0};
+	UartLatches latches = {reg(u, USART_TDR), u->rdr, u->rx_file ? (uint64)ftell(u->rx_file) : 0U, 0U};
+	uint32 cr1 = ATHRILL_STATE_U32(io, u, regs[0], UINT32_MAX);
+	for (uint32 i = 1U; i <= USART_RTOR / 4U; i++) {
+		ATHRILL_STATE_U32(io, u, regs[i], UINT32_MAX);
+	}
+	ATHRILL_STATE_U8(io, &latches, last, UINT8_MAX);
+	ATHRILL_STATE_BOOL(io, u, tdr_full);
+	std_bool sending = ATHRILL_STATE_BOOL(io, u, sending);
+	Uart *frame = sending ? u : &zero;
+	ATHRILL_STATE_U64(io, frame, shift_end);
+	ATHRILL_STATE_BOOL(io, u, tc);
+	ATHRILL_STATE_BOOL(io, u, overrun);
+	ATHRILL_STATE_U8(io, &latches, front, UINT8_MAX);
+	ATHRILL_STATE_BOOL(io, u, rxne);
+	uint32 count = ATHRILL_STATE_U32(io, u, input_count, INPUT_QUEUE_SIZE);
+	uint32 head = io->mode == ATHRILL_STATE_LOAD ? 0U : u->input_head;
+	for (uint32 i = 0U; i < count; i++) {
+		ATHRILL_STATE_U8(io, u, input[(head + i) % INPUT_QUEUE_SIZE], UINT8_MAX);
+	}
+	ATHRILL_STATE_U64(io, u->on_bus ? &zero : u, rx_next);
+	ATHRILL_STATE_U64(io, u->console_read ? u : &zero, rx_terminal_next);
+	std_bool receiving = (cr1 & (CR1_UE | CR1_RE)) == (CR1_UE | CR1_RE);
+	ATHRILL_STATE_U64(io, u->console_read && receiving ? u : &zero, rx_start);
+	ATHRILL_STATE_U64(io, u->rx_file ? u : &zero, rx_file_poll);
+	uint64 position = ATHRILL_STATE_U64(io, &latches, position);
+	uint64 mine = file_beginning(u->rx_file, position);
+	latches.beginning = mine;
+	if (ATHRILL_STATE_U64(io, &latches, beginning) != mine) {
+		io->refuse(io->context, RX_FILE_KEY ": what was read of it has to be the same, the rest can differ");
+	}
+	ATHRILL_STATE_U32(io, u, asserted, UINT32_MAX);
+	ATHRILL_STATE_BOOL(io, u->on_bus ? u : &zero, bus_warned);
+	ATHRILL_STATE_BOOL(io, u->on_bus ? u : &zero, overrun_warned);
+	if (io->mode == ATHRILL_STATE_LOAD) {
+		u->regs[USART_TDR / 4U] = latches.last;
+		u->rdr = latches.front;
+		if (u->rx_file) {
+			(void)fseek(u->rx_file, (long)latches.position, SEEK_SET);
+		}
+	}
+}
+
+static void uart_loaded(void *instance)
+{
+	Uart *u = instance;
+	u->tdr = u->tdr_full ? (uint8)reg(u, USART_TDR) : 0U;
+	u->input_head = 0U;
+	u->rx_request = u->resources->dma_request && u->rxne && (reg(u, USART_CR3) & CR3_DMAR);
+	u->tx_request = u->resources->dma_request && wants_byte(u);
+	u->bus_receiving = u->on_bus && listening(u);
+	open_output(u);
+	open_link(u);
+	if (u->rx_file != NULL) {
+		request_tick(u);	/* there can be input that was not there when the last tick told its next one */
+	}
+}
+
+static const AthrillDeviceStateOps uart_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "st,stm32-usart", 1, uart_ask, uart_fields, uart_loaded, NULL
+};
+
 const AthrillDeviceModelOps athrill_device_stm32_uart_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "stm32-uart", "1", uart_validate,
 	uart_create, uart_destroy, &uart_mmio, NULL, NULL, NULL, uart_connect,
-	uart_reset, uart_tick
+	uart_reset, uart_tick, NULL, NULL, &uart_state
 };

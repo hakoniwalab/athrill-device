@@ -78,14 +78,89 @@ def check(program, config, old_library):
             print("missing hako_aircraft_service_state refused")
 
 
+def gps_velocity(line):
+    """North and east in cm/s."""
+    fields = line.split(b" gps ")[1].split()
+    return [(v & 0xffff ^ 0x8000) - 0x8000 for v in (int(f, 16) for f in fields[7:9])]
+
+
+def check_wind(program, config):
+    base = "300 6 0 0,700 0 -3 0.5"
+    others = ("300 6 0 0,700 0 3 0.5", "300 6 0 0", base + ",900 8 8 -1")
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        record = root / "record"
+        first, calm, windy = root / "first", root / "calm", root / "windy"
+        for form in FORMS:
+            run(program, config, form, record, "--save", f"0:{first}")
+
+            def fly(wind, *options, start=first, **more):
+                return run(program, config, form, record, "--restore", start, *(("--wind", wind) if wind else ()),
+                           *options, **more)
+
+            def rest(whole):
+                lines = whole.splitlines(keepends=True)
+                return b"".join(x for x in lines[:-1] if int(x.split()[0]) > 500000) + lines[-1]
+
+            still = fly(None, "--save", f"500000:{calm}")
+            blown = fly(base, "--save", f"500000:{windy}")
+            compare(fly(base), blown, f"{form} the same wind twice")
+            # The list is part of the state, zero wind is not another flight
+            compare(fly("300 0 0 0").splitlines()[:-1], still.splitlines()[:-1], f"{form} no wind and zero wind")
+            for a, b in zip(still.splitlines()[:-1], blown.splitlines()[:-1]):
+                time = int(a.split()[0])
+                if (a == b) != (time <= 300000) and time <= 320000:
+                    raise AssertionError(f"{form}: the wind does not begin at 300 ms: {a!r} {b!r}")
+            speed = []
+            for wind in ("300 6 0 0", "300 0 6 0"):
+                line = [x for x in fly(wind).splitlines() if b" gps " in x][-1]
+                speed.append(gps_velocity(line))
+            calm_speed = gps_velocity([x for x in still.splitlines() if b" gps " in x][-1])
+            for axis in (0, 1):
+                gain = [v - c for v, c in zip(speed[axis], calm_speed)]
+                if gain[axis] < 5 or abs(gain[1 - axis]) * 4 > gain[axis]:
+                    raise AssertionError(f"{form}: wind to {'NE'[axis]} changes the velocity by {gain} cm/s")
+            results = {rest(blown)}
+            for wind in others:
+                whole = fly(wind)
+                compare(fly(wind, start=windy), rest(whole), f"{form} {wind}")
+                results.add(rest(whole))
+            compare(fly(base, start=windy), rest(blown), f"{form} the saved wind")
+            if len(results) != 1 + len(others):
+                raise AssertionError(f"{form}: two winds give the same flight")
+            late = "700 5 0 0"
+            compare(fly(late, start=calm), rest(fly(late)), f"{form} wind after a calm save")
+            compare(fly(None, start=calm), rest(still), f"{form} calm")
+            for wind in (None, "300 5 0 0,700 0 -3 0.5", "100 1 0 0," + base):
+                fly(wind, start=windy, refusal=b"HAKO_AIRCRAFT_WIND: the entries until")
+            fly(base, start=calm, refusal=b"HAKO_AIRCRAFT_WIND: the entries until")
+            print(f"{config} {form}: wind passed", flush=True)
+        for wind in ("300", "300 1 2", "300 1 2 3 4", "300 1 2 nan", "300 1 2 1e999", "300 1 2 3,", ",300 1 2 3", "-1 1 2 3",
+                     "300 1 2 3,200 1 2 3", "300 1 2 3,300 1 2 3", "300  1 2 3", "300:1:2:3", "99999999999999999999 1 2 3"):
+            run(program, config, "worker", record, "--wind", wind, refusal=b"HAKO_AIRCRAFT_WIND: invalid entry")
+        plain = root / "drone_config_0.json"
+        source = config / plain.name if config.is_dir() else config
+        text = source.read_text(encoding="utf-8")
+        if '"enable_disturbance": true' not in text:
+            raise AssertionError("the aircraft has no disturbance to turn off")
+        plain.write_text(text.replace('"enable_disturbance": true', '"enable_disturbance": false'), encoding="utf-8")
+        for name in ("controller", "param"):
+            if (source.parent / name).exists():
+                os.symlink(source.parent / name, root / name)
+        run(program, plain, "worker", record, "--wind", base, refusal=b"enable_disturbance")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("program", type=Path)
     parser.add_argument("configs", nargs="+", type=Path)
     parser.add_argument("--old-library", type=Path)
+    parser.add_argument("--wind", action="store_true", help="also check HAKO_AIRCRAFT_WIND; the aircraft has to lift off")
     args = parser.parse_args()
     for config in args.configs:
         check(args.program.resolve(), config, args.old_library.resolve() if args.old_library else None)
+        if args.wind:
+            check_wind(args.program.resolve(), config)
 
 
 if __name__ == "__main__":

@@ -5,6 +5,7 @@
  */
 #include "models.h"
 
+#include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -59,7 +60,8 @@ static void save(Fm25v02 *chip)
 	}
 }
 
-static void open_image(Fm25v02 *chip, const char *path)
+/* With snapshots the file is only read: every byte is in the snapshot. */
+static void open_image(Fm25v02 *chip, const char *path, std_bool snapshots)
 {
 	memset(chip->data, 0, sizeof(chip->data));
 	chip->fd = -1;
@@ -68,13 +70,21 @@ static void open_image(Fm25v02 *chip, const char *path)
 	if (path == NULL) {
 		return;
 	}
-	chip->fd = open(path, O_RDWR | O_CREAT | O_BINARY, 0644);
+	chip->fd = snapshots ? open(path, O_RDONLY | O_BINARY) : open(path, O_RDWR | O_CREAT | O_BINARY, 0644);
 	if (chip->fd < 0) {
+		if (snapshots && errno == ENOENT) {
+			return;
+		}
 		printf("WARNING: can not open F-RAM file %s\n", path);
 		return;
 	}
 	if (pread(chip->fd, chip->data, FM25V02_SIZE, 0) < 0) {
 		printf("WARNING: can not read F-RAM file %s\n", path);
+	}
+	if (snapshots) {
+		(void)close(chip->fd);
+		chip->fd = -1;
+		return;
 	}
 	if (ftruncate(chip->fd, FM25V02_SIZE) != 0) {
 		printf("WARNING: can not size F-RAM file %s\n", path);
@@ -96,6 +106,7 @@ static sint32 validate(const AthrillDeviceNode *node, char *error,
 static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 {
 	Fm25v02 *chip = calloc(1U, sizeof(*chip));
+	const AthrillDeviceTargetOps *ops = args->target_ops;
 	const char *path = NULL;
 	if (chip == NULL) {
 		return -1;
@@ -104,7 +115,8 @@ static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 		(void)args->target_ops->host_value(args->target,
 			"DEVICE_CONFIG_STM32_FRAM_FILE", &path);
 	}
-	open_image(chip, path);
+	open_image(chip, path, ops->abi_minor >= 36U && ops->struct_size >= sizeof(*ops) &&
+		ops->changes_directory != NULL && ops->changes_directory(args->target) != NULL);
 	*instance = chip;
 	return 0;
 }
@@ -235,8 +247,23 @@ static const AthrillDeviceSpiPeripheralOps spi_ops = {
 	sizeof(AthrillDeviceSpiPeripheralOps), select_chip, exchange
 };
 
+static void fm25v02_fields(void *instance, const AthrillStateIo *io)
+{
+	Fm25v02 *chip = instance;
+
+	ATHRILL_STATE_BYTES(io, chip, data);
+	ATHRILL_STATE_U8(io, chip, status, UINT8_MAX);
+	ATHRILL_STATE_U8(io, chip, command, UINT8_MAX);
+	ATHRILL_STATE_U32(io, chip, count, UINT32_MAX);
+	ATHRILL_STATE_U32(io, chip, address, FM25V02_SIZE - 1U);
+}
+
+static const AthrillDeviceStateOps fm25v02_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "ramtron,fm25v02a", 1, NULL, fm25v02_fields, NULL, NULL
+};
+
 const AthrillDeviceModelOps athrill_device_fm25v02_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "fm25v02", "1", validate,
-	create, destroy, NULL, &spi_ops, NULL, NULL, NULL, reset, tick
+	create, destroy, NULL, &spi_ops, NULL, NULL, NULL, reset, tick, NULL, NULL, &fm25v02_state
 };

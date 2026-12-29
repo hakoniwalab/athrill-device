@@ -46,6 +46,15 @@ void athrill_i2c_protocol_destroy(AthrillI2cProtocol *protocol)
 	free(protocol);
 }
 
+void athrill_i2c_protocol_restore(AthrillI2cProtocol *protocol, std_bool read)
+{
+	const AthrillChannelConfig *config = athrill_channel_config(protocol->channel);
+	(void)athrill_channel_open(protocol->channel, &config->selection, 0U);
+	protocol->bus_open = TRUE;
+	protocol->addressed = TRUE;
+	protocol->reading = read;
+}
+
 /* [ADV-I2C-003] address only the matching child and return its ACK and direction */
 /* [ADV-I2C-006] preserve the open transaction across a repeated START */
 sint32 athrill_i2c_start(AthrillI2cProtocol *protocol, uint16 address,
