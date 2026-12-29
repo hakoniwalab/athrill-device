@@ -1340,7 +1340,7 @@ WHEN(stalled, f->d.phase == IDLE && f->left && !f->waiting)
 WHEN(reading, f->d.phase == PAYLOAD && !f->writing)
 WHEN(writing, f->d.phase == PAYLOAD && f->writing)
 WHEN(late_data, f->d.phase == PAYLOAD && running(f) && f->T > 0)
-WHEN(finite, f->left && f->r[NBLC] == 1)
+WHEN(last_block, f->left && f->r[NBLC] == 1)
 WHEN(late, f->c.phase == SEND && running(f) && f->T > 1)
 WHEN(ready, f->d.phase == PAYLOAD && f->left == 512)
 WHEN(timeout, f->d.phase == DATA_TIMEOUT && f->length)
@@ -1350,7 +1350,7 @@ static const PartBad bad[] = {
 	{"C02", "remaining", 4095, ready},
 	{"C02", "data.phase", PROGRAM, reading},
 	{"C03", "registers[9]", 0, ready},
-	{"C03", "streaming", 1, finite},
+	{"C03", "streaming", 1, last_block},
 	{"C04", "chunk", 0, ready},
 	{"C04", "used", 64, reading},
 	{"C04", "used", 0, writing},

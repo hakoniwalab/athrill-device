@@ -403,7 +403,7 @@ static void read_file(World *w)
 
 static void fail_file(World *w, std_bool fail)
 {
-	char away[100];
+	char away[112];
 	snprintf(away, sizeof(away), "%s-away", w->dir);
 	if (w->fail_file != fail && (fail ? rename(w->dir, away) : rename(away, w->dir)) != 0) {
 		part_fail("cannot change the file destination");

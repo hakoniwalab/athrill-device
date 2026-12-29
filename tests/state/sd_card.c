@@ -88,7 +88,7 @@ typedef struct {
 	const AthrillSdCardOps *ops;
 	unsigned config, size;
 	std_bool direct;		/* a run without snapshots writes into the image */
-	char path[sizeof(TEST_TMP_DIR) + 48], directory[sizeof(TEST_TMP_DIR) + 48];
+	char path[sizeof(TEST_TMP_DIR) + 48], directory[sizeof(TEST_TMP_DIR) + 50];
 	FILE *file;
 } World;
 
@@ -615,7 +615,7 @@ static void conditions(const PartX *saved, const void *context, uint64 clock)
 		pages += page(f, i, data);
 	}
 	for (unsigned i = 0; i < pages; i++) {
-		char name[16];
+		char name[24];
 		snprintf(name, sizeof(name), "unit[%u]", i);
 		uint64 number = part_value(saved, name);
 		PART_CHECK(number >= next && number < f->size / PAGE, "C04");
