@@ -410,6 +410,12 @@ if(BUILD_TESTING)
   add_test(NAME state-fields-tests
     COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_state_fields.py")
   set_tests_properties(state-fields-tests PROPERTIES SKIP_RETURN_CODE 77)
+  # Each built-in model can be saved and has a specification with a test, or is in docs/spec/state-missing.txt.
+  add_test(NAME state-coverage
+    COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/state_coverage.py" --ctest "${CMAKE_CTEST_COMMAND}"
+    WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+  add_test(NAME state-coverage-tests
+    COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_state_coverage.py")
   # The state specifications, docs/design/state. One tool, a table for each part.
   # The sources of each part's model, for the test with broken values. It needs the sanitizers in the model too.
   set(state_model_uart_16550 am1808_uart uart_16550)
