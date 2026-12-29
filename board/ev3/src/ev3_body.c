@@ -116,10 +116,11 @@ static sint32 start_history(Body *body)
 		return -1;
 	}
 	if (capacity != body->sample_capacity) {
-		AthrillDeviceEv3Sample *samples = realloc(body->samples, capacity * sizeof(*samples));
+		AthrillDeviceEv3Sample *samples = calloc(capacity, sizeof(*samples));
 		if (!samples) {
 			return -1;
 		}
+		free(body->samples);
 		body->samples = samples;
 		body->sample_capacity = capacity;
 	}
