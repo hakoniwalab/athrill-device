@@ -1112,6 +1112,48 @@ static sint32 timer_tick(void *instance, uint64 now,
 	return 0;
 }
 
+static void timer_fields(void *instance, const AthrillStateIo *io)
+{
+	TimType *t = instance;
+
+	for (uint32 offset = 0U; offset < TIM_REGS_SIZE; offset += 4U) {
+		if (offset == TIM_SR || writable(t, offset) != 0U) {
+			ATHRILL_STATE_U32(io, t, regs[offset / 4U], UINT32_MAX);
+		}
+	}
+	ATHRILL_STATE_U32(io, t, cnt, UINT32_MAX);
+	if (t->kind != TIM_BASIC) {
+		ATHRILL_STATE_BOOL(io, t, down);
+	}
+	ATHRILL_STATE_U32(io, t, arr, UINT32_MAX);
+	uint32 psc = ATHRILL_STATE_U32(io, t, psc, UINT32_MAX);
+	for (uint32 k = 0U; k < t->channels; k++) {
+		ATHRILL_STATE_U32(io, t, ccr[k], UINT32_MAX);
+	}
+	if (t->kind == TIM_ADVANCED) {
+		ATHRILL_STATE_U32(io, t, rep, UINT32_MAX);
+	}
+	ATHRILL_STATE_U64(io, t, last_clock);
+	uint64 period = (uint64)t->divider * ((uint64)psc + 1U);
+	ATHRILL_STATE_VALUE(io, t, remainder, ATHRILL_STATE_TYPE_U64, 8, period - 1U);
+	ATHRILL_STATE_U32(io, t, asserted, UINT32_MAX);
+	if (t->kind != TIM_BASIC) {
+		ATHRILL_STATE_U32(io, t, dma_index, UINT32_MAX);
+	}
+	ATHRILL_STATE_U32(io, t, burst_left, UINT32_MAX);
+}
+
+static void timer_loaded(void *instance)
+{
+	TimType *t = instance;
+
+	t->up_level = t->burst_left != 0U;
+}
+
+static const AthrillDeviceStateOps timer_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "st,stm32-timers", 1, NULL, timer_fields, timer_loaded, NULL
+};
+
 const AthrillDeviceModelOps athrill_device_stm32_tim_model = {
 	.abi_major = ATHRILL_DEVICE_ABI_MAJOR,
 	.abi_minor = ATHRILL_DEVICE_ABI_MINOR,
@@ -1126,4 +1168,5 @@ const AthrillDeviceModelOps athrill_device_stm32_tim_model = {
 	.reset = timer_reset,
 	.tick = timer_tick,
 	.pwm = &timer_pwm_ops,
+	.state = &timer_state,
 };

@@ -897,6 +897,33 @@ stm32_i2c.c Stm32I2c.chips[].channel link made by connect, opened only for the s
 stm32_i2c.c Stm32I2c.chips[].protocol link made by connect, addressed with the saved direction only for the saved slot
 stm32_i2c.c Stm32I2c.chips[].reading derived from the selected slot, direction and absence of a start hook
 stm32_i2c.c Stm32I2c.chips[].failed written only, never read
+stm32_tim.c TimType.target_ops link made by create
+stm32_tim.c TimType.target link made by create
+stm32_tim.c TimType.node unused after create
+stm32_tim.c TimType.number set up from the timer table
+stm32_tim.c TimType.base set up from reg
+stm32_tim.c TimType.kind set up from the timer table
+stm32_tim.c TimType.bits set up from the timer table
+stm32_tim.c TimType.channels set up from the timer table
+stm32_tim.c TimType.divider set up from the timer table
+stm32_tim.c TimType.irq_update unused table entry
+stm32_tim.c TimType.irq_cc unused table entry
+stm32_tim.c TimType.irq_trg_com unused table entry
+stm32_tim.c TimType.irq_brk unused table entry
+stm32_tim.c TimType.up_raise clear between calls after flush_dma
+stm32_tim.c TimType.up_level derived by loaded from burst_left
+stm32_tim.c TimType.watch_callback[].enabled callback link made by timer_pwm_watch, sample supplied at notification
+stm32_tim.c TimType.watch_callback[].high_clocks callback link made by timer_pwm_watch, sample supplied at notification
+stm32_tim.c TimType.watch_callback[].period_clocks callback link made by timer_pwm_watch, sample supplied at notification
+stm32_tim.c TimType.watch_listener link made by timer_pwm_watch
+stm32_tim.c TimType.watched derived by timer_pwm_watch from the connected callbacks
+stm32_tim.c TimType.updates only its change within one advance step is used
+stm32_tim.c TimType.irq_update_line.value link made by connect
+stm32_tim.c TimType.irq_cc_line.value link made by connect
+stm32_tim.c TimType.irq_trg_com_line.value link made by connect
+stm32_tim.c TimType.irq_brk_line.value link made by connect
+stm32_tim.c TimType.resources link made by connect
+stm32_tim.c TimType.resource_context link made by connect
 stm32_uart.c Uart.target_ops link made by create
 stm32_uart.c Uart.target link made by create
 stm32_uart.c Uart.number set up from the base
