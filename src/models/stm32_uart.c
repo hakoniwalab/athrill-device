@@ -106,6 +106,7 @@
 #define RX_FIFO_SIZE	16U
 /* At the end of the input file, appended data is looked for this often (CPU clocks). */
 #define RX_FILE_POLL_CLOCKS	1000000U
+#define RX_FILE_KEY		"DEVICE_CONFIG_STM32_UART_RX_FILE"
 
 
 typedef struct Uart Uart;
@@ -1128,7 +1129,7 @@ static sint32 uart_reset(void *instance)
 		u->rx_file_start = u->on_bus ? 0U :
 			athrill_clock_at_units_up(rate, rx_delay_ms, ATHRILL_MSEC_PER_SECOND);
 		u->rx_next = u->rx_file_start;
-		rx_path = host_text(u, "DEVICE_CONFIG_STM32_UART_RX_FILE");
+		rx_path = host_text(u, RX_FILE_KEY);
 		if (rx_path != NULL && !u->on_bus) {
 			u->rx_file = fopen(rx_path, "rb");
 			if (u->rx_file == NULL) {
@@ -1239,7 +1240,25 @@ typedef struct {
 	uint8 last;
 	uint8 front;
 	uint64 position;	/* in the input file */
+	uint64 beginning;	/* the hash of what is before it */
 } UartLatches;
+
+/* FNV-1a of the input file until then. 0: the file is shorter. */
+static uint64 file_beginning(FILE *file, uint64 size)
+{
+	uint64 hash = 14695981039346656037ULL;
+	if (file == NULL) {
+		return size == 0U ? hash : 0U;
+	}
+	long position = ftell(file);
+	rewind(file);
+	for (uint64 i = 0U; i < size && hash != 0U; i++) {
+		int c = fgetc(file);
+		hash = c == EOF ? 0U : (hash ^ (uint8)c) * 1099511628211ULL;
+	}
+	(void)fseek(file, position, SEEK_SET);
+	return hash;
+}
 
 /* A new connection after a restore: bytes that wait for it are lost, as when the cable is pulled. */
 static void uart_ask(void *instance, const AthrillStateIo *io)
@@ -1261,7 +1280,7 @@ static void uart_fields(void *instance, const AthrillStateIo *io)
 {
 	Uart *u = instance;
 	Uart zero = {0};
-	UartLatches latches = {reg(u, USART_TDR), u->rdr, u->rx_file ? (uint64)ftell(u->rx_file) : 0U};
+	UartLatches latches = {reg(u, USART_TDR), u->rdr, u->rx_file ? (uint64)ftell(u->rx_file) : 0U, 0U};
 	uint32 cr1 = ATHRILL_STATE_U32(io, u, regs[0], UINT32_MAX);
 	for (uint32 i = 1U; i <= USART_RTOR / 4U; i++) {
 		ATHRILL_STATE_U32(io, u, regs[i], UINT32_MAX);
@@ -1285,7 +1304,12 @@ static void uart_fields(void *instance, const AthrillStateIo *io)
 	std_bool receiving = (cr1 & (CR1_UE | CR1_RE)) == (CR1_UE | CR1_RE);
 	ATHRILL_STATE_U64(io, u->console_read && receiving ? u : &zero, rx_start);
 	ATHRILL_STATE_U64(io, u->rx_file ? u : &zero, rx_file_poll);
-	ATHRILL_STATE_U64(io, &latches, position);
+	uint64 position = ATHRILL_STATE_U64(io, &latches, position);
+	uint64 mine = file_beginning(u->rx_file, position);
+	latches.beginning = mine;
+	if (ATHRILL_STATE_U64(io, &latches, beginning) != mine) {
+		io->refuse(io->context, RX_FILE_KEY ": what was read of it has to be the same, the rest can differ");
+	}
 	ATHRILL_STATE_U32(io, u, asserted, UINT32_MAX);
 	ATHRILL_STATE_BOOL(io, u->on_bus ? u : &zero, bus_warned);
 	ATHRILL_STATE_BOOL(io, u->on_bus ? u : &zero, overrun_warned);
@@ -1308,6 +1332,9 @@ static void uart_loaded(void *instance)
 	u->bus_receiving = u->on_bus && listening(u);
 	open_output(u);
 	open_link(u);
+	if (u->rx_file != NULL) {
+		request_tick(u);	/* there can be input that was not there when the last tick told its next one */
+	}
 }
 
 static const AthrillDeviceStateOps uart_state = {

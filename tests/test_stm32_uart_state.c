@@ -22,6 +22,7 @@ typedef struct {
 	sint32 (*debugger)(void *, uint8);
 	const AthrillDeviceBusListenerOps *bus;
 	char path[sizeof(TEST_TMP_DIR "/uart-state-XXXXXX")];
+	const char *text;	/* of the input file, NULL: "f" */
 	const char *output;
 	const char *link, *address;
 	uint64 calls[2 * INPUT_QUEUE_SIZE + 32][5];
@@ -214,7 +215,9 @@ static uint64 submit(void *context, uint64 from, uint64 length, const AthrillDev
 
 static void wake(void *context)
 {
-	record(host(context), 'W', 0, 0, 0);
+	Host *h = context;
+	TEST_CHECK(!h->checking || h->kind == FILE_INPUT);
+	record(h, 'W', 0, 0, 0);
 }
 
 static void write_at(Host *h, uint32 offset, uint32 data)
@@ -267,7 +270,7 @@ static void start(Host *h, int kind, std_bool restore)
 		int fd = mkstemp(h->path);
 		TEST_CHECK(fd >= 0);
 		FILE *file = fdopen(fd, "wb");
-		TEST_CHECK(file && fputc('f', file) == 'f');
+		TEST_CHECK(file && fputs(h->text ? h->text : "f", file) >= 0);
 		if (h->appended) {
 			TEST_CHECK(fputc('g', file) == 'g');
 		}
@@ -412,6 +415,7 @@ static void restore(Host *a, Host *b)
 	state_check(model->state, a->uart, b->uart);
 	a->checking = b->checking = FALSE;
 	b->restoring = FALSE;
+	b->count = 0;
 	TEST_CHECK(b->uart->input_head == 0);
 	compare(a, b);
 }
@@ -510,6 +514,12 @@ static const Step instant[] = {
 	{TICK, 0}, {WRITE, USART_TDR, 'b'}, {TICK, 1}, {READ, USART_ISR, ISR_TEACK | ISR_REACK | ISR_TC | ISR_TXE}
 };
 
+static void note_refusal(void *context, const char *reason)
+{
+	TEST_CHECK(!strncmp(reason, "DEVICE_CONFIG_STM32_UART_RX_FILE: ", 34));
+	((StateBuffer *)context)->refused = 1;
+}
+
 static void queue_limits(void)
 {
 	Host a = {0}, b = {0};
@@ -538,11 +548,12 @@ static void queue_limits(void)
 	model->state->fields(a.uart, &io);
 	/* The four bytes before the queue give its length, little endian. */
 	size_t pos = 6 * 4 + 3 + 8 + 4;
-	TEST_CHECK(buffer.size == pos + 4 + INPUT_QUEUE_SIZE + 5 * 8 + 4 + 2);
+	TEST_CHECK(buffer.size == pos + 4 + INPUT_QUEUE_SIZE + 6 * 8 + 4 + 2);
 	TEST_CHECK(buffer.data[pos] == 0 && buffer.data[pos + 1] == 4);
 	buffer.data[pos] = 1;
 	buffer.expect_refusal = 1;
 	io = state_io(&buffer, ATHRILL_STATE_CHECK);
+	io.refuse = note_refusal;	/* the values after it are read from the wrong place */
 	model->state->fields(b.uart, &io);
 	TEST_CHECK(buffer.refused);
 	free(buffer.data);
@@ -579,6 +590,57 @@ static long size_of(const char *path)
 	long size = ftell(file);
 	TEST_CHECK(!fclose(file));
 	return size;
+}
+
+/* What was read of the input file stays, what comes later can differ. */
+static void input_file(void)
+{
+	static const struct { const char *text; int kind; std_bool refused; uint8 next; } cases[] = {
+		{"ab", FILE_INPUT, FALSE, 0}, {"abc", FILE_INPUT, FALSE, 'c'}, {"abxyz", FILE_INPUT, FALSE, 'x'},
+		{"xbc", FILE_INPUT, TRUE, 0}, {"axc", FILE_INPUT, TRUE, 0}, {"a", FILE_INPUT, TRUE, 0},
+		{"", FILE_INPUT, TRUE, 0}, {NULL, TERMINAL, TRUE, 0}
+	};
+	Host a = {.text = "abc"}, none = {0}, later = {.text = "n"};
+	start(&a, FILE_INPUT, FALSE);
+	step(&a, (Step){WRITE, USART_BRR, 100});
+	step(&a, (Step){WRITE, USART_CR1, ENABLED});
+	step(&a, (Step){TICK, 10000});
+	step(&a, (Step){READ, USART_RDR, 'a'});
+	step(&a, (Step){TICK, 20000});
+	TEST_CHECK(ftell(a.uart->rx_file) == 2);
+	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+		Host b = {.text = cases[i].text};
+		StateBuffer buffer = {0};
+		start(&b, cases[i].kind, TRUE);
+		AthrillStateIo io = state_io(&buffer, ATHRILL_STATE_SAVE);
+		model->state->fields(a.uart, &io);
+		TEST_CHECK(ftell(a.uart->rx_file) == 2);
+		io = state_io(&buffer, ATHRILL_STATE_CHECK);
+		io.refuse = note_refusal;
+		model->state->fields(b.uart, &io);
+		TEST_CHECK(buffer.refused == cases[i].refused);
+		free(buffer.data);
+		if (!cases[i].refused) {
+			state_check(model->state, a.uart, b.uart);
+			b.restoring = FALSE;
+			step(&b, (Step){READ, USART_RDR, 'b'});
+			step(&b, (Step){TICK, 30000});
+			TEST_CHECK(b.uart->rxne == (cases[i].next != 0));
+			if (cases[i].next) {
+				step(&b, (Step){READ, USART_RDR, cases[i].next});
+			}
+		}
+		stop(&b);
+	}
+	stop(&a);
+
+	/* A run without a file, and one after it: a tick is asked for, as the last one did not know of input. */
+	start(&none, TERMINAL, FALSE);
+	start(&later, FILE_INPUT, TRUE);
+	state_check(model->state, none.uart, later.uart);
+	TEST_CHECK(later.count == 1 && later.calls[0][0] == 'W');
+	stop(&none);
+	stop(&later);
 }
 
 /* A restore that may still be refused leaves an earlier output file alone. */
@@ -672,6 +734,7 @@ int main(void)
 	run(INSTANT, instant, sizeof(instant) / sizeof(instant[0]));
 	queue_limits();
 	unused_values();
+	input_file();
 	output_file();
 	links();
 	return 0;

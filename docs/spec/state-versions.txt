@@ -82,7 +82,7 @@ microchip,24lc64 1 Eeprom24lc64.data Eeprom24lc64.pointer Eeprom24lc64.phase Eep
 st,stm32-timers 1 TimType.regs TimType.cnt TimType.down TimType.arr TimType.psc TimType.ccr TimType.rep TimType.last_clock TimType.remainder TimType.asserted TimType.dma_index TimType.burst_left
 st,stm32-usart 1 Uart.regs Uart.regs UartLatches.last Uart.tdr_full Uart.sending Uart.shift_end Uart.tc Uart.overrun
 	UartLatches.front Uart.rxne Uart.input_count Uart.input Uart.rx_next Uart.rx_terminal_next Uart.rx_start
-	Uart.rx_file_poll UartLatches.position Uart.asserted Uart.bus_warned Uart.overrun_warned
+	Uart.rx_file_poll UartLatches.position UartLatches.beginning Uart.asserted Uart.bus_warned Uart.overrun_warned
 u-blox,m8 1 UbloxM8.frame_len UbloxM8.frame UbloxM8.pvt_rate UbloxM8.dop_rate UbloxM8.measurement_period_ms UbloxM8.measurements UbloxM8.next_clock
 athrill,bench-sensor-source 1 BenchSensor.noise_state
 athrill,pwm-actuator-map 1 PwmActuator.pulses PwmActuator.commands
