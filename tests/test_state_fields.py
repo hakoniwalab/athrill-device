@@ -142,7 +142,7 @@ void save(const AthrillStateParts *parts, Queue *q)
         (root / "state-not-saved.txt").write_text(
             "\n".join(line for line in omitted if line.startswith("ev3_body.c ")), encoding="utf-8")
         versions = (spec / "state-versions.txt").read_text(encoding="utf-8").splitlines()
-        start = versions.index("lego,ev3-body 1")
+        start = versions.index("lego,ev3-body 2")
         end = start + 1
         while versions[end].startswith("\t"):
             end += 1

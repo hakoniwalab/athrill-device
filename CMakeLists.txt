@@ -244,7 +244,7 @@ set_target_properties(athrill_hakoniwa_sensor PROPERTIES
 
 set(robot_link_sources
   board/robot-runtime/src/hako_sensor_device_link_robot_runtime.c
-  board/common/src/hako_sensor_physics_module.c)
+  board/common/src/hako_sensor_physics_module.c src/models/input_list.c)
 set(ev3_sources board/ev3/src/ev3_body.c board/ev3/src/ev3_motors.c
   src/models/ev3_config.c board/ev3/src/ev3_runtime.c board/common/src/hako_step_worker.c)
 set(robot_state_sources board/common/src/hako_runtime_state.c board/common/src/hako_sensor_physics_state.c)
