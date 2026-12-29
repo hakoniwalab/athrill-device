@@ -11,6 +11,8 @@
 #include "models.h"
 #include "athrill_protocol_sd.h"
 
+#define STM32_SDMMC_DLEN_MASK	0x01FFFFFFU	/* DATALENGTH, 25 bits */
+
 typedef struct {
 	const AthrillDeviceTargetOps *target_ops;
 	void *target;

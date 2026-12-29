@@ -98,6 +98,8 @@ struct DmaType {
 	/* request lines: bit c of requested[s] is the request on channel c of stream s */
 	uint32 requested[STREAMS];
 	std_bool servicing;
+	std_bool moving[STREAMS];	/* an item is on its way */
+	std_bool stopped[STREAMS];	/* ... and EN was cleared meanwhile */
 	std_bool bus_error[STREAMS];	/* an access of the item being moved failed */
 };
 
@@ -276,6 +278,14 @@ static void stream_notify(void *context, AthrillChannelNotification notification
 	}
 }
 
+static void stream_stop(DmaType *d, uint32 s)
+{
+	if (d->protocol[s] != NULL) {
+		(void)athrill_dma_stop(d->protocol[s], clock_now(d));
+	}
+	stream_destroy(d, s);
+}
+
 static std_bool stream_create(DmaType *d, uint32 s)
 {
 	uint32 *st = d->stream[s];
@@ -349,10 +359,7 @@ static void stream_error(DmaType *d, uint32 s)
 
 	d->isr[s / 4U] |= FLAG_TE << flag_shift(s);
 	st[SxCR] &= ~CR_EN;
-	if (d->protocol[s] != NULL) {
-		(void)athrill_dma_stop(d->protocol[s], clock_now(d));
-	}
-	stream_destroy(d, s);
+	stream_stop(d, s);
 	if ((st[SxCR] & CR_TEIE) != 0U) {
 		raise(d, s);
 	}
@@ -363,24 +370,33 @@ static std_bool stream_move(DmaType *d, uint32 s)
 {
 	uint32 request = (d->stream[s][SxCR] >> CR_CHSEL_SHIFT) & 7U;
 	uint32 moved;
+	sint32 result;
 
 	if (d->protocol[s] == NULL) {
 		return FALSE;
 	}
 	moved = ++d->transferred[s];
 	d->bus_error[s] = FALSE;
+	d->moving[s] = TRUE;
 	/* counted before the request: a last item's complete may reload a
 	 * circular count */
-	if (athrill_dma_request(d->protocol[s], request, clock_now(d)) != 1) {
+	result = athrill_dma_request(d->protocol[s], request, clock_now(d));
+	d->moving[s] = FALSE;
+	if (result == 1) {
+		d->stream[s][SxNDTR] = (uint32)athrill_dma_remaining(d->protocol[s]);
+		stream_half(d, s, moved);
+	}
+	else {
 		d->transferred[s]--;
 		if (d->bus_error[s]) {
 			stream_error(d, s);
 		}
-		return FALSE;
 	}
-	d->stream[s][SxNDTR] = (uint32)athrill_dma_remaining(d->protocol[s]);
-	stream_half(d, s, moved);
-	return TRUE;
+	if (d->stopped[s]) {
+		d->stopped[s] = FALSE;
+		stream_stop(d, s);
+	}
+	return result == 1;
 }
 
 /* Stream s may move an item: enabled, and its selected request is raised. */
@@ -499,12 +515,20 @@ static sint32 dma_write(void *instance, uint64 address, uint32 size, uint64 inpu
 		if (r == SxNDTR) {
 			d->stream[s][r] &= 0xFFFFU;
 		}
+		if (d->moving[s] && (r == SxCR)) {
+			/* The stream's own item wrote this. The item ends first (RM0410
+			 * 8.3.15), and a stop stays a stop. */
+			if ((was & CR_EN) == 0U) {
+				d->stream[s][SxCR] &= ~CR_EN;
+			}
+			else if ((d->stream[s][SxCR] & CR_EN) == 0U) {
+				d->stopped[s] = TRUE;
+			}
+			return 0;
+		}
 		if ((r == SxCR) && ((was & CR_EN) != 0U) &&
 		    ((d->stream[s][SxCR] & CR_EN) == 0U)) {
-			if (d->protocol[s] != NULL) {
-				(void)athrill_dma_stop(d->protocol[s], clock_now(d));
-			}
-			stream_destroy(d, s);
+			stream_stop(d, s);
 		}
 		if ((r == SxCR) && ((was & CR_EN) == 0U) && ((d->stream[s][SxCR] & CR_EN) != 0U)) {
 			d->ndtr_start[s] = d->stream[s][SxNDTR];
