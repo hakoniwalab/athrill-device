@@ -466,6 +466,8 @@ static sint32 tick(void *instance, uint64 now, AthrillDeviceTickResult *result)
 			c->reg[CANCTRL] = (c->reg[CANCTRL] & ~MODE) | LISTEN;
 			set_mode(c, LISTEN);
 			interrupt(c);
+		} else if (c->active < 0) {
+			/* The frame is gone, as a late answer of the bus ended it. */
 		} else if (mode(c) == LOOPBACK) {
 			AthrillDeviceBusFrame frame = message(tx(c, c->active));
 
@@ -772,8 +774,37 @@ static sint32 connect(void *instance, const AthrillDeviceConnectArgs *args)
 	return 0;
 }
 
+static void chip_fields(void *instance, const AthrillStateIo *io)
+{
+	Chip *c = instance;
+	int active;
+
+	ATHRILL_STATE_BOOL(io, c, high);
+	ATHRILL_STATE_BYTES(io, c, reg);
+	ATHRILL_STATE_U8(io, c, command, UINT8_MAX);
+	ATHRILL_STATE_U8(io, c, phase, UINT8_MAX);
+	ATHRILL_STATE_U8(io, c, address, 127U);
+	ATHRILL_STATE_U8(io, c, mask, UINT8_MAX);
+	ATHRILL_STATE_U8(io, c, status, UINT8_MAX);
+	active = ATHRILL_STATE_S32(io, c, active);
+	if (active < -1 || active > 2) {
+		io->refuse(io->context, "no such transmit buffer on the line");
+	}
+	ATHRILL_STATE_U64(io, c, request);
+	ATHRILL_STATE_U64(io, c, deadline);
+	ATHRILL_STATE_U64(io, c, listening_since);
+	ATHRILL_STATE_BOOL(io, c, started);
+	ATHRILL_STATE_BOOL(io, c, cancelling);
+	ATHRILL_STATE_BOOL(io, c, single_shot);
+	ATHRILL_STATE_BOOL(io, c, waking);
+}
+
+static const AthrillDeviceStateOps chip_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "microchip,mcp2515", 1, NULL, chip_fields, NULL, NULL
+};
+
 const AthrillDeviceModelOps athrill_device_mcp2515_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "mcp2515", "1", NULL,
-	create, free, NULL, &spi, NULL, NULL, connect, reset, tick
+	create, free, NULL, &spi, NULL, NULL, connect, reset, tick, NULL, NULL, &chip_state
 };

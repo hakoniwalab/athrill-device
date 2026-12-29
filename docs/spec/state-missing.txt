@@ -11,7 +11,6 @@ icm45686
 icp201xx
 ina228
 mavlink_scenario
-mcp2515
 mcp3204
 raspimouse_light_sensors
 raspimouse_pulse_counter

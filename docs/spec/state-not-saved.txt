@@ -1639,3 +1639,12 @@ bcm2835_aux.c Aux.tx.bytes saved by fifo_fields as Fifo.bytes
 bcm2835_aux.c Aux.tx.count saved by fifo_fields as Fifo.count
 bcm2835_aux.c Aux.tx.head checked under Fifo.head
 bcm2835_aux.c Fifo.head derived from the order of the live items
+mcp2515.c Chip.connected set up from the device tree and connections
+mcp2515.c Chip.context link made by create or connect
+mcp2515.c Chip.interrupt.value link made by create or connect
+mcp2515.c Chip.node link made by create or connect
+mcp2515.c Chip.oscillator set up from the device tree and connections
+mcp2515.c Chip.rate.hz set up from the device tree and connections
+mcp2515.c Chip.resources link made by create or connect
+mcp2515.c Chip.target link made by create or connect
+mcp2515.c Chip.target_ops link made by create or connect
