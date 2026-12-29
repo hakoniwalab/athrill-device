@@ -49,6 +49,12 @@ st,stm32-dma-v1 1 DmaType.isr DmaType.stream DmaType.stream DmaType.requested Dm
 st,stm32-gpio 1 Stm32GpioInstance.gpio.regs Stm32GpioInstance.gpio.inputs
 st,stm32-exti 1 Stm32Exti.regs Stm32ExtiFabric.syscfg
 st,stm32-syscfg 1 Stm32ExtiFabric.syscfg
+st,stm32h7-fdcan 1 Fdcan.regs Fdcan.state Fdcan.normal_at Fdcan.errors Fdcan.logged
+	Fdcan.lec Fdcan.dlec Fdcan.received_fd Fdcan.timestamp_from Fdcan.timestamp_wraps
+	Ring.get Ring.put Ring.count Fdcan.fifo_get Fdcan.fifo_put
+	Fdcan.on_line Fdcan.line_free_at Fdcan.pause_until Fdcan.bus_state Fdcan.asserted Fdcan.ram_failed Fdcan.fd_dropped
+	Fdcan.transmit[].booked Fdcan.transmit[].head Fdcan.transmit[].head Fdcan.transmit[].data
+	Fdcan.transmit[].cancelling Fdcan.transmit[].single_shot Fdcan.transmit[].request
 st,stm32-dmamux 1 Stm32Dmamux.regs Stm32Dmamux.requested
 st,stm32-i2c-v2 1 Stm32I2c.regs Stm32I2c.regs I2cLatches.flags I2cLatches.rx I2cLatches.slot
 	I2cLatches.read Stm32I2c.remaining Stm32I2c.chips[].pending_count Stm32I2c.chips[].pending

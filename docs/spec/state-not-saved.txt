@@ -875,6 +875,24 @@ stm32_exti.c Stm32ExtiFabric.next link between the parts that share the words
 stm32_exti.c Stm32ExtiFabric.exticr_base set up from reg
 stm32_exti.c Stm32Syscfg.base set up from reg
 stm32_exti.c Stm32Syscfg.fabric link made by create
+stm32_fdcan.c Fdcan.target_ops link made by create
+stm32_fdcan.c Fdcan.target link made by create
+stm32_fdcan.c Fdcan.resources link made by connect
+stm32_fdcan.c Fdcan.context link made by connect
+stm32_fdcan.c Fdcan.rate.hz set up from the target at create
+stm32_fdcan.c Fdcan.kernel_hz set up from the fixed clock at connect
+stm32_fdcan.c Fdcan.path link to the node made by create
+stm32_fdcan.c Fdcan.base set up from reg
+stm32_fdcan.c Fdcan.ram set up from message-ram-reg, the memory saves its words
+stm32_fdcan.c Fdcan.irqs[].value link made by connect
+stm32_fdcan.c Fdcan.on_bus set up by bus_connect
+stm32_fdcan.c Fdcan.receive[].get saved by ring_fields as Ring.get
+stm32_fdcan.c Fdcan.receive[].put saved by ring_fields as Ring.put
+stm32_fdcan.c Fdcan.receive[].count saved by ring_fields as Ring.count
+stm32_fdcan.c Fdcan.events.get saved by ring_fields as Ring.get
+stm32_fdcan.c Fdcan.events.put saved by ring_fields as Ring.put
+stm32_fdcan.c Fdcan.events.count saved by ring_fields as Ring.count
+# Fdcan.transmit saves booked for every slot. Only pending, booked or on-line slots need the other members.
 # Stm32I2c.regs[6] saves NACKF, STOPF, RXNE and TCR in flags. TXE is set by reset.
 # BUSY and DIR follow the link. TXIS and TC follow its direction, remaining and TCR.
 # regs[7] and regs[10] stay zero after reset. regs[9] is the saved rx byte with zero upper bits.
