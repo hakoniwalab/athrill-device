@@ -516,6 +516,11 @@ static void restart(void)
 		TEST_CHECK(athrill_device_reset(t->runtime) == 0);
 	}
 	tick_at(0U);
+	spi_select(ICM20689, FALSE);			/* the chip selects: high, then outputs */
+	spi_select(BMI055_GYRO, FALSE);
+	spi_select(BMI055_ACCEL, FALSE);
+	wr(GPIOF, (1U << 4) | (1U << 8));
+	wr(GPIOG, 1U << 20);
 	wr(SPI1, (1U << 6) | (1U << 2) | (3U << 8));	/* enabled, master, software NSS */
 	wr(SPI1 + 0x04U, (7U << 8) | (1U << 12));	/* 8 bits */
 	wr(SYSCFG + 0x0cU, 1U);				/* EXTI 4: port B */
@@ -553,7 +558,9 @@ int main(void)
 			} else if (choice < 30U) {
 				watchdog(r);
 			} else {
-				uint32 line = (r & 1U) ? 73U : 49U;	/* I2C3 event, SDMMC1: a handler starts or ends */
+				/* I2C3 event, SDMMC1, EXTI4, EXTI15_10: a handler starts or ends */
+				static const uint32 handlers[] = { 49U, 73U, 10U, 40U };
+				uint32 line = handlers[(r & 1U) | ((r >> 1) & 2U)];
 				every.active[line] = (r >> 1) & 1U;
 				skipping.active[line] = every.active[line];
 			}

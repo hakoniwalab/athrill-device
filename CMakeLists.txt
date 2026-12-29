@@ -475,6 +475,7 @@ if(BUILD_TESTING)
       "${TEST_DTB_DIR}/icp201xx.dtb"
       "${TEST_DTB_DIR}/gpio.dtb"
       "${TEST_DTB_DIR}/exti.dtb"
+      "${TEST_DTB_DIR}/stm32-pins.dtb"
       "${TEST_DTB_DIR}/timer-pwm.dtb"
       "${TEST_DTB_DIR}/pwm-beeper.dtb"
       "${TEST_DTB_DIR}/pwm-beeper-low.dtb"
@@ -517,6 +518,18 @@ if(BUILD_TESTING)
   add_dependencies(test_runtime_isolation generate-test-dtbs)
   add_test(NAME runtime-isolation COMMAND test_runtime_isolation)
   set_tests_properties(runtime-isolation PROPERTIES TIMEOUT 120)
+
+  add_executable(test_stm32_pins tests/test_stm32_pins.c)
+  target_compile_definitions(test_stm32_pins PRIVATE
+    ATHRILL_DEVICE_STANDALONE_TYPES TEST_DTB_DIR="${TEST_DTB_DIR}")
+  target_link_libraries(test_stm32_pins PRIVATE athrill_device)
+  add_dependencies(test_stm32_pins generate-test-dtbs)
+  foreach(check IN ITEMS analog other-pin mode-change port-reset output-edge irq-line software masks edge-choice short-write)
+    add_test(NAME stm32f7-pins-${check} COMMAND test_stm32_pins f7 ${check})
+    if(NOT check STREQUAL "short-write")
+      add_test(NAME stm32h7-pins-${check} COMMAND test_stm32_pins h7 ${check})
+    endif()
+  endforeach()
 
   add_executable(test_clock_rate tests/test_clock_rate.c)
   target_include_directories(test_clock_rate PRIVATE include)

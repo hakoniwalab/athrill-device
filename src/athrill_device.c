@@ -149,6 +149,8 @@ typedef struct {
 typedef struct {
 	uint64 handle;
 	std_bool level;
+	AthrillDeviceGpioEdge follower;	/* told when an output changes the level */
+	void *follower_instance;
 } RuntimeGpioLine;
 
 typedef struct {
@@ -1564,6 +1566,8 @@ static RuntimeGpioLine *gpio_line_of(AthrillDeviceRuntime *runtime, uint64 handl
 	runtime->gpio_lines = grown;
 	grown[runtime->gpio_line_count].handle = handle;
 	grown[runtime->gpio_line_count].level = FALSE;
+	grown[runtime->gpio_line_count].follower = NULL;
+	grown[runtime->gpio_line_count].follower_instance = NULL;
 	return &grown[runtime->gpio_line_count++];
 }
 
@@ -1874,6 +1878,23 @@ static sint32 resource_watch_gpio(void *context, AthrillDeviceGpioLine line,
 	return 0;
 }
 
+/* One follower per line: the interrupt controller that senses outputs too. */
+sint32 athrill_device_gpio_follow_output(const AthrillDeviceNode *node, AthrillDeviceGpioLine line,
+	AthrillDeviceGpioEdge callback, void *instance)
+{
+	RuntimeGpioLine *g;
+	if (node->ops != &node_ops) {
+		return -1;
+	}
+	g = gpio_line_of(((NodeRecord *)node->context)->runtime, line.value, FALSE);
+	if (g == NULL || g->follower != NULL) {
+		return -1;
+	}
+	g->follower = callback;
+	g->follower_instance = instance;
+	return 0;
+}
+
 static sint32 resource_publish_gpio_outputs(void *context,
 	const AthrillDeviceGpioLine *lines, uint32 count, uint32 levels)
 {
@@ -1888,8 +1909,13 @@ static sint32 resource_publish_gpio_outputs(void *context,
 		RuntimeGpioLine *g = gpio_line_of(runtime, lines[i].value, FALSE);
 		/* an output's level, as the target's line table kept it (its
 		 * subscribers are told only of driven inputs) */
-		if (g != NULL) {
+		if (g != NULL && g->level != level) {
+			AthrillDeviceGpioEdge follower = g->follower;
+			void *instance = g->follower_instance;
 			g->level = level;
+			if (follower != NULL) {
+				follower(instance, level);
+			}
 		}
 		for (w = 0U; w < runtime->gpio_watch_count; w++) {
 			GpioWatch *watch = &runtime->gpio_watches[w];

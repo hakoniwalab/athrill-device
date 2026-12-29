@@ -253,6 +253,20 @@ def main() -> None:
                                         "line10-15")),
         ], []),
     ])
+    stm32_pins = board([provider("intc", 2, "#interrupt-cells", 1)] + [
+        child for ports, exti_base, syscfg, first in ((0x40020000, 0x40013c00, 0x40013800, 0),
+                                                      (0x58020000, 0x58000000, 0x58000400, 100))
+        for child in [
+            device(f"gpio@{port:x}", port, 0x400, compatible="st,stm32-gpio",
+                   extra=[("#gpio-cells", be32(2))]) for port in (ports, ports + 0x400)
+        ] + [
+            device(f"syscfg@{syscfg:x}", syscfg, 0x400, compatible="st,stm32f7-syscfg"),
+            device(f"interrupt-controller@{exti_base:x}", exti_base, 0x400, compatible="st,stm32-exti",
+                   extra=[("interrupt-parent", be32(2)),
+                          ("interrupts", be32(*(first + n for n in (6, 7, 8, 9, 10, 23, 40)))),
+                          ("interrupt-names", strings("line0", "line1", "line2", "line3", "line4",
+                                                      "line5-9", "line10-15"))]),
+        ]])
     runtime_isolation = board([
         provider("intc", 2, "#interrupt-cells", 1),
         device("syscfg@40013800", 0x40013800, 0x400, compatible="st,stm32f7-syscfg"),
@@ -505,6 +519,7 @@ def main() -> None:
         "icp201xx.dtb": icp201xx,
         "gpio.dtb": gpio,
         "exti.dtb": exti,
+        "stm32-pins.dtb": stm32_pins,
         "runtime-isolation.dtb": runtime_isolation,
         "timer-pwm.dtb": timer_pwm,
         "pwm-beeper.dtb": board(beeper_devices + [
