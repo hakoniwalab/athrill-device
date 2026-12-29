@@ -360,3 +360,6 @@ brcm,bcm2835-mbox 1
 	ScreenInputQueue.events[].down ScreenInputQueue.events[].x ScreenInputQueue.events[].y ScreenInputQueue.events[].buttons
 	ScreenInputQueue.events[].wheel ScreenInputQueue.events[].move ScreenInputQueue.held ScreenInputQueue.buttons
 	ScreenInputQueue.x ScreenInputQueue.y
+brcm,bcm2835-pwm 1
+	Bcm2835Pwm.ctl Bcm2835Pwm.dmac Bcm2835Pwm.clock_ctl Bcm2835Pwm.clock_div Bcm2835Pwm.told_unsupported Channel.rng Channel.dat
+	Channel.period Channel.mark Channel.high Channel.start Channel.start_fraction

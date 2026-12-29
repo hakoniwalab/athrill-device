@@ -99,6 +99,7 @@ typedef struct {
 	uint32 clock_div;
 	uint64 clock_hz;		/* 0: stopped */
 	std_bool told_unsupported;
+	std_bool restored;		/* and has not done anything yet */
 	Channel channels[CHANNELS];
 } Bcm2835Pwm;
 
@@ -181,10 +182,25 @@ static void advance_channel(Bcm2835Pwm *p, uint32 index, uint64 now)
 	}
 }
 
+/* A period of a broken snapshot can lie far away. It starts now, as all periods since then would take too long. */
+static void check_start(const Bcm2835Pwm *p, Channel *c, uint64 now)
+{
+	if (c->sending && !is_constant(c) && ((c->start > now) || ((now - c->start) >
+	    (time_of(p, c, c->period) - c->start + p->target_ops->time_frequency_hz(p->target))))) {
+		c->start = now;
+	}
+}
+
 static void advance(Bcm2835Pwm *p, uint64 now)
 {
 	uint32 i;
 
+	if (p->restored) {
+		p->restored = FALSE;
+		for (i = 0U; i < CHANNELS; i++) {
+			check_start(p, &p->channels[i], now);
+		}
+	}
 	for (i = 0U; i < CHANNELS; i++) {
 		advance_channel(p, i, now);
 	}
@@ -200,6 +216,11 @@ static void start_channel(Bcm2835Pwm *p, uint32 index, uint64 now)
 	output(p, index);
 }
 
+static std_bool is_sending(const Bcm2835Pwm *p, uint32 index)
+{
+	return ((channel_control(p, index) & (CTL_PWEN | CTL_MSEN | CTL_MODE | CTL_USEF)) == (CTL_PWEN | CTL_MSEN)) ? TRUE : FALSE;
+}
+
 /* Which channels send, after a change of CTL or of the clock */
 static void update_channels(Bcm2835Pwm *p, uint64 now, std_bool clock_started)
 {
@@ -207,14 +228,10 @@ static void update_channels(Bcm2835Pwm *p, uint64 now, std_bool clock_started)
 
 	for (i = 0U; i < CHANNELS; i++) {
 		Channel *c = &p->channels[i];
-		uint32 control = channel_control(p, i);
 		std_bool was_sending = c->sending;
-		std_bool enabled = ((control & CTL_PWEN) != 0U) ? TRUE : FALSE;
 
-		c->sending = FALSE;
-		if (enabled && ((control & (CTL_MSEN | CTL_MODE | CTL_USEF)) == CTL_MSEN)) {
-			c->sending = TRUE;
-		} else if (enabled && !p->told_unsupported) {
+		c->sending = is_sending(p, i);
+		if (!c->sending && ((channel_control(p, i) & CTL_PWEN) != 0U) && !p->told_unsupported) {
 			p->told_unsupported = TRUE;
 			fprintf(stderr, "WARNING: %s: firmware uses a mode that this model does not have; only MSEN without MODE and USEF sends\n", p->node->path);
 		}
@@ -506,9 +523,51 @@ static sint32 pwm_tick(void *instance, uint64 now, AthrillDeviceTickResult *resu
 	return 0;
 }
 
+static void channel_fields(Channel *c, const AthrillStateIo *io)
+{
+	ATHRILL_STATE_U32(io, c, rng, UINT32_MAX);
+	ATHRILL_STATE_U32(io, c, dat, UINT32_MAX);
+	ATHRILL_STATE_U32(io, c, period, UINT32_MAX);
+	ATHRILL_STATE_U32(io, c, mark, UINT32_MAX);
+	ATHRILL_STATE_BOOL(io, c, high);
+	ATHRILL_STATE_U64(io, c, start);
+	ATHRILL_STATE_U64(io, c, start_fraction);
+}
+
+static void pwm_fields(void *instance, const AthrillStateIo *io)
+{
+	Bcm2835Pwm *p = instance;
+	uint32 i;
+
+	ATHRILL_STATE_U32(io, p, ctl, UINT32_MAX);
+	ATHRILL_STATE_U32(io, p, dmac, UINT32_MAX);
+	ATHRILL_STATE_U32(io, p, clock_ctl, UINT32_MAX);
+	ATHRILL_STATE_U32(io, p, clock_div, UINT32_MAX);
+	ATHRILL_STATE_BOOL(io, p, told_unsupported);
+	for (i = 0U; i < CHANNELS; i++) {
+		channel_fields(&p->channels[i], io);
+	}
+}
+
+static void pwm_loaded(void *instance)
+{
+	Bcm2835Pwm *p = instance;
+	uint32 i;
+
+	p->clock_hz = clock_frequency(p);
+	for (i = 0U; i < CHANNELS; i++) {
+		p->channels[i].sending = is_sending(p, i);
+	}
+	p->restored = TRUE;
+}
+
+static const AthrillDeviceStateOps pwm_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "brcm,bcm2835-pwm", 1, NULL, pwm_fields, pwm_loaded, NULL
+};
+
 const AthrillDeviceModelOps athrill_device_bcm2835_pwm_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "bcm2835-pwm", "1", NULL,
 	pwm_create, free, &pwm_mmio, NULL, NULL, NULL,
-	pwm_connect, pwm_reset, pwm_tick
+	pwm_connect, pwm_reset, pwm_tick, NULL, NULL, &pwm_state
 };

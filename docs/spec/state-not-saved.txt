@@ -1538,3 +1538,24 @@ bcm2835_sdhost.c Bcm2835Sdhost.node link made by create or connect
 bcm2835_sdhost.c Bcm2835Sdhost.resources link made by create or connect
 bcm2835_sdhost.c Bcm2835Sdhost.target link made by create or connect
 bcm2835_sdhost.c Bcm2835Sdhost.target_ops link made by create or connect
+bcm2835_pwm.c Bcm2835Pwm.base set up from the device tree and connections
+bcm2835_pwm.c Bcm2835Pwm.channels[].dat saved by channel_fields as Channel.dat
+bcm2835_pwm.c Bcm2835Pwm.channels[].high saved by channel_fields as Channel.high
+bcm2835_pwm.c Bcm2835Pwm.channels[].line.value link made by connect
+bcm2835_pwm.c Bcm2835Pwm.channels[].mark saved by channel_fields as Channel.mark
+bcm2835_pwm.c Bcm2835Pwm.channels[].period saved by channel_fields as Channel.period
+bcm2835_pwm.c Bcm2835Pwm.channels[].rng saved by channel_fields as Channel.rng
+bcm2835_pwm.c Bcm2835Pwm.channels[].sending derived by loaded from ctl
+bcm2835_pwm.c Bcm2835Pwm.channels[].start saved by channel_fields as Channel.start
+bcm2835_pwm.c Bcm2835Pwm.channels[].start_fraction saved by channel_fields as Channel.start_fraction
+bcm2835_pwm.c Bcm2835Pwm.clock_base set up from the device tree and connections
+bcm2835_pwm.c Bcm2835Pwm.clock_hz derived by loaded from clock_ctl and clock_div
+bcm2835_pwm.c Bcm2835Pwm.node link made by create or connect
+bcm2835_pwm.c Bcm2835Pwm.resource_context link made by create or connect
+bcm2835_pwm.c Bcm2835Pwm.resources link made by create or connect
+bcm2835_pwm.c Bcm2835Pwm.restored derived set by loaded until the first advance
+bcm2835_pwm.c Bcm2835Pwm.source_hz set up from the device tree and connections
+bcm2835_pwm.c Bcm2835Pwm.target link made by create or connect
+bcm2835_pwm.c Bcm2835Pwm.target_ops link made by create or connect
+bcm2835_pwm.c Channel.line.value link made by connect
+bcm2835_pwm.c Channel.sending derived by loaded from ctl

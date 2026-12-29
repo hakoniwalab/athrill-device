@@ -109,6 +109,7 @@ saved yet.
 | [SDHOST](bcm2835-sdhost.md) | `bcm2835_sdhost.c`, `protocol_sd.c` | the data of a transfer that is only half done |
 | [Mailbox and firmware](bcm2835-mailbox.md) | `bcm2835_mailbox.c`, `screen_input.c` | many small settings that the firmware remembers |
 | [Power management](bcm2835-pm.md) | `bcm2835_pm.c` | small: a watchdog and registers |
+| [PWM](bcm2835-pwm.md) | `bcm2835_pwm.c` | edges between two clocks, which must not drift |
 
 ### Other boards: specifications only, these controllers cannot be saved
 
