@@ -423,7 +423,9 @@ static void go_through(Pass *p, AthrillStateMode mode, void *world)
 		part->state->ask(instance, &io);
 	}
 	saving = TRUE;
-	part->state->fields(instance, &io);
+	if (part->state->fields != NULL) {	/* version 0: nothing to save */
+		part->state->fields(instance, &io);
+	}
 	if (mode == ATHRILL_STATE_LOAD && part->state->loaded != NULL) {
 		part->state->loaded(instance);
 	}

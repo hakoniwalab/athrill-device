@@ -364,28 +364,29 @@ static std_bool matches_baud(const Sensor *sensor)
 	return baud >= expected * 97 / 100 && baud <= expected * 103 / 100;
 }
 
+/* Sending can bring a byte of the EV3 here, which asks for what is due. So the state goes on first. */
 static void transmit(Sensor *sensor, uint64 clock)
 {
 	uint8 byte = sensor->output[sensor->sent++];
-	if (matches_baud(sensor)) {
-		sensor->resources->uart_send(sensor->context, byte);
-	}
 	if (sensor->sent < sensor->written) {
 		schedule_byte(sensor, clock);
-		return;
-	}
-	sensor->sent = sensor->written = 0;
-	sensor->due = ATHRILL_DEVICE_NO_EVENT;
-	if (sensor->phase == ANNOUNCING) {
-		if (sensor->mode) {
-			sensor->mode--;
-			sensor->due = clock + milliseconds(sensor, 10);
-		} else {
-			sensor->phase = WAIT_ACK;
-			sensor->watchdog = clock + milliseconds(sensor, 80);
+	} else {
+		sensor->sent = sensor->written = 0;
+		sensor->due = ATHRILL_DEVICE_NO_EVENT;
+		if (sensor->phase == ANNOUNCING) {
+			if (sensor->mode) {
+				sensor->mode--;
+				sensor->due = clock + milliseconds(sensor, 10);
+			} else {
+				sensor->phase = WAIT_ACK;
+				sensor->watchdog = clock + milliseconds(sensor, 80);
+			}
+		} else if (sensor->repeat && sensor->length) {
+			send_value(sensor, clock);
 		}
-	} else if (sensor->repeat && sensor->length) {
-		send_value(sensor, clock);
+	}
+	if (matches_baud(sensor)) {
+		sensor->resources->uart_send(sensor->context, byte);
 	}
 }
 
