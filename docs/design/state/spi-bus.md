@@ -132,6 +132,8 @@ The number of chips has to be refused when it differs. A chip's values can be an
 
 ## 6. Decisions
 
+A line changes only together with F. All points are in hakoniwalab/athrill-device#294.
+
 | | Considered | Decided, and why |
 |---|---|---|
 | level | a bus in each controller's specification, or one | one: the STM32 and BCM2835 controllers use the same code |

@@ -272,6 +272,8 @@ A word of more than 16 bits, high byte first, has to be refused, in `form` durin
 
 ## 6. Decisions
 
+A line changes only together with F. All points are in hakoniwalab/athrill-device#294.
+
 | | Considered | Decided, and why |
 |---|---|---|
 | the bus | here, or for itself | spi-bus.md, as other controllers have it too |
