@@ -376,9 +376,6 @@ static uint8 direct_data(Icm42688p *chip, uint8 address)
 /* [ADV-CHIP-ICM42688-001] expose WHO_AM_I value 0x47 at register 0x75 */
 static uint8 read_register(Icm42688p *chip, uint8 address)
 {
-	uint16 count;
-	std_bool count_big;
-
 	if (address == REG_BANK_SEL) {
 		return chip->bank;
 	}
@@ -391,10 +388,13 @@ static uint8 read_register(Icm42688p *chip, uint8 address)
 	if ((address >= REG_TEMP_DATA1) && (address <= (REG_GYRO_DATA_X1 + 5U))) {
 		return direct_data(chip, address);
 	}
-	if ((address == REG_FIFO_COUNTH) || (address == REG_FIFO_COUNTL)) {
-		count = fifo_count(chip);
-		count_big = (chip->regs[0][REG_INTF_CONFIG0] & FIFO_COUNT_ENDIAN) != 0U;
-		return ((address == REG_FIFO_COUNTH) == count_big) ? (uint8)(count >> 8) : (uint8)count;
+	if (address == REG_FIFO_COUNTH) {
+		/* [ADV-CHIP-ICM42688-005] Holds both bytes; REG_FIFO_COUNTL gives the held one. */
+		uint16 count = fifo_count(chip);
+		std_bool big = (chip->regs[0][REG_INTF_CONFIG0] & FIFO_COUNT_ENDIAN) != 0U;
+
+		chip->regs[0][REG_FIFO_COUNTH] = big ? (uint8)(count >> 8) : (uint8)count;
+		chip->regs[0][REG_FIFO_COUNTL] = big ? (uint8)count : (uint8)(count >> 8);
 	}
 	if (address == REG_FIFO_DATA) {
 		return fifo_byte(chip);
