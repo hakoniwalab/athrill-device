@@ -185,6 +185,13 @@ change described in 4. Until then the image already has what was written.
 | D01 | zeros after the end of a register (`:321`) |
 | C02 | `offset` stays from the last block transfer (`:333, 346`). The first draft saved it during a transfer only |
 
+### Checked by running
+
+Tests 2 and 3 with the real card, below the BCM2711's host as described in [its specification](bcm2711-emmc2.md), and alone
+with reads of 2, 32 and 64 bytes. A restored card went on as the other one. Each member left out made a difference:
+`payload` only with the card alone, as this host reads the whole register at once. For `written` the image itself was copied,
+as the mark of section 4 does not exist. F was not run line by line. N1, N2 and N7 below were seen in a run.
+
 ### Not in the specification: perhaps defects, nothing was changed
 
 The SD specification was not at hand. The entries marked * have to be checked against it before anything is changed.

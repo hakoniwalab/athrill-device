@@ -255,6 +255,18 @@ table that ends without data in an open transfer. Nobody can see it: the next co
 | M02, S03 | SDMA can pause in the middle of a block (`:318-358`) |
 | B01 | the card is asked again for each block (`:214-236`) |
 
+### Checked by running
+
+Two copies of the host with a real card got the same events of a random driver that also stops halfway: port, SDMA and ADMA2,
+reading and writing. One of them was saved and put into a new model now and then.
+
+| Test | Result |
+|---|---|
+| 2. | equal in 10 runs of 3000 events with 612 restores: registers, interrupt line, memory, X and the image |
+| 3. | each member left out made a difference. For `t.paused` and `adma_error` the random runs did not. S03, and a failed ADMA2 table, did |
+
+F was compared with the code by reading only. Test 1 has not been run.
+
 ### Not in the specification: perhaps defects, nothing was changed
 
 The SD Host Controller specification was not at hand. The entries marked * have to be checked against it first.
