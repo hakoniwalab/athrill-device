@@ -257,9 +257,11 @@ static sint32 event_msgs(BrcmFmac *fmac, const BcdcRequest *request, uint8 *answ
 	if (!request->set) {
 		return result(answer, size, fmac->events, sizeof(fmac->events));
 	}
-	if (request->size != sizeof(fmac->events)) {
+	/* A driver sends a bit for each event that it knows: Linux 27 bytes, or 25 for a Cypress part. */
+	if (!request->size || request->size > sizeof(fmac->events)) {
 		return unsupported(fmac, request->command, "event_msgs");
 	}
+	memset(fmac->events, 0, sizeof(fmac->events));
 	memcpy(fmac->events, request->data, request->size);
 	return 0;
 }
