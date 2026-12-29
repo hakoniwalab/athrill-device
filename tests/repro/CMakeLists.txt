@@ -31,3 +31,12 @@ repro(repro_297_w5500 LIBS Threads::Threads CASES tcp-stops no-link too-long cli
 repro(repro_297_can LIBS ${CMAKE_DL_LIBS} CASES full-queue)
 target_compile_definitions(repro_297_can PRIVATE BUS_MODULE="$<TARGET_FILE:athrill_device_bus>")
 add_dependencies(repro_297_can athrill_device_bus)
+
+repro(repro_295_pl011 CASES rts-null tx-interrupt)
+repro(repro_295_terminal CASES taken-at-reset)
+repro(repro_295_gpio CASES level-event pins-above-53)
+repro(repro_295_runtime CASES output-then-input high-at-reset aux-node-first pl011-node-first)
+target_compile_definitions(repro_295_runtime PRIVATE REPRO_DTB_DIR="${CMAKE_CURRENT_BINARY_DIR}")
+add_custom_target(repro-dtbs COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/make_repro_dtbs.py ${CMAKE_CURRENT_BINARY_DIR})
+add_dependencies(repro_295_runtime repro-dtbs)
+repro(repro_295_pm CASES time-left)
