@@ -577,6 +577,28 @@ static void test_history_lost(const ResponseCase *item)
 	fixture.model->destroy(fixture.chip);
 }
 
+/* A value that is not a number gives the lowest number of the axis: C does not define its conversion (#284). */
+static void test_not_a_number(const ResponseCase *item)
+{
+	Fixture fixture;
+	uint32 ideal;
+	int16_t lowest = item->kind == FILTER_BMI_ACCEL ? -2048 :
+		item->kind == FILTER_ICM42688_ACCEL ||
+		item->kind == FILTER_ICM42688_GYRO ? -32767 : -32768;
+	for (ideal = 0U; ideal < 2U; ideal++) {
+		if (setup_fixture(&fixture, item->kind, ideal != 0U) != 0) {
+			CHECK(item->name, FALSE, "not-a-number fixture setup");
+			return;
+		}
+		fixture.harness.frequency = NAN;
+		item->configure(&fixture);
+		fixture.harness.now = CPU_HZ;
+		CHECK(item->name, direct_value(&fixture) == lowest,
+			"not a number did not give the lowest number");
+		fixture.model->destroy(fixture.chip);
+	}
+}
+
 static int run_case(const ResponseCase *item)
 {
 	uint32 i;
@@ -587,6 +609,7 @@ static int run_case(const ResponseCase *item)
 	test_ideal_bypass(item);
 	test_history_restart(item);
 	test_history_lost(item);
+	test_not_a_number(item);
 	return failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }
 

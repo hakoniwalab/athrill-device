@@ -82,7 +82,7 @@ static int16_t saturate(float32 value, float32 minimum, float32 maximum)
 	if (value >= maximum) {
 		return (int16_t)maximum;
 	}
-	if (value <= minimum) {
+	if (!(value > minimum)) {	/* also what is not a number */
 		return (int16_t)minimum;
 	}
 	return (int16_t)(value < 0.0F ? value - 0.5F : value + 0.5F);
