@@ -432,7 +432,7 @@ F gives the rule. For tests 2 and 3 use the actual bits and calls below.
 
 ## 6. Decisions
 
-A line changes only together with F. No issue is opened yet.
+A line changes only together with F. All points are in hakoniwalab/athrill-device#287.
 
 | | Considered | Decided, and why |
 |---|---|---|
