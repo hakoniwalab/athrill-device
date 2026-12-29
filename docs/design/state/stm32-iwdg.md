@@ -216,7 +216,7 @@ A request for a system reset goes to the target. Any pending reboot belongs ther
 
 ### Existing bugs
 
-All three are in #322. The switches N1 to N3 give the code's way for comparison.
+All three, and the open points O1 to O6, are in #322. The switches N1 to N3 give the code's way for comparison.
 
 | | Code | F and source | What a program sees | X may change |
 |---|---|---|---|---|

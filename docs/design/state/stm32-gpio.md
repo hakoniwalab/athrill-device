@@ -179,7 +179,7 @@ has no state.
 
 ### Open
 
-O1 and O2 are in #308. The others are to be decided in #326.
+These are to be decided in #308.
 
 | | Lines | Question and choice |
 |---|---|---|

@@ -436,6 +436,8 @@ if(BUILD_TESTING)
   set(state_model_ev3_uart_sensor ev3_uart_sensor)
   set(state_model_stm32_iwdg stm32_iwdg)
   set(state_model_stm32_gpio stm32_gpio)
+  set(state_model_stm32_exti) # these two tests include it
+  set(state_model_stm32_syscfg)
   if(NOT WIN32)
     include(CheckCSourceCompiles)
     set(state_sanitizers -fsanitize=address,undefined -fno-sanitize-recover=all)
@@ -446,7 +448,7 @@ if(BUILD_TESTING)
   foreach(part IN ITEMS uart_16550 sd_card am1808_timer ads7957 am1808_edma am1808_mmc am1808_ehrpwm am1808_ecap aintc
       channel st7586s spi_bus am1808_spi am1808_pruss
       am1808_gpio gpio_keys am1808_control register_block pwm_beeper am1808_mcasp ev3_ports ev3_uart_sensor
-      stm32_iwdg stm32_gpio)
+      stm32_iwdg stm32_gpio stm32_exti stm32_syscfg)
     add_executable(test_state_${part} tests/state/${part}.c tests/state/part_check.c)
     target_compile_definitions(test_state_${part} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
     target_include_directories(test_state_${part} PRIVATE tests tests/state src/models src/net)

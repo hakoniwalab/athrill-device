@@ -511,8 +511,7 @@ static void syscfg_destroy(void *instance)
 static void syscfg_words(Stm32ExtiFabric *fabric, const AthrillStateIo *io, uint32 first, uint32 end)
 {
 	for (uint32 i = first; i < end; i++) {
-		std_bool route = i >= 2U && i < 2U + EXTICR_SIZE / 4U;
-		ATHRILL_STATE_U32(io, fabric, syscfg[i], route ? 0xffffU : UINT32_MAX);
+		ATHRILL_STATE_U32(io, fabric, syscfg[i], UINT32_MAX);
 	}
 }
 
@@ -520,8 +519,7 @@ static void exti_fields(void *instance, const AthrillStateIo *io)
 {
 	Stm32Exti *exti = instance;
 	for (uint32 i = 0U; i < EXTI_REGS / 4U; i++) {
-		ATHRILL_STATE_U32(io, exti, regs[i],
-			i == exti->imr / 4U || i == exti->emr / 4U ? exti->mask_bits : LINES_MASK);
+		ATHRILL_STATE_U32(io, exti, regs[i], UINT32_MAX);
 	}
 	syscfg_words(exti->fabric, io, 2U, 2U + EXTICR_SIZE / 4U);
 }
