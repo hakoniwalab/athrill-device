@@ -30,8 +30,10 @@ typedef struct {
 	unsigned config;
 	const PartStep *steps;
 	size_t count;
+	std_bool slow;		/* leaving out values uses it only if the others show nothing, and broken values never */
 } PartScript;
-#define PART_SCRIPT(name, config, steps) {name, config, steps, PART_COUNT(steps)}
+#define PART_SCRIPT(name, config, steps) {name, config, steps, PART_COUNT(steps), FALSE}
+#define PART_SLOW_SCRIPT(name, config, steps) {name, config, steps, PART_COUNT(steps), TRUE}
 
 /* A moment that a run has to meet. It is looked at after each event, and a restore is made there. */
 typedef struct {
@@ -113,6 +115,7 @@ typedef struct {
 	void (*more)(void);
 	/* The runs, 0: 60 of 400 events */
 	unsigned runs, steps;
+	unsigned broken;	/* states with broken values, 0: 2000 */
 } PartCheck;
 
 int part_check_main(const PartCheck *part, int argc, char **argv);

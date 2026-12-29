@@ -28,6 +28,8 @@ typedef struct {
 struct PartX {
 	Entry *entries;
 	size_t count, room;
+	size_t *latest;			/* of each name */
+	size_t names, name_room;
 };
 
 struct PartRandom {
@@ -74,6 +76,7 @@ static const char *probing;	/* the condition that a changed value has to break *
 static std_bool probed;
 static std_bool counting;
 static Names *collecting;
+static const PartBad *wanted;	/* run_events ends where this value would be wrong */
 static void collect(Names *names, const PartX *x);
 static char where[96];
 static Past past[8];
@@ -189,11 +192,19 @@ static Entry *add(PartX *x, const char *name)
 		}
 		depth -= *c == ']';
 	}
-	for (size_t i = x->count - 1U; i-- > 0U && e->index == 0U;) {
-		if (strcmp(x->entries[i].name, e->name) == 0) {
-			e->index = x->entries[i].index + 1U;
+	for (size_t i = x->names; i-- > 0U;) {
+		const Entry *before = &x->entries[x->latest[i]];
+		if (strcmp(before->name, e->name) == 0) {
+			e->index = before->index + 1U;
+			x->latest[i] = x->count - 1U;
+			return e;
 		}
 	}
+	if (x->names == x->name_room) {
+		x->name_room = x->name_room * 2U + 16U;
+		x->latest = room(x->latest, x->name_room * sizeof(*x->latest));
+	}
+	x->latest[x->names++] = x->count - 1U;
 	return e;
 }
 
@@ -231,7 +242,7 @@ static void clear(PartX *x)
 	for (size_t i = 0; i < x->count; i++) {
 		free(x->entries[i].data);
 	}
-	x->count = 0;
+	x->count = x->names = 0;
 }
 
 void part_x(PartX *x, const char *name, uint64 value)
@@ -290,6 +301,7 @@ static Entry *saved(Pass *p, const char *name)
 	PartX wanted = {0};
 	Entry key = *add(&wanted, name);
 	free(wanted.entries);
+	free(wanted.latest);
 	for (size_t i = p->at; i < p->x->count; i++) {
 		if (strcmp(p->x->entries[i].name, key.name) == 0) {
 			p->misplaced |= i != p->at;
@@ -485,6 +497,7 @@ void part_free(PartX *x)
 {
 	clear(x);
 	free(x->entries);
+	free(x->latest);
 	free(x);
 }
 
@@ -674,6 +687,9 @@ static void run_events(const Run *run, Machines *m)
 		if (s != NULL && run->script != NULL && run->known == 0U) {
 			check_expected(s, rf, &m->of);
 		}
+		if (wanted != NULL && wanted->when(m->f)) {
+			return;
+		}
 		if (compared) {
 			compare_outputs("F and the code", rf, &m->of, ra, &m->oa);
 			clear(&m->xf);
@@ -723,6 +739,7 @@ static void free_x(PartX *x)
 {
 	clear(x);
 	free(x->entries);
+	free(x->latest);
 }
 
 static void done(Machines *m)
@@ -780,11 +797,16 @@ static unsigned count_differing(Run run, unsigned runs, unsigned *of)
 	unsigned count = 0;
 	for (size_t i = 0; i < part->script_count; i++) {
 		run.script = &part->scripts[i];
-		count += differs(&run);
+		count += !run.script->slow && differs(&run);
 	}
 	run.script = NULL;
 	for (run.seed = 0; run.seed < runs; run.seed++) {
 		count += differs(&run);
+	}
+	run.seed = 0;
+	for (size_t i = 0; i < part->script_count && count == 0U; i++) {
+		run.script = &part->scripts[i];
+		count += run.script->slow && differs(&run);
 	}
 	*of = runs + (unsigned)part->script_count;
 	return count;
@@ -874,32 +896,94 @@ static uint64 broken_value(PartRandom *r, const Entry *e, std_bool over)
 	return value <= e->most ? value : value % (e->most + 1U);
 }
 
+static std_bool of_member(const PartBad *bad, const char *member)
+{
+	size_t length = strcspn(bad->member, "[");
+	return member == NULL || (strlen(member) == length && strncmp(bad->member, member, length) == 0);
+}
+
+/* A script with a place where one of the values that break a condition fits. With a member, only one of that. */
+static const PartBad *fitting(unsigned seed, Run *run, const char *member)
+{
+	const PartBad *bad = NULL;
+	size_t count = 0;
+	for (size_t i = 0; i < part->bad_count; i++) {
+		count += of_member(&part->bad[i], member);
+	}
+	if (seed < 3U * count) {
+		size_t skip = seed % count;
+		for (size_t i = 0; bad == NULL; i++) {
+			if (of_member(&part->bad[i], member) && skip-- == 0U) {
+				bad = &part->bad[i];
+			}
+		}
+	}
+	const PartBad *found = NULL;
+	for (size_t i = 0; bad != NULL && found == NULL && i < 2U * part->script_count; i++) {
+		run->script = &part->scripts[(i + seed) % part->script_count];
+		if (run->script->slow == (i >= part->script_count)) {
+			Machines *m = machines();
+			wanted = bad;
+			run_events(run, m);
+			wanted = NULL;
+			found = bad->when(m->f) ? bad : NULL;
+			done(m);
+		}
+	}
+	if (found == NULL) {
+		run->script = NULL;
+	}
+	return found;
+}
+
 static void go_on_broken(unsigned seed, Broken *b)
 {
 	PartRandom r = { seed * 77777ULL + 5U };
 	unsigned config = seed % part->configs;
 	Machines *m = machines();
 	Run run = { .seed = seed, .known = ~0U };
+	std_bool aimed = b->without != NULL && strncmp(b->without, "limit ", 6) == 0;
+	const PartBad *bad = fitting(seed, &run, aimed ? b->without + 6 : NULL);
 	unsigned script = part_random(&r, (uint32)part->script_count + 4U);
-	if (script < part->script_count) {
+	if (bad != NULL) {
+		config = run.script->config;
+	} else if (script < part->script_count && !part->scripts[script].slow) {
 		run.script = &part->scripts[script];
 		config = run.script->config;
 	}
+	wanted = bad;
 	run_events(&run, m);
+	wanted = NULL;
 	uint64 clock = past_count ? past[(past_count - 1U) % PART_COUNT(past)].clock : 0U;
-	std_bool aimed = b->without != NULL && strncmp(b->without, "limit ", 6) == 0;
-	unsigned changes = 1U + part_random(&r, 3);
+	unsigned changes = aimed || bad != NULL ? 1U : 1U + part_random(&r, 3);
 	for (unsigned k = 0; k < changes && m->x.count != 0U; k++) {
-		Entry *e = &m->x.entries[part_random(&r, (uint32)m->x.count)];
+		/* First a name, so that a long array does not hide the others */
+		Entry *e = &m->x.entries[m->x.latest[part_random(&r, (uint32)m->x.names)]];
+		uint32 back = part_random(&r, e->index + 1U);
+		for (Entry *other = e; back != 0U; back--) {
+			do {
+				other--;
+			} while (strcmp(other->name, e->name) != 0);
+			if (back == 1U) {
+				e = other;
+			}
+		}
 		std_bool over = FALSE;
 		if (aimed && k == 0U) {
 			uint32 from = part_random(&r, (uint32)m->x.count);
 			for (size_t i = 0; i < m->x.count && !over; i++) {
 				e = &m->x.entries[(from + i) % m->x.count];
-				over = strcmp(e->name, b->without + 6) == 0;
+				over = strcmp(e->name, b->without + 6) == 0 && limited(e);
 			}
 		}
-		if (e->data != NULL) {
+		if (bad != NULL) {
+			char name[64] = "";
+			for (size_t i = 0; i < m->x.count && strcmp(name, bad->member) != 0; i++) {
+				e = &m->x.entries[i];
+				unit(e, name, sizeof(name));
+			}
+			e->bits = bad->value;
+		} else if (e->data != NULL) {
 			e->data[part_random(&r, (uint32)e->size)] = (uint8)part_random(&r, 256);
 		} else {
 			e->bits = broken_value(&r, e, over);
@@ -927,7 +1011,13 @@ static void go_on_broken(unsigned seed, Broken *b)
 		p = pass(&m->x, NULL);
 		p.without = b->without;
 		go_through(&p, ATHRILL_STATE_LOAD, world);
-		for (unsigned i = 0; i < 60U; i++) {
+		/* First the rest of the script, which can lead to where the value is used */
+		for (size_t i = past_count; bad != NULL && i < run.script->count; i++) {
+			clock += run.script->steps[i].wait;
+			part->model(world, &run.script->steps[i].event, clock);
+		}
+		unsigned events = part_random(&r, 10) == 0 ? 400 : 40;
+		for (unsigned i = 0; i < events; i++) {
 			PartEvent event = part->event(&r, m->f);
 			clock += part->waits[part_random(&r, (uint32)part->wait_count)];
 			part->model(world, part_random(&r, 4) == 0 ? &part->tick : &event, clock);
@@ -948,7 +1038,7 @@ static int list_checks(void)
 	static const char *names[256];
 	size_t count = 0;
 	Broken b = {0};
-	for (unsigned seed = 0; seed < 2000U; seed++) {
+	for (unsigned seed = 0; seed < (part->broken ? part->broken : 2000U); seed++) {
 		go_on_broken(seed, &b);
 	}
 	for (unsigned config = 0; config < part->configs + part->script_count; config++) {
@@ -956,6 +1046,10 @@ static int list_checks(void)
 		Run run = { .seed = config, .known = ~0U };
 		if (config >= part->configs) {
 			run.script = &part->scripts[config - part->configs];
+			if (run.script->slow) {
+				done(m);
+				continue;
+			}
 		}
 		run_events(&run, m);
 		for (size_t i = 0; i < m->x.count; i++) {
@@ -972,7 +1066,7 @@ static int list_checks(void)
 		}
 		done(m);
 	}
-	printf("%s\n", SANITIZED ? "sanitized" : "not sanitized");
+	printf("%s\nstates %u\n", SANITIZED ? "sanitized" : "not sanitized", part->broken ? part->broken : 2000U);
 	for (size_t i = 0; i < count; i++) {
 		printf("check limit %s\n", names[i]);
 		free((void *)names[i]);

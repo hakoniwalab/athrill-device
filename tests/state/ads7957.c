@@ -506,7 +506,7 @@ static void conditions(const PartX *saved, const void *context, uint64 clock)
 #define V(name) part_value(saved, name)
 	const F *f = context;
 	(void)clock;
-	PART_CHECK(V("mode") >= M && V("mode") <= A2, "range");
+	PART_CHECK(V("mode") >= M && V("mode") <= A2 && V("last") < CHANNELS, "range");
 	PART_CHECK(!V("second_byte") || f->selected, "C01");
 	PART_CHECK(!(V("command") & 0xffU) && !(V("reply") & 3U), "C02");
 	PART_CHECK(V("mode") != A1 || !V("enabled") || (V("enabled") & (1U << V("channel"))), "C03");
@@ -665,6 +665,10 @@ static const PartStep pipeline[] = {INVALID(0x1b80), W(0x1a00, 0x0100), W(0x1b80
 	W(0x1c80, 0x4504), W(0, 0x7800), W(0, 0x9a00)};
 static const PartStep span[] = {INVALID(0x1840), W(0, 0x0100), W(0x1800, 0x0080), W(0, 0x0080), W(0, 0x0100)};
 
+/* Auto-2 through all channels, and on from 15 to 0 */
+#define NEXT4 INVALID(0), INVALID(0), INVALID(0), INVALID(0)
+static const PartStep all_channels[] = {INVALID(0x93c0), INVALID(0x3800), NEXT4, NEXT4, NEXT4, NEXT4, NEXT4, W(0, 0x3400)};
+
 static const PartScript scripts[] = {
 	PART_SCRIPT("F01", QFN, f01), PART_SCRIPT("F02", QFN, f02), PART_SCRIPT("F03", QFN, f03), PART_SCRIPT("F04", QFN, f04),
 	PART_SCRIPT("F05", QFN, f05), PART_SCRIPT("F06", QFN, f06), PART_SCRIPT("F07", TSSOP, f07), PART_SCRIPT("F08", QFN, f08),
@@ -672,7 +676,8 @@ static const PartScript scripts[] = {
 	PART_SCRIPT("F12", QFN, f12), PART_SCRIPT("F13", QFN, f13), PART_SCRIPT("F14", TSSOP, f14), PART_SCRIPT("F15", QFN, f15),
 	PART_SCRIPT("F16", QFN, f16), PART_SCRIPT("F16, A1", QFN, f16_a1), PART_SCRIPT("F17", QFN, f17),
 	PART_SCRIPT("F17, input", QFN, f17_input), PART_SCRIPT("F18", EV3, f18), PART_SCRIPT("F18, empty", QFN, f18_empty),
-	PART_SCRIPT("F19", QFN, f19), PART_SCRIPT("F20", QFN, f20), PART_SCRIPT("S01, S03", QFN, pipeline), PART_SCRIPT("S07", QFN, span)
+	PART_SCRIPT("F19", QFN, f19), PART_SCRIPT("F20", QFN, f20), PART_SCRIPT("S01, S03", QFN, pipeline), PART_SCRIPT("S07", QFN, span),
+	PART_SCRIPT("Auto-2, 16 channels", QFN, all_channels)
 };
 
 /* S01 to S12 */
@@ -714,6 +719,7 @@ WHEN(list, f->mode == A1 && f->set && !(f->set & 1U))
 WHEN(limit, f->mode == A2 && f->top < 15)
 WHEN(mask, f->program == MASK)
 WHEN(reset_due, f->program == RESTART)
+WHEN(end, f->mode == A2 && f->top == 15 && f->pick == 15)
 WHEN(always, f != NULL)
 
 static const PartBad bad[] = {
@@ -728,7 +734,8 @@ static const PartBad bad[] = {
 	{"C06", "asleep", 2, always},
 	{"C07", "control", 128, always},
 	{"C07", "direction", 16, always},
-	{"range", "mode", 0, always}
+	{"range", "mode", 0, always},
+	{"range", "last", 16, end}
 };
 
 #define NO_HARM "no harm: such bits are not used, and another mode does not scan. It could go"
