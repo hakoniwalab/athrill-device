@@ -4111,7 +4111,7 @@ void athrill_device_state(AthrillDeviceRuntime *runtime, const AthrillStateParts
 		return;
 	}
 	if (parts->mode != ATHRILL_STATE_LOADED) {
-		const AthrillStateIo *io = parts->begin(parts->context, "runtime", "", "athrill-device", 1U);
+		const AthrillStateIo *io = parts->begin(parts->context, "board", "", "athrill-device", 1U);
 		if (io != NULL) {
 			runtime_fields(runtime, io);
 			parts->end(parts->context);

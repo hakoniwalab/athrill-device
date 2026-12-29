@@ -50,6 +50,7 @@ static const HakoRobotRuntimeStateIo *begin(void *context, const char *kind, con
 {
 	HakoRuntimeState *state = context;
 	const AthrillStateParts *host = state->host;
+	state->io.context = NULL;
 	if (version == 0U) {
 		return NULL;
 	}
@@ -61,10 +62,13 @@ static const HakoRobotRuntimeStateIo *begin(void *context, const char *kind, con
 	return &state->io;
 }
 
+/* The Runtime ends every part, and Athrill only those that it began. */
 static void end(void *context)
 {
 	HakoRuntimeState *state = context;
-	state->host->end(state->host->context);
+	if (state->io.context != NULL) {
+		state->host->end(state->host->context);
+	}
 }
 
 static void refuse_part(void *context, const char *kind, const char *name, const char *reason)
