@@ -113,7 +113,7 @@ saved, so that a mistake when saving shows.
 |---|---|---|
 | **1. As F says** | Give X, P and the event. The expected values come from the formula and the cited manual, not from the code | next X and the outputs are equal |
 | **2. Goes on the same** | At `S` put X of `A` into a new `B`, made and reset as at a normal start. No output is allowed meanwhile. Give both the same further events | after each event the outputs, their order and clocks, the register values and X are equal |
-| **3. Nothing too much** | As 2, but leave one member of X at its reset value | the comparison fails at the moment named for the member. If it never fails, the member is not state, or a moment is missing |
+| **3. Nothing too much** | As 2, but leave one member of X at its reset value | the comparison fails at the moment named for the member, or the restore is refused. If neither happens, the member is not state, or a moment is missing |
 | **4. Survives broken values** | Change one to three of the saved values, restore, and give further events. With the address and undefined behaviour sanitizers | the restore refuses, or the part goes on without an access outside its arrays, an endless loop or a crash. With each check of the state function switched off alone, there is such harm |
 
 A damaged file is refused as a whole, by its checksum. A mistake when saving is found by test 2 and the conditions. So a part refuses only
@@ -127,7 +127,7 @@ part is complete when
 
 1. every line of F was applied,
 2. every moment was met,
-3. every member of X, when left out, made a difference,
+3. every member of X, when left out, made a difference or was refused,
 4. broken values did no harm, and each check of the state function was needed for it (`tests/state/state_checks.py`).
 
 An existing bug has a switch with the number of its issue. The formula then takes the code's way, and the tool tells when the bug no

@@ -29,6 +29,7 @@ struct PartX {
 	Entry *entries;
 	size_t count, room;
 	size_t *latest;			/* of each name */
+	size_t found;			/* the name of the last entry: mostly the same or the next follows */
 	size_t names, name_room;
 };
 
@@ -75,6 +76,7 @@ static unsigned long *line_hits, *moment_hits, bad_tries[64];
 static const char *probing;	/* the condition that a changed value has to break */
 static std_bool probed;
 static std_bool counting;
+static unsigned refusals;	/* of a restore with a member left out */
 static Names *collecting;
 static const PartBad *wanted;	/* run_events ends where this value would be wrong */
 static void collect(Names *names, const PartX *x);
@@ -192,11 +194,12 @@ static Entry *add(PartX *x, const char *name)
 		}
 		depth -= *c == ']';
 	}
-	for (size_t i = x->names; i-- > 0U;) {
+	for (size_t k = 0, i = x->found; k < x->names; k++, i = i + 1U < x->names ? i + 1U : 0U) {
 		const Entry *before = &x->entries[x->latest[i]];
 		if (strcmp(before->name, e->name) == 0) {
 			e->index = before->index + 1U;
 			x->latest[i] = x->count - 1U;
+			x->found = i;
 			return e;
 		}
 	}
@@ -204,6 +207,7 @@ static Entry *add(PartX *x, const char *name)
 		x->name_room = x->name_room * 2U + 16U;
 		x->latest = room(x->latest, x->name_room * sizeof(*x->latest));
 	}
+	x->found = x->names;
 	x->latest[x->names++] = x->count - 1U;
 	return e;
 }
@@ -242,7 +246,7 @@ static void clear(PartX *x)
 	for (size_t i = 0; i < x->count; i++) {
 		free(x->entries[i].data);
 	}
-	x->count = x->names = 0;
+	x->count = x->names = x->found = 0;
 }
 
 void part_x(PartX *x, const char *name, uint64 value)
@@ -461,6 +465,12 @@ static void *restore(void *old, unsigned config, PartX *x, const char *omit)
 	go_through(&p, ATHRILL_STATE_CHECK, world);
 	if (omit == NULL && (p.refused || p.misplaced || p.at != x->count)) {
 		broken("checking does not take what was saved", part->state->type);
+	}
+	if (p.refused) {
+		/* What is refused is never loaded, and could do harm. Another moment may show a difference. */
+		refusals++;
+		part->close(world);
+		return old;
 	}
 	p = pass(x, omit);
 	go_through(&p, ATHRILL_STATE_LOAD, world);
@@ -682,14 +692,18 @@ static void run_events(const Run *run, Machines *m)
 		output = &m->oa;
 		uint64 ra = part->model(m->unbroken, &event, clock);
 		output = NULL;
-		save(m->unbroken, &m->x);
+		std_bool reached = wanted != NULL && wanted->when(m->f);
+		/* Without a comparison only the X at the end counts */
+		if (compared || run->restore || collecting != NULL || reached || i + 1U == steps) {
+			save(m->unbroken, &m->x);
+		}
 		if (collecting != NULL) {
 			collect(collecting, &m->x);
 		}
 		if (s != NULL && run->script != NULL && run->known == 0U) {
 			check_expected(s, rf, &m->of);
 		}
-		if (wanted != NULL && wanted->when(m->f)) {
+		if (reached) {
 			return;
 		}
 		if (compared) {
@@ -1175,7 +1189,12 @@ int part_check_main(const PartCheck *check, int argc, char **argv)
 		if (listed(part->checks, name)) {
 			continue;
 		}
+		refusals = 0;
 		unsigned count = count_differing((Run){ .known = all, .restore = TRUE, .omit = name }, runs, &of);
+		if (count == 0U && refusals != 0U) {
+			printf("  without %s: refused\n", name);
+			continue;
+		}
 		printf("  without %s: %u of %u\n", name, count, of);
 		if (count == 0U) {
 			missing++;
