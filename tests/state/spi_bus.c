@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: MIT
  */
 #include "part_check.h"
-#include "spi_bus.h"
+#include "../../src/models/spi_bus.h"
 
 #include <stdlib.h>
 #include <string.h>
