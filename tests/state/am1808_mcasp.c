@@ -1838,11 +1838,15 @@ static const char *const each[] = {"registers", "stream.shift", "stream.start", 
 static const char *checks[WORDS + 512];
 static char names[WORDS + 512][48];
 
+/* The last line: without them a part divides by zero, which stops the program on x86. The table bad shows that
+ * the 0 that a new part has there is refused. */
 static void checks_only(void)
 {
 	static const char *const fixed[] = {"now", "interrupt", "peers.count", "peers.queue.end", "open", "config.count_kind",
 		"config.count", "config.circular", "remaining", "completed", "cycles", "completion_time", "half_reported",
-		"fifo.fill", "fifo.overflow", "fifo.underflow", "timing.baud", NULL};
+		"fifo.fill", "fifo.overflow", "fifo.underflow", "timing.baud",
+		"stream.divider[0]", "stream.divider[1]", "peers.queue.baud[0]", "peers.queue.baud[1]", "peers.queue.baud[2]",
+		"peers.receiving_baud", NULL};
 	unsigned n = 0;
 	for (unsigned i = 0; fixed[i]; i++) {
 		checks[n++] = fixed[i];
