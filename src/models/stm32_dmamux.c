@@ -288,7 +288,7 @@ static void dmamux_fields(void *instance, const AthrillStateIo *io)
 			ATHRILL_STATE_U32(io, dmamux, regs[i], UINT32_MAX);
 		}
 	}
-	for (uint32 id = 0; id < DMAMUX_REQUESTS; id++) {
+	for (uint32 id = 0; id <= dmamux->id_mask; id++) {	/* no channel can select the others */
 		ATHRILL_STATE_BOOL(io, dmamux, requested[id]);
 	}
 }
