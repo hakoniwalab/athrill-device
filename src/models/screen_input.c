@@ -199,7 +199,9 @@ static void release(ScreenInputQueue *input)
 	if ((input->buttons & 7U) != 0U) {
 		pointer(input, 0U, input->x, input->y);
 	}
-	input->buttons = 0U;
+	pthread_mutex_lock(&input->mutex);
+	input->buttons = 0U;	/* a wheel's bit may be left */
+	pthread_mutex_unlock(&input->mutex);
 }
 
 /*
