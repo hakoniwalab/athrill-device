@@ -3,6 +3,7 @@
 #include "state_check.h"
 #include "test_check.h"
 
+#include "net.h"
 #include "stm32_uart.c"
 
 #ifdef _WIN32
@@ -22,6 +23,7 @@ typedef struct {
 	const AthrillDeviceBusListenerOps *bus;
 	char path[sizeof(TEST_TMP_DIR "/uart-state-XXXXXX")];
 	const char *output;
+	const char *link, *address;
 	uint64 calls[2 * INPUT_QUEUE_SIZE + 32][5];
 	unsigned count;
 } Host;
@@ -113,6 +115,8 @@ static sint32 setting(void *context, const char *name, const char **value)
 		*value = h->path;
 	} else if (!strcmp(name, "DEVICE_CONFIG_STM32_UART_TX_FILE") && h->output) {
 		*value = h->output;
+	} else if (h->link && !strcmp(name, h->link)) {
+		*value = h->address;
 	} else {
 		return -1;
 	}
@@ -601,6 +605,62 @@ static void output_file(void)
 	TEST_CHECK(size_of(path) == 1 && !remove(path));
 }
 
+static void outside(void *context, const char *kind, const char *need)
+{
+	TEST_CHECK(!strncmp(need, "DEVICE_CONFIG_STM32_UART3_", 26));
+	strcpy(context, kind);
+}
+
+static const char *told(Host *h)
+{
+	static char kind[32];
+	AthrillStateIo io = {.mode = ATHRILL_STATE_ASK, .context = kind, .outside = outside};
+	kind[0] = 0;
+	model->state->ask(h->uart, &io);
+	return kind;
+}
+
+/* A host link opens anew after the load. Bytes that wait in the old one are lost, and the ask tells of the link. */
+static void links(void)
+{
+	char address[32];
+	NetAddr addr = {NET_LOOPBACK, 0};
+	NetSocket peer;
+	uint8 byte = 0;
+	TEST_CHECK(net_udp_open(&addr, &peer) == NET_OK);
+	snprintf(address, sizeof(address), "127.0.0.1@%u", addr.port);
+	Host a = {.link = "DEVICE_CONFIG_STM32_UART3_UDP_PEER_1", .address = address}, b = a;
+	start(&a, CHIP, FALSE);
+	step(&a, (Step){WRITE, USART_CR1, ENABLED});
+	step(&a, (Step){WRITE, USART_TDR, 'x'});
+	start(&b, CHIP, TRUE);
+	TEST_CHECK(a.uart->udp && !b.uart->udp && !strcmp(told(&a), "UART over UDP") && !*told(&b));
+	state_check(model->state, a.uart, b.uart);
+	TEST_CHECK(b.uart->udp && !strcmp(told(&b), "UART over UDP"));
+	stm32_uart_udp_transmit(b.uart->udp, 'n');
+	stm32_uart_udp_poll(b.uart->udp, chip_send, b.uart, 1, 1);
+	stm32_uart_udp_poll(b.uart->udp, chip_send, b.uart, 2, 1);
+	/* The peer hears only what was sent after the restore. */
+	TEST_CHECK(net_wait_readable(peer, 2000) == 1 && net_recvfrom(peer, &byte, 1, NULL, NULL) == 1 && byte == 'n');
+	stop(&a);
+	stop(&b);
+	net_close(&peer);
+
+	addr.port = 0;
+	TEST_CHECK(net_tcp_listen(&addr, 1, &peer) == NET_OK);
+	net_close(&peer);
+	snprintf(address, sizeof(address), "%u", addr.port);
+	a = (Host){0};
+	b = (Host){.link = "DEVICE_CONFIG_STM32_UART3_TCP_PORT", .address = address};
+	start(&a, CHIP, FALSE);
+	start(&b, CHIP, TRUE);
+	TEST_CHECK(!b.uart->tcp && !*told(&a));
+	state_check(model->state, a.uart, b.uart);
+	TEST_CHECK(b.uart->tcp && !strcmp(told(&b), "UART over TCP"));
+	stop(&a);
+	stop(&b);
+}
+
 int main(void)
 {
 	run(CHIP, chip, sizeof(chip) / sizeof(chip[0]));
@@ -613,5 +673,6 @@ int main(void)
 	queue_limits();
 	unused_values();
 	output_file();
+	links();
 	return 0;
 }

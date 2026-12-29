@@ -142,6 +142,7 @@ struct Uart {
 	const AthrillDeviceUartPeripheralOps *chip_ops;
 	void *chip;
 	AthrillDeviceUartLinks *links;
+	Stm32UartLink link;
 	UartTcp *tcp;
 	UartUdp *udp;
 	uint64 udp_quiet_min;	/* 1 ms of guest time */
@@ -989,15 +990,39 @@ static sint32 connect_bus(Uart *u, const AthrillDeviceConnectArgs *args)
 	return args->resources->bus_connect(args->context, ATHRILL_DEVICE_BUS_SERIAL, &bus_listener, u);
 }
 
+static std_bool is_restoring(const Uart *u)
+{
+	const AthrillDeviceTargetOps *ops = u->target_ops;
+
+	return ops->abi_minor >= 36U && ops->struct_size >= sizeof(*ops) && ops->restoring != NULL && ops->restoring(u->target);
+}
+
+static void open_link(Uart *u)
+{
+	if (u->link.kind == STM32_UART_LINK_TCP) {
+		UartTcp *existing = u->links != NULL ? u->links->tcp[u->number - 1U] : u->tcp;
+		u->tcp = stm32_uart_tcp_open(existing, u->number, u->link.tcp_port);
+		if (u->links != NULL && u->tcp != NULL) {
+			u->links->tcp[u->number - 1U] = u->tcp;
+		}
+	}
+	else if (u->link.kind == STM32_UART_LINK_UDP) {
+		UartUdp *existing = u->links != NULL ? u->links->udp[u->number - 1U] : u->udp;
+		u->udp = stm32_uart_udp_open(existing, u->number, &u->link);
+		if (u->links != NULL && u->udp != NULL) {
+			u->links->udp[u->number - 1U] = u->udp;
+		}
+	}
+}
+
 static sint32 uart_connect(void *instance, const AthrillDeviceConnectArgs *args)
 {
 	Uart *u = instance;
-	Stm32UartLink link;
 
-	if (uart_read_link(u, &link) != 0) {
+	if (uart_read_link(u, &u->link) != 0) {
 		return -1;
 	}
-	if (link.kind != STM32_UART_LINK_NONE && stm32_uart_link_apply_index(&link,
+	if (u->link.kind != STM32_UART_LINK_NONE && stm32_uart_link_apply_index(&u->link,
 		host_number(u, ATHRILL_DEVICE_MACHINE_INDEX_HOST_VALUE, 0U)) != 0) {
 		fprintf(stderr, "UART%u: local port plus machine index exceeds 65535\n", u->number);
 		return -1;
@@ -1019,7 +1044,7 @@ static sint32 uart_connect(void *instance, const AthrillDeviceConnectArgs *args)
 	case 0:
 		break;
 	case 1:
-		if (u->chip_ops != NULL || link.kind != STM32_UART_LINK_NONE) {
+		if (u->chip_ops != NULL || u->link.kind != STM32_UART_LINK_NONE) {
 			fprintf(stderr, "ERROR: USART%u: athrill,bus, a chip as its child and a host link exclude each other\n",
 				u->number);
 			return -1;
@@ -1030,19 +1055,8 @@ static sint32 uart_connect(void *instance, const AthrillDeviceConnectArgs *args)
 		return -1;
 	}
 	/* a host link replaces the chip, as the target attached it after the board */
-	if (link.kind == STM32_UART_LINK_TCP) {
-		UartTcp *existing = u->links != NULL ? u->links->tcp[u->number - 1U] : u->tcp;
-		u->tcp = stm32_uart_tcp_open(existing, u->number, link.tcp_port);
-		if (u->links != NULL && u->tcp != NULL) {
-			u->links->tcp[u->number - 1U] = u->tcp;
-		}
-	}
-	else if (link.kind == STM32_UART_LINK_UDP) {
-		UartUdp *existing = u->links != NULL ? u->links->udp[u->number - 1U] : u->udp;
-		u->udp = stm32_uart_udp_open(existing, u->number, &link);
-		if (u->links != NULL && u->udp != NULL) {
-			u->links->udp[u->number - 1U] = u->udp;
-		}
+	if (!is_restoring(u)) {
+		open_link(u);
 	}
 	return 0;
 }
@@ -1121,7 +1135,7 @@ static sint32 uart_reset(void *instance)
 				printf("WARNING: can not open UART input file %s\n", rx_path);
 			}
 		}
-		if (ops->abi_minor < 36U || ops->struct_size < sizeof(*ops) || ops->restoring == NULL || !ops->restoring(u->target)) {
+		if (!is_restoring(u)) {
 			open_output(u);
 		}
 	}
@@ -1227,6 +1241,22 @@ typedef struct {
 	uint64 position;	/* in the input file */
 } UartLatches;
 
+/* A new connection after a restore: bytes that wait for it are lost, as when the cable is pulled. */
+static void uart_ask(void *instance, const AthrillStateIo *io)
+{
+	Uart *u = instance;
+	char key[64];
+
+	if (u->tcp != NULL) {
+		(void)snprintf(key, sizeof(key), STM32_UART_TCP_PORT_KEY, u->number);
+		io->outside(io->context, "UART over TCP", key);
+	}
+	if (u->udp != NULL) {
+		(void)snprintf(key, sizeof(key), STM32_UART_UDP_PEER_KEY, u->number, 1U);
+		io->outside(io->context, "UART over UDP", key);
+	}
+}
+
 static void uart_fields(void *instance, const AthrillStateIo *io)
 {
 	Uart *u = instance;
@@ -1277,10 +1307,11 @@ static void uart_loaded(void *instance)
 	u->tx_request = u->resources->dma_request && wants_byte(u);
 	u->bus_receiving = u->on_bus && listening(u);
 	open_output(u);
+	open_link(u);
 }
 
 static const AthrillDeviceStateOps uart_state = {
-	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "st,stm32-usart", 1, NULL, uart_fields, uart_loaded, NULL
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "st,stm32-usart", 1, uart_ask, uart_fields, uart_loaded, NULL
 };
 
 const AthrillDeviceModelOps athrill_device_stm32_uart_model = {

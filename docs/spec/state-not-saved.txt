@@ -1128,8 +1128,14 @@ stm32_uart.c Uart.input_head derived by loaded from the queue order starting at 
 stm32_uart.c Uart.chip_ops link made by connect
 stm32_uart.c Uart.chip link made by connect
 stm32_uart.c Uart.links link made by create
-stm32_uart.c Uart.tcp outside host link made by connect
-stm32_uart.c Uart.udp outside host link made by connect
+stm32_uart.c Uart.link.kind outside host link settings read by connect
+stm32_uart.c Uart.link.tcp_port outside host link settings read by connect
+stm32_uart.c Uart.link.udp_listen_port outside host link settings read by connect
+stm32_uart.c Uart.link.udp_destination_count outside host link settings read by connect
+stm32_uart.c Uart.link.udp_destinations[].address outside host link settings read by connect
+stm32_uart.c Uart.link.udp_destinations[].port outside host link settings read by connect
+stm32_uart.c Uart.tcp outside host link made by connect or loaded
+stm32_uart.c Uart.udp outside host link made by connect or loaded
 stm32_uart.c Uart.udp_quiet_min derived by reset from the CPU frequency
 stm32_uart.c Uart.channel made by channel_connect with one slot per direction
 stm32_uart.c Uart.protocol made by channel_connect for the current frame time
