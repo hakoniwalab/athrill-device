@@ -88,6 +88,8 @@ New here? Read this page up to *How to read a formula*, then [the UART](uart-165
 | [24LC64](eeprom-24lc64.md) | `eeprom_24lc64.c` | small: an EEPROM with a page that waits for the stop |
 | [Bench sensor](bench-sensor.md) | `bench_sensor.c` | small: a still vehicle on a bench. Only the seed of its noise is state |
 | [Motor output](pwm-actuator.md) | `pwm_actuator.c` | small: pulses to commands. It tells only what changed |
+| [u-blox M8](ublox-m8.md) | `ublox_m8.c` | small: a GNSS receiver. Half a message, and what it sends by itself |
+| [DShot ESC](dshot-esc.md) | `dshot_esc.c` | small: up to eight motors. Half a frame, and the charge |
 
 ### Other boards: specifications only, these controllers cannot be saved
 
