@@ -61,8 +61,8 @@ characters itself, so they are X of its type.
 5. The findings, in the three lists below.
 6. Decisions: what was considered, what was decided and why, and the issue that follows it.
 
-**F says what is right, not what the code does.** It comes from the manual and from this project's documents. Where the code
-differs, F is not bent:
+**F says what is right, not what the code does.** It comes from the manual and from this project's documents. The [SD card](sd-card.md)
+is the only exception: there the code is the specification. Where the code differs, F is not bent:
 
 | List | When | What follows |
 |---|---|---|

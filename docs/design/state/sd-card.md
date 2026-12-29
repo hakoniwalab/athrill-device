@@ -3,7 +3,8 @@
 Code: `src/models/sdcard_card.c` and `sdcard.c`. The same card is used below every SD controller: AM1808, STM32, BCM2835 and
 BCM2711.
 
-**This is the behaviour of today's model. It was not compared with the SD specification.** The sources are our requirements ADV-SD-001 to 004,
+**The present code is the specification. It is looked at again when a driver and the card do not fit together.** This is an exception for the
+SD card only. It was not compared with the SD specification. The sources are the code, our requirements ADV-SD-001 to 004,
 the AM1808's manual for the controller, and the systems that run with the card. Numbers below have the prefix `ADV-SDCARD-`.
 
 **No clock appears in F.** The card answers at once. When something happens is up to its controller.
@@ -208,10 +209,9 @@ seen in them.
 |---|---|---|---|
 | N8 | `read`, `write` and `transfer_done` without a card change `offset` and `state` (`sdcard.c`, `sdcard_card.c:318-350`) | C01: without a card X stays as after power-on | nothing: a host gives data only after a command was answered. It breaks a condition of X only |
 
-### Open: the source is missing or says nothing
+### Decided: as the code
 
-F has what the code does. The third column is another possible way. It has no source, so it is not a requirement. Nothing was changed
-in the code.
+The code is the specification, see section 7. The third column is another possible way. It has no source, so it is not a requirement.
 
 | | Code | Another way | Seen by the program |
 |---|---|---|---|
@@ -229,11 +229,32 @@ What was considered where F could have been written in another way. A line chang
 
 | | Considered | Decided, and why | Issue |
 |---|---|---|---|
-| N1 to N5 | another way, or as the code | as the code. The SD specification is not used, and memory is not a source. The systems that we run start and use the card | #274 |
-| N6 | the program sees an error if the host cannot write, or not | not. No source says what the card should answer | #274 |
-| N7 | `offset` in X only during a transfer, or always | always. The code uses the old value, and a restored machine has to go on as the saved one. Without N7 it can become smaller | #274 |
+| N1 to N7 | another way, or as the code | **as the code.** The SD specification is not used, and memory is not a source. The drivers below work with the card as it is | #274 |
+| N7 | `offset` in X only during a transfer, or always | always. The code uses the old value, and a restored machine has to go on as the saved one | #274 |
 | N8 | X without a card: always as after power-on, or whatever the calls left | as after power-on | #274 |
 | 4 | ways a, b and c of section 4, and what `base` is: the image that the run writes into, or one that does not change | **a**: one that does not change, if a snapshot is used. Else there is no difference to save. It needs no file system with clones, and a restore copies no image. The code cannot do it yet | #271 |
+
+### When this is looked at again
+
+Only when a driver and the card do not fit together. Then the case becomes an issue, F and X are corrected first, and the code after them.
+
+### Drivers that ran with the card
+
+Only what was run and written down is listed.
+
+| Driver | Controller | What went through | Record |
+|---|---|---|---|
+| EV3RT (HRP3) | AM1808 MMC/SD | start of the card, and reading until the FAT file system was mounted. No record of a write | its console, with a card and without |
+| Linux, Raspberry Pi OS bookworm and trixie | BCM2835 SDHOST | first start with growth of the file system, login, reboot, power off. `fstrim` ends without an error | #247, #257, hakoniwalab/athrill-target-armv8a#30 and #47 |
+| Linux, Raspberry Pi OS bookworm and trixie | BCM2711 EMMC2, with ADMA | first start, login over ssh, power off | #267, hakoniwalab/athrill-target-armv8a#47 |
+| NuttX, in PX4 v1.17.0 | STM32F7 SDMMC (Pixhawk 4) | mount, parameters and flight log written. The image is the same in each run | #69, #124 |
+| NuttX, in PX4 v1.17.0 | STM32H7 SDMMC (Pixhawk 6C) | as above | #103, #105 |
+| ChibiOS, in ArduCopter V4.7.2 | STM32H7 SDMMC (Pixhawk 6C) | mount at the start, with reads. After it the parameters were set and it flew. What it wrote to the card is not recorded | #110 |
+
+The PX4 and ArduPilot runs on the Pixhawk 6X are not listed, as no record speaks of its card.
+
+One difference between a driver and the card was found so far: the card told of an erase that it does not have, and Linux tried it. It was
+corrected in #257. The differences of #103 and #110 were in the controller and the board, not in the card.
 
 ### What a correction adds to X
 
