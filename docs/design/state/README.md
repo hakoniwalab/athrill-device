@@ -1,0 +1,106 @@
+# State specifications
+
+Status: two samples, for a decision on the form. No model was changed.
+
+A state specification says what a part does next, as formulas. What has to be saved to go on with a simulation later
+follows from them: it is what stands on the right side and is not given from elsewhere.
+
+```text
+next X, outputs = F(X, P, T)
+```
+
+| | Meaning | Who has it after a restore |
+|---|---|---|
+| **X** | the hidden state: the smallest set of values without which the next step is not decided | the snapshot |
+| **P** | parameters: settings of the board, and what comes in: register accesses, lines, bytes | the normal start gives the settings; the other parts, restored too, give the same inputs |
+| **T** | the clock of the event | the machine's clock |
+
+| Sample | Part | Why |
+|---|---|---|
+| [16550 UART](uart-16550.md) | `uart_16550.c`, `am1808_uart.c` | small, with time, queues, latches and lines |
+| [SD memory card](sd-card.md) | `sdcard_card.c`, `sdcard.c` | its contents are state too, and larger than all the rest |
+| [SD host of the BCM2711](bcm2711-emmc2.md) | `bcm2711_emmc2.c`, `protocol_sd.c` | transfers that wait halfway; no time |
+
+## How to read a formula
+
+- One block for each event: a register access, a due time, a change of a line. Each line has a number, and tests refer
+  to it.
+- `x := v` is the next value. What is not named stays as it is. Lines of a block apply from top to bottom.
+- `-> name(value)` is an output. A receiver may access the part at once, as a DMA controller does. So the order of the lines
+  counts, and the state before an output is complete. An interrupt line is only noted by the interrupt controller: nobody
+  accesses a part from `-> irq`.
+- F is applied at each clock that is due. The runtime does this, and a snapshot is taken only after it.
+- `[a, b]` is a sequence, oldest first, `|q|` its length. A ring buffer's read position is not part of the
+  specification.
+- A name in *Worked out* is a function of X and P. It is never saved.
+
+## What every specification has
+
+1. P, X with types and ranges, the conditions between the values, and what is worked out.
+2. F.
+3. Test specifications.
+4. The comparison with the code. Each member of the model's structs is one of:
+   **X**, **P**, **worked out** (not saved), **missing in F** (F was corrected; it says where),
+   or **not in the specification** (perhaps a defect; it is reported and not changed here).
+
+The conditions of X are also what a restore checks before it takes a value.
+
+## Tests that every part has
+
+`A` is a model that runs through a scenario. `S` is a moment of it.
+
+| Test | Method | Passes when |
+|---|---|---|
+| **1. As F says** | Give X, P and the event. The expected values come from the formula and the cited manual, not from the code | next X and the outputs are equal |
+| **2. Goes on the same** | At `S` put X of `A` into a new `B`, made and reset as at a normal start. No output is allowed meanwhile. Give both the same further events | after each event the outputs, their order and clocks, the register values and X are equal |
+| **3. Nothing too much** | As 2, but leave one member of X at its reset value | the comparison fails at the moment named for the member. If it never fails, the member is not state, or a moment is missing |
+
+Test 2 runs at every step of the scenario. The moments listed in each specification have to be among them.
+
+## A proposal for the YAML files
+
+`docs/spec/` is generated from `spec/` by `tools/spec_doc.py`. These samples are written by hand, so they stand here until
+the form is decided. Then:
+
+- `spec/state/<part>.yaml` has one part each. `spec/models/` stays as it is: it describes a class of devices in abstract terms
+  for a firmware, while X belongs to one implementation with its queues and latches.
+- `tools/spec_doc.py` gets one more function and writes `docs/spec/state-<part>.md`, with the layout of these samples.
+- F is a literal block. It is for people and for the author of the tests. No tool interprets it.
+
+```yaml
+part: uart-16550
+prefix: ADV-16550            # line D03 is ADV-16550-D03, a test ADV-16550-S01
+sources: [SPRUH82C 31.2 and 31.3]
+parameters:
+  - {name: uart_hz, from: clock-frequency, meaning: input clock of the baud generator}
+state:
+  - {name: tx_due, type: u64, range: "0, or not before now", meaning: when the shifter is empty, member: Uart16550.tx_due}
+  - {name: rx, type: "bytes, at most 16", meaning: received and not read, member: [Uart16550.rx.bytes, Uart16550.rx.count]}
+conditions:
+  - {id: C02, rule: "tx_due != 0 => tx_on"}
+worked_out:
+  - {name: irq, rule: "id(X) != NONE", member: Uart16550.irq_level}
+events:
+  - name: The clock reaches T
+    f: |
+      D01  while tx_due != 0 and tx_due <= T:
+      D02      t := tx_due;  tx_due := 0
+tests:
+  - {id: S01, kind: continue, covers: [D01, D02], moment: ..., expect: ...}
+drop:
+  - {state: tx_due, moment: S01, differs: the character arrives at another clock}
+code:
+  - {member: Uart16550.irq, class: parameter, note: made by connect}
+```
+
+A check can then compare without understanding F:
+
+| Check | Fails when |
+|---|---|
+| lines and tests | a line of F has no test, or a test names a line that does not exist |
+| X and `drop` | a member of X has no test 3 |
+| `code` and the compiler's list of members | a member of a struct is in no class |
+| `state` and the members the model saves | the two sets differ |
+| `worked_out` and the list of members not saved | a reason differs |
+
+The last three can use the list that the snapshot work makes from the compiler, so a member is described once.

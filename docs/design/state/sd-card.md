@@ -1,0 +1,200 @@
+# SD memory card
+
+Code: `src/models/sdcard_card.c` and `sdcard.c`. The same card is used below every SD controller: AM1808, STM32, BCM2835 and
+BCM2711.
+
+Specification: SD Physical Layer Simplified Specification, and ADV-SD-001 to 004. Numbers below have the prefix `ADV-SDCARD-`.
+
+**No clock appears in F.** The card answers at once. When something happens is up to its controller.
+
+## 1. Parameters P
+
+| Name | From | Meaning |
+|---|---|---|
+| `base` | `DEVICE_CONFIG_SDCARD_IMAGE`, or its older name | the image file that the machine was started with; its contents do not change during a run |
+| `size` | `base` | its length, down to a multiple of 512 KiB |
+| `present` | `base` | there is a usable image |
+| events | controller | `command(index, argument)`, `read(n)`, `write(bytes)`, `done` |
+
+## 2. Hidden state X
+
+| Name | Type | Range | Meaning |
+|---|---|---|---|
+| `state` | u8 | IDLE 0, READY 1, IDENT 2, STBY 3, TRAN 4, DATA 5, RCV 6 | as in R1, CURRENT_STATE |
+| `app` | bool | | the next command is an application command (after CMD55) |
+| `high_speed` | bool | | chosen with CMD6. It changes no time, but CMD6 tells it |
+| `rca` | u16 | 0 or 0x1234 | relative address, given by CMD3 |
+| `payload` | bytes | at most 64 | what is left of a register that a command sends (SCR, SD status, switch status) |
+| `offset` | u64 | | next byte of a block transfer |
+| `multi` | bool | | the block transfer goes on until CMD12 |
+| `written` | blocks | each with its number, below `size` | **the contents that were written since the start from `base`**, also if they are the same as before |
+
+`disk[i]`, the byte that a program sees at `i`, is worked out: that of `written` if its block is there, else that of `base`.
+
+### Conditions
+
+| | |
+|---|---|
+| C01 | not `present`: all of X as after power-on, `written = {}` |
+| C02 | `payload`, `offset` and `multi` are saved in every state. One would expect them to matter only in DATA and RCV, but because of N7 and N3 an old value can be seen later |
+| C03 | `offset` may be any byte, as a controller can move less than a block at a time |
+| C04 | `written` is in the order of the block numbers, without doubles |
+| C05 | `base` is the same file as when saving: the SHA-256 is equal |
+
+### Worked out, never saved
+
+```text
+R1        = state << 9 | READY_FOR_DATA | APP_CMD for A01 to A05         state before the command
+CID, OCR  = constants;   CSD = from size
+SCR, SDS  = constants, 8 and 64 bytes
+switch(a) = 64 bytes from the argument a and high_speed after the command
+```
+
+## 3. F
+
+Each command gives `-> response(kind, value, data direction)`. Not `present`: no response, nothing changes.
+
+```text
+Command index, argument a
+A01  55                : app := 1;  R1
+A02  app, index not 55 : app := 0, and the lines A03 to A06
+A03  ACMD41            : OCR, "ready";  IDLE : state := READY
+A04  ACMD6, 23, 42     : R1
+A05  ACMD51, ACMD13    : R1, data to the host;  payload := SCR or SDS;  state := DATA;  multi := 0
+A06  other             : an ordinary command, go on at C01
+
+C01  0      : state := IDLE;  app := 0;  high_speed := 0;  no response
+C02  2      : R2 with CID;  state := IDENT
+C03  3      : rca := 0x1234;  R6 = rca << 16 | state << 9 | READY_FOR_DATA;  state := STBY
+C04  6      : a bit 31 and the function 0 or 1 : high_speed := the function
+C05           R1, data to the host;  payload := switch(a);  state := DATA;  multi := 0
+C06  7      : a >> 16 = rca : R1;  state := TRAN
+C07           otherwise    : no response;  state := STBY
+C08  8      : R7 = a & 0xFFF
+C09  9      : R2 with CSD
+C10  12     : R1;  state := TRAN
+C11  13, 16 : R1
+C12  17, 18 : R1, data to the host;    offset := a * 512;  payload := [];  multi := (18);  state := DATA
+C13  24, 25 : R1, data from the host;  offset := a * 512;  payload := [];  multi := (25);  state := RCV
+C14  other  : no response, nothing changes
+
+Data, n bytes
+D01  read, payload != [] : -> the first n of payload, zeros after its end;  payload := the rest;  offset stays
+D02  read, else          : -> disk[offset .. offset + n), zeros from size on;  offset := offset + n
+D03  write               : disk[offset .. offset + n) := the bytes, as far as below size;  offset := offset + n
+D04                        every block touched is in written from now on
+D05  the host cannot read or write base : a warning, and it goes on as if (see N6)
+D06  done                : not multi : state := TRAN
+
+Z01  machine reset : as at power-on, but written stays: a card does not forget
+```
+
+## 4. Saving the difference only
+
+`base` is a parameter and only `written` is state, so a snapshot has the blocks written since the start, and the name and
+SHA-256 of `base`. The size follows from what the program wrote, not from the size of the card.
+
+What it needs:
+
+| | |
+|---|---|
+| **`base` must not change** | **Not so today.** The card opens the image for writing and writes into it (`sdcard_card.c:69, 342`), as `docs/configuration.md` says. After the first write there is no `base` any more |
+| which blocks were written | not known today. D03 is the only place that writes, so one bit for each unit there is enough |
+| the unit | 4096 bytes, that of the snapshot's `blocks` files: 256 KiB of marks for a card of 8 GiB |
+| marks after a restore | the units in the file. Without them a second snapshot would lose the first one's blocks |
+
+The mark costs one bit operation for each write of the controller, and nothing for an instruction.
+
+Three ways to keep `base`:
+
+| | Way | For | Against |
+|---|---|---|---|
+| **a** | The image is opened read-only. Written units go to a temporary file beside it, and reading looks at the mark first | works on every file system; a restore puts the snapshot's units into the same place and copies no image | what was written does not reach the image. Needs a switch, or a merge at the end |
+| b | A copy at the start (a clone on APFS, Btrfs, XFS) and writing into the copy | the card's reads and writes stay as they are | ext4 and NTFS have no clones: a full copy at each start |
+| c | Writing into the image, and keeping the old contents of a unit before its first write | normal runs keep their meaning | two files belong together, and an abort between them destroys `base` |
+
+Proposal: **a**, only when a snapshot can be taken or was restored. All other runs write into the image as today, so
+ADV-SDMMC-B006 (the contents persist through the image) stays true for them. Without **a**, `written` is found by comparing the
+whole image with a copy of `base`, or the whole image is saved.
+
+The SHA-256 of `base` reads the whole file once. How long that takes is not measured.
+
+## 5. Test specifications
+
+### 1. As F says
+
+| Test | Lines | Stimulus | Expected |
+|---|---|---|---|
+| F01 | C01-C03, C06, C08, C09, A01-A03 | the usual start: 0, 8, 55, 41, 2, 3, 9, 7 | types and fields as in ADV-SD-001.T1. State in 3: IDENT, then 13 tells TRAN |
+| F02 | A02, A06 | 55, 13; then 55, 17 | SD status; for 17 an ordinary read whose R1 has no APP_CMD |
+| F03 | C10, C12, C13, D02, D03, D06 | 24 then 17; 25 with two blocks, 12, then 18 with two and 12 | the same bytes in order. R1 of 12: RCV, then DATA |
+| F04 | A04, A05, C04, C05, D01 | 55 before each of 51, 13, 6; then 6 without 55: asks, sets high speed, asks again with 0xF | constants, R1; the last tells high speed |
+| F05 | C07, C11, C14 | 7 with another address, 5, 1, 16 | no response and STBY; none; none; R1 |
+| F06 | D02, D03 | the last block, and one beyond `size` | the block; zeros, and nothing written |
+| F07 | D04 | write blocks 3 and 9, and one with the bytes that it had | the three are in `written` (with units of 4096 bytes: 0 and 1, and that of the third); the file of `base` is byte for byte as before |
+| F08 | Z01 | reset after F07 | IDLE, and the blocks are still there |
+
+### 2. Goes on the same: the moments
+
+| Test | Moment | What has to follow |
+|---|---|---|
+| S01 | between 55 and 41 | OCR, not silence |
+| S02 | 25: one block is done, half of the next is written | the rest lands behind it, and both blocks are whole |
+| S03 | 18 after the first block | the second block, then 12 answers with DATA |
+| S04 | half of the switch status is read | the other half |
+| S05 | 24 answered, no data yet | the block is written once |
+| S06 | blocks written, then 0 and a new start | the new contents |
+| S07 | save, restore, write another block, save, restore | the blocks of **both** runs; `base` is unchanged |
+| S08 | restore with another image, or `base` missing | refused, with its name |
+| S09 | two runs from one snapshot | neither sees what the other wrote |
+
+S02 and S04 need a controller that moves less than a block at a time, as the AM1808's does. F07 and S06 to S09 need the
+change described in 4. Until then the image already has what was written.
+
+### 3. Nothing too much: leave one out
+
+| Left out | At | What differs |
+|---|---|---|
+| `state` | S03 | R1 of 12 |
+| `app` | S01 | no response to 41 |
+| `high_speed` | F04 before the third question | the switch status |
+| `rca` | after 3, before 7 | no response to 7 |
+| `payload` | S04, with image bytes that are not 0 | the second half |
+| `offset` | S02 | the data land in block 0 |
+| `multi` | S03, between the read and `done` | 12 tells TRAN |
+| `written` | S06 | the old contents |
+
+## 6. Comparison with the code
+
+`SdcardType` (`sdcard_card.h:40-52`) and `SdCardModel` (`sdcard.c:22-26`).
+
+| Member | Class | |
+|---|---|---|
+| `state`, `app_cmd`, `high_speed`, `rca`, `offset`, `multi` | X | the same |
+| `reg`, `reg_len`, `reg_pos` | X | together `payload`. What was sent already is not state |
+| `fd` | P | the open image. Its **contents** are `base` and `written` in one |
+| `size` | P | from the image at each reset (`sdcard_card.c:79`) |
+| `target_ops`, `target` | P | |
+| no member | missing | `written` or a mark: see 4 |
+
+### Was missing in F after the first draft
+
+| Line | What the code told |
+|---|---|
+| A02, A06 | an unknown application command is taken as an ordinary one, and then without APP_CMD (`:247-253`) |
+| D01 | zeros after the end of a register (`:321`) |
+| C02 | `offset` stays from the last block transfer (`:333, 346`). The first draft saved it during a transfer only |
+
+### Not in the specification: perhaps defects, nothing was changed
+
+The SD specification was not at hand. The entries marked * have to be checked against it before anything is changed.
+
+| | Code | Specification | Seen by the program |
+|---|---|---|---|
+| N1* | CMD0 does not clear `rca` (`:255-259`) | after CMD0 the address is 0 again | the old address works before CMD3 |
+| N2* | CMD7 with address 0 before CMD3 selects the card, as 0 = `rca` (`:273-277`) | address 0 deselects all cards | a response and TRAN from IDLE |
+| N3* | A command is obeyed in every state, as a read in IDLE (`:254-311`) | it is illegal and gets no response | a driver's mistake is not seen |
+| N4* | An address beyond the end is accepted and the data are lost (`:327, 340`) | R1 has OUT_OF_RANGE | writing seems to work |
+| N5* | The SD status always tells a 4-bit bus (`:228-231`), and ACMD6 is not kept | it tells the width in use | the status only |
+| N6 | If the host cannot write the image, a line is printed and the program goes on (`:342-344`) | nothing is said | lost data without an error |
+| N7 | After a register was read to its end, `read` goes on in the image at the old `offset` (`:318-333`), as D02 says | nothing more to send | On the AM1808, whose controller calls the card directly in pieces of 32 or 64 bytes (`am1808_mmc.c:224-267`): a block length above that of the register returns bytes of the image. Not through `protocol_sd.c`, which allows one read for each command. **It also makes X larger:** without it, `offset` would matter only during a transfer |
