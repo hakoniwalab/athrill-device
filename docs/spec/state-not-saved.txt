@@ -26,6 +26,8 @@ athrill_device.c AthrillDeviceRuntime.gpio_watches[].instance link made by watch
 athrill_device.c AthrillDeviceRuntime.gpio_subscribers[].handle link made by gpio_subscribe
 athrill_device.c AthrillDeviceRuntime.gpio_subscribers[].callback link made by gpio_subscribe
 athrill_device.c AthrillDeviceRuntime.gpio_subscribers[].instance link made by gpio_subscribe
+athrill_device.c AthrillDeviceRuntime.tick_quiet found again at the next tick
+athrill_device.c AthrillDeviceRuntime.tick_quiet_due found again at the next tick
 athrill_device.c AthrillDeviceRuntime.gpio_line_cache[].handle derived from the line table
 athrill_device.c AthrillDeviceRuntime.gpio_line_cache[].index derived from the line table
 athrill_device.c AthrillDeviceRuntime.console_receive link made by console_listen
@@ -139,6 +141,76 @@ esc_fault_bypass.c EscFaultBypass.unused unused placeholder for the instance
 esc_fault_schedule.c EscFaultSchedule.stops[].motor set up from the fixed schedule
 esc_fault_schedule.c EscFaultSchedule.stops[].time set up from the fixed schedule
 esc_fault_schedule.c EscFaultSchedule.count set up from the fixed schedule
+ev3_body.c Body.next linked at start
+ev3_body.c Body.target_ops linked at start
+ev3_body.c Body.target linked at start
+ev3_body.c Body.node linked at start
+ev3_body.c Body.rate.hz set by the CPU clock
+ev3_body.c Body.duration set by the step and CPU clock
+ev3_body.c Body.deadline derived from origin and step counts
+ev3_body.c Body.samples storage for sample history
+ev3_body.c Body.sample_capacity set by the step and cycle
+ev3_body.c Body.pending storage for queued steps
+ev3_body.c Body.count saved as count
+ev3_body.c Body.capacity allocated queue size
+ev3_body.c Body.parallel set by ahead
+ev3_body.c Body.worker started anew
+ev3_body.c Body.steps storage for early results
+ev3_body.c Body.worker_failed zero on save (C09)
+ev3_body.c Body.failed zero on save (C09)
+ev3_body.c WorldStep.end derived from deadline and queue position
+ev3_body.c ParallelStep.body linked on restore
+ev3_body.c ParallelStep.commands[].duty already used by the step
+ev3_body.c ParallelStep.commands[].brake already used by the step
+ev3_body.c ParallelStep.commands[].coast already used by the step
+ev3_body.c ParallelStep.wheels[].index unused in the result
+ev3_body.c ParallelStep.wheels[].speed unused in the result
+ev3_body.c ParallelStep.wheels[].target unused in the result
+ev3_body.c ParallelStep.result zero on save (C09)
+ev3_body.c ParallelStep.error no failed step (C09)
+ev3_body.c Ev3Motor.target_ops linked at start
+ev3_body.c Ev3Motor.target linked at start
+ev3_body.c Ev3Motor.resources linked by connect
+ev3_body.c Ev3Motor.context linked by connect
+ev3_body.c Ev3Motor.pwm.ops linked by connect
+ev3_body.c Ev3Motor.pwm.instance linked by connect
+ev3_body.c Ev3Motor.pwm.channel linked by connect
+ev3_body.c Ev3Motor.tacho.value linked by connect
+ev3_body.c Ev3Motor.direction.value linked by connect
+ev3_body.c Ev3Motor.inputs[].motor linked by connect
+ev3_body.c Ev3Motor.forward_input set by the device tree
+ev3_body.c Ev3Motor.equal_on_forward set by the device tree
+ev3_body.c Ev3Motor.present set by motor kind
+ev3_body.c Ev3Motor.failed zero on save (C09)
+ev3_body.c Ev3Motor.since derived from deadline and counted clocks
+ev3_body.c Ev3Motor.duration fixed step duration
+ev3_body.c Ev3Motor.transitions derived from emitted and remaining pulses
+ev3_body.c Ev3Runtime.link opened at start
+ev3_body.c Ev3Runtime.trace begins anew
+ev3_body.c Ev3Runtime.config.sensors set by sensor configuration
+ev3_body.c Ev3Runtime.config.motors set by motor configuration
+ev3_body.c Ev3Runtime.config.sensor_names set by sensor configuration
+ev3_body.c Ev3Runtime.config.motor_names set by motor configuration
+ev3_body.c Ev3Runtime.config.battery_mv set by battery configuration
+ev3_body.c Ev3Runtime.wheels[].index set by port binding
+ev3_body.c Ev3Runtime.wheels[].angle read again before use
+ev3_body.c Ev3Runtime.wheels[].target computed again before use
+ev3_body.c Ev3Runtime.sensors[].index set by port binding
+ev3_body.c AthrillDeviceEv3Sample.ambient always zero (N3)
+ev3_body.c RobotLink.runtime opened at start
+ev3_body.c RobotLink.outputs opened at start
+ev3_body.c RobotLink.commands set by the script
+ev3_body.c RobotLink.command_count set by the script
+ev3_body.c RobotLink.next_command saved as next_command
+ev3_body.c RobotLink.time_usec read from the restored world
+ev3_body.c RobotLink.step_usec set by the world
+ev3_body.c RobotLink.wheel_count set by port bindings
+ev3_body.c RobotLink.sensor_count set by port bindings
+ev3_body.c RobotLink.wheels set by port bindings
+ev3_body.c RobotLink.sensors set by port bindings
+ev3_body.c RobotLink.body set by port binding
+ev3_body.c RobotLink.failed zero on save (C09)
+ev3_body.c RobotLink.reason no failure (C09)
 ev3_ports.c Script.events[].clock set up from the fixed input script
 ev3_ports.c Script.events[].sample.touch set up from the fixed input script
 ev3_ports.c Script.events[].sample.reflected set up from the fixed input script

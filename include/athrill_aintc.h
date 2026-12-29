@@ -2,6 +2,8 @@
 #ifndef ATHRILL_AINTC_H
 #define ATHRILL_AINTC_H
 
+#include "athrill_state.h"
+
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -29,6 +31,8 @@ uint32_t athrill_aintc_read(AthrillAintc *controller, uint32_t offset, uint32_t 
 void athrill_aintc_write(AthrillAintc *controller, uint32_t offset, uint32_t size, uint32_t value);
 int athrill_aintc_fiq(const AthrillAintc *controller);
 int athrill_aintc_irq(const AthrillAintc *controller);
+/* X of docs/design/state/aintc.md, for a snapshot. The controller is reset before it is loaded. */
+void athrill_aintc_fields(AthrillAintc *controller, const AthrillStateIo *io);
 
 #ifdef __cplusplus
 }

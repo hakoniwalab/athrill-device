@@ -9,8 +9,9 @@ static const char *const sensor_fields[] = {
 	[GYRO] = "angle_deg,rate_dps", [ULTRASONIC] = "distance_m"
 };
 
-static sint32 open_trace(Ev3Runtime *runtime, const char *path)
+sint32 ev3_runtime_open_trace(Ev3Runtime *runtime, const AthrillDeviceCreateArgs *args)
 {
+	const char *path = ev3_setting(args, "DEVICE_CONFIG_EV3_TRACE_FILE");
 	if (!path) {
 		return 0;
 	}
@@ -51,7 +52,7 @@ static sint32 open_trace(Ev3Runtime *runtime, const char *path)
 static sint32 write_trace(Ev3Runtime *runtime, const Ev3Drive drives[], const AthrillDeviceEv3Sample *sample)
 {
 	FILE *trace = runtime->trace;
-	fprintf(trace, "%llu", (unsigned long long)runtime->time_usec);
+	fprintf(trace, "%llu", (unsigned long long)hako_sensor_link_time_usec(runtime->link));
 	for (unsigned i = 0; i < EV3_PORTS; i++) {
 		if (runtime->config.motors[i]) {
 			const Ev3Wheel *wheel = &runtime->wheels[i];
@@ -142,7 +143,7 @@ sint32 ev3_runtime_open(Ev3Runtime *runtime, const AthrillDeviceCreateArgs *args
 			return -1;
 		}
 	}
-	return open_trace(runtime, ev3_setting(args, "DEVICE_CONFIG_EV3_TRACE_FILE"));
+	return 0;
 }
 
 void ev3_runtime_close(Ev3Runtime *runtime)
@@ -280,7 +281,7 @@ sint32 ev3_runtime_reset(Ev3Runtime *runtime, AthrillDeviceEv3Sample *sample)
 	for (unsigned i = 0; i < EV3_PORTS; i++) {
 		Ev3Sensor *sensor = &runtime->sensors[i];
 		sensor->angle = 0;
-		sensor->time_usec = runtime->time_usec;
+		sensor->time_usec = hako_sensor_link_time_usec(runtime->link);
 		sensor->sampled = FALSE;
 	}
 	if (read_state(runtime, sample, error) != 0) {
@@ -311,19 +312,57 @@ sint32 ev3_runtime_step(Ev3Runtime *runtime, const Ev3Drive drives[], AthrillDev
 			}
 		}
 	}
+	uint64 last = hako_sensor_link_time_usec(runtime->link);
 	HakoSensorSample time;
 	HakoGpsSample gps;
 	bool has_gps;
-	if (!hako_sensor_link_advance(runtime->link, runtime->time_usec) ||
-	    !hako_sensor_link_read(runtime->link, runtime->time_usec, &time, &gps, &has_gps)) {
+	if (!hako_sensor_link_advance(runtime->link, last) ||
+	    !hako_sensor_link_read(runtime->link, last, &time, &gps, &has_gps)) {
 		const char *reason = "no sample";
 		(void)hako_sensor_link_state(runtime->link, &reason);
 		snprintf(error, EV3_ERROR_SIZE, "ev3-body: %s", reason);
 		return -1;
 	}
-	runtime->time_usec = time.time_usec;
 	if (read_state(runtime, sample, error) != 0) {
 		return -1;
 	}
 	return runtime->trace ? write_trace(runtime, drives, sample) : 0;
+}
+
+void ev3_sample_fields(AthrillDeviceEv3Sample *sample, const AthrillStateIo *io)
+{
+	ATHRILL_STATE_BOOL(io, sample, touch[0]);
+	ATHRILL_STATE_BOOL(io, sample, touch[1]);
+	ATHRILL_STATE_F64(io, sample, reflected);
+	ATHRILL_STATE_F64(io, sample, red);
+	ATHRILL_STATE_F64(io, sample, green);
+	ATHRILL_STATE_F64(io, sample, blue);
+	ATHRILL_STATE_F64(io, sample, distance);
+	ATHRILL_STATE_F64(io, sample, angle);
+	ATHRILL_STATE_F64(io, sample, rate);
+	if (io->mode == ATHRILL_STATE_LOAD) {
+		sample->ambient = 0;
+	}
+}
+
+void ev3_runtime_fields(Ev3Runtime *runtime, const AthrillStateIo *io)
+{
+	hako_sensor_link_fields(runtime->link, io);
+	for (unsigned i = 0; i < EV3_PORTS; i++) {
+		if (runtime->config.motors[i]) {
+			ATHRILL_STATE_F64(io, runtime, wheels[i].speed);
+		}
+	}
+	for (unsigned i = 0; i < EV3_PORTS; i++) {
+		SensorKind kind = runtime->config.sensors[i];
+		if (kind == GYRO) {
+			ATHRILL_STATE_F64(io, runtime, sensors[i].angle);
+			ATHRILL_STATE_U64(io, runtime, sensors[i].time_usec);
+		} else if (kind == COLOUR && ATHRILL_STATE_BOOL(io, runtime, sensors[i].sampled)) {
+			ATHRILL_STATE_U64(io, runtime, sensors[i].time_usec);
+			for (unsigned c = 0; c < 3; c++) {
+				ATHRILL_STATE_F64(io, runtime, sensors[i].rgb[c]);
+			}
+		}
+	}
 }

@@ -4044,70 +4044,27 @@ static void tick_active_build(AthrillDeviceRuntime *runtime)
 }
 #endif
 
-/* The graph fixes the sizes and order. A file cannot resize a table. */
-static void check_count(const AthrillStateIo *io, const char *name, uint32 count)
-{
-	uint32 saved = count;
-	if (io->value(io->context, name, ATHRILL_STATE_TYPE_U32, &saved, count) != count) {
-		io->refuse(io->context, "different device graph");
-	}
-}
-
+/* X of docs/design/state/runtime.md. The device tree gives the lines, watches and ports in the same order again. */
 static void runtime_fields(AthrillDeviceRuntime *runtime, const AthrillStateIo *io)
 {
-	check_count(io, "nodes", runtime->node_count);
-	for (uint32 i = 0U; i < runtime->node_count; i++) {
-		ATHRILL_STATE_U32(io, runtime, nodes[i].tick_contract, ATHRILL_DEVICE_TICK_DEADLINE);
-		ATHRILL_STATE_U64(io, runtime, nodes[i].tick_due);
-		ATHRILL_STATE_BOOL(io, runtime, nodes[i].tick_requested);
-	}
-	ATHRILL_STATE_BOOL(io, runtime, tick_quiet);
-	ATHRILL_STATE_U64(io, runtime, tick_quiet_due);
-
-	/* Handles come from the provider and pin. Watches are in registration order. */
-	check_count(io, "gpio_lines", runtime->gpio_line_count);
 	for (uint32 i = 0U; i < runtime->gpio_line_count; i++) {
-		uint64 handle = runtime->gpio_lines[i].handle;
-		if (io->value(io->context, "gpio_line", ATHRILL_STATE_TYPE_U64, &handle, UINT64_MAX) !=
-		    runtime->gpio_lines[i].handle) {
-			io->refuse(io->context, "different GPIO line");
-		}
 		ATHRILL_STATE_BOOL(io, runtime, gpio_lines[i].level);
 	}
-	check_count(io, "gpio_watches", runtime->gpio_watch_count);
 	for (uint32 i = 0U; i < runtime->gpio_watch_count; i++) {
-		const GpioWatch *watch = &runtime->gpio_watches[i];
-		uint32 index = 0U;
-		while (index < runtime->gpio_line_count && runtime->gpio_lines[index].handle != watch->line.value) {
-			index++;
-		}
-		if (index == runtime->gpio_line_count) {
-			io->refuse(io->context, "watch on an unknown GPIO line");
-		}
-		check_count(io, "watcher", watch->owner);
-		check_count(io, "watched_line", index);
 		ATHRILL_STATE_BOOL(io, runtime, gpio_watches[i].level);
 	}
-	check_count(io, "ports", runtime->bus_ports.count);
 	for (uint32 i = 0U; i < runtime->bus_ports.count; i++) {
 		ATHRILL_STATE_U64(io, runtime, bus_ports.ports[i].line_busy_until);
 	}
-}
-
-static void runtime_loaded(AthrillDeviceRuntime *runtime)
-{
 #ifdef ATHRILL_DEVICE_TICK_SKIP
-	runtime->tick_active_valid = FALSE;
-	tick_active_build(runtime);
-#endif
-	memset(runtime->gpio_line_cache, 0, sizeof(runtime->gpio_line_cache));
-	for (uint32 i = 0U; i < runtime->node_count; i++) {
-		NodeRecord *node = &runtime->nodes[i];
-		free(node->dma_tuples);
-		node->dma_tuples = NULL;
-		node->dma_tuple_count = 0U;
-		node->dma_tuples_decoded = FALSE;
+	/* A part whose tick is left out keeps an old clock. It must be left out after a restore too. */
+	for (uint32 i = 0U; runtime->tick_skip && i < runtime->node_count; i++) {
+		if (ATHRILL_STATE_U32(io, runtime, nodes[i].tick_contract, UINT32_MAX) == ATHRILL_DEVICE_TICK_DEADLINE) {
+			ATHRILL_STATE_U64(io, runtime, nodes[i].tick_due);
+			ATHRILL_STATE_BOOL(io, runtime, nodes[i].tick_requested);
+		}
 	}
+#endif
 }
 
 static void model_state(NodeRecord *node, const AthrillStateParts *parts)
@@ -4153,9 +4110,7 @@ void athrill_device_state(AthrillDeviceRuntime *runtime, const AthrillStateParts
 	if (runtime == NULL) {
 		return;
 	}
-	if (parts->mode == ATHRILL_STATE_LOADED) {
-		runtime_loaded(runtime);
-	} else {
+	if (parts->mode != ATHRILL_STATE_LOADED) {
 		const AthrillStateIo *io = parts->begin(parts->context, "runtime", "", "athrill-device", 1U);
 		if (io != NULL) {
 			runtime_fields(runtime, io);
