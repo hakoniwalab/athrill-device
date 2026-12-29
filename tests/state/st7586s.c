@@ -173,6 +173,7 @@ struct World {
 	AthrillDeviceGpioEdge edge;
 	void *receiver;
 	std_bool restoring, a0, rst, fail_file;
+	std_bool loading, asked;	/* a restore with a viewer asks for a tick, and only that */
 	unsigned fail_read, frames;
 	uint64 clock;
 	char dir[96], path[112];
@@ -340,7 +341,11 @@ static sint32 get_input(void *context, const char *name, const AthrillDeviceInpu
 
 static void request_tick(void *context)
 {
-	(void)context;
+	World *w = context;
+	if (w->loading) {
+		w->asked = TRUE;
+		return;
+	}
 	part_wake();
 	part_output('t', 1);
 }
@@ -483,6 +488,7 @@ static void *open_world(unsigned config, std_bool restoring_now)
 		part_fail("the model does not start");
 	}
 	w->restoring = FALSE;
+	w->loading = restoring_now;
 	return w;
 }
 
@@ -597,6 +603,10 @@ static uint64 apply(void *world, const PartEvent *e, uint64 clock)
 {
 	World *w = world;
 	uint64 result = 0;
+	if (w->loading && w->asked != w->p.viewer) {
+		part_fail("a restore with a viewer asks for a tick, as the saved run may have had none and promised no event");
+	}
+	w->loading = FALSE;
 	w->clock = clock;
 	switch (e->op) {
 	case SELECT:
