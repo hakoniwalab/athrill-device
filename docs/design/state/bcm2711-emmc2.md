@@ -89,6 +89,8 @@ Write of the upper byte of COMMAND: index, type, DATA, CHECK, ABORT from command
 K01  index = 12 and ABORT  : t.active := 0
 K02  t.active              : raise(COMMAND INDEX ERROR), stop
 K03  not card              : raise(COMMAND TIMEOUT), stop
+K12  control bit 8 = 0 or clock bit 2 = 0, no power or no SD clock : the card gets nothing, stop
+                             (what the program sees then is open)
 K04  DATA and command bits 3:2 = 2, auto CMD23 : auto(23, sdma);  failed : stop
 K05  r := card.command(index, argument);  it fails, or no answer though type != none : raise(COMMAND TIMEOUT), stop
 K06  type != none and r has another length, or CHECK and r has no index : raise(COMMAND INDEX ERROR), stop
@@ -181,6 +183,7 @@ The card of tests F is a stand-in that notes its calls. Tests S use the real one
 | Test | Lines | Stimulus | Expected |
 |---|---|---|---|
 | F01 | K03, K05-K08 | commands with none, short and long response; wrong type; no card | COMPLETE and the four words; INDEX; TIMEOUT |
+| F12 | K12 | a command without power, then without the clock | the card has noted no call |
 | F02 | K01, K02, K09 | 13 and then 12 with ABORT while a read waits; 7 with R1b | INDEX and the transfer still waits; it ends; COMPLETE twice |
 | F03 | T01-T03, P01-P05, B01-B08 | by the port: 1 block, 2 with COUNT, open until 12, count 0 | the bytes in order, READY for each block, the count goes down with COUNT only, one TRANSFER COMPLETE |
 | F04 | P03, P04 | accesses of 1, 2 and 4 bytes, one across the end of a block | no byte is lost or taken from the next block |
@@ -267,15 +270,28 @@ reading and writing. One of them was saved and put into a new model now and then
 
 F was compared with the code by reading only. Test 1 has not been run.
 
-### Not in the specification: perhaps defects, nothing was changed
+### Existing bugs: the code differs from F
 
-The SD Host Controller specification was not at hand. The entries marked * have to be checked against it first.
+Nothing was changed in the code.
 
-| | Code | Specification | Seen by the program |
+| | Code | F and its source | Seen by the program |
+|---|---|---|---|
+| N2 | A command is sent although the SD clock and the bus power are off (`:482-525`) | K12: the card gets nothing. ADV-SDMMC-B001: with `power_on` and `clock_enable` | a driver that forgets them works here only |
+
+### Open: the source is missing or says nothing
+
+The SD Host Controller specification was not at hand. The entries marked * have to be checked against it. Until then F has
+what the code does.
+
+| | Code | What seems right | Seen by the program |
 |---|---|---|---|
 | N1* | While a transfer waits, every command but CMD12 with ABORT is refused with COMMAND INDEX ERROR (`:493-496`, K02), or without a word if that is not enabled. PRESENT says at the same time that the command line is free (`:157-158`: bit 0 is 0) | a command without data, as CMD13, is allowed then | a driver that asks for the status meanwhile gets an error |
-| N2 | A command is sent although the SD clock and the bus power are off (`:482-525`) | ADV-SDMMC-B001: with `power_on` and `clock_enable` | a driver that forgets them works here only |
 | N3 | PRESENT shows a card when the node exists, also without an image (`:154-156`) | an empty slot | time spent on a card that never answers |
-| N4 | No transfer takes time | `spec/models/sdmmc.yaml`: completion follows the bus clock | intended, by the comment in line 10. The exception belongs into the specification |
 | N5* | A bad address of SDMA is told as an ADMA error (`:324-326, 343-345`) | an error of its own kind | the wrong text in a driver's log |
 | N6 | After W05 or T06 the card is not told and stays in the state that it had, as DATA or RCV (`:126-131`) | nothing is said. ADV-SD-002 has only the good case | CMD13 tells it until CMD12 |
+
+### Simplifications: intended, and part of this specification
+
+| | What | Source |
+|---|---|---|
+| N4 | No transfer takes time. It is an exception to `spec/models/sdmmc.yaml`, where completion follows the bus clock | the comment in line 10 of the code |

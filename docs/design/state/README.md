@@ -1,6 +1,6 @@
 # State specifications
 
-Status: two samples, for a decision on the form. No model was changed.
+Status: the form is decided; the parts are added group by group. No model was changed.
 
 A state specification says what a part does next, as formulas. What has to be saved to go on with a simulation later
 follows from them: it is what stands on the right side and is not given from elsewhere.
@@ -41,7 +41,20 @@ next X, outputs = F(X, P, T)
 3. Test specifications.
 4. The comparison with the code. Each member of the model's structs is one of:
    **X**, **P**, **worked out** (not saved), **missing in F** (F was corrected; it says where),
-   or **not in the specification** (perhaps a defect; it is reported and not changed here).
+   or **not in the specification**.
+5. The findings, in the three lists below.
+
+**F says what is right, not what the code does.** It comes from the manual and from this project's documents. Where the code
+differs, F is not bent:
+
+| List | When | What follows |
+|---|---|---|
+| Existing bugs | a source says clearly something else than the code | the code is corrected. Its test fails until then |
+| Open | the source is missing, not clear, or against what chips are known to do | F has what the code does, marked. A better source or a chip decides |
+| Simplifications | less than the real part, on purpose | they are part of the specification. What nobody has ever written down is confirmed or becomes a bug |
+
+Behaviour that is only in the code belongs into one of the three. A state is saved as the code has it, bugs included: a restored
+machine has to go on as the one that was saved.
 
 The conditions of X are also what a restore checks before it takes a value.
 

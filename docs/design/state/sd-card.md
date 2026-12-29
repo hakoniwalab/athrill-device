@@ -192,11 +192,16 @@ with reads of 2, 32 and 64 bytes. A restored card went on as the other one. Each
 `payload` only with the card alone, as this host reads the whole register at once. For `written` the image itself was copied,
 as the mark of section 4 does not exist. F was not run line by line. N1, N2 and N7 below were seen in a run.
 
-### Not in the specification: perhaps defects, nothing was changed
+### Existing bugs: the code differs from F
 
-The SD specification was not at hand. The entries marked * have to be checked against it before anything is changed.
+None that a source at hand proves.
 
-| | Code | Specification | Seen by the program |
+### Open: the source is missing or says nothing
+
+The SD specification was not at hand. The entries marked * are likely bugs by what is known of cards, and have to be checked
+against it. Until then F has what the code does. Nothing was changed in the code.
+
+| | Code | What seems right | Seen by the program |
 |---|---|---|---|
 | N1* | CMD0 does not clear `rca` (`:255-259`) | after CMD0 the address is 0 again | the old address works before CMD3 |
 | N2* | CMD7 with address 0 before CMD3 selects the card, as 0 = `rca` (`:273-277`) | address 0 deselects all cards | a response and TRAN from IDLE |
