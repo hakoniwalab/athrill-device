@@ -2,7 +2,6 @@
 # tools/state_coverage.py compares this list with the sources. It only gets shorter: a new model has all three.
 adis16470
 bcm2711_emmc2
-bcm2835_aux
 bcm2835_sdhci
 bcm2835_usb
 bcm_bt

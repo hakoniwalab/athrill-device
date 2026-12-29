@@ -1624,3 +1624,18 @@ bcm2835_spi.c SpiBus.chips[].ops link made at start
 bcm2835_spi.c SpiBus.chips[].protocol link made at start
 bcm2835_spi.c SpiBus.target link made at start
 bcm2835_spi.c SpiBus.target_ops link made at start
+bcm2835_aux.c Aux.base set up from the device tree and connections
+bcm2835_aux.c Aux.console_read set up from the device tree and connections
+bcm2835_aux.c Aux.context link made by create or connect
+bcm2835_aux.c Aux.frequency set up from the device tree and connections
+bcm2835_aux.c Aux.irq.value link made by create or connect
+bcm2835_aux.c Aux.ops link made by create or connect
+bcm2835_aux.c Aux.resources link made by create or connect
+bcm2835_aux.c Aux.rx.bytes saved by fifo_fields as Fifo.bytes
+bcm2835_aux.c Aux.rx.count saved by fifo_fields as Fifo.count
+bcm2835_aux.c Aux.rx.head checked under Fifo.head
+bcm2835_aux.c Aux.target link made by create or connect
+bcm2835_aux.c Aux.tx.bytes saved by fifo_fields as Fifo.bytes
+bcm2835_aux.c Aux.tx.count saved by fifo_fields as Fifo.count
+bcm2835_aux.c Aux.tx.head checked under Fifo.head
+bcm2835_aux.c Fifo.head derived from the order of the live items

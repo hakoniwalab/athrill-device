@@ -330,8 +330,43 @@ static const AthrillDeviceMmioOps mmio = {
 	read_mmio, write_mmio
 };
 
+static void fifo_fields(Fifo *fifo, const AthrillStateIo *io)
+{
+	uint32 count = ATHRILL_STATE_U32(io, fifo, count, DEPTH);
+
+	if (io->mode == ATHRILL_STATE_LOAD) {
+		fifo->head = 0U;
+	}
+	for (uint32 i = 0U; i < count; i++) {
+		ATHRILL_STATE_U8(io, fifo, bytes[(fifo->head + i) % DEPTH], UINT8_MAX);
+	}
+}
+
+static void aux_fields(void *instance, const AthrillStateIo *io)
+{
+	Aux *u = instance;
+
+	ATHRILL_STATE_BOOL(io, u, asserted);
+	ATHRILL_STATE_U32(io, u, enables, UINT32_MAX);
+	ATHRILL_STATE_U32(io, u, ier, UINT32_MAX);
+	ATHRILL_STATE_U32(io, u, lcr, UINT32_MAX);
+	ATHRILL_STATE_U32(io, u, mcr, UINT32_MAX);
+	ATHRILL_STATE_U32(io, u, cntl, UINT32_MAX);
+	ATHRILL_STATE_U32(io, u, baud, UINT32_MAX);
+	ATHRILL_STATE_BOOL(io, u, overrun);
+	fifo_fields(&u->rx, io);
+	fifo_fields(&u->tx, io);
+	ATHRILL_STATE_U64(io, u, since);
+	ATHRILL_STATE_U64(io, u, next_rx);
+	ATHRILL_STATE_U64(io, u, next_tx);
+}
+
+static const AthrillDeviceStateOps aux_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "brcm,bcm2835-aux", 1, NULL, aux_fields, NULL, NULL
+};
+
 const AthrillDeviceModelOps athrill_device_bcm2835_aux_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "bcm2835-aux", "1", NULL,
-	create, free, &mmio, NULL, NULL, NULL, connect, reset, tick
+	create, free, &mmio, NULL, NULL, NULL, connect, reset, tick, NULL, NULL, &aux_state
 };
