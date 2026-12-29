@@ -397,9 +397,53 @@ static sint32 spi_tick(void *instance, uint64 now, AthrillDeviceTickResult *resu
 	return 0;
 }
 
+static void fifo_fields(Fifo *fifo, const AthrillStateIo *io)
+{
+	uint32 count = ATHRILL_STATE_U32(io, fifo, count, FIFO_SIZE);
+	uint32 i;
+
+	if (io->mode == ATHRILL_STATE_LOAD) {
+		fifo->head = 0U;
+	}
+	for (i = 0U; i < count; i++) {
+		ATHRILL_STATE_U8(io, fifo, data[(fifo->head + i) % FIFO_SIZE], UINT8_MAX);
+	}
+}
+
+static void spi_fields(void *instance, const AthrillStateIo *io)
+{
+	Bcm2835Spi *s = instance;
+
+	ATHRILL_STATE_BOOL(io, s, irq_level);
+	ATHRILL_STATE_U32(io, s, cs, UINT32_MAX);
+	ATHRILL_STATE_U32(io, s, clk, UINT32_MAX);
+	ATHRILL_STATE_U32(io, s, dlen, UINT32_MAX);
+	ATHRILL_STATE_U32(io, s, ltoh, UINT32_MAX);
+	ATHRILL_STATE_U32(io, s, dc, UINT32_MAX);
+	fifo_fields(&s->tx, io);
+	fifo_fields(&s->rx, io);
+	ATHRILL_STATE_BOOL(io, s, told_dma);
+	ATHRILL_STATE_U32(io, s, tx_left, UINT32_MAX);
+	ATHRILL_STATE_U32(io, s, rx_left, UINT32_MAX);
+	ATHRILL_STATE_BOOL(io, s, tx_request);
+	ATHRILL_STATE_BOOL(io, s, rx_request);
+	spi_bus_state(&s->bus, io);
+}
+
+static void spi_loaded(void *instance)
+{
+	Bcm2835Spi *s = instance;
+
+	spi_bus_loaded(&s->bus);
+}
+
+static const AthrillDeviceStateOps spi_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "brcm,bcm2835-spi", 1, NULL, spi_fields, spi_loaded, NULL
+};
+
 const AthrillDeviceModelOps athrill_device_bcm2835_spi_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "bcm2835-spi", "1", NULL,
 	spi_create, spi_destroy, &spi_mmio, NULL, NULL, NULL,
-	spi_connect, spi_reset, spi_tick
+	spi_connect, spi_reset, spi_tick, NULL, NULL, &spi_state
 };

@@ -366,3 +366,10 @@ brcm,bcm2835-pwm 1
 brcm,bcm2835-i2c 1
 	Bcm2835I2c.irq_level Bcm2835I2c.c Bcm2835I2c.flags Bcm2835I2c.dlen Bcm2835I2c.address Bcm2835I2c.div Bcm2835I2c.del
 	Bcm2835I2c.clkt Bcm2835I2c.count Bcm2835I2c.fifo Bcm2835I2c.bus Bcm2835I2c.remaining Bcm2835I2c.chip_at
+brcm,bcm2835-spi 1
+	Bcm2835Spi.irq_level Bcm2835Spi.cs Bcm2835Spi.clk Bcm2835Spi.dlen Bcm2835Spi.ltoh Bcm2835Spi.dc Fifo.count Fifo.data
+	Bcm2835Spi.told_dma Bcm2835Spi.tx_left Bcm2835Spi.rx_left Bcm2835Spi.tx_request Bcm2835Spi.rx_request SpiBus.chip_count
+	SpiBus.chips[].selected AthrillSpiProtocol.selected AthrillSpiProtocol.frame_items AthrillChannel.open
+	AthrillChannel.config.count_kind AthrillChannel.config.count AthrillChannel.config.circular AthrillChannel.remaining
+	AthrillChannel.completed AthrillChannel.cycles AthrillChannel.completion_time AthrillChannel.half_reported
+	AthrillChannel.fifo[].fill AthrillChannel.fifo[].overflow AthrillChannel.fifo[].underflow AthrillChannel.fifo[].items

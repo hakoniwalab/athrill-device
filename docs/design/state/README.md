@@ -111,6 +111,7 @@ saved yet.
 | [Power management](bcm2835-pm.md) | `bcm2835_pm.c` | small: a watchdog and registers |
 | [PWM](bcm2835-pwm.md) | `bcm2835_pwm.c` | edges between two clocks, which must not drift |
 | [I2C](bcm2835-i2c.md) | `bcm2835_i2c.c` | a STOP that waits, and the chip under way |
+| [SPI](bcm2835-spi.md) | `bcm2835_spi.c`, `spi_bus.c` | two FIFOs, one waits for the other, and a DMA that answers within a request |
 
 ### Other boards: specifications only, these controllers cannot be saved
 

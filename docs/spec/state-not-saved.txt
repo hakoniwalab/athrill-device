@@ -1569,3 +1569,58 @@ bcm2835_i2c.c Bcm2835I2c.resource_context link made by create or connect
 bcm2835_i2c.c Bcm2835I2c.resources link made by create or connect
 bcm2835_i2c.c Bcm2835I2c.target link made by create or connect
 bcm2835_i2c.c Bcm2835I2c.target_ops link made by create or connect
+bcm2835_spi.c AthrillChannel.config.burst set up by chip attachment
+bcm2835_spi.c AthrillChannel.config.capacity set up by chip attachment
+bcm2835_spi.c AthrillChannel.config.directions set up by chip attachment
+bcm2835_spi.c AthrillChannel.config.memory_width set up by chip attachment
+bcm2835_spi.c AthrillChannel.config.notifications set up by chip attachment
+bcm2835_spi.c AthrillChannel.config.notify link made at start
+bcm2835_spi.c AthrillChannel.config.notify_context link made at start
+bcm2835_spi.c AthrillChannel.config.peripheral_width set up by chip attachment
+bcm2835_spi.c AthrillChannel.config.protocol_context link made at start
+bcm2835_spi.c AthrillChannel.config.protocol_ops link made at start
+bcm2835_spi.c AthrillChannel.config.selection.kind set up by chip attachment
+bcm2835_spi.c AthrillChannel.config.selection.value set up by chip attachment
+bcm2835_spi.c AthrillChannel.config.threshold set up by chip attachment
+bcm2835_spi.c AthrillChannel.fifo[].head derived from live item order
+bcm2835_spi.c AthrillChannel.fifo[].ready derived from fill and threshold by loaded
+bcm2835_spi.c AthrillSpiProtocol.channel link made at start
+bcm2835_spi.c AthrillSpiProtocol.child_context link made at start
+bcm2835_spi.c AthrillSpiProtocol.child_ops link made at start
+bcm2835_spi.c Bcm2835Spi.base set up from the device tree and connections
+bcm2835_spi.c Bcm2835Spi.bus.chip_count saved by spi_bus_state as SpiBus.chip_count
+bcm2835_spi.c Bcm2835Spi.bus.chips[].bus checked under SpiBus.chips[].bus
+bcm2835_spi.c Bcm2835Spi.bus.chips[].channel checked under SpiBus.chips[].channel
+bcm2835_spi.c Bcm2835Spi.bus.chips[].chip_select checked under SpiBus.chips[].chip_select
+bcm2835_spi.c Bcm2835Spi.bus.chips[].gpio_select checked under SpiBus.chips[].gpio_select
+bcm2835_spi.c Bcm2835Spi.bus.chips[].instance checked under SpiBus.chips[].instance
+bcm2835_spi.c Bcm2835Spi.bus.chips[].line.value checked under SpiBus.chips[].line.value
+bcm2835_spi.c Bcm2835Spi.bus.chips[].ops checked under SpiBus.chips[].ops
+bcm2835_spi.c Bcm2835Spi.bus.chips[].protocol checked under SpiBus.chips[].protocol
+bcm2835_spi.c Bcm2835Spi.bus.chips[].selected saved by spi_bus_state as SpiBus.chips[].selected
+bcm2835_spi.c Bcm2835Spi.bus.target checked under SpiBus.target
+bcm2835_spi.c Bcm2835Spi.bus.target_ops checked under SpiBus.target_ops
+bcm2835_spi.c Bcm2835Spi.context link made by create or connect
+bcm2835_spi.c Bcm2835Spi.has_dma set up from the device tree and connections
+bcm2835_spi.c Bcm2835Spi.irq.value link made by create or connect
+bcm2835_spi.c Bcm2835Spi.node link made by create or connect
+bcm2835_spi.c Bcm2835Spi.resources link made by create or connect
+bcm2835_spi.c Bcm2835Spi.rx.count saved by fifo_fields as Fifo.count
+bcm2835_spi.c Bcm2835Spi.rx.data saved by fifo_fields as Fifo.data
+bcm2835_spi.c Bcm2835Spi.rx.head checked under Fifo.head
+bcm2835_spi.c Bcm2835Spi.target link made by create or connect
+bcm2835_spi.c Bcm2835Spi.target_ops link made by create or connect
+bcm2835_spi.c Bcm2835Spi.tx.count saved by fifo_fields as Fifo.count
+bcm2835_spi.c Bcm2835Spi.tx.data saved by fifo_fields as Fifo.data
+bcm2835_spi.c Bcm2835Spi.tx.head checked under Fifo.head
+bcm2835_spi.c Fifo.head derived from the order of the live items
+bcm2835_spi.c SpiBus.chips[].bus link made at start
+bcm2835_spi.c SpiBus.chips[].channel link made at start
+bcm2835_spi.c SpiBus.chips[].chip_select set up from the device tree
+bcm2835_spi.c SpiBus.chips[].gpio_select set up from the device tree
+bcm2835_spi.c SpiBus.chips[].instance link made at start
+bcm2835_spi.c SpiBus.chips[].line.value link made at start
+bcm2835_spi.c SpiBus.chips[].ops link made at start
+bcm2835_spi.c SpiBus.chips[].protocol link made at start
+bcm2835_spi.c SpiBus.target link made at start
+bcm2835_spi.c SpiBus.target_ops link made at start
