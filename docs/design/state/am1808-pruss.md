@@ -410,6 +410,8 @@ F has what the code does.
 
 ## 6. Decisions
 
+A line changes only together with F. All points are in hakoniwalab/athrill-device#309.
+
 | | Considered | Decided, and why |
 |---|---|---|
 | time | the code's runs and limits, or one clock after the other | one after the other: runs are a way to be fast and must not show. This found N4 and N5 |

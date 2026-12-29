@@ -374,7 +374,7 @@ K03–K04 use the channel's single slot for each read. No count change is visibl
 
 ## 6. Decisions
 
-A line changes only together with F. The points of hakoniwalab/athrill-device#281 about the DMA:
+A line changes only together with F. N14 is hakoniwalab/athrill-device#310. The points that #281 does not have are in hakoniwalab/athrill-device#311. The points of hakoniwalab/athrill-device#281 about the DMA:
 
 | Point of #281 | Decided | X may change |
 |---|---|---|

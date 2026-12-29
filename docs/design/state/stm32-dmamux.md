@@ -228,7 +228,7 @@ A line changes only together with F. The points of hakoniwalab/athrill-device#28
 | two requesters with one number | open, O34: a rule for use | only if shared |
 | `id_shift` and `id_mask` of the last channel | no bug, L33: all 16 channels have the same field | no |
 
-N32 was not in that list. O31 to O35 keep what the code does, until a rule of the board or a chip shows more.
+N32 was not in that list: hakoniwalab/athrill-device#311. O31 to O35 keep what the code does, until a rule of the board or a chip shows more.
 Save today's values. Version 2 when a correction changes them.
 
 ### Checked by running

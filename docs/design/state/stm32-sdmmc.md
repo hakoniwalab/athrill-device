@@ -377,7 +377,7 @@ A line changes only together with F. The points of hakoniwalab/athrill-device#28
 | H7: DLEN and IDMABASE0 are read at the end | bug N5: writes during a transfer have to be ignored | no |
 | H7: IDMAEN cleared and set again starts from the beginning | bug N12 | yes |
 
-The buffer that is too small after DLEN grew is hakoniwalab/athrill-device#278.
+The buffer that is too small after DLEN grew is hakoniwalab/athrill-device#278. The other points are in hakoniwalab/athrill-device#312.
 
 ### What a correction adds to X
 
