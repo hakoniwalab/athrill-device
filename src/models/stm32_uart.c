@@ -42,6 +42,7 @@
  * Copyright 2026 Hakoniwa Laboratory
  * SPDX-License-Identifier: MIT
  */
+#include "input_file.h"
 #include "models.h"
 #include "athrill_clock_rate.h"
 #include "athrill_protocol_uart.h"
@@ -1243,23 +1244,6 @@ typedef struct {
 	uint64 beginning;	/* the hash of what is before it */
 } UartLatches;
 
-/* FNV-1a of the input file until then. 0: the file is shorter. */
-static uint64 file_beginning(FILE *file, uint64 size)
-{
-	uint64 hash = 14695981039346656037ULL;
-	if (file == NULL) {
-		return size == 0U ? hash : 0U;
-	}
-	long position = ftell(file);
-	rewind(file);
-	for (uint64 i = 0U; i < size && hash != 0U; i++) {
-		int c = fgetc(file);
-		hash = c == EOF ? 0U : (hash ^ (uint8)c) * 1099511628211ULL;
-	}
-	(void)fseek(file, position, SEEK_SET);
-	return hash;
-}
-
 /* A new connection after a restore: bytes that wait for it are lost, as when the cable is pulled. */
 static void uart_ask(void *instance, const AthrillStateIo *io)
 {
@@ -1305,7 +1289,7 @@ static void uart_fields(void *instance, const AthrillStateIo *io)
 	ATHRILL_STATE_U64(io, u->console_read && receiving ? u : &zero, rx_start);
 	ATHRILL_STATE_U64(io, u->rx_file ? u : &zero, rx_file_poll);
 	uint64 position = ATHRILL_STATE_U64(io, &latches, position);
-	uint64 mine = file_beginning(u->rx_file, position);
+	uint64 mine = input_file_beginning(u->rx_file, position);
 	latches.beginning = mine;
 	if (ATHRILL_STATE_U64(io, &latches, beginning) != mine) {
 		io->refuse(io->context, RX_FILE_KEY ": what was read of it has to be the same, the rest can differ");

@@ -619,12 +619,12 @@ static const AthrillStateIo *begin(void *context, const char *kind, const char *
 	const char *type, uint32 version)
 {
 	Parts *p = context;
-	TEST_CHECK(version == 1U);
 	if (p->count == 0U) {
+		TEST_CHECK(version == 1U);
 		TEST_CHECK(!strcmp(kind, "board") && !strcmp(name, "") && !strcmp(type, "athrill-device"));
 	} else {
 		TEST_CHECK(p->count == 1U && !strcmp(kind, "device") && !strcmp(name, "/uart@9000000"));
-		TEST_CHECK(!strcmp(type, "arm,pl011"));
+		TEST_CHECK(!strcmp(type, "arm,pl011") && version == 2U);
 	}
 	p->io = state_io(&p->buffers[p->count++], p->mode);
 	return &p->io;

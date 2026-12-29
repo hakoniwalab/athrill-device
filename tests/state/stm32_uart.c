@@ -9,38 +9,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* The model's files are in memory, its warnings are outputs, and a host link is a queue of this test. */
-typedef struct Paper {
-	char path[4];		/* first: fopen gets it */
-	std_bool written;	/* the output file */
-	uint8 data[8];
-	unsigned size;
-	long at;
-} Paper;
-
-static Paper *paper_open(const char *path, const char *mode)
-{
-	Paper *p = (Paper *)(uintptr_t)path;
-	p->at = 0;
-	p->written = mode[0] == 'w';
-	return p;
-}
-
-static int paper_get(Paper *p) { return p->at >= 0 && p->at < (long)p->size ? p->data[p->at++] : EOF; }
-
-static int paper_put(int byte, Paper *p)
-{
-	(void)p;
-	part_output('f', (uint8)byte);
-	return byte;
-}
-
-static int paper_seek(Paper *p, long at, int from)
-{
-	(void)from;
-	p->at = at < 0 ? p->at : at;
-	return at < 0 ? -1 : 0;
-}
+/* The model's warnings are outputs, and a host link is a queue of this test. */
+#include "paper.h"
 
 static int warning(void *stream, const char *format, ...)
 {
@@ -56,14 +26,6 @@ static int silent(const char *format, ...)
 }
 
 #define FILE Paper
-#define fopen paper_open
-#define fclose(p) ((void)(p))
-#define fgetc paper_get
-#define fputc paper_put
-#define ftell(p) ((p)->at)
-#define fseek paper_seek
-#define rewind(p) ((p)->at = 0)
-#define clearerr(p) ((void)(p))
 #define fprintf warning
 #define printf silent
 #define stm32_uart_tcp_open link_tcp_open

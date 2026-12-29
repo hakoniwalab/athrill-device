@@ -1,7 +1,7 @@
 # State specifications
 
-Status: saving and restoring works for the EV3 board (`lego-ev3`), Pixhawk 4 and Pixhawk 6C, and the form of the
-saved files may still change.
+Status: saving and restoring works for the EV3 board (`lego-ev3`), Pixhawk 4 and Pixhawk 6C, and for the
+Raspberry Pi Zero 2 W with its SD card and console only. The form of the saved files may still change.
 How to save, and the interface for a model: [Saving and restoring a device model](../snapshot.md).
 
 A state specification says what a part does next, as formulas. What has to be saved to go on with a simulation later
@@ -95,6 +95,20 @@ New here? Read this page up to *How to read a formula*, then [the UART](uart-165
 | [ICM-20689](icm20689.md) | `icm20689.c` | medium: an IMU with a FIFO. The frames are not there before they are read |
 | [ICM-42688-P, IIM-42652](icm42688p.md) | `icm42688p.c` | medium: the same with five banks, two stages of filters and frames of two sizes |
 | [BMI055](bmi055.md) | `bmi055.c` | medium: two chips, each with a FIFO of whole frames |
+
+### Raspberry Pi Zero 2 W
+
+Only what the board needs to run from its SD card with a console. With USB, Bluetooth, Wi-Fi, I2C, SPI, PWM or the mini UART on it, it cannot be
+saved yet.
+
+| Specification | Part | Why it is hard |
+|---|---|---|
+| [PL011 UART](pl011-uart.md) | `pl011_uart.c` | two queues and a timeout, and four kinds of other ends: a chip, a terminal, a file, a bus |
+| [GPIO](bcm2835-gpio.md) | `bcm2835_gpio.c` | what comes from outside, also under a pin that drives |
+| [DMA](bcm2835-dma.md) | `bcm2835_dma.c`, `protocol_dma.c` | a chain of blocks that waits for a request in the middle |
+| [SDHOST](bcm2835-sdhost.md) | `bcm2835_sdhost.c`, `protocol_sd.c` | the data of a transfer that is only half done |
+| [Mailbox and firmware](bcm2835-mailbox.md) | `bcm2835_mailbox.c`, `screen_input.c` | many small settings that the firmware remembers |
+| [Power management](bcm2835-pm.md) | `bcm2835_pm.c` | small: a watchdog and registers |
 
 ### Other boards: specifications only, these controllers cannot be saved
 

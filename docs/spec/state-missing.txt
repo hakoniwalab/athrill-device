@@ -3,14 +3,9 @@
 adis16470
 bcm2711_emmc2
 bcm2835_aux
-bcm2835_dma
-bcm2835_gpio
 bcm2835_i2c
-bcm2835_mailbox
-bcm2835_pm
 bcm2835_pwm
 bcm2835_sdhci
-bcm2835_sdhost
 bcm2835_spi
 bcm2835_usb
 bcm_bt
@@ -22,7 +17,6 @@ ina228
 mavlink_scenario
 mcp2515
 mcp3204
-pl011_uart
 raspimouse_light_sensors
 raspimouse_pulse_counter
 riscv_mtimer

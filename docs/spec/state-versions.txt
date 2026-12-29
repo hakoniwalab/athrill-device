@@ -1,7 +1,12 @@
 # Type, version, members in the order of the state function.
 # Tab-indented lines continue the preceding entry.
 athrill-device 1 AthrillDeviceRuntime.gpio_lines[].level AthrillDeviceRuntime.gpio_watches[].level AthrillDeviceRuntime.bus_ports.ports[].line_busy_until AthrillDeviceRuntime.nodes[].tick_contract AthrillDeviceRuntime.nodes[].tick_due AthrillDeviceRuntime.nodes[].tick_requested
-arm,pl011 1 Pl011.irq_level Pl011.ilpr Pl011.ibrd Pl011.fbrd Pl011.lcr_h Pl011.cr Pl011.ifls Pl011.imsc Pl011.ris Pl011.dmacr Pl011.rsr Pl011.head Pl011.count Pl011.fifo Pl011.overrun Pl011.timeout_armed Pl011.timeout_clock Pl011.receiver_started Pl011.since Pl011.next_terminal Pl011.terminal_pending Pl011.terminal_byte Pl011.typing Pl011.next_character Pl011.prompt Pl011.sent Pl011.prompt_length Pl011.flow.baud Pl011.flow.rts Pl011.cts Pl011.tx_head Pl011.tx_count Pl011.tx Pl011.tx_due Pl011.bus_receiving Pl011.bus_warned
+arm,pl011 2
+	Pl011.irq_level Pl011.ilpr Pl011.ibrd Pl011.fbrd Pl011.lcr_h Pl011.cr Pl011.ifls Pl011.imsc Pl011.ris Pl011.dmacr Pl011.rsr
+	Pl011.head Pl011.count Pl011.fifo Pl011.overrun Pl011.timeout_armed Pl011.timeout_clock Pl011.receiver_started Pl011.since
+	Pl011.next_terminal Pl011.terminal_pending Pl011.terminal_byte Pl011Input.reading Pl011Input.position Pl011Input.beginning
+	Pl011.typing Pl011.next_character Pl011.sent Pl011.flow.baud Pl011.flow.rts Pl011.cts Pl011.tx_head Pl011.tx_count Pl011.tx
+	Pl011.tx_due Pl011.bus_receiving Pl011.bus_warned
 athrill,gpio-high 0
 athrill,esc-fault-bypass 0
 athrill,esc-fault-schedule 0
@@ -332,3 +337,26 @@ link/hakoniwa,in-process-link 2
 	InProcessMavLinkService.gps_.vn InProcessMavLinkService.gps_.ve InProcessMavLinkService.gps_.vd
 	InProcessMavLinkService.gps_.cog InProcessMavLinkService.gps_.satellites_visible InProcessMavLinkService.gps_.id
 	InProcessMavLinkService.gps_.yaw InProcessMavLinkService.gps_.fix_type
+brcm,bcm2835-pm 1
+	Bcm2835Pm.registers Bcm2835Pm.runs Bcm2835Pm.deadline
+brcm,bcm2835-gpio 1
+	Bcm2835Gpio.fsel Bcm2835Gpio.set Bcm2835Gpio.driven Bcm2835Gpio.detected Bcm2835Gpio.events Bcm2835Gpio.irq_levels
+	Bcm2835Gpio.pud Bcm2835Gpio.pull Bcm2835Gpio.told_events Bcm2835Gpio.signals[].level
+brcm,bcm2835-dma 1
+	Channel.cs Channel.block_address Channel.block.ti Channel.block.source Channel.block.destination Channel.block.length
+	Channel.block.stride Channel.block.next Channel.loaded Channel.debug Bcm2835Dma.enable Bcm2835Dma.requested
+	Bcm2835Dma.irq_levels Bcm2835Dma.told_2d
+brcm,bcm2835-sdhost 1
+	Bcm2835Sdhost.irq_level Bcm2835Sdhost.dma_level Bcm2835Sdhost.cmd Bcm2835Sdhost.arg Bcm2835Sdhost.tout Bcm2835Sdhost.cdiv
+	Bcm2835Sdhost.rsp Bcm2835Sdhost.hsts Bcm2835Sdhost.vdd Bcm2835Sdhost.edm Bcm2835Sdhost.hcfg Bcm2835Sdhost.hbct
+	Bcm2835Sdhost.hblc Bcm2835Sdhost.direction Bcm2835Sdhost.size Bcm2835Sdhost.position
+brcm,bcm2835-mbox 1
+	Bcm2835Mailbox.irq_level Bcm2835Mailbox.config Bcm2835Mailbox.first Bcm2835Mailbox.count Bcm2835Mailbox.letters
+	Framebuffer.frame.width Framebuffer.frame.height Framebuffer.frame.virtual_width Framebuffer.frame.virtual_height
+	Framebuffer.frame.depth Framebuffer.frame.order Framebuffer.frame.alpha Framebuffer.frame.pitch Framebuffer.frame.x
+	Framebuffer.frame.y Framebuffer.frame.overscan Framebuffer.frame.address Framebuffer.frame.blank Framebuffer.size
+	Bcm2835Mailbox.clocks[].rate Bcm2835Mailbox.domains Bcm2835Mailbox.power Bcm2835Mailbox.expander Bcm2835Mailbox.unknown_count
+	Bcm2835Mailbox.unknown Bcm2835Mailbox.told_channel ScreenInputQueue.count ScreenInputQueue.events[].usage
+	ScreenInputQueue.events[].down ScreenInputQueue.events[].x ScreenInputQueue.events[].y ScreenInputQueue.events[].buttons
+	ScreenInputQueue.events[].wheel ScreenInputQueue.events[].move ScreenInputQueue.held ScreenInputQueue.buttons
+	ScreenInputQueue.x ScreenInputQueue.y

@@ -460,9 +460,82 @@ static sint32 sdhost_tick(void *instance, uint64 now, AthrillDeviceTickResult *r
 	return 0;
 }
 
+/* The bytes that still matter: of a read those to come, of a write those that came. */
+static void transfer_fields(Bcm2835Sdhost *s, const AthrillStateIo *io, uint32 hbct)
+{
+	AthrillSdDataDirection direction = (AthrillSdDataDirection)ATHRILL_STATE_U32(io, s, direction, ATHRILL_SD_DATA_WRITE);
+	uint32 size = ATHRILL_STATE_U32(io, s, size, UINT32_MAX);
+	uint32 position = ATHRILL_STATE_U32(io, s, position, UINT32_MAX);
+	uint8 *data = s->data;
+
+	if (direction == ATHRILL_SD_DATA_NONE) {
+		return;
+	}
+	if ((position >= size) || (((position | size) % 4U) != 0U)) {
+		io->refuse(io->context, "invalid position in a transfer");
+		return;
+	}
+	if ((hbct == 0U) && (io->mode == ATHRILL_STATE_CHECK)) {
+		io->refuse(io->context, "a transfer with blocks of no bytes");
+	}
+	if (io->mode == ATHRILL_STATE_LOAD) {
+		drop_transfer(s);
+		s->data = calloc(1U, size);
+		if (s->data == NULL) {
+			io->refuse(io->context, "no memory for the transfer");
+			return;
+		}
+		s->direction = direction;
+		s->size = size;
+		s->position = position;
+		data = s->data;
+	}
+	if (direction == ATHRILL_SD_DATA_READ) {
+		io->bytes(io->context, "data", (data != NULL) ? &data[position] : NULL, size - position);
+	} else {
+		io->bytes(io->context, "data", data, position);
+	}
+}
+
+static void sdhost_fields(void *instance, const AthrillStateIo *io)
+{
+	Bcm2835Sdhost *s = instance;
+	uint32 hbct;
+	uint32 i;
+
+	ATHRILL_STATE_BOOL(io, s, irq_level);
+	ATHRILL_STATE_BOOL(io, s, dma_level);
+	ATHRILL_STATE_U32(io, s, cmd, UINT32_MAX);
+	ATHRILL_STATE_U32(io, s, arg, UINT32_MAX);
+	ATHRILL_STATE_U32(io, s, tout, UINT32_MAX);
+	ATHRILL_STATE_U32(io, s, cdiv, UINT32_MAX);
+	for (i = 0U; i < 4U; i++) {
+		ATHRILL_STATE_U32(io, s, rsp[i], UINT32_MAX);
+	}
+	ATHRILL_STATE_U32(io, s, hsts, UINT32_MAX);
+	ATHRILL_STATE_U32(io, s, vdd, UINT32_MAX);
+	ATHRILL_STATE_U32(io, s, edm, UINT32_MAX);
+	ATHRILL_STATE_U32(io, s, hcfg, UINT32_MAX);
+	hbct = ATHRILL_STATE_U32(io, s, hbct, UINT32_MAX);
+	ATHRILL_STATE_U32(io, s, hblc, UINT32_MAX);
+	transfer_fields(s, io, hbct);
+}
+
+/* The data of a read left the card when it started, those of a write go there at its end. */
+static void sdhost_loaded(void *instance)
+{
+	Bcm2835Sdhost *s = instance;
+
+	athrill_sd_protocol_resume(s->card, s->direction, s->direction == ATHRILL_SD_DATA_READ);
+}
+
+static const AthrillDeviceStateOps sdhost_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "brcm,bcm2835-sdhost", 1, NULL, sdhost_fields, sdhost_loaded, NULL
+};
+
 const AthrillDeviceModelOps athrill_device_bcm2835_sdhost_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "bcm2835-sdhost", "1", NULL,
 	sdhost_create, sdhost_destroy, &sdhost_mmio, NULL, NULL, NULL,
-	sdhost_connect, sdhost_reset, sdhost_tick
+	sdhost_connect, sdhost_reset, sdhost_tick, NULL, NULL, &sdhost_state
 };

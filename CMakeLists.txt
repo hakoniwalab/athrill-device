@@ -441,6 +441,13 @@ if(BUILD_TESTING)
   set(state_model_ev3_ports ev3_ports ev3_config)
   set(state_model_ev3_uart_sensor ev3_uart_sensor)
   set(state_model_stm32_iwdg stm32_iwdg)
+  set(state_model_bcm2835_pm bcm2835_pm)
+  set(state_model_bcm2835_gpio bcm2835_gpio)
+  set(state_model_bcm2835_dma bcm2835_dma ../protocol_dma)
+  set(state_model_bcm2835_sdhost bcm2835_sdhost ../protocol_sd)
+  set(state_model_bcm2835_mailbox bcm2835_mailbox screen_input)
+  set(state_model_pl011_uart) # the test includes it
+  set(state_link_bcm2835_mailbox athrill_device) # for the screen, which no test opens
   set(state_model_stm32_gpio stm32_gpio)
   set(state_model_stm32_exti) # these two tests include it
   set(state_model_stm32_syscfg)
@@ -483,7 +490,8 @@ if(BUILD_TESTING)
       am1808_gpio gpio_keys am1808_control register_block pwm_beeper am1808_mcasp ev3_ports ev3_uart_sensor
       stm32_iwdg stm32_gpio stm32_exti stm32_syscfg stm32_adc stm32_i2c stm32_spi stm32h7_spi stm32_tim stm32_uart stm32_dma
       stm32_dmamux stm32_sdmmc stm32_fdcan ist8310 ms5611 fm25v02 eeprom_24lc64
-      bench_sensor pwm_actuator ublox_m8 dshot_esc imu_filter icm20689 icm42688p bmi055)
+      bench_sensor pwm_actuator ublox_m8 dshot_esc imu_filter icm20689 icm42688p bmi055
+      bcm2835_pm bcm2835_gpio bcm2835_dma bcm2835_sdhost bcm2835_mailbox pl011_uart)
     add_executable(test_state_${part} tests/state/${part}.c tests/state/part_check.c)
     target_compile_definitions(test_state_${part} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
     target_include_directories(test_state_${part} PRIVATE tests tests/state src/models src/net)

@@ -1042,6 +1042,8 @@ static void go_on_broken(unsigned seed, Broken *b)
 				unit(e, name, sizeof(name));
 			}
 			e->bits = bad->value;
+		} else if (e->data != NULL && e->size == 0U) {
+			continue;	/* no data yet */
 		} else if (e->data != NULL) {
 			e->data[part_random(&r, (uint32)e->size)] = (uint8)part_random(&r, 256);
 		} else {

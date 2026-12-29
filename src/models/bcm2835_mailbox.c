@@ -92,6 +92,8 @@ typedef struct {
 	const AthrillDeviceNode *node;
 	const AthrillDeviceTargetOps *target_ops;
 	void *target;
+	const AthrillDeviceResourceOps *resources;	/* with a viewer's port only */
+	void *context;
 	uint64 base;
 	AthrillDeviceIrqLine irq;
 	std_bool irq_level;
@@ -109,6 +111,9 @@ typedef struct {
 	Framebuffer fb;
 	uint32 palette[PALETTE_ENTRIES];
 	ScreenVnc *screen;
+	uint16 port;			/* the viewer's; 0: none */
+	std_bool wait;
+	std_bool restoring;		/* the screen opens in loaded() */
 	uint64 screen_interval;		/* clocks from one look at the viewer to the next: 1 ms */
 	ScreenInputQueue input;
 	uint32 dma_channels;
@@ -1043,11 +1048,20 @@ static void mailbox_destroy(void *instance)
 	free(m);
 }
 
+static sint32 open_screen(Bcm2835Mailbox *m)
+{
+	if (m->port == 0U) {
+		return 0;
+	}
+	m->screen = screen_vnc_open(&m->port, m->wait, m->screen_width, m->screen_height,
+		m->input.ops != NULL ? screen_input_event : NULL, &m->input);
+	return (m->screen != NULL) ? 0 : -1;
+}
+
 static sint32 mailbox_connect(void *instance, const AthrillDeviceConnectArgs *args)
 {
 	Bcm2835Mailbox *m = instance;
-	uint16 port;
-	std_bool wait;
+	const AthrillDeviceTargetOps *ops = m->target_ops;
 
 	if (args->resources->get_interrupt(args->context, NULL, 0U, &m->irq) != 0 ||
 	    screen_input_connect(&m->input, m->node, args, m->screen_width, m->screen_height) != 0) {
@@ -1056,19 +1070,21 @@ static sint32 mailbox_connect(void *instance, const AthrillDeviceConnectArgs *ar
 	if (m->framebuffer_memory[1] == 0U) {
 		return 0;
 	}
-	if (screen_vnc_port(m->target_ops, m->target, m->node->path, &port, &wait) != 0) {
+	if (screen_vnc_port(m->target_ops, m->target, m->node->path, &m->port, &m->wait) != 0) {
 		return -1;
 	}
-	if (port == 0U) {
+	m->resources = args->resources;
+	m->context = args->context;
+	if (m->port == 0U) {
 		return 0;
 	}
 	if (m->target_ops->time_frequency_hz == NULL) {
 		return -1;
 	}
 	m->screen_interval = m->target_ops->time_frequency_hz(m->target) / 1000U;
-	m->screen = screen_vnc_open(&port, wait, m->screen_width, m->screen_height,
-		m->input.ops != NULL ? screen_input_event : NULL, &m->input);
-	return (m->screen != NULL) ? 0 : -1;
+	m->restoring = (ops->abi_minor >= 36U) && (ops->struct_size >= sizeof(*ops)) && (ops->restoring != NULL) &&
+		ops->restoring(m->target);
+	return m->restoring ? 0 : open_screen(m);
 }
 
 #if defined(ATHRILL_DEVICE_NET_TESTING) && !defined(_WIN32)
@@ -1129,9 +1145,105 @@ static sint32 mailbox_tick(void *instance, uint64 now, AthrillDeviceTickResult *
 	return 0;
 }
 
+static void mailbox_ask(void *instance, const AthrillStateIo *io)
+{
+	Bcm2835Mailbox *m = instance;
+
+	if (m->screen != NULL) {
+		io->outside(io->context, "VNC screen", "DEVICE_CONFIG_SCREEN_VNC_PORT");
+	}
+}
+
+static void frame_state(Bcm2835Mailbox *m, const AthrillStateIo *io)
+{
+	Framebuffer *fb = &m->fb;
+	ScreenFrame f = fb->frame;
+	uint32 pitch;
+	uint32 size;
+	uint32 bytes;
+	uint32 i;
+
+	f.width = ATHRILL_STATE_U32(io, fb, frame.width, UINT32_MAX);
+	f.height = ATHRILL_STATE_U32(io, fb, frame.height, UINT32_MAX);
+	f.virtual_width = ATHRILL_STATE_U32(io, fb, frame.virtual_width, UINT32_MAX);
+	f.virtual_height = ATHRILL_STATE_U32(io, fb, frame.virtual_height, UINT32_MAX);
+	f.depth = ATHRILL_STATE_U32(io, fb, frame.depth, UINT32_MAX);
+	f.order = ATHRILL_STATE_U32(io, fb, frame.order, UINT32_MAX);
+	f.alpha = ATHRILL_STATE_U32(io, fb, frame.alpha, UINT32_MAX);
+	pitch = ATHRILL_STATE_U32(io, fb, frame.pitch, UINT32_MAX);
+	f.x = ATHRILL_STATE_U32(io, fb, frame.x, UINT32_MAX);
+	f.y = ATHRILL_STATE_U32(io, fb, frame.y, UINT32_MAX);
+	for (i = 0U; i < 4U; i++) {
+		f.overscan[i] = ATHRILL_STATE_U32(io, fb, frame.overscan[i], UINT32_MAX);
+	}
+	ATHRILL_STATE_U32(io, fb, frame.address, UINT32_MAX);
+	ATHRILL_STATE_BOOL(io, fb, frame.blank);
+	size = ATHRILL_STATE_U32(io, fb, size, UINT32_MAX);
+	if (size != 0U) {
+		bytes = frame_bytes(m, &f);
+		if ((bytes != size) || (f.pitch != pitch)) {
+			io->refuse(io->context, "invalid framebuffer");
+		}
+	}
+}
+
+static void mailbox_fields(void *instance, const AthrillStateIo *io)
+{
+	Bcm2835Mailbox *m = instance;
+	uint32 first;
+	uint32 count;
+	uint32 i;
+	uint32 k;
+
+	ATHRILL_STATE_BOOL(io, m, irq_level);
+	ATHRILL_STATE_U32(io, m, config, CONFIG_DATA_IRQ);
+	first = ATHRILL_STATE_U32(io, m, first, LETTERS - 1U);
+	count = ATHRILL_STATE_U32(io, m, count, LETTERS);
+	for (i = 0U; i < count; i++) {
+		ATHRILL_STATE_U32(io, m, letters[(first + i) % LETTERS], UINT32_MAX);
+	}
+	frame_state(m, io);
+	for (i = 0U; i < m->clock_count; i++) {
+		ATHRILL_STATE_U32(io, m, clocks[i].rate, UINT32_MAX);
+	}
+	ATHRILL_STATE_U32(io, m, domains, UINT32_MAX);
+	ATHRILL_STATE_U32(io, m, power, UINT32_MAX);
+	for (i = 0U; i < EXPANDER_PINS; i++) {
+		for (k = 0U; k < EXPANDER_VALUES; k++) {
+			ATHRILL_STATE_U32(io, m, expander[i][k], UINT32_MAX);
+		}
+	}
+	count = ATHRILL_STATE_U32(io, m, unknown_count, UNKNOWN_TAGS_TOLD);
+	for (i = 0U; i < count; i++) {
+		ATHRILL_STATE_U32(io, m, unknown[i], UINT32_MAX);
+	}
+	ATHRILL_STATE_BOOL(io, m, told_channel);
+	if (m->input.ops != NULL) {
+		screen_input_state(&m->input, io);
+	}
+}
+
+static void mailbox_loaded(void *instance)
+{
+	Bcm2835Mailbox *m = instance;
+
+	if (m->input.ops != NULL) {
+		screen_input_loaded(&m->input);
+	}
+	m->restoring = FALSE;
+	(void)open_screen(m);
+	if ((m->screen != NULL) && (m->resources->request_tick != NULL)) {
+		m->resources->request_tick(m->context);	/* the saved run may have had no screen to look at */
+	}
+}
+
+static const AthrillDeviceStateOps mailbox_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "brcm,bcm2835-mbox", 1, mailbox_ask, mailbox_fields, mailbox_loaded, NULL
+};
+
 const AthrillDeviceModelOps athrill_device_bcm2835_mailbox_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "bcm2835-mailbox", "1", NULL,
 	mailbox_create, mailbox_destroy, &mailbox_mmio, NULL, NULL, NULL,
-	mailbox_connect, mailbox_reset, mailbox_tick
+	mailbox_connect, mailbox_reset, mailbox_tick, NULL, NULL, &mailbox_state
 };
