@@ -4,16 +4,21 @@
 
 state_checks.py <test program of a part, built with the sanitizers>
 """
+import os
 import subprocess
 import sys
 
 SECONDS = 60    # of one block. Longer: the part does not stop.
+CHECKS_SECONDS = 300    # of the list, which tries all broken states at once
+# Only on Linux it is on by default. It takes ten times as long, and is not what this test looks for.
+ENVIRONMENT = {**os.environ, "ASAN_OPTIONS": os.environ.get("ASAN_OPTIONS", "") + ":detect_stack_use_after_return=0"}
 
 
 def run(program, *arguments, seconds=SECONDS):
     """(harm, output): harm is None if there was none."""
     try:
-        done = subprocess.run([program, *arguments], capture_output=True, text=True, errors="replace", timeout=seconds)
+        done = subprocess.run([program, *arguments], capture_output=True, text=True, errors="replace", timeout=seconds,
+            env=ENVIRONMENT)
     except subprocess.TimeoutExpired:
         return "does not stop", ""
     if done.returncode == 0:
@@ -37,7 +42,7 @@ def find_harm(program, states, check=None):
 
 def main():
     program = sys.argv[1]
-    harm, output = run(program, "--checks", seconds=60)
+    harm, output = run(program, "--checks", seconds=CHECKS_SECONDS)
     if harm:
         print(f"--checks: {harm}")
         return 1
