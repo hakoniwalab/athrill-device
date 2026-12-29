@@ -23,6 +23,10 @@ next X, outputs = F(X, P, T)
 | [Timer64P of the AM1808](am1808-timer.md) | `am1808_timer.c` | time that is counted by division, and a watchdog |
 | [ADS7957](ads7957.md) | `ads7957.c` | an SPI device whose commands act one or two frames later |
 | [EV3 robot side](ev3-body.md) | `ev3_body.c`, `ev3_motors.c`, `ev3_runtime.c` | a part with a world of its own, which may be steps ahead of the board |
+| [EDMA3](am1808-edma.md) | `am1808_edma.c` | work that a write starts and that ends within the call |
+| [MMC/SD host](am1808-mmc.md) | `am1808_mmc.c` | two paths with their own time, a FIFO and settings taken at the start |
+| [eHRPWM](am1808-ehrpwm.md) | `am1808_ehrpwm.c`, `am1808_pwm.c` | an output whose past is still asked for |
+| [eCAP](am1808-ecap.md) | `am1808_ecap.c`, `am1808_pwm.c` | the same, with one channel |
 
 ## Four levels
 
