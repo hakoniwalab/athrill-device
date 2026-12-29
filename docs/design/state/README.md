@@ -21,6 +21,7 @@ next X, outputs = F(X, P, T)
 | [SD memory card](sd-card.md) | `sdcard_card.c`, `sdcard.c` | its contents are state too, and larger than all the rest |
 | [SD host of the BCM2711](bcm2711-emmc2.md) | `bcm2711_emmc2.c`, `protocol_sd.c` | transfers that wait halfway; no time |
 | [Timer64P of the AM1808](am1808-timer.md) | `am1808_timer.c` | time that is counted by division, and a watchdog |
+| [ADS7957](ads7957.md) | `ads7957.c` | an SPI device whose commands act one or two frames later |
 
 ## Four levels
 
@@ -76,7 +77,8 @@ counts more than one sentence of a manual. Bugs are corrected on their own, not 
 Behaviour that is only in the code belongs into one of the three. A state is saved as the code has it, bugs included: a restored
 machine has to go on as the one that was saved.
 
-The conditions of X are also what a restore checks before it takes a value.
+The conditions of X stay in the specification even if a restore does not look at them. The test checks them on everything that is
+saved, so that a mistake when saving shows.
 
 ## Tests that every part has
 
@@ -87,8 +89,10 @@ The conditions of X are also what a restore checks before it takes a value.
 | **1. As F says** | Give X, P and the event. The expected values come from the formula and the cited manual, not from the code | next X and the outputs are equal |
 | **2. Goes on the same** | At `S` put X of `A` into a new `B`, made and reset as at a normal start. No output is allowed meanwhile. Give both the same further events | after each event the outputs, their order and clocks, the register values and X are equal |
 | **3. Nothing too much** | As 2, but leave one member of X at its reset value | the comparison fails at the moment named for the member. If it never fails, the member is not state, or a moment is missing |
+| **4. Survives broken values** | Change one to three of the saved values, restore, and give further events. With the address and undefined behaviour sanitizers | the restore refuses, or the part goes on without an access outside its arrays, an endless loop or a crash. With each check of the state function switched off alone, there is such harm |
 
-| **4. Refuses** | As 2, but change one value so that a condition or a range of X is broken | the restore refuses it |
+A damaged file is refused as a whole, by its checksum. A mistake when saving is found by test 2 and the conditions. So a part refuses only
+what would do harm. A check without harm goes, or the test's table says why it stays.
 
 Test 2 runs at every step of the scenario. The moments listed in each specification have to be among them.
 
@@ -98,7 +102,8 @@ part is complete when
 
 1. every line of F was applied,
 2. every moment was met,
-3. every member of X, when left out, made a difference.
+3. every member of X, when left out, made a difference,
+4. broken values did no harm, and each check of the state function was needed for it (`tests/state/state_checks.py`).
 
 An existing bug has a switch with the number of its issue. The formula then takes the code's way, and the tool tells when the bug no
 longer shows. `tests/state/check_lines.py` compares the numbers of the lines in the document and in the test.

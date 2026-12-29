@@ -195,7 +195,8 @@ one. The runs are below no host: the test gives commands, reads and writes itsel
 | 1. next X, answers, data | equal in all, with the code's way in N8 |
 | 2. saved and put into a new model | equal in all, the contents of the image too. The image was copied. S01 to S09 were all met |
 | 3. one member left out | each of the 9 members of the code makes runs differ, `high_speed` in the fewest: 3 of 22 |
-| 4. refuses | an image of another size, and `reg_pos + reg_len` over 64. Not yet: C01, `state` over its range, an `rca` that no card has |
+| conditions on what is saved | C01, C02, C04 and C05 always hold, but C01 for the values that N8 moves |
+| 4. broken values | 2000, 1554 of them accepted: no harm. Needed: the size of the image (else writes behind its end), `reg_pos`, and `reg_pos + reg_len` (else reads outside `reg`). The limit of `reg_len` alone could go |
 
 Earlier runs had the card below the BCM2711's host as described in [its specification](bcm2711-emmc2.md). N1, N2 and N7 below were
 seen in them.

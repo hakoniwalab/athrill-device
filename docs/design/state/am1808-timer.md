@@ -459,7 +459,8 @@ not wrap (N28).
 | 1. next X, outputs, values read | equal in all, with the code's way in N1 to N14 and N33. Each of the 15 alone makes runs differ |
 | 2. saved and put into a new model | equal in all. S01 to S20 were all met |
 | 3. one member left out | each of the 22 members of the code's X makes runs differ, the words of `reg` one by one |
-| 4. refuses | nothing yet: a wrong REVID, reserved bits, a key without the watchdog and a `last` after now are taken |
+| conditions on what is saved | C01, C02, C04 and C05 always hold |
+| 4. broken values | 2000, all accepted: no harm. The state function has no check, and needs none |
 
 An earlier program with 200 other random runs found N33, the wrap of N28 and the late calls of N10.
 
