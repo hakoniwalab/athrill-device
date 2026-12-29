@@ -64,6 +64,8 @@ struct File {
 		std::cerr << reason << '\n';
 	}
 
+	static void own_setting(void *, const char *) {}
+
 	static void reject(void *context, const char *kind, const char *name, const char *reason)
 	{
 		std::cerr << kind << " " << name << " ";
@@ -185,7 +187,7 @@ struct File {
 	{
 		pos = limit = 0;
 		parts = {ATHRILL_STATE_ABI, sizeof(parts), mode, this, begin, end, nullptr, reject, nullptr};
-		io = {ATHRILL_STATE_ABI, sizeof(io), mode, this, value, bytes, refuse, nullptr, nullptr};
+		io = {ATHRILL_STATE_ABI, sizeof(io), mode, this, value, bytes, refuse, nullptr, nullptr, own_setting};
 	}
 };
 
@@ -194,7 +196,7 @@ struct Machine {
 	void *device = nullptr;
 	const AthrillDeviceMotorStatusOps *motors = nullptr;
 	const AthrillPhysicsModule *physics = nullptr;
-	std::string config, worker;
+	std::string config, worker, wind;
 	bool restoring = false;
 	uint64 now = 0, next_tick = 0, next_work = never, cycle = 0;
 
@@ -205,6 +207,8 @@ struct Machine {
 			*value = m.config.c_str();
 		} else if (!std::strcmp(key, "HAKO_AIRCRAFT_WORKER")) {
 			*value = m.worker.c_str();
+		} else if (!std::strcmp(key, "HAKO_AIRCRAFT_WIND") && !m.wind.empty()) {
+			*value = m.wind.c_str();
 		} else {
 			return -1;
 		}
@@ -369,7 +373,7 @@ struct Machine {
 
 void run(int argc, char **argv)
 {
-	require(argc >= 5, "run CONFIG FORM END_USEC RECORD [--save USEC:FILE ...] [--restore FILE]");
+	require(argc >= 5, "run CONFIG FORM END_USEC RECORD [--wind LIST] [--save USEC:FILE ...] [--restore FILE]");
 	Machine m;
 	m.config = argv[1];
 	uint64 end = number(argv[3]);
@@ -382,6 +386,8 @@ void run(int argc, char **argv)
 			auto split = arg.find(':');
 			require(split != std::string::npos, "missing snapshot path");
 			saves.emplace(number(arg.substr(0, split)), arg.substr(split + 1));
+		} else if (!std::strcmp(argv[i], "--wind")) {
+			m.wind = arg;
 		} else {
 			require(!std::strcmp(argv[i], "--restore") && restore.empty(), "invalid option");
 			restore = arg;

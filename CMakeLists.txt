@@ -1306,6 +1306,18 @@ if(BUILD_TESTING)
     COMMAND test_icm45686 interrupt)
   add_test(NAME ADV-CHIP-ICM45686-008.T1
     COMMAND test_icm45686 rotation-filter)
+  add_executable(test_conversion_time tests/test_conversion_time.c)
+  target_compile_definitions(test_conversion_time PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_include_directories(test_conversion_time PRIVATE src/models tests)
+  target_link_libraries(test_conversion_time PRIVATE athrill_device)
+  add_test(NAME ADV-CHIP-IST8310-002.T1
+    COMMAND test_conversion_time ist8310-time)
+  add_test(NAME ADV-CHIP-IST8310-002.T2
+    COMMAND test_conversion_time ist8310-commands)
+  add_test(NAME ADV-CHIP-MS5611-002.T1
+    COMMAND test_conversion_time ms5611-time)
+  add_test(NAME ADV-CHIP-MS5611-003.T1
+    COMMAND test_conversion_time ms5611-cold)
   add_executable(test_mount_rotation tests/test_mount_rotation.c)
   target_compile_definitions(test_mount_rotation PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
   target_include_directories(test_mount_rotation PRIVATE src/models tests)
@@ -1344,10 +1356,14 @@ if(BUILD_TESTING)
     COMMAND test_bmm150 rates)
   add_test(NAME ADV-CHIP-BMM150-004.T1
     COMMAND test_bmm150 round-trip)
+  add_test(NAME ADV-CHIP-BMM150-004.T2
+    COMMAND test_bmm150 one-sample)
   add_test(NAME ADV-CHIP-BMM150-005.T1
     COMMAND test_bmm150 round-trip)
   add_test(NAME ADV-CHIP-BMM150-006.T1
     COMMAND test_bmm150 overflow)
+  add_test(NAME ADV-CHIP-BMM150-006.T2
+    COMMAND test_bmm150 no-number)
   add_executable(test_imu_fifo_history tests/test_imu_fifo_history.c)
   target_compile_definitions(test_imu_fifo_history PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
   target_include_directories(test_imu_fifo_history PRIVATE src/models)

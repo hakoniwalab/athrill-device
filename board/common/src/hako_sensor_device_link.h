@@ -34,6 +34,8 @@ typedef struct {
 	/* in process: the physics step [us] set over the airframe's own (0: the airframe's),
 	 * HAKO_AIRCRAFT_PHYSICS_STEP_USEC; it also replaces the MuJoCo model's timestep */
 	uint64_t physics_step_usec;
+	/* in process: the wind over time (HAKO_AIRCRAFT_WIND, docs/in-process-aircraft.md), or NULL */
+	const char *wind;
 	/* in process: athrill3's conductor takes the physics on (--physics), one thread at a time */
 	bool conductor_steps;
 	/* in process with the sensor host (HAKO_SENSOR_DEVICE_SENSOR_HOST): a file the

@@ -12,6 +12,7 @@ typedef struct {
 	AthrillDeviceNode node;
 	std_bool restoring, checking;
 	unsigned samples;
+	uint64 now;
 	float32 temperature;
 } Host;
 
@@ -20,6 +21,17 @@ static Host *host(void *context)
 	Host *h = context;
 	TEST_CHECK(!h->checking);
 	return h;
+}
+
+static uint64 time_now(void *context)
+{
+	return host(context)->now;
+}
+
+static uint64 frequency(void *context)
+{
+	(void)host(context);
+	return 100000U;
 }
 
 static std_bool restoring(void *context)
@@ -69,7 +81,8 @@ static void start(Host *h, std_bool restore)
 		.struct_size = sizeof(node), .get_property = property
 	};
 	static const AthrillDeviceTargetOps target = {
-		.abi_minor = ATHRILL_DEVICE_ABI_MINOR, .struct_size = sizeof(target), .restoring = restoring
+		.abi_minor = ATHRILL_DEVICE_ABI_MINOR, .struct_size = sizeof(target), .restoring = restoring,
+		.time_now = time_now, .time_frequency_hz = frequency
 	};
 	static const AthrillDeviceResourceOps resources = {
 		.struct_size = sizeof(resources), .get_value_source = link_source, .request_tick = wake
@@ -88,6 +101,7 @@ static void start(Host *h, std_bool restore)
 static void restore(Host *a, Host *b)
 {
 	start(b, TRUE);
+	b->now = a->now;
 	b->temperature = a->temperature;
 	a->checking = b->checking = TRUE;
 	state_check(model->state, a->chip, b->chip);
@@ -175,6 +189,7 @@ static unsigned step(Host *h, Step s, std_bool spi)
 		} else {
 			i2c->stop(chip);
 		}
+		h->now += 904U;	/* the longest conversion */
 		break;
 	case TEMP:
 		h->temperature = s.value;
@@ -215,10 +230,11 @@ static void limits(void)
 	h.checking = TRUE;
 	save(&h, &before);
 	save(&h, &image);
-	TEST_CHECK(image.size == 18);
+	TEST_CHECK(image.size == 15);
 	memset(image.data, 0xff, image.size);
 	image.data[0] = 0xa2;
-	image.data[9] = 2;
+	image.data[5] = 2;
+	image.data[14] = 0;
 	image.expect_refusal = 1;
 	AthrillStateIo io = state_io(&image, ATHRILL_STATE_CHECK);
 	model->state->fields(h.chip, &io);
@@ -231,19 +247,19 @@ static void limits(void)
 	h.checking = TRUE;
 	save(&h, &before);
 	save(&h, &image);
-	TEST_CHECK(image.size == 22);
+	TEST_CHECK(image.size == 31);
 	memset(image.data, 0xff, image.size);
 	image.data[0] = 0xa2;
-	image.data[9] = 1;
+	image.data[5] = image.data[18] = 1;
 	for (uint8 top = 0; top <= 1; top++) {
-		image.data[13] = top;	/* more than 24 bits do no harm */
+		image.data[9] = image.data[30] = top;	/* more than 24 bits do no harm */
 		io = state_io(&image, ATHRILL_STATE_CHECK);
 		model->state->fields(h.chip, &io);
 		TEST_CHECK(!image.refused && image.position == image.size);
 		save(&h, &after);
 		TEST_CHECK(after.size == before.size && !memcmp(before.data, after.data, before.size));
 	}
-	image.data[13] = 0;
+	image.data[9] = image.data[30] = 0;
 	io = state_io(&image, ATHRILL_STATE_LOAD);
 	model->state->fields(h.chip, &io);
 	model->state->loaded(h.chip);
@@ -257,7 +273,7 @@ static void limits(void)
 
 int main(void)
 {
-	TEST_CHECK(model->state && model->state->version == 1);
+	TEST_CHECK(model->state && model->state->version == 2);
 	replay(TRUE);
 	replay(FALSE);
 	limits();

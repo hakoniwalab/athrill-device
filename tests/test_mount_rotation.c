@@ -365,6 +365,7 @@ static void test_magnetometer_rotations(void)
 		}
 		ist_write(&fixture, IST_REG_CNTL3, 0x70U);
 		ist_write(&fixture, IST_REG_CNTL1, 0x01U);
+		fixture.harness.now += CPU_HZ * 5U / 1000U;	/* the measurement */
 		ist_read(&fixture, IST_REG_DATA, data, sizeof(data));
 		for (axis = 0U; axis < 3U; axis++) {
 			sint32 expected = rounded(rotations[rotation].sensor[axis] *
