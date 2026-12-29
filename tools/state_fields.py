@@ -19,6 +19,7 @@ TABLES = {
     "AthrillDeviceRuntime.nodes", "AthrillDeviceRuntime.gpio_lines",
     "AthrillDeviceRuntime.gpio_watches", "AthrillDeviceRuntime.gpio_subscribers",
     "AthrillDeviceRuntime.plugins", "AthrillDeviceRuntime.bus_ports.ports",
+    "HakoSensorModel.ahead",
     "AthrillDeviceRuntime.nodes[].dma_tuples", "Script.events",
 }
 
@@ -40,7 +41,7 @@ def reference(node):
 
 def base_type(node):
     name = node["type"]["qualType"].split("[", 1)[0].strip()
-    return re.sub(r"^(?:const )?(?:struct |union )?", "", name.rstrip(" *&"))
+    return re.sub(r"^(?:const )?(?:struct |union )?(?:\(anonymous namespace\)::)?", "", name.rstrip(" *&"))
 
 
 def records(tree):
@@ -83,7 +84,18 @@ def members(record, prefix, types):
             yield path
 
 
-def saved_fields(function, functions, visited, called=None):
+def member_path(node):
+    """The path from a pointer argument to a nested record or table entry."""
+    if node["kind"] == "MemberExpr":
+        return member_path(node["inner"][0]) + "." + node["name"]
+    if node["kind"] == "ArraySubscriptExpr":
+        return member_path(node["inner"][0]) + "[]"
+    if node["kind"] == "ConditionalOperator":
+        return member_path(node["inner"][-1])
+    return member_path(node["inner"][0]) if node.get("inner") else ""
+
+
+def saved_fields(function, functions, visited, called=None, prefix=None):
     """The macros expand to io->value or io->bytes with the stringified member."""
     if function in visited:
         return
@@ -101,25 +113,30 @@ def saved_fields(function, functions, visited, called=None):
             if helper in functions:
                 yield from saved_fields(helper, functions, visited, called)
             continue
-        if not member:
+        boolean = not member and reference(callee) == "state_bool"
+        if not member and not boolean:
             helper = reference(callee)
             if helper in functions:
-                yield from saved_fields(helper, functions, visited, called)
+                path = prefix
+                if prefix and len(args) > 1:
+                    # Follow a shared fields function into the member it visits.
+                    path += member_path(args[1])
+                yield from saved_fields(helper, functions, visited, called, path)
             continue
-        if explicit and member["name"] == "begin":
+        if explicit and member and member["name"] == "begin":
             kind = json.loads(first(args[1], "StringLiteral")["value"])
             part = json.loads(first(args[3], "StringLiteral")["value"])
             version = int(first(args[4], "IntegerLiteral")["value"])
             yield (kind + "/" + part, version)
             continue
-        if member.get("name") not in ("value", "bytes"):
+        if not boolean and member.get("name") not in ("value", "bytes"):
             continue
-        field = args[3 if member["name"] == "value" else 2]
+        field = args[2 if boolean or member["name"] == "bytes" else 3]
         label = first(args[1], "StringLiteral")
         if not label:
             continue
         name = json.loads(label["value"])
-        if explicit and "expansionLoc" not in label["range"]["begin"]:
+        if (explicit or prefix) and "expansionLoc" not in label["range"]["begin"]:
             yield "@" + name
             continue
         if not first(field, "MemberExpr"):
@@ -128,10 +145,12 @@ def saved_fields(function, functions, visited, called=None):
         if explicit:
             # The object may itself be a member, as in &cpu.cores[i].
             obj = first(field, "MemberExpr")["inner"][0]
+            for _ in range(name.count(".")):
+                obj = first(obj, "MemberExpr")["inner"][0]
         if obj:
             name = re.sub(r"\[[^]]*\]", "[]", name).replace(" ", "")
-            yield base_type(obj) + "." + re.sub(r"(?:\[\])+$", "", name)
-    if explicit:
+            yield (prefix or base_type(obj)) + "." + re.sub(r"(?:\[\])+$", "", name)
+    if explicit or prefix:
         # Both TLBs call the same helper. Count each call in the version.
         visited.remove(function)
 
@@ -186,9 +205,13 @@ def schemas(tree, filename):
 
 def read_spec(path, count):
     entries = {}
+    key = None
     for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         words = line.partition("#")[0].split()
         if not words:
+            continue
+        if count == 2 and line.startswith("\t") and key:
+            entries[key].extend(words)
             continue
         key = tuple(words[:2])
         if len(words) < count or key in entries:
@@ -289,6 +312,8 @@ def parts(sources, clang, flags, roots, omitted, errors):
         other_roots = set(declared) - {function}
         saved = [name for name in saved_fields(function, functions, other_roots, set())
                  if isinstance(name, str)]
+        # A named C++ function owns the direct members of its records.
+        saved = [name if name.startswith("@") else ".".join(name.split(".")[:2]) for name in saved]
         check_members(filename, fields, saved, omitted, errors)
 
 
@@ -302,9 +327,28 @@ def device_flags():
     return flags
 
 
-def check(sources, spec, clang, flags, roots):
+def check(sources, spec, clang, flags, roots, variant="passive"):
     omitted = read_spec(spec / "state-not-saved.txt", 3)
     versions = read_spec(spec / "state-versions.txt", 2)
+    if spec == ROOT / "docs/spec":
+        link = "hako_sensor_device_link_inproc.cpp"
+        sensor = "hako_sensor_device_model.c"
+        if roots and link in roots:
+            optional = {"(host)": "-DHAKO_SENSOR_DEVICE_SENSOR_HOST",
+                        "(extension)": "-DHAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION_NAME"}
+            omitted = {k: v for k, v in omitted.items() if k[0] == link and
+                       (v[-1] not in optional or any(f.startswith(optional[v[-1]]) for f in flags))}
+            versions = {k: v for k, v in versions.items() if k[0] == "link/hakoniwa,in-process-link"}
+        elif variant != "passive":
+            omitted = {k: v for k, v in omitted.items() if k[0] == sensor and
+                       (variant == "motor" or v[-1] != "(motor)")}
+            versions = {k: v for k, v in versions.items() if k[0] == "hakoniwa,sensor-device-" + variant}
+        else:
+            omitted = {k: v for k, v in omitted.items() if k[0] != link and
+                       (k[0] != sensor or v[-1] not in ("(linked)", "(motor)"))}
+            versions = {k: v for k, v in versions.items() if k[0] not in
+                        ("link/hakoniwa,in-process-link", "hakoniwa,sensor-device-motor",
+                         "hakoniwa,sensor-device-linked")}
     errors = []
     seen = set()
 
@@ -325,8 +369,14 @@ def check(sources, spec, clang, flags, roots):
     for source in sources:
         tree = syntax_tree(clang, source, flags, {})
         for kind, version, fields, create, types, functions in schemas(tree, source.name):
-            saved = list(saved_fields(fields, functions, set())) if fields else []
-            roots = {name.split(".", 1)[0] for name in saved}
+            prefix = None
+            if source.name == "hako_sensor_device_model.c":
+                prefix = "HakoSensorModel"
+                helpers = syntax_tree(clang, source.with_name("hako_sensor_history.c"), flags, {})
+                functions.update({n["name"]: n for n in helpers["inner"] if n.get("kind") == "FunctionDecl"
+                                  and first(n, "CompoundStmt")})
+            saved = list(saved_fields(fields, functions, set(), prefix=prefix)) if fields else []
+            roots = {name.split(".", 1)[0] for name in saved if not name.startswith("@")}
             if create:
                 root = instance_type(functions[create], types)
                 if root:
@@ -368,6 +418,13 @@ def main():
     try:
         flags = ["-I" + path for path in args.I] + ["-D" + name for name in args.D]
         errors = check(sources, args.spec, clang, flags if roots else device_flags() + flags, roots)
+        if not args.sources and not roots:
+            linked = [f for f in device_flags() if f != "-DATHRILL_HAKONIWA_PASSIVE"]
+            linked.extend("-DHAKO_SENSOR_DEVICE_" + name for name in ("INPROC", "DRONE", "SNAPSHOT"))
+            sensor = [ROOT / "board/common/src/hako_sensor_device_model.c"]
+            errors.extend(check(sensor, args.spec, clang, linked + flags, {}, "linked"))
+            linked.append("-DHAKO_SENSOR_DEVICE_MOTOR_STATUS")
+            errors.extend(check(sensor, args.spec, clang, linked + flags, {}, "motor"))
     except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
         print(error, file=sys.stderr)
         return 1
