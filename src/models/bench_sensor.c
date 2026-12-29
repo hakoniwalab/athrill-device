@@ -164,9 +164,19 @@ static sint32 bench_reset(void *instance)
 	return 0;
 }
 
+static void bench_fields(void *instance, const AthrillStateIo *io)
+{
+	BenchSensor *b = instance;
+	ATHRILL_STATE_U64(io, b, noise_state);
+}
+
+static const AthrillDeviceStateOps bench_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "athrill,bench-sensor-source", 1, NULL, bench_fields, NULL, NULL
+};
+
 const AthrillDeviceModelOps athrill_device_bench_sensor_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "bench-sensor-source", "1", NULL,
 	bench_create, bench_destroy, NULL, NULL, NULL, NULL,
-	NULL, bench_reset, NULL, NULL, &bench_values
+	NULL, bench_reset, NULL, NULL, &bench_values, &bench_state
 };

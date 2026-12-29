@@ -101,6 +101,7 @@ typedef struct DshotEsc {
 	uint64 timeout_clocks;
 	float32 commands[MAX_MOTORS];
 	FILE *trace;
+	char *trace_path;
 	/* KISS telemetry: the UART line and the motor model */
 	const AthrillDeviceResourceOps *resources;
 	void *resource_context;
@@ -473,7 +474,16 @@ static sint32 esc_create(const AthrillDeviceCreateArgs *args, void **instance)
 	if (args->target_ops->host_value != NULL &&
 	    args->target_ops->host_value(args->target, "DEVICE_CONFIG_DSHOT_ESC_FILE",
 		&trace_path) == 0) {
-		esc->trace = fopen(trace_path, "w");
+		const AthrillDeviceTargetOps *ops = args->target_ops;
+		if (ops->abi_minor >= 36U && ops->struct_size >= sizeof(*ops) &&
+		    ops->restoring && ops->restoring(args->target)) {
+			esc->trace_path = malloc(strlen(trace_path) + 1U);
+			if (esc->trace_path != NULL) {
+				strcpy(esc->trace_path, trace_path);
+			}
+		} else {
+			esc->trace = fopen(trace_path, "w");
+		}
 	}
 	*instance = esc;
 	return 0;
@@ -486,6 +496,7 @@ static void esc_destroy(void *instance)
 	if (esc->trace != NULL) {
 		fclose(esc->trace);
 	}
+	free(esc->trace_path);
 	free(esc);
 }
 
@@ -603,6 +614,41 @@ static const AthrillDeviceUartPeripheralOps esc_uart_ops = {
 	sizeof(AthrillDeviceUartPeripheralOps), esc_receive_byte
 };
 
+static void esc_fields(void *instance, const AthrillStateIo *io)
+{
+	DshotEsc *esc = instance;
+	for (uint32 i = 0U; i < esc->motor_count; i++) {
+		ATHRILL_STATE_U16(io, esc, motors[i].bits, UINT16_MAX);
+		ATHRILL_STATE_U32(io, esc, motors[i].count, FRAME_BITS - 1U);
+		ATHRILL_STATE_BOOL(io, esc, motors[i].broken);
+		ATHRILL_STATE_BOOL(io, esc, motors[i].need_idle);
+		ATHRILL_STATE_U64(io, esc, motors[i].bit_period);
+		ATHRILL_STATE_F32(io, esc, motors[i].command);
+		ATHRILL_STATE_U64(io, esc, motors[i].last_valid);
+		ATHRILL_STATE_F32(io, esc, motors[i].consumption_mah);
+		if (io->mode == ATHRILL_STATE_LOAD) {
+			Motor *m = &esc->motors[i];
+			esc->commands[i] = m->command;
+			m->running = m->command > 0.0F;
+			m->consumption_time = m->last_valid;
+		}
+	}
+}
+
+static void esc_loaded(void *instance)
+{
+	DshotEsc *esc = instance;
+	if (esc->trace_path != NULL) {
+		esc->trace = fopen(esc->trace_path, "w");
+		free(esc->trace_path);
+		esc->trace_path = NULL;
+	}
+}
+
+static const AthrillDeviceStateOps esc_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "athrill,dshot-esc", 1, NULL, esc_fields, esc_loaded, NULL
+};
+
 const AthrillDeviceModelOps athrill_device_dshot_esc_model = {
 	.abi_major = ATHRILL_DEVICE_ABI_MAJOR,
 	.abi_minor = ATHRILL_DEVICE_ABI_MINOR,
@@ -615,4 +661,5 @@ const AthrillDeviceModelOps athrill_device_dshot_esc_model = {
 	.reset = esc_reset,
 	.tick = esc_tick,
 	.uart = &esc_uart_ops,
+	.state = &esc_state,
 };

@@ -1273,6 +1273,63 @@ stm32h7_spi.c H7SpiType.rx_request derived by loaded from the connected resource
 stm32h7_spi.c H7SpiType.fifo_bytes set up from the base and FIFO settings
 stm32h7_spi.c H7SpiType.irq_level derived by loaded from EOTIE, EOT, SUSP and TXC
 # The sensor device shares the same base fields in all builds.
+ublox_m8.c UbloxM8.target_ops link made by create
+ublox_m8.c UbloxM8.target link made by create
+ublox_m8.c UbloxM8.node link made by create
+ublox_m8.c UbloxM8.node_description link made by create
+ublox_m8.c UbloxM8.source.ops link made by connect
+ublox_m8.c UbloxM8.source.instance link made by connect
+ublox_m8.c UbloxM8.resources link made by connect
+ublox_m8.c UbloxM8.resource_context link made by connect
+ublox_m8.c UbloxM8.rate.hz set up from the target clock
+bench_sensor.c BenchSensor.target_ops link made by create
+bench_sensor.c BenchSensor.target link made by create
+bench_sensor.c BenchSensor.rate.hz set up by reset from the clock and bench setting
+bench_sensor.c BenchSensor.bench set up by reset from the clock and bench setting
+pwm_actuator.c PwmActuator.target_ops unused after create
+pwm_actuator.c PwmActuator.target unused after create
+pwm_actuator.c PwmActuator.node link made by create
+pwm_actuator.c PwmActuator.sink.ops link made by connect
+pwm_actuator.c PwmActuator.sink.instance link made by connect
+pwm_actuator.c PwmActuator.outputs[].ops link made by connect
+pwm_actuator.c PwmActuator.outputs[].instance link made by connect
+pwm_actuator.c PwmActuator.outputs[].channel set up from pwms
+pwm_actuator.c PwmActuator.output_count set up from pwms
+pwm_actuator.c PwmActuator.rate.hz set up from the target clock
+pwm_actuator.c PwmActuator.trace_path set up from the host setting on restore
+pwm_actuator.c PwmActuator.trace outside begins anew by loaded
+dshot_esc.c DshotEsc.target_ops unused after create
+dshot_esc.c DshotEsc.target unused after create
+dshot_esc.c DshotEsc.node link made by create
+dshot_esc.c DshotEsc.sink.ops link made by connect
+dshot_esc.c DshotEsc.sink.instance link made by connect
+dshot_esc.c DshotEsc.fault link made by connect
+dshot_esc.c DshotEsc.fault_instance link made by connect
+dshot_esc.c DshotEsc.resources link made by connect
+dshot_esc.c DshotEsc.resource_context link made by connect
+dshot_esc.c DshotEsc.motor_state link made by connect
+dshot_esc.c DshotEsc.motor_state_instance link made by connect
+dshot_esc.c DshotEsc.motors[].esc set up by connect from the owner and motor order
+dshot_esc.c DshotEsc.motors[].index set up by connect from the owner and motor order
+dshot_esc.c DshotEsc.motors[].channel.ops link made by connect
+dshot_esc.c DshotEsc.motors[].channel.instance link made by connect
+dshot_esc.c DshotEsc.motors[].channel.channel set up from pwms
+dshot_esc.c DshotEsc.motor_count set up from pwms
+dshot_esc.c DshotEsc.rate.hz set up from the target clock
+dshot_esc.c DshotEsc.timeout_clocks set up from the clock and configuration
+dshot_esc.c DshotEsc.full_erpm set up from the clock and configuration
+dshot_esc.c DshotEsc.full_current_a set up from the clock and configuration
+dshot_esc.c DshotEsc.voltage_v set up from the clock and configuration
+dshot_esc.c DshotEsc.temperature_c set up from the clock and configuration
+dshot_esc.c DshotEsc.pole_pairs set up from the clock and configuration
+dshot_esc.c DshotEsc.trace_path set up from the host setting on restore
+dshot_esc.c DshotEsc.trace outside begins anew by loaded
+dshot_esc.c DshotEsc.commands derived from each motor command on load
+dshot_esc.c DshotEsc.motors[].running derived from positive command on load
+dshot_esc.c DshotEsc.motors[].consumption_time derived from last_valid on load
+dshot_esc.c DshotEsc.motors[].frames_valid counters never read
+dshot_esc.c DshotEsc.motors[].frames_invalid counters never read
+dshot_esc.c DshotEsc.motors[].frames_dropped counters never read
 hako_sensor_device_model.c HakoSensorModel.next link in the list of devices
 hako_sensor_device_model.c HakoSensorModel.target_ops link made by create
 hako_sensor_device_model.c HakoSensorModel.target link made by create

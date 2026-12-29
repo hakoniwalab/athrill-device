@@ -390,8 +390,29 @@ static const AthrillDeviceUartPeripheralOps uart_ops = {
 	sizeof(AthrillDeviceUartPeripheralOps), receive_byte
 };
 
+static void gps_fields(void *instance, const AthrillStateIo *io)
+{
+	UbloxM8 *gps = instance;
+	uint32 length = ATHRILL_STATE_U32(io, gps, frame_len, FRAME_MAX - 1U);
+	for (uint32 i = 0U; i < length; i++) {
+		ATHRILL_STATE_U8(io, gps, frame[i], UINT8_MAX);
+	}
+	ATHRILL_STATE_U32(io, gps, pvt_rate, UINT32_MAX);
+	ATHRILL_STATE_U32(io, gps, dop_rate, UINT32_MAX);
+	uint32 ms = ATHRILL_STATE_U32(io, gps, measurement_period_ms, UINT32_MAX);
+	if (athrill_clocks_of_counts(gps->rate, ms, ATHRILL_MSEC_PER_SECOND) == 0U) {
+		io->refuse(io->context, "GPS measurement period is zero clocks");
+	}
+	ATHRILL_STATE_U64(io, gps, measurements);
+	ATHRILL_STATE_U64(io, gps, next_clock);
+}
+
+static const AthrillDeviceStateOps gps_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "u-blox,m8", 1, NULL, gps_fields, NULL, NULL
+};
+
 const AthrillDeviceModelOps athrill_device_ublox_m8_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "ublox-m8", "1", NULL,
-	create, free, NULL, NULL, NULL, &uart_ops, connect_model, reset, tick
+	create, free, NULL, NULL, NULL, &uart_ops, connect_model, reset, tick, NULL, NULL, &gps_state
 };

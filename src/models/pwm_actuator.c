@@ -21,6 +21,7 @@ typedef struct {
 	uint64 pulses[MAX_OUTPUTS];
 	float32 commands[MAX_OUTPUTS];
 	FILE *trace;
+	char *trace_path;
 } PwmActuator;
 
 static float32 motor_command(uint64 pulse_us)
@@ -53,7 +54,16 @@ static sint32 actuator_create(const AthrillDeviceCreateArgs *args,
 	if (args->target_ops->host_value != NULL &&
 	    args->target_ops->host_value(args->target,
 		"DEVICE_CONFIG_STM32_ACTUATOR_FILE", &trace_path) == 0) {
-		actuator->trace = fopen(trace_path, "w");
+		const AthrillDeviceTargetOps *ops = args->target_ops;
+		if (ops->abi_minor >= 36U && ops->struct_size >= sizeof(*ops) &&
+		    ops->restoring && ops->restoring(args->target)) {
+			actuator->trace_path = malloc(strlen(trace_path) + 1U);
+			if (actuator->trace_path != NULL) {
+				strcpy(actuator->trace_path, trace_path);
+			}
+		} else {
+			actuator->trace = fopen(trace_path, "w");
+		}
 	}
 	*instance = actuator;
 	return 0;
@@ -65,6 +75,7 @@ static void actuator_destroy(void *instance)
 	if (actuator->trace != NULL) {
 		fclose(actuator->trace);
 	}
+	free(actuator->trace_path);
 	free(actuator);
 }
 
@@ -153,9 +164,32 @@ static sint32 actuator_tick(void *instance, uint64 now,
 	return 0;
 }
 
+static void actuator_fields(void *instance, const AthrillStateIo *io)
+{
+	PwmActuator *actuator = instance;
+	for (uint32 i = 0U; i < actuator->output_count; i++) {
+		ATHRILL_STATE_U64(io, actuator, pulses[i]);
+		ATHRILL_STATE_F32(io, actuator, commands[i]);
+	}
+}
+
+static void actuator_loaded(void *instance)
+{
+	PwmActuator *actuator = instance;
+	if (actuator->trace_path != NULL) {
+		actuator->trace = fopen(actuator->trace_path, "w");
+		free(actuator->trace_path);
+		actuator->trace_path = NULL;
+	}
+}
+
+static const AthrillDeviceStateOps actuator_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "athrill,pwm-actuator-map", 1, NULL, actuator_fields, actuator_loaded, NULL
+};
+
 const AthrillDeviceModelOps athrill_device_pwm_actuator_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "pwm-actuator-map", "1", NULL,
 	actuator_create, actuator_destroy, NULL, NULL, NULL, NULL,
-	actuator_connect, actuator_reset, actuator_tick, NULL
+	actuator_connect, actuator_reset, actuator_tick, NULL, NULL, &actuator_state
 };
