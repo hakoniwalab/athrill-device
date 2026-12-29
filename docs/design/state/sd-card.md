@@ -113,7 +113,7 @@ Three ways to keep `base`:
 | b | A copy at the start (a clone on APFS, Btrfs, XFS) and writing into the copy | the card's reads and writes stay as they are | ext4 and NTFS have no clones: a full copy at each start |
 | c | Writing into the image, and keeping the old contents of a unit before its first write | normal runs keep their meaning | two files belong together, and an abort between them destroys `base` |
 
-Proposal: **a**, only when a snapshot can be taken or was restored. All other runs write into the image as today, so
+Decided: **a**, only when a snapshot can be taken or was restored. All other runs write into the image as today, so
 ADV-SDMMC-B006 (the contents persist through the image) stays true for them. Without **a**, `written` is found by comparing the
 whole image with a copy of `base`, or the whole image is saved.
 
@@ -217,7 +217,7 @@ What was considered where F could have been written in another way. A line chang
 
 | | Considered | Decided, and why | Issue |
 |---|---|---|---|
-| N1* to N5* | F as cards are known to behave, or as the code | as the code, until the specification has been read. Memory is not a source | not opened |
-| N6 | the program sees an error if the host cannot write, or not | not, for now. No source says what the card should answer | not opened |
-| N7 | `offset` in X only during a transfer, or always | always. The code uses the old value, and a restored machine has to go on as the saved one. Without N7 it can become smaller | not opened |
-| 4 | what `base` is: the image that the run writes into, or one that does not change | one that does not change, if a snapshot is used. Else there is no difference to save. The code cannot do it yet | 271 |
+| N1* to N5* | F as cards are known to behave, or as the code | as the code, until the specification has been read. Memory is not a source | #274 |
+| N6 | the program sees an error if the host cannot write, or not | not, for now. No source says what the card should answer | #274 |
+| N7 | `offset` in X only during a transfer, or always | always. The code uses the old value, and a restored machine has to go on as the saved one. Without N7 it can become smaller | #274 |
+| 4 | ways a, b and c of section 4, and what `base` is: the image that the run writes into, or one that does not change | **a**: one that does not change, if a snapshot is used. Else there is no difference to save. It needs no file system with clones, and a restore copies no image. The code cannot do it yet | #271 |
