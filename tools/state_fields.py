@@ -106,6 +106,19 @@ def members(record, prefix, types, delegated=()):
             yield path
 
 
+def own_members(record):
+    """The names in a record, with those of anonymous structs and unions in it."""
+    nested = None
+    for field in record["inner"]:
+        if field["kind"] in ("RecordDecl", "CXXRecordDecl"):
+            nested = field
+        elif field["kind"] == "FieldDecl":
+            if field.get("name"):
+                yield field["name"]
+            else:
+                yield from own_members(nested)
+
+
 def member_path(node):
     """The path from a pointer argument to a nested record or table entry."""
     if node["kind"] == "MemberExpr":
@@ -335,9 +348,8 @@ def parts(sources, clang, flags, roots, omitted, used, errors):
             if any(n.get("kind") == "MemberExpr" and n.get("name") == "begin"
                    for n in walk(functions[function])):
                 entries.append(function)
-            declared[function] = (source.name, {record + "." + field["name"]
-                for record in records_to_check for field in types[record]["inner"]
-                if field["kind"] == "FieldDecl"})
+            declared[function] = (source.name, {record + "." + field
+                for record in records_to_check for field in own_members(types[record])})
     if roots:
         raise ValueError(f"Missing sources: {', '.join(roots)}")
 
