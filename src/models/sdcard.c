@@ -19,12 +19,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-typedef struct {
-	const AthrillDeviceTargetOps *target_ops;
-	void *target;
-	SdcardType card;
-} SdCardModel;
-
 static sint32 card_command(void *context, uint32 index, uint32 argument,
 	AthrillSdResponse *response)
 {
@@ -101,23 +95,64 @@ static sint32 card_connect(void *instance, const AthrillDeviceConnectArgs *args)
 	return args->resources->sd_card_provide(args->context, &card_ops, instance);
 }
 
+static const char *image_setting(SdCardModel *m, const char **image)
+{
+	const char *key = "DEVICE_CONFIG_SDCARD_IMAGE";
+
+	if (m->target_ops->host_value != NULL) {
+		if (m->target_ops->host_value(m->target, key, image) == 0) {
+			return key;
+		}
+		key = "DEVICE_CONFIG_STM32_SDCARD_IMAGE";
+		if (m->target_ops->host_value(m->target, key, image) == 0) {
+			return key;
+		}
+	}
+	*image = NULL;
+	return NULL;
+}
+
 static sint32 card_reset(void *instance)
 {
 	SdCardModel *m = instance;
 	const char *image = NULL;
 
-	if (m->target_ops->host_value == NULL ||
-	    (m->target_ops->host_value(m->target, "DEVICE_CONFIG_SDCARD_IMAGE", &image) != 0 &&
-	     m->target_ops->host_value(m->target, "DEVICE_CONFIG_STM32_SDCARD_IMAGE", &image) != 0)) {
-		image = NULL;
-	}
+	/* On restore the target gives us the private copy. Opening reads only its size. */
+	image_setting(m, &image);
 	sdcard_open(&m->card, image);
 	return 0;
 }
+
+static void card_ask(void *instance, const AthrillStateIo *io)
+{
+	SdCardModel *m = instance;
+	const char *image = NULL;
+
+	if (!sdcard_present(&m->card)) {
+		return;
+	}
+	const char *key = image_setting(m, &image);
+	if (image == NULL || sdcard_flush(&m->card, image) != 0) {
+		io->refuse(io->context, "cannot flush or verify SD card image");
+		return;
+	}
+	io->disk(io->context, key, image);
+}
+
+static void card_fields(void *instance, const AthrillStateIo *io)
+{
+	SdCardModel *m = instance;
+
+	sdcard_state(&m->card, io);
+}
+
+static const AthrillDeviceStateOps card_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "zephyr,sdmmc-disk", 1, card_ask, card_fields, NULL, NULL
+};
 
 const AthrillDeviceModelOps athrill_device_sdcard_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "sdcard", "1", NULL,
 	card_create, card_destroy, NULL, NULL, NULL, NULL,
-	card_connect, card_reset, NULL
+	card_connect, card_reset, NULL, NULL, NULL, &card_state
 };

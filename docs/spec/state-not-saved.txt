@@ -248,3 +248,44 @@ register_block.c RegisterBlock.adc_values[].high set up from the device tree
 register_block.c RegisterBlock.adc_values[].low set up from the device tree
 register_block.c RegisterBlock.adc_value_count set up from the device tree
 register_block.c RegisterBlock.adc_select_connected set up by connect
+am1808_edma.c      Edma.device.node               link      made at start
+am1808_edma.c      Edma.device.target_ops         link      made at start
+am1808_edma.c      Edma.device.target             link      made at start
+am1808_edma.c      Edma.device.resources          link      made at start
+am1808_edma.c      Edma.device.context            link      made at start
+am1808_edma.c      Edma.device.base               set up    from the board and target at start
+am1808_edma.c      Edma.completion[].value        link      made at start
+am1808_edma.c      Edma.error.value               link      made at start
+am1808_edma.c      Edma.regions                   set up    from the board and target at start
+am1808_edma.c      Edma.queue_count               set up    from the board and target at start
+am1808_edma.c      Edma.state.draining            derived   clear after a synchronous DMA call
+am1808_mmc.c       Mmc.device.node                link      made at start
+am1808_mmc.c       Mmc.device.target_ops          link      made at start
+am1808_mmc.c       Mmc.device.target              link      made at start
+am1808_mmc.c       Mmc.device.resources           link      made at start
+am1808_mmc.c       Mmc.device.context             link      made at start
+am1808_mmc.c       Mmc.device.base                set up    from the board and target at start
+am1808_mmc.c       Mmc.irq.value                  link      made at start
+am1808_mmc.c       Mmc.sdio_irq.value             link      made at start
+am1808_mmc.c       Mmc.card                       link      made at start
+am1808_mmc.c       Mmc.card_context               link      made at start
+am1808_mmc.c       Mmc.rate.hz                    set up    from the board and target at start
+am1808_mmc.c       Mmc.frequency                  set up    from the board and target at start
+am1808_mmc.c       Mmc.rx_event.active            derived   clear after a synchronous DMA call
+am1808_mmc.c       Mmc.rx_event.repeat            derived   clear after a synchronous DMA call
+am1808_mmc.c       Mmc.tx_event.active            derived   clear after a synchronous DMA call
+am1808_mmc.c       Mmc.tx_event.repeat            derived   clear after a synchronous DMA call
+sdcard.c           SdCardModel.target_ops         link      made at start
+sdcard.c           SdCardModel.target             link      made at start
+sdcard.c           SdCardModel.card.fd            outside   opened at reset from the image setting
+sdcard.c           SdCardModel.card.size          saved by sdcard_state as SdcardType.size
+sdcard.c           SdCardModel.card.state         saved by sdcard_state as SdcardType.state
+sdcard.c           SdCardModel.card.app_cmd       saved by sdcard_state as SdcardType.app_cmd
+sdcard.c           SdCardModel.card.high_speed    saved by sdcard_state as SdcardType.high_speed
+sdcard.c           SdCardModel.card.rca           saved by sdcard_state as SdcardType.rca
+sdcard.c           SdCardModel.card.offset        saved by sdcard_state as SdcardType.offset
+sdcard.c           SdCardModel.card.reg           saved by sdcard_state as SdcardType.reg
+sdcard.c           SdCardModel.card.reg_len       saved by sdcard_state as SdcardType.reg_len
+sdcard.c           SdCardModel.card.reg_pos       saved by sdcard_state as SdcardType.reg_pos
+sdcard.c           SdCardModel.card.multi         saved by sdcard_state as SdcardType.multi
+sdcard.c           SdcardType.fd                  outside   opened at reset from the image setting

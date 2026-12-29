@@ -51,9 +51,17 @@ typedef struct {
 	std_bool multi;		/* the data command is a multi-block one (ends at CMD12) */
 } SdcardType;
 
+typedef struct {
+	const AthrillDeviceTargetOps *target_ops;
+	void *target;
+	SdcardType card;
+} SdCardModel;
+
 /* Opens the image at path (NULL: no card); its size is rounded down to 512 KiB. */
 void sdcard_open(SdcardType *card, const char *path);
 std_bool sdcard_present(const SdcardType *card);
+/* Flush the open image and check that the snapshot store can copy it by path. */
+int sdcard_flush(const SdcardType *card, const char *path);
 /* The card's answer to a command. */
 void sdcard_command(SdcardType *card, uint32 index, uint32 arg, SdcardResponse *response);
 /* Data of the last read command (blocks or a register), len bytes. */
@@ -62,5 +70,25 @@ void sdcard_read(SdcardType *card, uint8 *data, uint32 len);
 void sdcard_write(SdcardType *card, const uint8 *data, uint32 len);
 /* The data transfer has ended: back to the transfer state, unless multi-block (CMD12 ends it). */
 void sdcard_transfer_done(SdcardType *card);
+
+static inline void sdcard_state(SdcardType *card, const AthrillStateIo *io)
+{
+	uint64 size = ATHRILL_STATE_U64(io, card, size);
+	if (io->mode == ATHRILL_STATE_CHECK && size != card->size) {
+		io->refuse(io->context, "SD card image missing or wrong size");
+	}
+	ATHRILL_STATE_U32(io, card, state, UINT32_MAX);
+	ATHRILL_STATE_BOOL(io, card, app_cmd);
+	ATHRILL_STATE_BOOL(io, card, high_speed);
+	ATHRILL_STATE_U16(io, card, rca, UINT16_MAX);
+	ATHRILL_STATE_U64(io, card, offset);
+	ATHRILL_STATE_BYTES(io, card, reg);
+	uint32 length = ATHRILL_STATE_U32(io, card, reg_len, sizeof(card->reg));
+	uint32 pos = ATHRILL_STATE_U32(io, card, reg_pos, sizeof(card->reg));
+	if (length > sizeof(card->reg) - pos) {
+		io->refuse(io->context, "invalid SD register range");
+	}
+	ATHRILL_STATE_BOOL(io, card, multi);
+}
 
 #endif

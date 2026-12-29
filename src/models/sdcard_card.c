@@ -12,6 +12,7 @@
 #include <string.h>
 #ifdef _WIN32
 #include <io.h>
+#include <windows.h>
 #else
 #include <sys/stat.h>
 #endif
@@ -82,6 +83,35 @@ void sdcard_open(SdcardType *card, const char *path)
 std_bool sdcard_present(const SdcardType *card)
 {
 	return card->fd >= 0;
+}
+
+int sdcard_flush(const SdcardType *card, const char *path)
+{
+	/* The store opens the path again. It must still name this file. */
+#ifdef _WIN32
+	BY_HANDLE_FILE_INFORMATION image, named;
+	if (_commit(card->fd) != 0 ||
+	    !GetFileInformationByHandle((HANDLE)_get_osfhandle(card->fd), &image)) {
+		return -1;
+	}
+	int fd = open(path, O_RDONLY | O_BINARY);
+	if (fd < 0) {
+		return -1;
+	}
+	int ok = GetFileInformationByHandle((HANDLE)_get_osfhandle(fd), &named);
+	if (close(fd) != 0 || !ok || image.dwVolumeSerialNumber != named.dwVolumeSerialNumber ||
+	    image.nFileIndexHigh != named.nFileIndexHigh || image.nFileIndexLow != named.nFileIndexLow) {
+		return -1;
+	}
+#else
+	struct stat image, named;
+	if (fsync(card->fd) != 0 || fstat(card->fd, &image) != 0 || stat(path, &named) != 0 ||
+	    image.st_dev != named.st_dev || image.st_ino != named.st_ino) {
+		return -1;
+	}
+#endif
+	int64_t size = image_size(card->fd);
+	return size >= 0 && (uint64)size / MIB_HALF * MIB_HALF == card->size ? 0 : -1;
 }
 
 /* Sets bits [hi:lo] of a 128-bit register, r[0] = bits 127..96. */

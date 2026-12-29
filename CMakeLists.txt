@@ -632,6 +632,14 @@ if(BUILD_TESTING)
       EV3_DTB="${CMAKE_CURRENT_SOURCE_DIR}/boards/lego-ev3/ev3.dtb")
   endforeach()
 
+  foreach(model IN ITEMS am1808_edma am1808_mmc)
+    add_executable(test_${model}_state tests/test_${model}_state.c tests/state_check.c)
+    target_compile_definitions(test_${model}_state PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+    target_include_directories(test_${model}_state PRIVATE src src/models)
+    target_link_libraries(test_${model}_state PRIVATE athrill_device)
+    add_test(NAME ${model}-state COMMAND test_${model}_state)
+  endforeach()
+
   add_executable(test_pwm_beeper tests/test_pwm_beeper.c)
   target_compile_definitions(test_pwm_beeper PRIVATE
     ATHRILL_DEVICE_STANDALONE_TYPES TEST_DTB_DIR="${TEST_DTB_DIR}")
