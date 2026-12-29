@@ -60,6 +60,8 @@ st,stm32-spi 1 SpiType.regs SpiType.rx_count SpiType.rx SpiType.tx_request
 	SpiBus.chip_count SpiBus.chips[].selected AthrillSpiProtocol.selected AthrillSpiProtocol.frame_items AthrillChannel.open AthrillChannel.config.count_kind AthrillChannel.config.count AthrillChannel.config.circular AthrillChannel.remaining AthrillChannel.completed AthrillChannel.cycles AthrillChannel.completion_time AthrillChannel.half_reported AthrillChannel.fifo[].fill AthrillChannel.fifo[].overflow AthrillChannel.fifo[].underflow AthrillChannel.fifo[].items
 st,stm32h7-spi 1 H7SpiType.regs H7SpiType.count H7SpiType.rx H7SpiType.remaining H7SpiType.eot H7SpiType.txtf H7SpiType.susp H7SpiType.tx_request
 	SpiBus.chip_count SpiBus.chips[].selected AthrillSpiProtocol.selected AthrillSpiProtocol.frame_items AthrillChannel.open AthrillChannel.config.count_kind AthrillChannel.config.count AthrillChannel.config.circular AthrillChannel.remaining AthrillChannel.completed AthrillChannel.cycles AthrillChannel.completion_time AthrillChannel.half_reported AthrillChannel.fifo[].fill AthrillChannel.fifo[].overflow AthrillChannel.fifo[].underflow AthrillChannel.fifo[].items
+st,stm32-watchdog 1 Iwdg.pr Iwdg.rlr Iwdg.winr Iwdg.access Iwdg.enabled Iwdg.fired Iwdg.deadline
+athrill,stm32-adc 1 Adc.reg Adc.warned_sequence Adc.warned_continuous Adc.warned_dma
 st,stm32-timers 1 TimType.regs TimType.cnt TimType.down TimType.arr TimType.psc TimType.ccr TimType.rep TimType.last_clock TimType.remainder TimType.asserted TimType.dma_index TimType.burst_left
 st,stm32-usart 1 Uart.regs Uart.regs UartLatches.last Uart.tdr_full Uart.sending Uart.shift_end Uart.tc Uart.overrun
 	UartLatches.front Uart.rxne Uart.input_count Uart.input Uart.rx_next Uart.rx_terminal_next Uart.rx_start

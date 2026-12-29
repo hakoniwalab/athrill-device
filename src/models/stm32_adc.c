@@ -461,6 +461,24 @@ static const AthrillDeviceMmioOps mmio_ops = {
 	sizeof(AthrillDeviceMmioOps), read_register, write_register
 };
 
+static void adc_fields(void *instance, const AthrillStateIo *io)
+{
+	Adc *adc = instance;
+
+	for (uint32 i = 0U; i <= COMMON; i++) {
+		for (uint32 word = 0U; word < WORDS; word++) {
+			ATHRILL_STATE_U32(io, adc, reg[i][word], UINT32_MAX);
+		}
+	}
+	ATHRILL_STATE_BOOL(io, adc, warned_sequence);
+	ATHRILL_STATE_BOOL(io, adc, warned_continuous);
+	ATHRILL_STATE_BOOL(io, adc, warned_dma);
+}
+
+static const AthrillDeviceStateOps adc_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "athrill,stm32-adc", 1, NULL, adc_fields, NULL, NULL
+};
+
 const AthrillDeviceModelOps athrill_device_stm32_adc_model = {
 	.abi_major = ATHRILL_DEVICE_ABI_MAJOR,
 	.abi_minor = ATHRILL_DEVICE_ABI_MINOR,
@@ -471,5 +489,6 @@ const AthrillDeviceModelOps athrill_device_stm32_adc_model = {
 	.destroy = free,
 	.mmio = &mmio_ops,
 	.connect = connect_model,
-	.reset = reset
+	.reset = reset,
+	.state = &adc_state
 };

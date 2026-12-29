@@ -278,9 +278,26 @@ static sint32 iwdg_tick(void *instance, uint64 now, AthrillDeviceTickResult *res
 	return 0;
 }
 
+static void iwdg_fields(void *instance, const AthrillStateIo *io)
+{
+	Iwdg *w = instance;
+
+	ATHRILL_STATE_U32(io, w, pr, UINT32_MAX);
+	ATHRILL_STATE_U32(io, w, rlr, UINT32_MAX);
+	ATHRILL_STATE_U32(io, w, winr, UINT32_MAX);
+	ATHRILL_STATE_BOOL(io, w, access);
+	ATHRILL_STATE_BOOL(io, w, enabled);
+	ATHRILL_STATE_BOOL(io, w, fired);
+	ATHRILL_STATE_U64(io, w, deadline);
+}
+
+static const AthrillDeviceStateOps iwdg_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "st,stm32-watchdog", 1, NULL, iwdg_fields, NULL, NULL
+};
+
 const AthrillDeviceModelOps athrill_device_stm32_iwdg_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "stm32-iwdg", "1", NULL,
 	iwdg_create, iwdg_destroy, &iwdg_mmio, NULL, NULL, NULL,
-	iwdg_connect, iwdg_reset, iwdg_tick
+	iwdg_connect, iwdg_reset, iwdg_tick, NULL, NULL, &iwdg_state
 };

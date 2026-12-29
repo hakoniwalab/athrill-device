@@ -897,6 +897,25 @@ stm32_i2c.c Stm32I2c.chips[].channel link made by connect, opened only for the s
 stm32_i2c.c Stm32I2c.chips[].protocol link made by connect, addressed with the saved direction only for the saved slot
 stm32_i2c.c Stm32I2c.chips[].reading derived from the selected slot, direction and absence of a start hook
 stm32_i2c.c Stm32I2c.chips[].failed written only, never read
+stm32_iwdg.c Iwdg.target_ops link made by create
+stm32_iwdg.c Iwdg.target link made by create
+stm32_iwdg.c Iwdg.resources link made by connect
+stm32_iwdg.c Iwdg.resource_context link made by connect
+stm32_iwdg.c Iwdg.reg_base set up from reg
+stm32_iwdg.c Iwdg.reg_size set up from reg
+stm32_iwdg.c Iwdg.rate.hz set up from the target at reset
+stm32_iwdg.c Iwdg.lsi_hz set up from clock-frequency or the default
+stm32_iwdg.c Iwdg.can_reset derived at create from DEVICE_CONFIG_IWDG_RESET and the target reset hook
+stm32_adc.c Adc.node link made by create
+stm32_adc.c Adc.family set up from the matched compatible
+stm32_adc.c Adc.base set up from reg
+stm32_adc.c Adc.inputs[].kind set up from the channel properties
+stm32_adc.c Adc.inputs[].value set up from the channel properties
+stm32_adc.c Adc.battery.motor_state link made by connect
+stm32_adc.c Adc.battery.motor_instance link made by connect
+stm32_adc.c Adc.battery.bus_uv set up from athrill,bus-microvolt
+stm32_adc.c Adc.battery.current_ua set up from athrill,current-microamp
+stm32_adc.c Adc.reference_uv set up from athrill,adc-reference-microvolt or the default
 stm32_tim.c TimType.target_ops link made by create
 stm32_tim.c TimType.target link made by create
 stm32_tim.c TimType.node unused after create
