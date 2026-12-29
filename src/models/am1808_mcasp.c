@@ -939,8 +939,104 @@ static const AthrillDeviceMmioOps mmio = {
 	sizeof(AthrillDeviceMmioOps), read_mmio, write_mmio
 };
 
+static void stream_state(Mcasp *m, unsigned d, const AthrillStateIo *io)
+{
+	ATHRILL_STATE_U64(io, m, stream[d].start);
+	ATHRILL_STATE_U64(io, m, stream[d].edge);
+	uint64 due = ATHRILL_STATE_U64(io, m, stream[d].due);
+	unsigned width = ATHRILL_STATE_U32(io, m, stream[d].width, 32);
+	unsigned slots = ATHRILL_STATE_U32(io, m, stream[d].slots, 32);
+	unsigned slot = ATHRILL_STATE_U32(io, m, stream[d].slot, slots ? slots - 1 : 0);
+	unsigned bit = ATHRILL_STATE_U32(io, m, stream[d].bit, 33);
+	unsigned delay = ATHRILL_STATE_U32(io, m, stream[d].delay, 2);
+	ATHRILL_STATE_U32(io, m, stream[d].cursor, PINS);
+	unsigned skipped = ATHRILL_STATE_U32(io, m, stream[d].skipped, 31);
+	unsigned divider = ATHRILL_STATE_U32(io, m, stream[d].divider, 32 * 4096);
+	ATHRILL_STATE_U32(io, m, stream[d].active, 0xffff);
+	ATHRILL_STATE_U32(io, m, stream[d].ready, 0xffff);
+	for (unsigned i = 0; i < PINS; i++) {
+		ATHRILL_STATE_U32(io, m, stream[d].shift[i], UINT32_MAX);
+	}
+
+	/* The next edge first applies the skipped bits, then shifts one bit. */
+	if (slot) {
+		delay = 0;
+	}
+	if ((due != ATHRILL_DEVICE_NO_EVENT && !divider) || (divider && !width) ||
+	    ((divider || skipped) && bit + skipped >= width + delay) ||
+	    (skipped && bit < delay)) {
+		io->refuse(io->context, "invalid McASP bit position");
+	}
+}
+
+static void peer_state(Mcasp *m, unsigned p, const AthrillStateIo *io)
+{
+	Peer *peer = &m->peers[p];
+	uint32 limit = m->rate.hz < UINT32_MAX / 2 ? (uint32)m->rate.hz : UINT32_MAX / 2;
+	unsigned count = ATHRILL_STATE_U32(io, m, peers[p].count, QUEUE);
+	if (io->mode == ATHRILL_STATE_LOAD) {
+		peer->head = 0;
+	}
+	for (unsigned i = 0; i < count; i++) {
+		unsigned j = (peer->head + i) % QUEUE;
+		uint64 start = ATHRILL_STATE_U64(io, m, peers[p].queue[j].start);
+		uint64 end = ATHRILL_STATE_U64(io, m, peers[p].queue[j].end);
+		uint32 baud = ATHRILL_STATE_U32(io, m, peers[p].queue[j].baud, limit);
+		ATHRILL_STATE_U8(io, m, peers[p].queue[j].data, UINT8_MAX);
+		if (!baud || end <= start || end - start > athrill_clocks_of_counts_up(m->rate, 10, baud)) {
+			io->refuse(io->context, "invalid McASP character");
+		}
+	}
+	ATHRILL_STATE_U32(io, m, peers[p].sample, 9);
+	uint32 baud = ATHRILL_STATE_U32(io, m, peers[p].baud, limit);
+	uint32 receiving = ATHRILL_STATE_U32(io, m, peers[p].receiving_baud, limit);
+	ATHRILL_STATE_U64(io, m, peers[p].start);
+	uint64 due = ATHRILL_STATE_U64(io, m, peers[p].due);
+	ATHRILL_STATE_U8(io, m, peers[p].data, UINT8_MAX);
+	ATHRILL_STATE_BOOL(io, m, peers[p].level);
+	if (!baud || (!receiving && due != ATHRILL_DEVICE_NO_EVENT)) {
+		io->refuse(io->context, "zero McASP baud");
+	}
+	athrill_channel_state(peer->channel, io);
+	/* The protocol sets the duration, the peer sets the bit positions. */
+	if (athrill_uart_protocol_state(peer->protocol, io) != baud) {
+		io->refuse(io->context, "inconsistent McASP baud");
+	}
+}
+
+static void mcasp_fields(void *instance, const AthrillStateIo *io)
+{
+	Mcasp *m = instance;
+	ATHRILL_STATE_U64(io, m, now);
+	for (unsigned i = 0; i < sizeof(m->registers) / sizeof(m->registers[0]); i++) {
+		ATHRILL_STATE_U32(io, m, registers[i], UINT32_MAX);
+	}
+	ATHRILL_STATE_U32(io, m, pins, 0xffff);
+	ATHRILL_STATE_U32(io, m, warnings, UINT32_MAX);
+	ATHRILL_STATE_BOOL(io, m, interrupt);
+	for (unsigned d = 0; d < 2; d++) {
+		stream_state(m, d, io);
+	}
+	for (unsigned p = 0; p < m->count; p++) {
+		peer_state(m, p, io);
+	}
+}
+
+static void mcasp_loaded(void *instance)
+{
+	Mcasp *m = instance;
+	for (unsigned p = 0; p < m->count; p++) {
+		athrill_channel_loaded(m->peers[p].channel);
+		athrill_uart_protocol_loaded(m->peers[p].protocol);
+	}
+}
+
+static const AthrillDeviceStateOps mcasp_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "ti,am1808-mcasp", 1, NULL, mcasp_fields, mcasp_loaded, NULL
+};
+
 const AthrillDeviceModelOps athrill_device_am1808_mcasp_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "am1808-mcasp", "1", NULL,
-	create, destroy, &mmio, NULL, NULL, NULL, connect, reset, tick, NULL, NULL
+	create, destroy, &mmio, NULL, NULL, NULL, connect, reset, tick, NULL, NULL, &mcasp_state
 };

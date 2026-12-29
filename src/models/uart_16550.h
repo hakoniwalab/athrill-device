@@ -36,6 +36,8 @@ typedef struct {
 
 sint32 uart_16550_connect(Uart16550 *u, const AthrillDeviceConnectArgs *args);
 sint32 uart_16550_reset(Uart16550 *u);
+void uart_16550_state(Uart16550 *u, const AthrillStateIo *io);
+void uart_16550_loaded(Uart16550 *u);
 void uart_16550_tick(Uart16550 *u, uint64 clock, AthrillDeviceTickResult *result);
 
 /* Advance before decoding an access. Finish each aligned access after

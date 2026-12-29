@@ -289,3 +289,88 @@ sdcard.c           SdCardModel.card.reg_len       saved by sdcard_state as Sdcar
 sdcard.c           SdCardModel.card.reg_pos       saved by sdcard_state as SdcardType.reg_pos
 sdcard.c           SdCardModel.card.multi         saved by sdcard_state as SdcardType.multi
 sdcard.c           SdcardType.fd                  outside   opened at reset from the image setting
+am1808_uart.c Uart.device.node link made at start
+am1808_uart.c Uart.device.target_ops link made at start
+am1808_uart.c Uart.device.target link made at start
+am1808_uart.c Uart.device.resources link made at start
+am1808_uart.c Uart.device.context link made at start
+am1808_uart.c Uart.device.base set up from the device tree and model
+am1808_uart.c Uart.tx_event.active clear between DMA pulses
+am1808_uart.c Uart.tx_event.repeat clear between DMA pulses
+am1808_uart.c Uart.rx_event.active clear between DMA pulses
+am1808_uart.c Uart.rx_event.repeat clear between DMA pulses
+am1808_uart.c Uart16550.target_ops link made at start
+am1808_uart.c Uart16550.target link made at start
+am1808_uart.c Uart16550.hz set up from the clocks and line format
+am1808_uart.c Uart16550.oversampling derived from MDR and power by loaded
+am1808_uart.c Uart16550.rx_enabled derived from MDR and power by loaded
+am1808_uart.c Uart16550.tx_enabled derived from MDR and power by loaded
+am1808_uart.c Uart16550.auto_flow set up from the device tree and model
+am1808_uart.c Uart16550.console set up from the device tree and model
+am1808_uart.c Uart16550.dma_request link made at start
+am1808_uart.c Uart16550.dma_context link made at start
+am1808_uart.c Uart16550.resources link made at start
+am1808_uart.c Uart16550.context link made at start
+am1808_uart.c Uart16550.irq.value link made at start
+am1808_uart.c Uart16550.child_ops link made at start
+am1808_uart.c Uart16550.flow_ops link made at start
+am1808_uart.c Uart16550.child link made at start
+am1808_uart.c Uart16550.rate.hz set up from the clocks and line format
+am1808_uart.c Uart16550.rx.head derived from the order of the live items
+am1808_uart.c Uart16550.tx.head derived from the order of the live items
+am1808_uart.c UartFlow.controller link made at start
+am1808_uart.c UartFlow.set_cts link made at start
+am1808_uart.c UartFlow.baud derived from divisor and oversampling by loaded
+ev3_uart_sensor.c Sensor.target_ops link made at start
+ev3_uart_sensor.c Sensor.target link made at start
+ev3_uart_sensor.c Sensor.resources link made at start
+ev3_uart_sensor.c Sensor.context link made at start
+ev3_uart_sensor.c Sensor.source.ops link made at start
+ev3_uart_sensor.c Sensor.source.instance link made at start
+ev3_uart_sensor.c Sensor.description set up from the sensor configuration
+ev3_uart_sensor.c Sensor.flow link made at start
+ev3_uart_sensor.c Sensor.rate.hz set up from the clocks and line format
+ev3_uart_sensor.c Sensor.tx_pin.value link made at start
+ev3_uart_sensor.c Sensor.kind set up from the sensor configuration
+am1808_mcasp.c AthrillChannel.config.peripheral_width set up by the channel owner
+am1808_mcasp.c AthrillChannel.config.memory_width set up by the channel owner
+am1808_mcasp.c AthrillChannel.config.capacity set up by the channel owner
+am1808_mcasp.c AthrillChannel.config.threshold set up by the channel owner
+am1808_mcasp.c AthrillChannel.config.burst set up by the channel owner
+am1808_mcasp.c AthrillChannel.config.selection.kind set up by the channel owner
+am1808_mcasp.c AthrillChannel.config.selection.value set up by the channel owner
+am1808_mcasp.c AthrillChannel.config.directions set up by the channel owner
+am1808_mcasp.c AthrillChannel.config.notifications set up by the channel owner
+am1808_mcasp.c AthrillChannel.config.notify link made at start
+am1808_mcasp.c AthrillChannel.config.notify_context link made at start
+am1808_mcasp.c AthrillChannel.config.protocol_ops link made at start
+am1808_mcasp.c AthrillChannel.config.protocol_context link made at start
+am1808_mcasp.c AthrillChannel.fifo[].head derived from the order of the live items
+am1808_mcasp.c AthrillChannel.fifo[].ready derived from fill and threshold by loaded
+am1808_mcasp.c AthrillUartProtocol.channel link made at start
+am1808_mcasp.c AthrillUartProtocol.receive link made at start
+am1808_mcasp.c AthrillUartProtocol.receive_context link made at start
+am1808_mcasp.c AthrillUartProtocol.frame_ticks derived from timing by loaded
+am1808_mcasp.c AthrillUartProtocol.timing.clock_hz set up from the clocks and line format
+am1808_mcasp.c AthrillUartProtocol.timing.data_bits set up from the clocks and line format
+am1808_mcasp.c AthrillUartProtocol.timing.stop_bits set up from the clocks and line format
+am1808_mcasp.c AthrillUartProtocol.timing.parity set up from the clocks and line format
+am1808_mcasp.c Mcasp.device.node link made at start
+am1808_mcasp.c Mcasp.device.target_ops link made at start
+am1808_mcasp.c Mcasp.device.target link made at start
+am1808_mcasp.c Mcasp.device.resources link made at start
+am1808_mcasp.c Mcasp.device.context link made at start
+am1808_mcasp.c Mcasp.device.base set up from the device tree and model
+am1808_mcasp.c Mcasp.pruss link made at start
+am1808_mcasp.c Mcasp.irq.value link made at start
+am1808_mcasp.c Mcasp.rate.hz set up from the clocks and line format
+am1808_mcasp.c Mcasp.aux set up from the clocks and line format
+am1808_mcasp.c Mcasp.peers[].mcasp link made at start
+am1808_mcasp.c Mcasp.peers[].ops link made at start
+am1808_mcasp.c Mcasp.peers[].child link made at start
+am1808_mcasp.c Mcasp.peers[].channel link made at start
+am1808_mcasp.c Mcasp.peers[].protocol link made at start
+am1808_mcasp.c Mcasp.peers[].head derived from the order of the live items
+am1808_mcasp.c Mcasp.peers[].rx set up by peer attachment
+am1808_mcasp.c Mcasp.peers[].tx set up by peer attachment
+am1808_mcasp.c Mcasp.count set up by peer attachment

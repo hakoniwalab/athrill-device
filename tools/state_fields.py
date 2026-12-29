@@ -13,6 +13,14 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 DEVICE_ROOTS = {"athrill_device.c": ("athrill_device_state", "runtime_fields")}
+DEVICE_HELPERS = {
+    "uart_16550_state": ("models/uart_16550.c", ("Uart16550",)),
+    "athrill_channel_state": ("channel.c", ("AthrillChannel", "ChannelFifo")),
+    "athrill_uart_protocol_state": ("protocol_uart.c", ("AthrillUartProtocol",)),
+}
+# These embedded objects are checked under their own types when their
+# state functions are reached, as opposed to a second copy under the model.
+DELEGATED = {"Uart.uart": "Uart16550", "Uart16550.flow": "UartFlow"}
 
 # These pointers own tables. Other pointers are links, not embedded state.
 TABLES = {
@@ -60,7 +68,7 @@ def records(tree):
     return by_name
 
 
-def members(record, prefix, types):
+def members(record, prefix, types, delegated=()):
     """Expand embedded records, including anonymous structs and unions."""
     nested = None
     for field in record.get("inner", []):
@@ -73,12 +81,14 @@ def members(record, prefix, types):
         spelling = field["type"]["qualType"]
         pointer = "*" in spelling
         child = types.get(base_type(field))
+        if not pointer and DELEGATED.get(path) == base_type(field) and base_type(field) in delegated:
+            continue
         if not child and ("anonymous" in spelling or "unnamed" in spelling):
             child = nested
         if child and (not pointer or path in TABLES):
             if "[" in spelling or pointer:
                 path += "[]"
-            yield from members(child, path, types)
+            yield from members(child, path, types, delegated)
         else:
             yield path
 
@@ -157,10 +167,20 @@ def instance_type(function, types):
     return None
 
 
-def schemas(tree, filename):
+def schemas(tree, filename, clang, flags):
     types = records(tree)
     functions = {n["name"]: n for n in tree["inner"] if n.get("kind") == "FunctionDecl"
                  and any(c.get("kind") == "CompoundStmt" for c in n.get("inner", []))}
+    # The model calls these helpers in other translation units. The opaque
+    # records and the macros that describe them live with their definitions.
+    calls = {reference(n) for n in walk(tree) if n.get("kind") == "CallExpr"}
+    for name in calls & DEVICE_HELPERS.keys():
+        path, names = DEVICE_HELPERS[name]
+        helper = syntax_tree(clang, ROOT / "src" / path, flags, {})
+        definitions = records(helper)
+        types.update({record: definitions[record] for record in names})
+        functions[name] = next(n for n in helper["inner"] if n.get("name") == name
+                               and n.get("kind") == "FunctionDecl" and first(n, "CompoundStmt"))
     columns = [f["name"] for f in types["AthrillDeviceModelOps"]["inner"] if f["kind"] == "FieldDecl"]
     creates = {reference(init[columns.index("state")]): reference(init[columns.index("create")])
                for _, init in initializers(tree, "AthrillDeviceModelOps") if len(init) == len(columns)}
@@ -324,7 +344,7 @@ def check(sources, spec, clang, flags, roots):
         sources = []
     for source in sources:
         tree = syntax_tree(clang, source, flags, {})
-        for kind, version, fields, create, types, functions in schemas(tree, source.name):
+        for kind, version, fields, create, types, functions in schemas(tree, source.name, clang, flags):
             saved = list(saved_fields(fields, functions, set())) if fields else []
             roots = {name.split(".", 1)[0] for name in saved}
             if create:
@@ -333,7 +353,7 @@ def check(sources, spec, clang, flags, roots):
                     roots.add(root)
             if fields and not roots:
                 raise ValueError(f"{source.name}: no state members found for {kind}")
-            declared = {name for root in roots for name in members(types[root], root, types)}
+            declared = {name for root in roots for name in members(types[root], root, types, roots)}
             check_members(source.name, declared, saved, omitted, errors)
             check_version(kind, version, saved)
     for filename, name in sorted(omitted):

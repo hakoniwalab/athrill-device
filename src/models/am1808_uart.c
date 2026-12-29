@@ -138,8 +138,29 @@ static const AthrillDeviceMmioOps mmio = {
 	sizeof(AthrillDeviceMmioOps), uart_read, uart_write
 };
 
+static void uart_fields(void *instance, const AthrillStateIo *io)
+{
+	Uart *u = instance;
+	ATHRILL_STATE_U16(io, u, power, 0x6001);
+	ATHRILL_STATE_U8(io, u, mdr, 1);
+	uart_16550_state(&u->uart, io);
+}
+
+static void uart_loaded(void *instance)
+{
+	Uart *u = instance;
+	u->uart.rx_enabled = (u->power & RX_ON) != 0;
+	u->uart.tx_enabled = (u->power & TX_ON) != 0;
+	u->uart.oversampling = u->mdr ? 13 : 16;
+	uart_16550_loaded(&u->uart);
+}
+
+static const AthrillDeviceStateOps uart_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "ti,da830-uart", 1, NULL, uart_fields, uart_loaded, NULL
+};
+
 const AthrillDeviceModelOps athrill_device_am1808_uart_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "am1808-uart", "1", NULL,
-	uart_create, free, &mmio, NULL, NULL, NULL, uart_connect, uart_reset, uart_tick, NULL, NULL
+	uart_create, free, &mmio, NULL, NULL, NULL, uart_connect, uart_reset, uart_tick, NULL, NULL, &uart_state
 };

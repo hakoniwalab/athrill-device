@@ -458,3 +458,44 @@ sint32 uart_16550_reset(Uart16550 *u)
 	u->target_ops->irq_set(u->target, u->irq, FALSE);
 	return u->rate.hz ? 0 : -1;
 }
+
+void uart_16550_state(Uart16550 *u, const AthrillStateIo *io)
+{
+	ATHRILL_STATE_U64(io, u, tx_due);
+	ATHRILL_STATE_U64(io, u, rx_due);
+	ATHRILL_STATE_U64(io, u, since);
+	ATHRILL_STATE_U64(io, u, next_input);
+	ATHRILL_STATE_BOOL(io, u, cts);
+	ATHRILL_STATE_BOOL(io, u, irq_level);
+	ATHRILL_STATE_BOOL(io, u, empty_interrupt);
+	ATHRILL_STATE_BOOL(io, u, timeout);
+	ATHRILL_STATE_BOOL(io, u, overrun);
+	ATHRILL_STATE_U8(io, u, ier, 15);
+	uint8 fcr = ATHRILL_STATE_U8(io, u, fcr, UINT8_MAX);
+	ATHRILL_STATE_U8(io, u, lcr, UINT8_MAX);
+	ATHRILL_STATE_U8(io, u, mcr, UINT8_MAX);
+	ATHRILL_STATE_U8(io, u, msr, UINT8_MAX);
+	ATHRILL_STATE_U8(io, u, scratch, UINT8_MAX);
+	ATHRILL_STATE_U8(io, u, shift, UINT8_MAX);
+	ATHRILL_STATE_U16(io, u, divisor, UINT16_MAX);
+	uart_flow_state(&u->flow, io);
+
+	unsigned limit = (fcr & FIFO) ? 16 : 1;
+	unsigned rx = ATHRILL_STATE_U32(io, u, rx.count, limit);
+	unsigned tx = ATHRILL_STATE_U32(io, u, tx.count, limit);
+	unsigned rx_head = u->rx.head, tx_head = u->tx.head;
+	if (io->mode == ATHRILL_STATE_LOAD) {
+		u->rx.head = u->tx.head = rx_head = tx_head = 0;
+	}
+	for (unsigned i = 0; i < rx; i++) {
+		ATHRILL_STATE_U8(io, u, rx.bytes[(rx_head + i) % 16], UINT8_MAX);
+	}
+	for (unsigned i = 0; i < tx; i++) {
+		ATHRILL_STATE_U8(io, u, tx.bytes[(tx_head + i) % 16], UINT8_MAX);
+	}
+}
+
+void uart_16550_loaded(Uart16550 *u)
+{
+	update_baud(u);
+}

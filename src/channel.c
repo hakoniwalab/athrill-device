@@ -409,3 +409,38 @@ const AthrillChannelConfig *athrill_channel_config(
 {
 	return channel == NULL ? NULL : &channel->config;
 }
+
+void athrill_channel_state(AthrillChannel *channel, const AthrillStateIo *io)
+{
+	ATHRILL_STATE_BOOL(io, channel, open);
+	ATHRILL_STATE_U32(io, channel, config.count_kind, ATHRILL_CHANNEL_COUNT_FIXED);
+	ATHRILL_STATE_U64(io, channel, config.count);
+	ATHRILL_STATE_BOOL(io, channel, config.circular);
+	ATHRILL_STATE_U64(io, channel, remaining);
+	ATHRILL_STATE_U64(io, channel, completed);
+	ATHRILL_STATE_U64(io, channel, cycles);
+	ATHRILL_STATE_U64(io, channel, completion_time);
+	ATHRILL_STATE_BOOL(io, channel, half_reported);
+	uint32 capacity = channel->config.capacity;
+	for (unsigned d = 0; d < 2; d++) {
+		ChannelFifo *fifo = &channel->fifo[d];
+		uint32 fill = ATHRILL_STATE_U32(io, channel, fifo[d].fill, capacity);
+		ATHRILL_STATE_BOOL(io, channel, fifo[d].overflow);
+		ATHRILL_STATE_BOOL(io, channel, fifo[d].underflow);
+		if (io->mode == ATHRILL_STATE_LOAD) {
+			fifo->head = 0;
+		}
+		for (uint32 i = 0; i < fill; i++) {
+			uint32 index = (fifo->head + i) % capacity;
+			ATHRILL_STATE_U64(io, channel, fifo[d].items[index]);
+		}
+	}
+}
+
+void athrill_channel_loaded(AthrillChannel *channel)
+{
+	for (unsigned d = 0; d < 2; d++) {
+		ChannelFifo *fifo = &channel->fifo[d];
+		fifo->ready = fifo->fill >= channel->config.threshold;
+	}
+}
