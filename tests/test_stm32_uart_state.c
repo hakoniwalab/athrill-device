@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MIT */
+/* The events run as the model behaves today: the differences are in issues #282 and #318. */
 #include "state_check.h"
 #include "test_check.h"
 

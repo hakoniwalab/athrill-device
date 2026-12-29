@@ -875,6 +875,28 @@ stm32_exti.c Stm32ExtiFabric.next link between the parts that share the words
 stm32_exti.c Stm32ExtiFabric.exticr_base set up from reg
 stm32_exti.c Stm32Syscfg.base set up from reg
 stm32_exti.c Stm32Syscfg.fabric link made by create
+# Stm32I2c.regs[6] saves NACKF, STOPF, RXNE and TCR in flags. TXE is set by reset.
+# BUSY and DIR follow the link. TXIS and TC follow its direction, remaining and TCR.
+# regs[7] and regs[10] stay zero after reset. regs[9] is the saved rx byte with zero upper bits.
+# Without a link remaining is zero. Only chips without write_byte collect a pending prefix.
+stm32_i2c.c Stm32I2c.target_ops link made by create
+stm32_i2c.c Stm32I2c.target link made by create
+stm32_i2c.c Stm32I2c.resources link made by connect
+stm32_i2c.c Stm32I2c.resource_context link made by connect
+stm32_i2c.c Stm32I2c.base set up from reg
+stm32_i2c.c Stm32I2c.irq_event.value link made by connect
+stm32_i2c.c Stm32I2c.irq_error.value link made by connect
+stm32_i2c.c Stm32I2c.active derived from the presence of a slot
+stm32_i2c.c Stm32I2c.reading derived from the slot and its direction
+stm32_i2c.c Stm32I2c.chip link made on load from the saved slot
+stm32_i2c.c Stm32I2c.chip_count set up by connect from the attached chips
+stm32_i2c.c Stm32I2c.chips[].address set up by connect from the child address
+stm32_i2c.c Stm32I2c.chips[].ops link made by connect
+stm32_i2c.c Stm32I2c.chips[].instance link made by connect
+stm32_i2c.c Stm32I2c.chips[].channel link made by connect, opened only for the saved slot
+stm32_i2c.c Stm32I2c.chips[].protocol link made by connect, addressed with the saved direction only for the saved slot
+stm32_i2c.c Stm32I2c.chips[].reading derived from the selected slot, direction and absence of a start hook
+stm32_i2c.c Stm32I2c.chips[].failed written only, never read
 stm32_uart.c Uart.target_ops link made by create
 stm32_uart.c Uart.target link made by create
 stm32_uart.c Uart.number set up from the base

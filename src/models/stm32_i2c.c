@@ -564,9 +564,83 @@ static sint32 i2c_tick(void *instance, uint64 time, AthrillDeviceTickResult *res
 	return 0;
 }
 
+typedef struct {
+	uint8 flags;
+	uint8 rx;
+	uint8 slot;	/* zero for no link, otherwise the slot index plus one */
+	std_bool read;
+} I2cLatches;
+
+static void i2c_fields(void *instance, const AthrillStateIo *io)
+{
+	Stm32I2c *b = instance;
+	const uint32 flags = ISR_NACKF | ISR_STOPF | ISR_RXNE;
+	I2cLatches latches = {
+		.flags = *reg(b, I2C_ISR) & (flags | ISR_TCR),
+		.rx = *reg(b, I2C_RXDR),
+		.slot = b->chip ? (uint8)(b->chip - b->chips + 1) : 0U,
+		.read = b->reading
+	};
+	for (uint32 i = 0U; i < I2C_ISR / 4U; i++) {
+		ATHRILL_STATE_U32(io, b, regs[i], UINT32_MAX);
+	}
+	ATHRILL_STATE_U32(io, b, regs[8], UINT32_MAX);
+	ATHRILL_STATE_U8(io, &latches, flags, UINT8_MAX);
+	ATHRILL_STATE_U8(io, &latches, rx, UINT8_MAX);
+	uint8 slot = ATHRILL_STATE_U8(io, &latches, slot, b->chip_count);
+	if (slot != 0U) {
+		ATHRILL_STATE_BOOL(io, &latches, read);
+		ATHRILL_STATE_U32(io, b, remaining, UINT8_MAX);
+	}
+	if (io->mode == ATHRILL_STATE_LOAD) {
+		*reg(b, I2C_ISR) = latches.flags & flags;
+		*reg(b, I2C_RXDR) = latches.rx;
+		b->chip = slot ? &b->chips[slot - 1U] : NULL;
+		b->active = b->chip != NULL;
+		b->reading = b->active && latches.read;
+		if (!b->active) {
+			b->remaining = 0U;
+		} else if (b->remaining == 0U) {
+			*reg(b, I2C_ISR) |= latches.flags & ISR_TCR;
+		}
+	}
+	for (uint32 i = 0U; i < b->chip_count; i++) {
+		if (b->chips[i].ops->write_byte == NULL) {
+			uint32 count = ATHRILL_STATE_U32(io, b, chips[i].pending_count, PENDING_MAX);
+			for (uint32 j = 0U; j < count; j++) {
+				ATHRILL_STATE_U8(io, b, chips[i].pending[j], UINT8_MAX);
+			}
+		}
+	}
+}
+
+static void i2c_loaded(void *instance)
+{
+	Stm32I2c *b = instance;
+	uint32 *isr = reg(b, I2C_ISR);
+	*isr |= ISR_TXE;
+	if (b->active) {
+		*isr |= ISR_BUSY;
+		if (b->reading) {
+			*isr |= ISR_DIR;
+		} else if (b->remaining != 0U) {
+			*isr |= ISR_TXIS;
+		}
+		if (b->remaining == 0U && (*isr & ISR_TCR) == 0U) {
+			*isr |= ISR_TC;
+		}
+		b->chip->reading = b->reading && b->chip->ops->start == NULL;
+		athrill_i2c_protocol_restore(b->chip->protocol, b->reading);
+	}
+}
+
+static const AthrillDeviceStateOps i2c_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "st,stm32-i2c-v2", 1, NULL, i2c_fields, i2c_loaded, NULL
+};
+
 const AthrillDeviceModelOps athrill_device_stm32_i2c_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "stm32-i2c", "1", i2c_validate,
 	i2c_create, i2c_destroy, &i2c_mmio, NULL, NULL, NULL, i2c_connect,
-	i2c_reset, i2c_tick
+	i2c_reset, i2c_tick, NULL, NULL, &i2c_state
 };
