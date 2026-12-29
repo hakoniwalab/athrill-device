@@ -478,9 +478,44 @@ static sint32 spi_reset(void *instance)
 	return 0;
 }
 
+static void spi_fields(void *instance, const AthrillStateIo *io)
+{
+	H7SpiType *s = instance;
+
+	for (uint32 offset = 0U; offset < spi_regs; offset += 4U) {
+		if (offset != SR_OFFSET && offset != IFCR_OFFSET && offset != TXDR_OFFSET && offset != RXDR_OFFSET) {
+			ATHRILL_STATE_U32(io, s, regs[offset / 4U], UINT32_MAX);
+		}
+	}
+	uint32 count = ATHRILL_STATE_U32(io, s, count, s->fifo_bytes);
+	uint32 head = io->mode == ATHRILL_STATE_LOAD ? 0U : s->head;
+	for (uint32 i = 0U; i < count; i++) {
+		ATHRILL_STATE_U8(io, s, rx[(head + i) % s->fifo_bytes], UINT8_MAX);
+	}
+	ATHRILL_STATE_U32(io, s, remaining, UINT32_MAX);
+	ATHRILL_STATE_BOOL(io, s, eot);
+	ATHRILL_STATE_BOOL(io, s, txtf);
+	ATHRILL_STATE_BOOL(io, s, susp);
+	ATHRILL_STATE_BOOL(io, s, tx_request);
+	spi_bus_state(&s->bus, io);
+}
+
+static void spi_loaded(void *instance)
+{
+	H7SpiType *s = instance;
+	s->head = 0U;
+	s->rx_request = s->resources != NULL && (s->regs[CFG1_OFFSET / 4U] & CFG1_RXDMAEN) != 0U && s->count != 0U;
+	s->irq_level = (s->regs[IER_OFFSET / 4U] & IER_EOTIE) != 0U && (s->eot || s->susp || txc(s));
+	spi_bus_loaded(&s->bus);
+}
+
+static const AthrillDeviceStateOps spi_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "st,stm32h7-spi", 1, NULL, spi_fields, spi_loaded, NULL
+};
+
 const AthrillDeviceModelOps athrill_device_stm32h7_spi_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "stm32h7-spi", "1", spi_validate,
 	spi_create, spi_destroy, &spi_mmio, NULL, NULL, NULL, spi_connect,
-	spi_reset, NULL
+	spi_reset, NULL, NULL, NULL, &spi_state
 };

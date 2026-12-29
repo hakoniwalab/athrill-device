@@ -915,6 +915,100 @@ stm32_uart.c Uart.peer_stop_bits set up from the node
 stm32_uart.c Uart.peer_inverted set up from the node
 stm32_uart.c Uart.on_bus set up by connect
 stm32_uart.c Uart.bus_receiving derived by loaded from the bus connection, UE and RE
+stm32_spi.c AthrillChannel.config.burst set up by chip attachment
+stm32_spi.c AthrillChannel.config.capacity set up by chip attachment
+stm32_spi.c AthrillChannel.config.directions set up by chip attachment
+stm32_spi.c AthrillChannel.config.memory_width set up by chip attachment
+stm32_spi.c AthrillChannel.config.notifications set up by chip attachment
+stm32_spi.c AthrillChannel.config.notify link made at start
+stm32_spi.c AthrillChannel.config.notify_context link made at start
+stm32_spi.c AthrillChannel.config.peripheral_width set up by chip attachment
+stm32_spi.c AthrillChannel.config.protocol_context link made at start
+stm32_spi.c AthrillChannel.config.protocol_ops link made at start
+stm32_spi.c AthrillChannel.config.selection.kind set up by chip attachment
+stm32_spi.c AthrillChannel.config.selection.value set up by chip attachment
+stm32_spi.c AthrillChannel.config.threshold set up by chip attachment
+stm32_spi.c AthrillChannel.fifo[].head derived from live item order
+stm32_spi.c AthrillChannel.fifo[].ready derived from fill and threshold by loaded
+stm32_spi.c AthrillSpiProtocol.channel link made at start
+stm32_spi.c AthrillSpiProtocol.child_context link made at start
+stm32_spi.c AthrillSpiProtocol.child_ops link made at start
+stm32_spi.c SpiBus.chips[].bus link made at start
+stm32_spi.c SpiBus.chips[].channel link made at start
+stm32_spi.c SpiBus.chips[].chip_select set up from the device tree
+stm32_spi.c SpiBus.chips[].gpio_select set up from the device tree
+stm32_spi.c SpiBus.chips[].instance link made at start
+stm32_spi.c SpiBus.chips[].line.value link made at start
+stm32_spi.c SpiBus.chips[].ops link made at start
+stm32_spi.c SpiBus.chips[].protocol link made at start
+stm32_spi.c SpiBus.target link made at start
+stm32_spi.c SpiBus.target_ops link made at start
+stm32_spi.c SpiType.bus.chip_count saved by spi_bus_state as SpiBus.chip_count
+stm32_spi.c SpiType.bus.chips[].bus checked under SpiBus.chips[].bus
+stm32_spi.c SpiType.bus.chips[].channel checked under SpiBus.chips[].channel
+stm32_spi.c SpiType.bus.chips[].chip_select checked under SpiBus.chips[].chip_select
+stm32_spi.c SpiType.bus.chips[].gpio_select checked under SpiBus.chips[].gpio_select
+stm32_spi.c SpiType.bus.chips[].instance checked under SpiBus.chips[].instance
+stm32_spi.c SpiType.bus.chips[].line.value checked under SpiBus.chips[].line.value
+stm32_spi.c SpiType.bus.chips[].ops checked under SpiBus.chips[].ops
+stm32_spi.c SpiType.bus.chips[].protocol checked under SpiBus.chips[].protocol
+stm32_spi.c SpiType.bus.chips[].selected saved by spi_bus_state as SpiBus.chips[].selected
+stm32_spi.c SpiType.bus.target checked under SpiBus.target
+stm32_spi.c SpiType.bus.target_ops checked under SpiBus.target_ops
+stm32_spi.c SpiType.base set up from reg
+stm32_spi.c SpiType.irq.value link made by connect
+stm32_spi.c SpiType.resources link made by connect
+stm32_spi.c SpiType.context link made by connect
+stm32_spi.c SpiType.rx_head derived by loaded from the FIFO order starting at slot zero
+stm32_spi.c SpiType.rx_request derived by loaded from the connected resources, RXDMAEN and RXNE
+stm32h7_spi.c AthrillChannel.config.burst set up by chip attachment
+stm32h7_spi.c AthrillChannel.config.capacity set up by chip attachment
+stm32h7_spi.c AthrillChannel.config.directions set up by chip attachment
+stm32h7_spi.c AthrillChannel.config.memory_width set up by chip attachment
+stm32h7_spi.c AthrillChannel.config.notifications set up by chip attachment
+stm32h7_spi.c AthrillChannel.config.notify link made at start
+stm32h7_spi.c AthrillChannel.config.notify_context link made at start
+stm32h7_spi.c AthrillChannel.config.peripheral_width set up by chip attachment
+stm32h7_spi.c AthrillChannel.config.protocol_context link made at start
+stm32h7_spi.c AthrillChannel.config.protocol_ops link made at start
+stm32h7_spi.c AthrillChannel.config.selection.kind set up by chip attachment
+stm32h7_spi.c AthrillChannel.config.selection.value set up by chip attachment
+stm32h7_spi.c AthrillChannel.config.threshold set up by chip attachment
+stm32h7_spi.c AthrillChannel.fifo[].head derived from live item order
+stm32h7_spi.c AthrillChannel.fifo[].ready derived from fill and threshold by loaded
+stm32h7_spi.c AthrillSpiProtocol.channel link made at start
+stm32h7_spi.c AthrillSpiProtocol.child_context link made at start
+stm32h7_spi.c AthrillSpiProtocol.child_ops link made at start
+stm32h7_spi.c SpiBus.chips[].bus link made at start
+stm32h7_spi.c SpiBus.chips[].channel link made at start
+stm32h7_spi.c SpiBus.chips[].chip_select set up from the device tree
+stm32h7_spi.c SpiBus.chips[].gpio_select set up from the device tree
+stm32h7_spi.c SpiBus.chips[].instance link made at start
+stm32h7_spi.c SpiBus.chips[].line.value link made at start
+stm32h7_spi.c SpiBus.chips[].ops link made at start
+stm32h7_spi.c SpiBus.chips[].protocol link made at start
+stm32h7_spi.c SpiBus.target link made at start
+stm32h7_spi.c SpiBus.target_ops link made at start
+stm32h7_spi.c H7SpiType.bus.chip_count saved by spi_bus_state as SpiBus.chip_count
+stm32h7_spi.c H7SpiType.bus.chips[].bus checked under SpiBus.chips[].bus
+stm32h7_spi.c H7SpiType.bus.chips[].channel checked under SpiBus.chips[].channel
+stm32h7_spi.c H7SpiType.bus.chips[].chip_select checked under SpiBus.chips[].chip_select
+stm32h7_spi.c H7SpiType.bus.chips[].gpio_select checked under SpiBus.chips[].gpio_select
+stm32h7_spi.c H7SpiType.bus.chips[].instance checked under SpiBus.chips[].instance
+stm32h7_spi.c H7SpiType.bus.chips[].line.value checked under SpiBus.chips[].line.value
+stm32h7_spi.c H7SpiType.bus.chips[].ops checked under SpiBus.chips[].ops
+stm32h7_spi.c H7SpiType.bus.chips[].protocol checked under SpiBus.chips[].protocol
+stm32h7_spi.c H7SpiType.bus.chips[].selected saved by spi_bus_state as SpiBus.chips[].selected
+stm32h7_spi.c H7SpiType.bus.target checked under SpiBus.target
+stm32h7_spi.c H7SpiType.bus.target_ops checked under SpiBus.target_ops
+stm32h7_spi.c H7SpiType.base set up from reg
+stm32h7_spi.c H7SpiType.irq.value link made by connect
+stm32h7_spi.c H7SpiType.resources link made by connect
+stm32h7_spi.c H7SpiType.context link made by connect
+stm32h7_spi.c H7SpiType.head derived by loaded from the FIFO order starting at slot zero
+stm32h7_spi.c H7SpiType.rx_request derived by loaded from the connected resources, RXDMAEN and RXP
+stm32h7_spi.c H7SpiType.fifo_bytes set up from the base and FIFO settings
+stm32h7_spi.c H7SpiType.irq_level derived by loaded from EOTIE, EOT, SUSP and TXC
 # The sensor device shares the same base fields in all builds.
 hako_sensor_device_model.c HakoSensorModel.next link in the list of devices
 hako_sensor_device_model.c HakoSensorModel.target_ops link made by create
