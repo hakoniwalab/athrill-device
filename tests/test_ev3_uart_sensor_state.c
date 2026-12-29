@@ -50,8 +50,16 @@ static sint32 drive(void *context, AthrillDeviceGpioLine line, std_bool level)
 	return 0;
 }
 
+/* What a controller does that first runs up to now: a byte of the EV3 arrives while the sensor sends. */
+static int arriving = -1;
+
 static sint32 output(void *context, uint8 byte)
 {
+	if (arriving >= 0) {
+		uint8 data = (uint8)arriving;
+		arriving = -1;
+		TEST_CHECK(model->uart->receive_byte(target(context)->chip, data) == 0);
+	}
 	record(target(context), 'T', byte);
 	return 0;
 }
@@ -170,8 +178,39 @@ static void run(const char *kind, std_bool handshake)
 	}
 }
 
+/* The four bytes of a distance, the last one with a NACK on its way. Then the same distance again. */
+static void nack_while_sending(void)
+{
+	Target t = {0};
+	open_sensor(&t, "lego,ev3-ultrasonic-sensor", FALSE);
+	Sensor *s = t.chip;
+	while (s->phase != WAIT_ACK) {
+		tick_next(&t);
+	}
+	send(&t, ACK);
+	while (s->written == 0 || s->sent != s->written - 1) {
+		tick_next(&t);
+	}
+	unsigned before = t.count;
+	arriving = NACK;
+	while (t.count < before + 20) {
+		tick_next(&t);
+	}
+	uint8 sent[8] = {0};
+	unsigned count = 0;
+	for (unsigned i = before; i < t.count && count < 8; i++) {
+		if (t.events[i].call == 'T') {
+			sent[count++] = (uint8)t.events[i].value;
+		}
+	}
+	static const uint8 distance[] = {0xff ^ 0xc8 ^ 0x90 ^ 1, 0xc8, 0x90, 1, 0xff ^ 0xc8 ^ 0x90 ^ 1};
+	TEST_CHECK(count >= 5 && !memcmp(sent, distance, 5));
+	model->destroy(t.chip);
+}
+
 int main(void)
 {
+	nack_while_sending();
 	run("lego,ev3-gyro-sensor", TRUE);
 	run("lego,ev3-color-sensor", FALSE);
 	run("lego,ev3-ultrasonic-sensor", FALSE);
