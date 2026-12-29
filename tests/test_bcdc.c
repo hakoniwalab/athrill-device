@@ -81,6 +81,14 @@ int main(void)
 	memset(input + 27, 0x55, sizeof(fmac.events));
 	TEST_CHECK(exchange(263, 2, 38) == 16 && !(output[8] & 1));
 	TEST_CHECK(exchange(262, 3, 38) == 43 && !memcmp(output + 16, input + 27, sizeof(fmac.events)));
+	/* fewer events: 25 bytes, and the rest is off */
+	memset(input + 27, 0xAA, 28);
+	TEST_CHECK(exchange(263, 4, 11 + 25) == 16 && !(output[8] & 1));
+	TEST_CHECK(exchange(262, 5, 38) == 43 && !memcmp(output + 16, input + 27, 25) && !output[41] && !output[42]);
+	/* none, and more than there are: the last setting stays */
+	TEST_CHECK(exchange(263, 6, 11) == 16 && (output[8] & 1));
+	TEST_CHECK(exchange(263, 7, 11 + 28) == 16 && (output[8] & 1));
+	TEST_CHECK(fmac.events[24] == 0xAA && !fmac.events[25] && !fmac.events[26]);
 	memcpy(input + 16, "bus:txglomalign", 16);
 	memset(input + 32, 0, 4);
 	input[32] = 4;
