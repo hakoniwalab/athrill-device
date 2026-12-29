@@ -40,3 +40,6 @@ target_compile_definitions(repro_295_runtime PRIVATE REPRO_DTB_DIR="${CMAKE_CURR
 add_custom_target(repro-dtbs COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/make_repro_dtbs.py ${CMAKE_CURRENT_BINARY_DIR})
 add_dependencies(repro_295_runtime repro-dtbs)
 repro(repro_295_pm CASES time-left)
+
+repro(repro_285_bxcan CASES reset-cancelled reset-on-line)
+repro(repro_285_fdcan CASES late-delivery esi-length nbtp-without-cce tscc-without-cce ram-failure cancel-then-init)
