@@ -3,6 +3,14 @@ cmake_minimum_required(VERSION 3.20)
 # Hakoniwa sensor device for Athrill (a Devicetree model plugin).
 project(hako-athrill-sensor-device LANGUAGES C)
 find_package(Threads REQUIRED)
+set(HAKO_ROBOT_RUNTIME_INCLUDE_DIR "${CMAKE_CURRENT_LIST_DIR}/../../../hakoniwa-robot-runtime/include"
+  CACHE PATH "Robot Runtime headers")
+if(EXISTS "${HAKO_ROBOT_RUNTIME_INCLUDE_DIR}/hakoniwa/robot_runtime/embedded/state.h")
+  set(HAKO_SENSOR_DEVICE_SNAPSHOT ON)
+else()
+  set(HAKO_SENSOR_DEVICE_SNAPSHOT OFF)
+endif()
+message(STATUS "In-process aircraft snapshots: ${HAKO_SENSOR_DEVICE_SNAPSHOT}")
 
 # The Athrill headers are C11 with GNU extensions. GCC 15 defaults to C23, where
 # bool is a keyword and Athrill's std_types.h typedef no longer compiles.
@@ -321,6 +329,63 @@ if(HAKO_SENSOR_DEVICE_BUILD_INPROC)
     configure_hako_dual_abi_target(hako_sensor_device_inproc_motor "${HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION}")
     set_target_properties(hako_sensor_device_inproc_motor PROPERTIES
       C_VISIBILITY_PRESET hidden CXX_VISIBILITY_PRESET hidden)
+  endif()
+
+  if(HAKO_SENSOR_DEVICE_SNAPSHOT)
+    set(snapshot_targets hako_sensor_device_inproc)
+    if(TARGET hako_sensor_device_inproc_motor)
+      list(APPEND snapshot_targets hako_sensor_device_inproc_motor)
+      set(state_plugin hako_sensor_device_inproc_motor)
+    else()
+      set(state_plugin hako_sensor_device_inproc)
+    endif()
+    add_executable(hako_sensor_inproc_state_test test/hako_sensor_inproc_state_test.cpp)
+    target_compile_features(hako_sensor_inproc_state_test PRIVATE cxx_std_17)
+    target_compile_definitions(hako_sensor_inproc_state_test PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+    target_include_directories(hako_sensor_inproc_state_test PRIVATE "${CMAKE_CURRENT_LIST_DIR}/../../include")
+    target_link_libraries(hako_sensor_inproc_state_test PRIVATE ${state_plugin})
+    if(APPLE)
+      target_link_options(hako_sensor_inproc_state_test PRIVATE -undefined dynamic_lookup)
+    elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+      target_link_options(hako_sensor_inproc_state_test PRIVATE -Wl,--allow-shlib-undefined)
+    endif()
+    foreach(target IN LISTS snapshot_targets)
+      target_sources(${target} PRIVATE src/hako_runtime_state.c src/hako_sensor_physics_state.c)
+      target_compile_definitions(${target} PRIVATE HAKO_SENSOR_DEVICE_SNAPSHOT)
+      target_include_directories(${target} PRIVATE "${HAKO_ROBOT_RUNTIME_INCLUDE_DIR}")
+      target_link_libraries(${target} PRIVATE ${CMAKE_DL_LIBS})
+    endforeach()
+    target_compile_definitions(hako_sensor_inproc_state_test PRIVATE HAKO_SENSOR_DEVICE_SNAPSHOT)
+    target_include_directories(hako_sensor_inproc_state_test PRIVATE "${HAKO_ROBOT_RUNTIME_INCLUDE_DIR}")
+    find_package(Python3 COMPONENTS Interpreter QUIET)
+    if(Python3_Interpreter_FOUND)
+      enable_testing()
+      set(link_source hako_sensor_device_link_inproc.cpp)
+      set(link_includes src include ../../include "${HAKO_ROBOT_RUNTIME_INCLUDE_DIR}"
+        "${HAKO_DRONE_ROOT}/include" "${HAKO_DRONE_SOURCE_DIR}/include"
+        "${HAKO_DRONE_SOURCE_DIR}/include/aircraft/interfaces" "${HAKO_DRONE_SOURCE_DIR}/src"
+        "${HAKO_NLOHMANN_JSON_INCLUDE_DIR}" "${HAKO_DRONE_SOURCE_DIR}/thirdparty/glm"
+        "${HAKO_PDU_REGISTRY_DIR}/pdu/types")
+      list(TRANSFORM link_includes PREPEND "-I")
+      set(link_flags)
+      if(HAKO_SENSOR_DEVICE_SENSOR_HOST)
+        list(APPEND link_flags -DHAKO_SENSOR_DEVICE_SENSOR_HOST "-I${HAKONIWA_SENSOR_ADAPTER_DIR}/include")
+      endif()
+      if(HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION)
+        list(APPEND link_flags "-DHAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION_NAME=${HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION}")
+      endif()
+      add_test(NAME state-fields-inproc
+        COMMAND "${Python3_EXECUTABLE}" -B ../../tools/state_fields.py "src/${link_source}"
+          ${link_includes} -DATHRILL_DEVICE_STANDALONE_TYPES -DHAKO_ENABLE_SENSOR_MODEL_V2
+          -DHAKO_SENSOR_DEVICE_DRONE -DHAKO_SENSOR_DEVICE_INPROC -DHAKO_SENSOR_DEVICE_MOTOR_STATUS
+          -DHAKO_SENSOR_DEVICE_SNAPSHOT ${link_flags}
+          --root ${link_source} hako_sensor_link_state_parts AircraftWorld
+          --root ${link_source} link_fields InProcessLink
+          --root ${link_source} motor_list HakoMotorStatusSample
+          --root ${link_source} InProcessMavLinkService::fields InProcessMavLinkService
+        WORKING_DIRECTORY "${CMAKE_CURRENT_LIST_DIR}")
+      set_tests_properties(state-fields-inproc PROPERTIES SKIP_RETURN_CODE 77)
+    endif()
   endif()
 
   if(HAKO_SENSOR_DEVICE_SENSOR_HOST AND HAKO_SENSOR_DEVICE_BUILD_INPROC_MOTOR)

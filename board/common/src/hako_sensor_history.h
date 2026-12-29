@@ -26,4 +26,7 @@ void hako_sensor_history_latch(HakoSensorHistory *history, uint64 time,
 sint32 hako_sensor_history_sample_at(const HakoSensorHistory *history,
 	uint64 time, AthrillDeviceSensorSample *sample);
 
+void hako_sensor_sample_fields(const AthrillStateIo *io, AthrillDeviceSensorSample *sample);
+void hako_sensor_history_fields(const AthrillStateIo *io, HakoSensorHistory *history);
+
 #endif

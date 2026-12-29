@@ -10,6 +10,9 @@
 #include <stdint.h>
 
 #include "hako_sensor_device.h"
+#ifdef HAKO_SENSOR_DEVICE_SNAPSHOT
+#include "athrill_state.h"
+#endif
 
 typedef void HakoSensorLink;
 
@@ -51,6 +54,7 @@ typedef struct {
 	const char *(*host_value)(void *context, const char *key);
 	void *host_context;
 #endif
+	bool restoring;
 } HakoSensorLinkConfig;
 
 /* One motor's state at the last sample read (hako_sensor_link_read_motor_status). */
@@ -76,6 +80,10 @@ extern "C" {
 
 /* Registers the asset; false on failure. */
 bool hako_sensor_link_initialize(const HakoSensorLinkConfig *config, HakoSensorLink **handle);
+#ifdef HAKO_SENSOR_DEVICE_SNAPSHOT
+/* The state of the link's vehicle and of the hand-over to it. All machines wait. */
+void hako_sensor_link_state_parts(HakoSensorLink *handle, const AthrillStateParts *parts);
+#endif
 #ifdef HAKO_SENSOR_DEVICE_DRONE
 bool hako_sensor_link_parse_index(const char *text, uint32_t *index);
 #endif
