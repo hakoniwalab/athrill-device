@@ -151,9 +151,10 @@ The first write copies the 4096-byte unit from the image and marks it. Later acc
 the file. A reset keeps both the file and the marks. The target removes the directory at the end.
 
 After the card's small values, `disk_changes_state` calls `io->disk` with the setting and image path.
-The host checks the file on asking, records its size and SHA-256 on saving and compares them on checking.
-On loading the host does nothing. The model saves the count of marked units and each unit's number and
-4096 bytes in ascending order. Checking validates the count and numbers. Loading writes the units to the
+The host checks the file on asking. On saving it writes the image size as a u64 and the 64 characters
+of its SHA-256 into this part. On checking it compares both with the image. On loading it reads past them.
+The model then saves the count of marked units and each unit's number and 4096 bytes in ascending order.
+Checking validates the count and numbers. Loading writes the units to the
 new file and marks them. A later save includes writes from before and after the restore.
 
 ## Forgotten members
