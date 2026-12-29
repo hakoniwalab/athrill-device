@@ -71,6 +71,7 @@ New here? Read this page up to *How to read a formula*, then [the UART](uart-165
 | [I2C](stm32-i2c.md) | `stm32_i2c.c`, `protocol_i2c.c` | which chip is being spoken to, how many bytes are left, and bytes kept for chips that take whole messages |
 | [SPI, F7](stm32-spi.md) | `stm32_spi.c` | what has been received and not read. A frame ends in the write that starts it |
 | [SPI, H7](stm32h7-spi.md) | `stm32h7_spi.c` | the same, and how many frames of a transfer are left |
+| [TIM](stm32-tim.md) | `stm32_tim.c` | the counter at the clock it was last worked out, the values that count now beside those that wait, and a DMA burst under way |
 
 ### Other boards: specifications only, these controllers cannot be saved
 
