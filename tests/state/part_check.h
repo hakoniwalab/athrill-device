@@ -152,6 +152,8 @@ uint64 part_value(const PartX *saved, const char *name);
 PartX *part_save(void *world);
 void part_load(void *world, PartX *x);
 void part_free(PartX *x);
+/* Why a restore refuses it, or NULL. The part stays as it is. */
+const char *part_refusal(void *world, PartX *x);
 
 /* Always the same numbers on every platform */
 uint32 part_random(PartRandom *random, uint32 below);

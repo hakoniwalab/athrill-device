@@ -790,6 +790,8 @@ gpio_keys.c GpioKeys.buttons set up from the board and DEVICE_CONFIG_BUTTON_EVEN
 gpio_keys.c GpioKeys.count set up from the board and clock
 gpio_keys.c GpioKeys.events set up from the board and DEVICE_CONFIG_BUTTON_EVENTS
 gpio_keys.c GpioKeys.event_count set up from the board and DEVICE_CONFIG_BUTTON_EVENTS
+gpio_keys.c GpioKeys.text set up from the board and DEVICE_CONFIG_BUTTON_EVENTS
+gpio_keys.c GpioKeys.rate.hz set up from the board and clock
 pwm_beeper.c Beeper.restore_speaker set up from DEVICE_CONFIG_BUZZER_SPEAKER on restore
 pwm_beeper.c Beeper.restore_record set up from DEVICE_CONFIG_BUZZER_FILE on restore
 pwm_beeper.c Beeper.restore_wav set up from DEVICE_CONFIG_BUZZER_WAV on restore

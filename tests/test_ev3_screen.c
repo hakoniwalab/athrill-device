@@ -1,6 +1,7 @@
 /* EV3 display and GPIO keys through the board DTB. SPDX-License-Identifier: MIT */
 #include "am1808_board.h"
 #include "screen_vnc.h"
+#include "state_check.h"
 
 #ifndef _WIN32
 #include <sys/socket.h>
@@ -8,6 +9,13 @@
 
 enum { GPIO = 0x01e26000, SPI = 0x01f0e000, WIDTH = 178, HEIGHT = 128 };
 static const char *scale, *events;
+static std_bool is_restoring;
+
+static std_bool restoring(void *instance)
+{
+	(void)instance;
+	return is_restoring;
+}
 
 static sint32 settings(void *instance, const char *key, const char **value)
 {
@@ -27,6 +35,7 @@ static AthrillDeviceRuntime *open_board(std_bool valid)
 	static AthrillDeviceTargetOps configured;
 	configured = target;
 	configured.host_value = settings;
+	configured.restoring = restoring;
 	AthrillDeviceRuntime *runtime = NULL;
 	TEST_CHECK((try_board(&configured, &runtime) == 0) == valid);
 	return runtime;
@@ -89,6 +98,59 @@ static void scripted_buttons(void)
 		TEST_CHECK(athrill_device_reset(runtime) == 0);
 	}
 	athrill_device_destroy(runtime);
+	events = NULL;
+}
+
+static const AthrillStateIo *begin(void *context, const char *kind, const char *name, const char *type, uint32 version)
+{
+	(void)kind;
+	(void)name;
+	(void)type;
+	(void)version;
+	return context;
+}
+
+static void end(void *context) { (void)context; }
+
+static void board_state(AthrillDeviceRuntime *board, StateBuffer *buffer, AthrillStateMode mode)
+{
+	AthrillStateIo io = state_io(buffer, mode);
+	AthrillStateParts parts = {
+		.abi = ATHRILL_STATE_ABI, .struct_size = sizeof(parts), .mode = mode, .context = &io, .begin = begin, .end = end
+	};
+	athrill_device_state(board, &parts);
+	TEST_CHECK(mode == ATHRILL_STATE_LOADED || buffer->position == buffer->size);
+}
+
+/* A later row counts after a restore, also when the list was used up. */
+static void later_buttons(const char *before, const char *after)
+{
+	enum { MS = 300000 };
+	StateBuffer saved = {0};
+	events = before;
+	AthrillDeviceRuntime *board = open_board(TRUE);
+	for (unsigned t = 0; t <= 3; t++) {
+		board_tick(board, t * MS);
+	}
+	clock_now = 5 * MS;
+	board_state(board, &saved, ATHRILL_STATE_SAVE);
+	athrill_device_destroy(board);
+	events = after;
+	is_restoring = TRUE;
+	board = open_board(TRUE);
+	TEST_CHECK(athrill_device_reset(board) == 0);
+	clock_now = 5 * MS;
+	board_state(board, &saved, ATHRILL_STATE_CHECK);
+	board_state(board, &saved, ATHRILL_STATE_LOAD);
+	board_state(board, &saved, ATHRILL_STATE_LOADED);
+	is_restoring = FALSE;
+	for (unsigned t = 5; t <= 10; t++) {
+		board_tick(board, t * MS);
+		TEST_CHECK(high(102) == (t < 7));
+		TEST_CHECK(high(106) == (t == 8));
+	}
+	athrill_device_destroy(board);
+	free(saved.data);
 	events = NULL;
 }
 
@@ -269,6 +331,8 @@ int main(void)
 {
 	invalid_settings();
 	scripted_buttons();
+	later_buttons("1:left:down", "1:left:down,7:left:up,8:back:down,9:back:up");
+	later_buttons("1:left:down,9:left:up", "1:left:down,7:left:up,8:back:down,9:back:up");
 #ifndef _WIN32
 	viewer(1);
 	viewer(4);

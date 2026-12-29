@@ -54,7 +54,8 @@ typedef struct {
 	Key buttons[BUTTONS];
 	unsigned count, calls, provides, restore_queries;
 	List list;
-	uint64 origin;
+	uint64 origin, clock;
+	unsigned asked;
 	const AthrillDeviceInputOps *input;
 	std_bool restoring, fail_drive, level[128];
 	Screen screen;
@@ -66,6 +67,10 @@ static World *world_of(void *context)
 	return context;
 }
 
+/* Saving reads the clock. */
+static uint64 now(void *context) { return ((World *)context)->clock; }
+/* A restore with another list asks for a tick. */
+static void request_tick(void *context) { ((World *)context)->asked++; }
 static uint64 frequency(void *context) { return world_of(context)->list.hz; }
 
 static std_bool restoring(void *context)
@@ -177,7 +182,7 @@ static World *create(unsigned config)
 {
 	static const AthrillDeviceTargetOps target = {
 		.abi_major = ATHRILL_DEVICE_ABI_MAJOR, .abi_minor = ATHRILL_DEVICE_ABI_MINOR, .struct_size = sizeof(target),
-		.time_frequency_hz = frequency, .host_value = host, .restoring = restoring
+		.time_now = now, .time_frequency_hz = frequency, .host_value = host, .restoring = restoring
 	};
 	static const AthrillDeviceNodeOps nodes = {
 		.struct_size = sizeof(nodes), .get_property = property, .get_u32 = get_u32, .get_string = get_string
@@ -204,7 +209,8 @@ static World *create(unsigned config)
 static sint32 connect(World *w)
 {
 	static const AthrillDeviceResourceOps resources = {
-		.struct_size = sizeof(resources), .get_gpio = get_gpio, .gpio_drive = drive, .input_provide = provide
+		.struct_size = sizeof(resources), .get_gpio = get_gpio, .gpio_drive = drive, .input_provide = provide,
+		.request_tick = request_tick
 	};
 	AthrillDeviceConnectArgs args = {&resources, w};
 	return model->connect(w->keys, &args);
@@ -235,6 +241,7 @@ static void carry(void *from, void *to)
 	World *a = from, *b = to;
 	b->screen = a->screen;
 	b->origin = a->origin;
+	b->clock = a->clock;
 	memcpy(b->level, a->level, sizeof(b->level));
 }
 
@@ -249,15 +256,17 @@ static void deliver(World *w, uint8 u, std_bool down)
 static uint64 apply(void *world, const PartEvent *e, uint64 clock)
 {
 	World *w = world;
+	if (e->op >= RESET && e->a) {
+		w->origin = clock;	/* A new machine clock on reset */
+	}
+	w->clock = clock -= w->origin;
 	switch (e->op) {
 	case TICK: {
-		clock -= w->origin;
 		AthrillDeviceTickResult result = {0};
 		if (model->tick(w->keys, clock, &result)) {
 			return (uint64)-1;
 		}
-		if (!result.can_skip || result.contract != (result.next_event_interval == ATHRILL_DEVICE_NO_EVENT ?
-				ATHRILL_DEVICE_TICK_NONE : ATHRILL_DEVICE_TICK_DEADLINE)) {
+		if (!result.can_skip || result.contract != ATHRILL_DEVICE_TICK_DEADLINE) {
 			part_fail("tick contract");
 		}
 		return result.next_event_interval;
@@ -277,9 +286,6 @@ static uint64 apply(void *world, const PartEvent *e, uint64 clock)
 		w->input->pointer(w->keys, 15, 1, 1, -1);
 		break;
 	default: {
-		if (e->a) {
-			w->origin = clock;	/* A new machine clock on reset */
-		}
 		w->restoring = e->op == RESTORE_RESET;
 		sint32 rc = model->reset(w->keys);
 		w->restoring = FALSE;
@@ -291,7 +297,8 @@ static uint64 apply(void *world, const PartEvent *e, uint64 clock)
 
 /* F, line by line */
 
-#define LINES(X) X(J01) X(J02) X(Z01) X(Z02) X(L01) X(L02) X(L03) X(L04) X(V01) X(V02) X(U01) X(D01) X(D02)
+#define LINES(X) X(J01) X(J02) X(Z01) X(Z02) X(L01) X(L02) X(L03) X(L04) X(V01) X(V02) X(U01) X(D01) X(D02) \
+	X(R01) X(R02) X(R03) X(R04)
 PART_LINES(LINES);
 
 typedef struct {
@@ -307,7 +314,7 @@ typedef struct {
 	std_bool view[256], line[BUTTONS];
 	uint8 usage[BUTTONS];
 	Screen screen;
-	uint64 last, origin;
+	uint64 last, origin, now;
 	unsigned config;
 	std_bool ticked, restoring;
 } F;
@@ -433,6 +440,10 @@ static uint64 formula(void *context, const PartEvent *e, uint64 T, unsigned know
 	uint8 u = (uint8)e->a;
 	std_bool down = (std_bool)e->b;
 	(void)known;
+	if (e->op >= RESET && e->a) {
+		f->origin = T;
+	}
+	f->now = T - f->origin;
 	switch (e->op) {
 	case TICK:
 		return tick(f, T - f->origin);
@@ -457,9 +468,6 @@ static uint64 formula(void *context, const PartEvent *e, uint64 T, unsigned know
 	case POINTER:
 		L(V02); break;
 	default:
-		if (e->a) {
-			f->origin = T;
-		}
 		Z(f, e->op == RESTORE_RESET);
 		break;
 	}
@@ -469,6 +477,10 @@ static uint64 formula(void *context, const PartEvent *e, uint64 T, unsigned know
 static void x(const void *context, PartX *to)
 {
 	const F *f = context;
+	uint64 hz = lists[f->config].hz;
+	L(R01);
+	part_x(to, "input_list.until", hz ? f->now / hz * 1000000 + f->now % hz * 1000000 / hz : 0);
+	part_x_any(to, "input_list.entries");	/* R02: other_lists() */
 	part_x(to, "next", f->n);
 	for (unsigned k = 0; k < f->count; k++) {
 		part_x(to, "viewer", f->view[f->usage[k]]);
@@ -486,7 +498,7 @@ static void conditions(const PartX *saved, const void *context, uint64 T)
 	const F *f = context;
 	uint64 n = part_value(saved, "next");
 	(void)T;
-	PART_CHECK(n <= f->length, "range");
+	PART_CHECK(n <= f->length, "range" UNCHECKED);
 	PART_CHECK(f->ticked || n == 0, "C01" UNCHECKED);
 	unsigned prefix = 0;
 	while (f->ticked && prefix < f->length && f->list[prefix].due <= f->last) {
@@ -607,16 +619,116 @@ static const PartBad bad[] = {
 	{"C02" UNCHECKED, "viewer[2]", 1, unused}, {"C03" UNCHECKED, "viewer[0]", 1, released},
 	{"C04" UNCHECKED, "next", 0, zero}, {"C04" UNCHECKED, "next", 3, end},
 	{"scripted" UNCHECKED, "scripted[0]", 1, released}, {"scripted" UNCHECKED, "scripted[0]", 0, pressed},
-	{"range", "next", 1, empty}, {"range", "next", 5, end}, {"range", "next", UINT64_MAX, end}
+	{"range" UNCHECKED, "next", 1, empty}, {"range" UNCHECKED, "next", 5, end}, {"range" UNCHECKED, "next", UINT64_MAX, end}
 };
 
+#define OTHER_PAST "DEVICE_CONFIG_BUTTON_EVENTS: the entries until # ms have to be the same, later ones can differ"
 static const PartNeedless needless[] = {
-	{"refuse invalid DEVICE_CONFIG_BUTTON_EVENTS position", "the tick stops at the list length. Keep the prefix check"}
+	{"refuse " OTHER_PAST, "only compared. Without it an entry would be missed, or made too late"}
 };
+
+/* A board with this list, one clock for each millisecond */
+static World *run_list(const char *text, std_bool restoring_now)
+{
+	World *w = create(EMPTY);
+	w->list = (List){1000, text};
+	w->restoring = restoring_now;
+	if (connect(w) || model->reset(w->keys)) {
+		part_fail("list %s", text);
+	}
+	w->restoring = FALSE;
+	return w;
+}
+
+static uint64 tick_at(World *w, uint64 clock) { return apply(w, &(PartEvent){TICK, 0, 0}, clock); }
+
+/* F15 and F16. Saved with one list, restored with another. ticked: the last tick, or PART_NO_CLOCK */
+static void other_list(const char *before, const char *after, uint64 saved, uint64 ticked, const char *refusal)
+{
+	World *a = run_list(before, FALSE), *b = run_list(after, TRUE);
+	uint64 interval = 0;
+	for (uint64 t = 0; t <= ticked && ticked != PART_NO_CLOCK; t++) {
+		interval = tick_at(a, t);
+	}
+	a->clock = saved;	/* later than the last tick, as with ticks left out */
+	PartX *x = part_save(a);
+	carry(a, b);
+	const char *reason = part_refusal(b, x);
+	if ((reason == NULL) != (refusal == NULL) || (reason && strcmp(reason, refusal))) {
+		part_fail("%s, then %s at %u: %s", before ? before : "none", after ? after : "none", (unsigned)saved, reason ? reason : "taken");
+	}
+	if (!refusal) {
+		/* From here on all is as if the new list had been there from the start. */
+		World *c = run_list(after, FALSE);
+		for (uint64 t = 0; t <= ticked && ticked != PART_NO_CLOCK; t++) {
+			tick_at(c, t);
+		}
+		b->asked = 0;
+		part_load(b, x);
+		L(R04);
+		if (!b->asked) {
+			part_fail("%s, then %s: asks for no tick", before ? before : "none", after ? after : "none");
+		}
+		uint64 due = ticked == PART_NO_CLOCK ? 0 : interval == ATHRILL_DEVICE_NO_EVENT ? interval : ticked + interval;
+		for (uint64 t = saved + (ticked == saved); t < 20; t++) {
+			tick_at(c, t);
+			if (b->asked || t >= due) {	/* ticks are left out as the runtime does */
+				b->asked = 0;
+				interval = tick_at(b, t);
+				due = interval == ATHRILL_DEVICE_NO_EVENT ? interval : t + interval;
+			}
+			if (memcmp(b->level, c->level, sizeof(b->level))) {
+				part_fail("%s, then %s: other levels at %u", before ? before : "none", after ? after : "none", (unsigned)t);
+			}
+		}
+		close_world(c);
+	}
+	part_free(x);
+	close_world(a);
+	close_world(b);
+}
+
+static void other_lists(void)
+{
+	static const char three[] = "2:up:down,4:up:up,9:left:down";
+	L(R03);
+	/* the same up to 5: later rows other, sooner, more, fewer */
+	other_list(three, three, 5, 5, NULL);
+	other_list(three, "2:up:down,4:up:up,9:back:down", 5, 5, NULL);
+	other_list(three, "2:up:down,4:up:up,6:left:down,9:left:up", 5, 5, NULL);
+	other_list(three, "2:up:down,4:up:up,12:left:down", 5, 5, NULL);
+	other_list(three, "2:up:down,4:up:up", 5, 5, NULL);
+	/* the last tick was at 4, the save is at 7 */
+	other_list(three, "2:up:down,4:up:up,8:left:down", 7, 4, NULL);
+	/* the list is used up */
+	other_list("2:up:down", "2:up:down,8:up:up,8:left:down", 5, 5, NULL);
+	other_list("2:up:down", "2:up:down,8:up:up", 7, 2, NULL);
+	/* no list before, or no row reached */
+	other_list(NULL, "8:up:down", 5, 5, NULL);
+	other_list("9:up:down", "8:left:down", 5, 5, NULL);
+	/* before the first tick */
+	other_list("0:up:down,3:up:up", "0:up:down,1:up:up", 0, PART_NO_CLOCK, NULL);
+	L(R02);
+	other_list(three, "2:up:down,4:up:up,5:left:down", 5, 5, OTHER_PAST);
+	other_list(three, "1:back:down,2:up:down,4:up:up,9:left:down", 5, 5, OTHER_PAST);
+	other_list(three, "2:up:down,4:up:up,6:left:down", 7, 4, OTHER_PAST);
+	other_list(three, "2:up:down,9:left:down", 5, 5, OTHER_PAST);
+	other_list(three, "2:up:down", 5, 5, OTHER_PAST);
+	other_list(three, "3:up:down,4:up:up,9:left:down", 5, 5, OTHER_PAST);
+	other_list(three, "2:left:down,4:up:up,9:left:down", 5, 5, OTHER_PAST);
+	other_list(three, "2:up:down,4:up:down,9:left:down", 5, 5, OTHER_PAST);
+	other_list(NULL, "5:up:down", 5, 5, OTHER_PAST);
+	other_list("0:up:down,3:up:up", "0:left:down,3:up:up", 0, PART_NO_CLOCK, OTHER_PAST);
+	other_list(three, NULL, 5, 5, OTHER_PAST);
+	/* later ones only */
+	L(R03);
+	other_list("9:up:down", NULL, 5, 5, NULL);
+}
 
 /* F10. A rejected setup has no state to save. */
 static void more(void)
 {
+	other_lists();
 	static const List invalid[] = {
 		{HZ, "1:unknown:down"}, {HZ, ""}, {HZ, "1:up:down,"}, {HZ, "2:up:down,1:up:up"},
 		{0, "1:up:down"}, {HZ, "1:up:DOWN"}, {HZ, "1:up:up "}, {HZ, " 1:up:up"}, {HZ, "1:up:downx"},
@@ -671,6 +783,8 @@ int main(int argc, char **argv)
 	static const uint32 waits[] = {0, 1, 1, 2, 3, 100, 299999, 300000, 600000, 900000, 1049999999, 1050000000};
 	static const PartStep begin[] = {{0, {RESET, 1, 0}, 0, NULL}, T(0, PART_ANY, NULL)};
 	static const char *const each[] = {"viewer", "scripted", NULL};
+	/* Only another list makes them differ: other_lists(). */
+	static const char *const compared[] = {"input_list.until", "input_list.entries", NULL};
 	static const PartCheck check = {
 		.name = "gpio-keys", .configs = CONFIGS, .open = open_world, .close = close_world, .instance = instance,
 		.model = apply, .carry = carry, .formula_size = sizeof(F), .start = start, .formula = formula, .x = x, .due = due,
@@ -678,7 +792,7 @@ int main(int argc, char **argv)
 		.waits = waits, .wait_count = PART_COUNT(waits), .begin = begin, .begin_count = PART_COUNT(begin),
 		.scripts = scripts, .script_count = PART_COUNT(scripts),
 		.moments = moments, .moment_count = PART_COUNT(moments), .bad = bad, .bad_count = PART_COUNT(bad),
-		.needless = needless, .needless_count = PART_COUNT(needless), .each = each, .more = more,
+		.needless = needless, .needless_count = PART_COUNT(needless), .each = each, .checks = compared, .more = more,
 		.runs = 52, .steps = 90, .broken = 800
 	};
 	PartCheck with_state = check;

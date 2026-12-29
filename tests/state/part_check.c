@@ -390,9 +390,35 @@ static void pass_bytes(void *context, const char *name, void *data, uint64_t siz
 	}
 }
 
+/* A reason belongs to the part, and can have numbers in it: one check is one text, with # for a number. */
+static const char *kept(const char *reason)
+{
+	static char texts[32][200];
+	static unsigned count;
+	char text[200];
+	size_t length = 0;
+	for (const char *c = reason; *c != '\0' && length + 1U < sizeof(text); c++) {
+		std_bool digit = *c >= '0' && *c <= '9';
+		if (!digit || length == 0U || text[length - 1U] != '#') {
+			text[length++] = digit ? '#' : *c;
+		}
+	}
+	text[length] = '\0';
+	for (unsigned i = 0; i < count; i++) {
+		if (strcmp(texts[i], text) == 0) {
+			return texts[i];
+		}
+	}
+	if (count == PART_COUNT(texts)) {
+		broken("too many reasons", text);
+	}
+	return strcpy(texts[count++], text);
+}
+
 static void pass_refuse(void *context, const char *reason)
 {
 	Pass *p = context;
+	reason = kept(reason);
 	if (!switched_off(p, "refuse ", reason)) {
 		p->reason = reason;
 		p->refused = TRUE;
@@ -413,10 +439,17 @@ static void pass_disk(void *context, const char *setting, const char *path)
 	}
 }
 
+static void pass_own_setting(void *context, const char *setting)
+{
+	if (setting == NULL) {
+		((Pass *)context)->refused = TRUE;
+	}
+}
+
 static void go_through(Pass *p, AthrillStateMode mode, void *world)
 {
 	AthrillStateIo io = {ATHRILL_STATE_ABI, sizeof(io), mode, p, pass_value, pass_bytes, pass_refuse, pass_outside,
-		pass_disk};
+		pass_disk, pass_own_setting};
 	void *instance = part->instance(world);
 	p->mode = mode;
 	p->at = 0;
@@ -503,6 +536,13 @@ void part_load(void *world, PartX *x)
 			broken("what was saved is not taken", part->state->type);
 		}
 	}
+}
+
+const char *part_refusal(void *world, PartX *x)
+{
+	Pass p = pass(x, NULL);
+	go_through(&p, ATHRILL_STATE_CHECK, world);
+	return !p.refused ? NULL : p.reason != NULL ? p.reason : "limit";
 }
 
 void part_free(PartX *x)

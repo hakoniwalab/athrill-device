@@ -423,7 +423,7 @@ if(BUILD_TESTING)
   set(state_model_am1808_spi am1808_spi spi_bus)
   set(state_model_am1808_pruss am1808_pruss pru_core pru_decode)
   set(state_model_am1808_gpio am1808_gpio)
-  set(state_model_gpio_keys gpio_keys)
+  set(state_model_gpio_keys gpio_keys input_list)
   set(state_model_am1808_control am1808_control)
   set(state_model_register_block register_block)
   set(state_model_pwm_beeper pwm_beeper)
@@ -802,7 +802,7 @@ if(BUILD_TESTING)
     add_test(NAME ${model}-state COMMAND test_${model}_state)
   endforeach()
 
-  add_executable(test_ev3_screen tests/test_ev3_screen.c)
+  add_executable(test_ev3_screen tests/test_ev3_screen.c tests/state_check.c)
   target_compile_definitions(test_ev3_screen PRIVATE
     ATHRILL_DEVICE_STANDALONE_TYPES ATHRILL_DEVICE_NET_TESTING
     EV3_DTB="${CMAKE_CURRENT_SOURCE_DIR}/boards/lego-ev3/ev3.dtb"
