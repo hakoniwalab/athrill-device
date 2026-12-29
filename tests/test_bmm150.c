@@ -412,10 +412,52 @@ static void test_round_trip(void)
 	fixture.harness.now += 50000U;
 	read_registers(&fixture, REG_DATA, data, sizeof(data));
 	read_registers(&fixture, REG_DATA, again, sizeof(again));
+	TEST_CHECK((data[6] & 1U) == 1U && (again[6] & 1U) == 0U);
+	again[6] |= 1U;
 	TEST_CHECK(memcmp(data, again, sizeof(data)) == 0);
 	TEST_CHECK(fixture.harness.sample_at_calls > 0U);
 	TEST_CHECK(fixture.harness.latest_calls == 0U);
 	athrill_device_bmm150_model.destroy(fixture.chip);
+}
+
+/* [ADV-CHIP-BMM150-004.T2] A new measurement comes before each byte of a burst in turn. */
+static void test_one_sample(void)
+{
+	const AthrillDeviceI2cPeripheralOps *i2c = athrill_device_bmm150_model.i2c;
+	uint8 data[9];
+	uint32 split;
+	for (split = 1U; split < sizeof(data); split++) {
+		Fixture fixture;
+		Trim trim;
+		uint32 i;
+		setup(&fixture);
+		px4_start(&fixture, &trim);
+		set_field(&fixture, 1.0F, 1.0F, 1.0F);
+		fixture.harness.now += 50000U;
+		TEST_CHECK(i2c->start(fixture.chip, FALSE));
+		i2c->write_byte(fixture.chip, REG_DATA);
+		TEST_CHECK(i2c->start(fixture.chip, TRUE));
+		for (i = 0U; i < sizeof(data); i++) {
+			if (i == split) {
+				set_field(&fixture, -1.0F, -1.0F, -1.0F);
+				fixture.harness.now += 50000U;
+			}
+			data[i] = i2c->read_byte(fixture.chip);
+		}
+		i2c->stop(fixture.chip);
+		TEST_CHECK(combine_xy(data[1], data[0]) == 1600);
+		TEST_CHECK(combine_xy(data[3], data[2]) == 1600);
+		TEST_CHECK(combine_z(data[5], data[4]) == 1600);
+		TEST_CHECK((data[6] & 1U) != 0U);
+		/* The measurement that waited is there, and is new. */
+		read_registers(&fixture, REG_DATA, data, sizeof(data));
+		TEST_CHECK(combine_xy(data[1], data[0]) == -1600);
+		TEST_CHECK(combine_xy(data[3], data[2]) == -1600);
+		TEST_CHECK(combine_z(data[5], data[4]) == -1600);
+		TEST_CHECK((data[6] & 1U) != 0U);
+		TEST_CHECK((read_register(&fixture, REG_DATA + 6U) & 1U) == 0U);
+		athrill_device_bmm150_model.destroy(fixture.chip);
+	}
 }
 
 /* [ADV-CHIP-BMM150-006.T1] */
@@ -447,6 +489,9 @@ int main(int argc, char **argv)
 	}
 	else if (strcmp(argv[1], "round-trip") == 0) {
 		test_round_trip();
+	}
+	else if (strcmp(argv[1], "one-sample") == 0) {
+		test_one_sample();
 	}
 	else if (strcmp(argv[1], "overflow") == 0) {
 		test_overflow();

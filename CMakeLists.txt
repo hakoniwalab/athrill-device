@@ -1302,6 +1302,8 @@ if(BUILD_TESTING)
     COMMAND test_bmm150 rates)
   add_test(NAME ADV-CHIP-BMM150-004.T1
     COMMAND test_bmm150 round-trip)
+  add_test(NAME ADV-CHIP-BMM150-004.T2
+    COMMAND test_bmm150 one-sample)
   add_test(NAME ADV-CHIP-BMM150-005.T1
     COMMAND test_bmm150 round-trip)
   add_test(NAME ADV-CHIP-BMM150-006.T1
