@@ -322,3 +322,5 @@ results of the worker in the wrong slots, the ends in `queue` one step off, the 
 ### What a correction adds to X
 
 None of these points adds a value.
+
+A line changes only together with F. The open points are in hakoniwalab/athrill-device#290.

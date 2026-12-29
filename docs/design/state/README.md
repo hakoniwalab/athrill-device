@@ -28,6 +28,7 @@ next X, outputs = F(X, P, T)
 | [Interrupt controller of the AM1808](aintc.md) | `aintc.c` | nesting levels and held numbers; no time |
 | [Lines and ticks of a board](runtime.md) | `athrill_device.c` | the order within one clock, levels of lines, ticks to come |
 | [EV3 robot side](ev3-body.md) | `ev3_body.c`, `ev3_motors.c`, `ev3_runtime.c` | a part with a world of its own, which may be steps ahead of the board |
+| [PRU subsystem of the AM1808](am1808-pruss.md) | `am1808_pruss.c`, `pru_core.c`, `pru_decode.c` | two processors in a part, the order within one clock, a wait that is skipped |
 | [EDMA3](am1808-edma.md) | `am1808_edma.c` | work that a write starts and that ends within the call |
 | [MMC/SD host](am1808-mmc.md) | `am1808_mmc.c` | two paths with their own time, a FIFO and settings taken at the start |
 | [eHRPWM](am1808-ehrpwm.md) | `am1808_ehrpwm.c`, `am1808_pwm.c` | an output whose past is still asked for |
