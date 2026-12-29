@@ -23,6 +23,8 @@ next X, outputs = F(X, P, T)
 | [Timer64P of the AM1808](am1808-timer.md) | `am1808_timer.c` | time that is counted by division, and a watchdog |
 | [ADS7957](ads7957.md) | `ads7957.c` | an SPI device whose commands act one or two frames later |
 | [Channel and SPI frame](channel.md) | `channel.c`, `protocol_spi.c` | shared: a part that owns one saves it among its own values |
+| [SPI bus](spi-bus.md) | `spi_bus.c` | shared by the SPI controllers: which chip gets a byte |
+| [SPI controller of the AM1808](am1808-spi.md) | `am1808_spi.c` | a word under way, one behind it, and DMA that answers within the call |
 | [Interrupt controller of the AM1808](aintc.md) | `aintc.c` | nesting levels and held numbers; no time |
 | [Lines and ticks of a board](runtime.md) | `athrill_device.c` | the order within one clock, levels of lines, ticks to come |
 | [EV3 robot side](ev3-body.md) | `ev3_body.c`, `ev3_motors.c`, `ev3_runtime.c` | a part with a world of its own, which may be steps ahead of the board |
