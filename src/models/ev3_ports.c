@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT
- * EV3 kit §§3.1, 4.1, 4.4, 11. Port wiring and ADC order in ev3-board.md.
+ * EV3 kit §§3.1, 4.1, 4.4, 11. Port wiring and ADC order in docs/design/state/ev3-ports.md.
  */
 #include "ev3_ports.h"
 #include "athrill_clock_rate.h"

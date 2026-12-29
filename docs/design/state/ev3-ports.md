@@ -5,7 +5,7 @@ Code: `src/models/ev3_ports.c`, `ev3_ports.h`, `ev3_config.c`, `ev3_config.h` an
 
 Board: `boards/lego-ev3/ev3.dts:18-40,98-152`, `boards/ti-am1808/am1808.dtsi` and the EV3
 README, *Motors and robot* and *Input ports*. Kit: Hardware Developer Kit, 3.1, 4, 4.3, 4.4,
-11 and appendix 3. Main board: `ev3-main.txt`, sheets 2 to 6. GPIO: SPRUH82C 20.2.6, 20.2.7,
+11 and appendix 3. Schematics of the main board, sheets 2 to 6. GPIO: SPRUH82C 20.2.6, 20.2.7,
 20.3.3 and 20.3.7. AM1808 data sheet, tables 3-14, 3-17 and 3-27.
 
 The script gives a whole sample at any clock. The ports ask for it on a tick for the switch lines

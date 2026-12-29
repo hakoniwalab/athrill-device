@@ -962,7 +962,7 @@ static void stream_state(Mcasp *m, unsigned d, const AthrillStateIo *io)
 	if (slot) {
 		delay = 0;
 	}
-	if ((due != ATHRILL_DEVICE_NO_EVENT && !divider) || (divider && !width) ||
+	if (((due != ATHRILL_DEVICE_NO_EVENT || skipped) && !divider) || (divider && !width) ||
 	    ((divider || skipped) && bit + skipped >= width + delay) ||
 	    (skipped && bit < delay)) {
 		io->refuse(io->context, "invalid McASP bit position");

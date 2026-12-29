@@ -455,12 +455,6 @@ if(BUILD_TESTING)
       set_tests_properties(state-broken-${part} PROPERTIES SKIP_RETURN_CODE 77)
     endif()
   endforeach()
-  # A check is missing in each: "Survives broken values" of its document. Remove a part here with its correction.
-  foreach(part IN ITEMS am1808_mcasp ev3_uart_sensor)
-    if(TEST state-broken-${part})
-      set_tests_properties(state-broken-${part} PROPERTIES WILL_FAIL TRUE)
-    endif()
-  endforeach()
   if(NOT WIN32)
     # The board's core, with and without the code that leaves out ticks
     add_library(test_state_runtime_model MODULE tests/state/runtime.c)

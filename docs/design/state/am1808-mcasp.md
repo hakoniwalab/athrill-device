@@ -315,7 +315,7 @@ Compare after every call, including next deadlines and callback order. Use K.
 | active=0x10000 | pin 16 outside shift at :385,574,618. Bound :955 |
 | cursor=17 | search can return 17 or shift too far on a later call. Bound :952. Buffer caller also guards pin ≥16 |
 | due finite, D=0 | with skip=1 a flush divides by zero. Refused at :965. With skip=0 the edge alone need not cause harm |
-| due=∞, D=0, width=8, bit=1, skip=1, delay=0 | **missing check**. At now ≥ start with edge=0 write PFUNC. Flush divides by zero at :590. Require skip=0 when D=0 |
+| due=∞, D=0, width=8, bit=1, skip=1, delay=0 | at now ≥ start with edge=0 write PFUNC. A flush would divide by zero at :590. Refused at :965 |
 | queue baud=0, end > start+frame, or receiving=0 with due finite | zero divisor or bit index beyond byte at :155,177-178. Refused at :984-987,992-998 |
 | sample=33 or receiving=2^31 | shift by 32 or doubled rate wraps to zero. Bounds :990-992. Zero current baud refused at :997 and UART :168 |
 | count=65 or FIFO fill=2 | refused at :976 and channel :427. Modulo protects arrays but a huge count can stall a load |
@@ -360,11 +360,10 @@ All 84 lines of F were used.
 | 2. saved and put into a new model | equal in all. All 22 moments were met |
 | 3. one member left out | each of the 3352 saved values makes runs differ, the fewest: `warnings`, `pins`, `peers.start` and others: 1 of 37 |
 | conditions on what is saved | always hold |
-| 4. broken values | 160, 65 of them accepted: no harm **with the missing check below added to a copy of the model**. The model as it is divides by zero |
+| 4. broken values | 160, 65 of them accepted: no harm |
 
 Left out one at a time were 6 registers, 2 of the 32 shift words and the first 3 places of a queue. The others of their kind are saved by
-the same loop, and are compared in test 2 after every step. The table of test 4 has the one check that is missing (skipped bits with a divider of 0). Until it is there,
-`state-broken-am1808_mcasp` is expected to fail. The limits of `pins`, `delay`, `cursor`, `skipped`, `divider`, `ready`, the two speeds and `count_kind` could go.
+the same loop, and are compared in test 2 after every step. The limits of `pins`, `delay`, `cursor`, `skipped`, `divider`, `ready`, the two speeds and `count_kind` could go.
 
 ### Was missing in F
 | Lines | Correction |
