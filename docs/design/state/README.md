@@ -110,6 +110,7 @@ saved yet.
 | [Mailbox and firmware](bcm2835-mailbox.md) | `bcm2835_mailbox.c`, `screen_input.c` | many small settings that the firmware remembers |
 | [Power management](bcm2835-pm.md) | `bcm2835_pm.c` | small: a watchdog and registers |
 | [PWM](bcm2835-pwm.md) | `bcm2835_pwm.c` | edges between two clocks, which must not drift |
+| [I2C](bcm2835-i2c.md) | `bcm2835_i2c.c` | a STOP that waits, and the chip under way |
 
 ### Other boards: specifications only, these controllers cannot be saved
 
