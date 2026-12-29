@@ -100,7 +100,7 @@ static int16_t saturate(float32 value)
 	if (value >= 32767.0F) {
 		return 32767;
 	}
-	if (!(value > -32768.0F)) {	/* also what is not a number */
+	if (value <= -32768.0F) {
 		return -32768;
 	}
 	return (int16_t)(value < 0.0F ? value - 0.5F : value + 0.5F);
