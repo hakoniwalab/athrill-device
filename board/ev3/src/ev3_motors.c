@@ -6,6 +6,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#define MOST_PHASE ((int64_t)1 << 62)
+
 /* Bit 0 is IN0, bit 1 is IN1. Both released inputs share one PWM net. */
 static unsigned bridge(const Ev3Motor *motor, std_bool pwm)
 {
@@ -154,7 +156,7 @@ sint32 ev3_motor_schedule(Ev3Motor *motor, uint64 start, uint64 duration, double
 	/* Use the absolute position so crossing the same boundary backwards
 	 * undoes exactly the same transition, even after a sub-degree move. */
 	double phase = floor((angle - motor->origin) * (360.0 / 3.14159265358979323846));
-	if (!isfinite(phase) || fabs(phase) >= 0x1p62 || motor->emitted != motor->transitions) {
+	if (!isfinite(phase) || fabs(phase) >= MOST_PHASE || motor->emitted != motor->transitions) {
 		return -1;
 	}
 	motor->destination = (int64_t)phase;
@@ -184,4 +186,32 @@ sint32 ev3_motor_emit(Ev3Motor *motor, uint64 now)
 		}
 	}
 	return 0;
+}
+
+void ev3_motor_fields(Ev3Motor *motor, uint64 deadline, uint64 duration, const AthrillStateIo *io)
+{
+	for (unsigned i = 0; i < 2; i++) {
+		if (ATHRILL_STATE_BOOL(io, motor, inputs[i].output)) {
+			ATHRILL_STATE_BOOL(io, motor, inputs[i].high);
+		}
+	}
+	ATHRILL_STATE_BOOL(io, motor, detect);
+	uint64 counted = 0;
+	for (unsigned i = 0; i < 4; i++) {
+		counted += ATHRILL_STATE_U64(io, motor, clocks[i]);
+	}
+	ATHRILL_STATE_F64(io, motor, origin);
+	int64_t phase = ATHRILL_STATE_S64(io, motor, phase);
+	int64_t destination = ATHRILL_STATE_S64(io, motor, destination);
+	ATHRILL_STATE_U64(io, motor, start);
+	uint64 emitted = ATHRILL_STATE_U64(io, motor, emitted);
+	uint64 left = phase < destination ? (uint64)destination - (uint64)phase : (uint64)phase - (uint64)destination;
+	if (emitted > duration || left > duration - emitted || destination >= MOST_PHASE || destination <= -MOST_PHASE) {
+		io->refuse(io->context, "more tacho edges than fit into a step");
+	}
+	if (io->mode == ATHRILL_STATE_LOAD) {
+		motor->since = deadline - duration + counted;
+		motor->duration = duration;
+		motor->transitions = emitted + left;
+	}
 }

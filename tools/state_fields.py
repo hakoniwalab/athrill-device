@@ -27,6 +27,8 @@ DEVICE_HELPERS = {
 DELEGATED = {
     "Uart.uart": "Uart16550", "Uart16550.flow": "UartFlow",
     "Spi.bus": "SpiBus", "Lcd.input": "ScreenInputQueue",
+    "Body.motors": "Ev3Motor", "Body.runtime": "Ev3Runtime",
+    "ParallelStep.sample": "AthrillDeviceEv3Sample",
 }
 
 # These pointers own tables. Other pointers are links, not embedded state.
@@ -154,7 +156,8 @@ def saved_fields(function, functions, visited, called=None, prefix=None):
         if not label:
             continue
         name = json.loads(label["value"])
-        if (explicit or prefix or function == "disk_changes_state") and "expansionLoc" not in label["range"]["begin"]:
+        if "expansionLoc" not in label["range"]["begin"] and (
+                explicit or prefix or function in ("disk_changes_state", "pending_fields", "hako_sensor_link_fields")):
             yield "@" + name
             continue
         if not first(field, "MemberExpr"):
@@ -168,8 +171,9 @@ def saved_fields(function, functions, visited, called=None, prefix=None):
         if obj:
             name = re.sub(r"\[[^]]*\]", "[]", name).replace(" ", "")
             yield (prefix or base_type(obj)) + "." + re.sub(r"(?:\[\])+$", "", name)
-    if explicit or prefix:
-        # Both TLBs call the same helper. Count each call in the version.
+    if explicit or prefix or function == "ev3_sample_fields":
+        # Count each call in the version. The EV3 saves samples both in
+        # its history and in steps already made.
         visited.remove(function)
 
 
@@ -194,17 +198,32 @@ def instance_type(function, types):
     return None
 
 
-def schemas(tree, filename, clang, flags):
+def schemas(tree, source, clang, flags):
+    filename = source.name
     types = records(tree)
     functions = {n["name"]: n for n in tree["inner"] if n.get("kind") == "FunctionDecl"
                  and any(c.get("kind") == "CompoundStmt" for c in n.get("inner", []))}
     # The model calls these helpers in other translation units. The opaque
     # records and the macros that describe them live with their definitions.
+    helpers = DEVICE_HELPERS
+    directory = ROOT / "src"
+    if filename == "ev3_body.c":
+        directory = source.parent
+        link = ROOT / "board/robot-runtime/src/hako_sensor_device_link_robot_runtime.c"
+        helpers = {
+            "ev3_motor_fields": ("ev3_motors.c", ()),
+            "ev3_runtime_fields": ("ev3_runtime.c", ()),
+            "ev3_sample_fields": ("ev3_runtime.c", ()),
+            "hako_sensor_link_fields": (link, ("RobotLink",)),
+        }
     calls = {reference(n) for n in walk(tree) if n.get("kind") == "CallExpr"}
-    while calls & DEVICE_HELPERS.keys() - functions.keys():
-        name = min(calls & DEVICE_HELPERS.keys() - functions.keys())
-        path, names = DEVICE_HELPERS[name]
-        helper = syntax_tree(clang, ROOT / "src" / path, flags, {})
+    trees = {}
+    while calls & helpers.keys() - functions.keys():
+        name = min(calls & helpers.keys() - functions.keys())
+        path, names = helpers[name]
+        if path not in trees:
+            trees[path] = syntax_tree(clang, directory / path, flags, {})
+        helper = trees[path]
         definitions = records(helper)
         types.update({record: definitions[record] for record in names})
         functions[name] = next(n for n in helper["inner"] if n.get("name") == name
@@ -397,8 +416,13 @@ def check(sources, spec, clang, flags, roots, variant="passive"):
             check_version(kind, version, saved)
         sources = []
     for source in sources:
-        tree = syntax_tree(clang, source, flags, {})
-        for kind, version, fields, create, types, functions in schemas(tree, source.name, clang, flags):
+        source_flags = flags
+        if source.name == "ev3_body.c":
+            source_flags = flags + ["-DHAKO_ROBOT_RUNTIME_LINK"]
+            for directory in ("src/models", "board/robot-runtime/src", "tests/ev3"):
+                source_flags.extend(["-I", str(ROOT / directory)])
+        tree = syntax_tree(clang, source, source_flags, {})
+        for kind, version, fields, create, types, functions in schemas(tree, source, clang, source_flags):
             prefix = None
             if source.name == "hako_sensor_device_model.c":
                 prefix = "HakoSensorModel"
@@ -407,6 +431,9 @@ def check(sources, spec, clang, flags, roots, variant="passive"):
                                   and first(n, "CompoundStmt")})
             saved = list(saved_fields(fields, functions, set(), prefix=prefix)) if fields else []
             roots = {name.split(".", 1)[0] for name in saved if not name.startswith("@")}
+            if source.name == "ev3_body.c":
+                roots.update(("WorldStep", "ParallelStep", "Ev3Motor", "Ev3Runtime",
+                              "AthrillDeviceEv3Sample", "RobotLink"))
             if create:
                 root = instance_type(functions[create], types)
                 if root:
@@ -444,7 +471,7 @@ def main():
         parser.error("--root needs source files")
     sources = args.sources or sorted(
         path for folder in ("src", "board", "tests") for path in (ROOT / folder).rglob("*.c")
-        if "AthrillDeviceStateOps" in path.read_text(encoding="utf-8"))
+        if path.parent.name != "state" and "AthrillDeviceStateOps" in path.read_text(encoding="utf-8"))
     try:
         flags = ["-I" + path for path in args.I] + ["-D" + name for name in args.D]
         errors = check(sources, args.spec, clang, flags if roots else device_flags() + flags, roots)
