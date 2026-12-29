@@ -870,8 +870,8 @@ static void conditions(const PartX *saved, const void *context, uint64 T)
 	PART_CHECK(!(flags & ~0xffU), "flags");
 	PART_CHECK(V("reg[23]") == 0x44d22100, "REVID");
 	/* B3 clears INT without another interrupt check. */
-	PART_CHECK(!(flags & en) || (flags & 1U) || f->cleared, "C03");
-	PART_CHECK(running == ((ctl2 & RUN) != 0) && step == f->p.clock, "C04");
+	PART_CHECK(!(flags & en) || (flags & 1U) || f->cleared, "flags");
+	PART_CHECK(running == ((ctl2 & RUN) != 0) && step == f->p.clock, "time");
 	PART_CHECK(!V("wrap") || ((ctl2 & APWM) && (!running || first == next)), "wrap");
 	if (running) {
 		uint64 length = (ctl2 & APWM) && (V("wrap") || V("reg[0]") <= V("reg[2]")) ?
@@ -1186,8 +1186,9 @@ static const PartMoment moments[] = {
 	{"S14", s14},
 };
 
+#define ISSUE "hakoniwalab/athrill-device#289"
 static const PartKnown known[] = {
-	{"B1", "not opened yet"}, {"B2", "not opened yet"}, {"B3", "not opened yet"}
+	{"B1", ISSUE}, {"B2", ISSUE}, {"B3", ISSUE}
 };
 
 #define WHEN(name, condition) static std_bool name(const void *context) { const F *f = context; return (condition); }
@@ -1226,8 +1227,8 @@ static const PartBad bad[] = {
 	{"flags", "reg[11]", 0x1000000, always},
 	{"en", "reg[11]", 1, always},
 	{"REVID", "reg[23]", 0, always},
-	{"C03", "reg[11]", 0x400040, quiet},
-	{"C04", "reg[10]", 0, running},
+	{"flags", "reg[11]", 0x400040, quiet},
+	{"time", "reg[10]", 0, running},
 	{"worked out", "reg[0]", 0, nonzero},
 };
 

@@ -25,6 +25,9 @@ def main():
         document = docs / (name + ".md")
         blocks = re.findall(r"```text\n(.*?)```", document.read_text(encoding="utf-8"), re.S)
         written = set(re.findall(r"^([A-Z]\d\d)  ", "\n".join(blocks), re.M))
+        # Formulas that several tests use are in headers.
+        for header in re.findall(r'#include "(\w+_formula\.h)"', text):
+            text += (tests / header).read_text(encoding="utf-8")
         used = set(re.findall(r"\bL\((\w\d\d)\)", text))
         for what, difference in (
                 (f"in {document.name}, not in {test.name}", written - listed),
