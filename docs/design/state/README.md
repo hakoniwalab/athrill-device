@@ -27,6 +27,7 @@ next X, outputs = F(X, P, T)
 | [MMC/SD host](am1808-mmc.md) | `am1808_mmc.c` | two paths with their own time, a FIFO and settings taken at the start |
 | [eHRPWM](am1808-ehrpwm.md) | `am1808_ehrpwm.c`, `am1808_pwm.c` | an output whose past is still asked for |
 | [eCAP](am1808-ecap.md) | `am1808_ecap.c`, `am1808_pwm.c` | the same, with one channel |
+| [ST7586S](st7586s.md) | `st7586s.c`, `screen_input.c` | a display with a viewer, whose session ends with a restore |
 
 ## Four levels
 

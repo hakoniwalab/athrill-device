@@ -505,13 +505,13 @@ use it (O7).
 
 ## 6. Decisions
 
-A line changes only together with F. No issue is opened yet.
+A line changes only together with F. N6 is hakoniwalab/athrill-device#286. The others have no issue yet.
 
 | | Considered | Decided, and why |
 |---|---|---|
 | N1 to N3, N5 | as the code, or as the manual and the board rules | as the sources, which are clear |
 | N4 | DMA ends with the block, or with its bytes | with its bytes. Otherwise the last ones stay in the FIFO |
-| N6 | trust the program, or look again | look again. A program must not reach past the FIFO |
+| N6 | trust the program, or look again | look again. A program must not reach past the FIFO. hakoniwalab/athrill-device#286 |
 | O1 to O10 | a guess, or as the code | as the code, until a chip tells |
 | L1 to L5 | see each | left out on purpose |
 
@@ -532,4 +532,4 @@ None of the other points adds a value.
 ### Checked by running
 
 `tests/state/am1808_mmc.c` applied all 89 lines of F, 26 moments, 55 saved values: every line was used, every moment was met, and each value made a difference
-when left out. With broken values the restore took 1,726 of 2,000 states, and none did harm. The test does not use the FIFO in the wrong direction during a burst: that is N6, which harms an unbroken model too.
+when left out. With broken values the restore took 1,726 of 2,000 states, and none did harm. The test does not use the FIFO in the wrong direction during a burst: that is N6 (#286), which harms an unbroken model too.
