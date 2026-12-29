@@ -295,3 +295,14 @@ what the code does.
 | | What | Source |
 |---|---|---|
 | N4 | No transfer takes time. It is an exception to `spec/models/sdmmc.yaml`, where completion follows the bus clock | the comment in line 10 of the code |
+
+## 7. Decisions
+
+What was considered where F could have been written in another way. A line changes only together with F.
+
+| | Considered | Decided, and why | Issue |
+|---|---|---|---|
+| N2 | F as the code, or as ADV-SDMMC-B001 | as ADV-SDMMC-B001, our own requirement. What the program sees instead is open | not opened |
+| N1*, N5* | F as the specification is remembered, or as the code | as the code, until the specification has been read | not opened |
+| N3, N6 | an empty slot without an image, and a card that is told of an aborted transfer, or as the code | as the code, for now. No source at hand says it | not opened |
+| N4 | transfers with the time of the bus, or at once | at once. Drivers wait for the end of a transfer and not for a time, and it is faster | none |

@@ -210,3 +210,14 @@ against it. Until then F has what the code does. Nothing was changed in the code
 | N5* | The SD status always tells a 4-bit bus (`:228-231`), and ACMD6 is not kept | it tells the width in use | the status only |
 | N6 | If the host cannot write the image, a line is printed and the program goes on (`:342-344`) | nothing is said | lost data without an error |
 | N7 | After a register was read to its end, `read` goes on in the image at the old `offset` (`:318-333`), as D02 says | nothing more to send | On the AM1808, whose controller calls the card directly in pieces of 32 or 64 bytes (`am1808_mmc.c:224-267`): a block length above that of the register returns bytes of the image. Not through `protocol_sd.c`, which allows one read for each command. **It also makes X larger:** without it, `offset` would matter only during a transfer |
+
+## 7. Decisions
+
+What was considered where F could have been written in another way. A line changes only together with F.
+
+| | Considered | Decided, and why | Issue |
+|---|---|---|---|
+| N1* to N5* | F as cards are known to behave, or as the code | as the code, until the specification has been read. Memory is not a source | not opened |
+| N6 | the program sees an error if the host cannot write, or not | not, for now. No source says what the card should answer | not opened |
+| N7 | `offset` in X only during a transfer, or always | always. The code uses the old value, and a restored machine has to go on as the saved one. Without N7 it can become smaller | not opened |
+| 4 | what `base` is: the image that the run writes into, or one that does not change | one that does not change, if a snapshot is used. Else there is no difference to save. The code cannot do it yet | 271 |

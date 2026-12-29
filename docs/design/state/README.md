@@ -43,6 +43,7 @@ next X, outputs = F(X, P, T)
    **X**, **P**, **worked out** (not saved), **missing in F** (F was corrected; it says where),
    or **not in the specification**.
 5. The findings, in the three lists below.
+6. Decisions: what was considered, what was decided and why, and the issue that follows it.
 
 **F says what is right, not what the code does.** It comes from the manual and from this project's documents. Where the code
 differs, F is not bent:
@@ -52,6 +53,10 @@ differs, F is not bent:
 | Existing bugs | a source says clearly something else than the code | the code is corrected. Its test fails until then |
 | Open | the source is missing, not clear, or against what chips are known to do | F has what the code does, marked. A better source or a chip decides |
 | Simplifications | less than the real part, on purpose | they are part of the specification. What nobody has ever written down is confirmed or becomes a bug |
+
+Every existing bug and every open point has an issue, and the specification names it. The issue is where the work is followed. The
+reason for F stays here, also after the issue is closed. A decision looks at what runs: a system that boots, or a chip,
+counts more than one sentence of a manual. Bugs are corrected on their own, not together with saving and restoring.
 
 Behaviour that is only in the code belongs into one of the three. A state is saved as the code has it, bugs included: a restored
 machine has to go on as the one that was saved.
