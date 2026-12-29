@@ -711,7 +711,7 @@ static void run_events(const Run *run, Machines *m)
 			save(m->restored, &m->x2);
 			compare_x("unbroken and restored", &m->x, &m->x2);
 		}
-		std_bool now = run->script != NULL || part_random(&random, 5) == 0;
+		std_bool now = run->script != NULL ? !run->script->apart : part_random(&random, 5) == 0;
 		for (size_t k = 0; k < part->moment_count; k++) {
 			if (part->moments[k].at(m->f, &event, clock)) {
 				now = TRUE;
@@ -731,6 +731,9 @@ static void run_events(const Run *run, Machines *m)
 				}
 			}
 			m->restored = restore(m->restored, config, &m->x2, run->omit);
+			if (part->restored != NULL) {
+				part->restored(m->f, m->unbroken);
+			}
 		}
 	}
 }
@@ -1111,7 +1114,7 @@ int part_check_main(const PartCheck *check, int argc, char **argv)
 	if (argc > 3 && strcmp(argv[1], "--broken") == 0) {
 		return go_on_all_broken(argc, argv);
 	}
-	const unsigned all = (1U << part->known_count) - 1U;
+	const unsigned all = ((1U << part->known_count) - 1U) | PART_COMPARED;
 
 	counting = TRUE;
 	/* F says what the specification expects */
