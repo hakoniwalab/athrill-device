@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MIT */
+/* The steps run as the model behaves today: the differences are in issue #322. */
 #include "models.h"
 #include "state_check.h"
 #include "test_check.h"
