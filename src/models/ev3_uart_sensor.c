@@ -155,8 +155,12 @@ static void announce_mode(Sensor *sensor)
 	}
 }
 
+/* A restored state can have a NaN as the origin of the angle: it reads as 0. */
 static int rounded(double value)
 {
+	if (isnan(value)) {
+		return 0;
+	}
 	if (value <= -32768) {
 		return -32768;
 	}
