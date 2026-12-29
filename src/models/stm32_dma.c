@@ -276,6 +276,27 @@ static void stream_notify(void *context, AthrillChannelNotification notification
 	}
 }
 
+static std_bool stream_allocate(DmaType *d, uint32 s, AthrillChannelConfig *config)
+{
+	config->capacity = 1U;
+	config->threshold = 1U;
+	config->burst = 1U;
+	config->selection.kind = ATHRILL_CHANNEL_SELECT_REQUEST;
+	config->count_kind = ATHRILL_CHANNEL_COUNT_FIXED;
+	config->notifications = ATHRILL_CHANNEL_NOTIFY_COMPLETE;
+	config->notify = stream_notify;
+	config->notify_context = &d->endpoint[s];
+	d->endpoint[s].controller = d;
+	d->endpoint[s].stream = s;
+	if (athrill_channel_create(config, &d->channel[s]) != 0 ||
+	    athrill_dma_protocol_create(d->channel[s], &endpoint_ops,
+		&d->endpoint[s], &d->protocol[s]) != 0) {
+		stream_destroy(d, s);
+		return FALSE;
+	}
+	return TRUE;
+}
+
 static std_bool stream_create(DmaType *d, uint32 s)
 {
 	uint32 *st = d->stream[s];
@@ -289,25 +310,15 @@ static std_bool stream_create(DmaType *d, uint32 s)
 	    st[SxNDTR] == 0U) {
 		return FALSE;
 	}
-	config.capacity = 1U;
-	config.threshold = 1U;
-	config.burst = 1U;
-	config.selection.kind = ATHRILL_CHANNEL_SELECT_REQUEST;
 	config.selection.value = (st[SxCR] >> CR_CHSEL_SHIFT) & 7U;
-	config.count_kind = ATHRILL_CHANNEL_COUNT_FIXED;
 	config.count = st[SxNDTR];
 	config.circular = (st[SxCR] & CR_CIRC) != 0U;
 	config.directions = (((st[SxCR] >> CR_DIR_SHIFT) & 3U) == DIR_M2P) ?
 		ATHRILL_CHANNEL_ALLOW_TO_CHILD : ATHRILL_CHANNEL_ALLOW_TO_OWNER;
-	config.notifications = ATHRILL_CHANNEL_NOTIFY_COMPLETE;
-	config.notify = stream_notify;
-	config.notify_context = &d->endpoint[s];
-	d->endpoint[s].controller = d;
-	d->endpoint[s].stream = s;
-	if (athrill_channel_create(&config, &d->channel[s]) != 0 ||
-	    athrill_dma_protocol_create(d->channel[s], &endpoint_ops,
-		&d->endpoint[s], &d->protocol[s]) != 0 ||
-	    athrill_dma_start(d->protocol[s], st[SxM0AR],
+	if (!stream_allocate(d, s, &config)) {
+		return FALSE;
+	}
+	if (athrill_dma_start(d->protocol[s], st[SxM0AR],
 		(st[SxCR] & CR_MINC) != 0U, clock_now(d)) != 0) {
 		stream_destroy(d, s);
 		return FALSE;
@@ -603,9 +614,84 @@ static sint32 dma_reset(void *instance)
 	return 0;
 }
 
+static void stream_state(DmaType *d, uint32 s, const AthrillStateIo *io)
+{
+	AthrillDmaState state = {0};
+	if (io->mode == ATHRILL_STATE_ASK || io->mode == ATHRILL_STATE_SAVE) {
+		athrill_dma_get_state(d->protocol[s], &state);
+	}
+	uint32 count = ATHRILL_STATE_U32(io, d, ndtr_start[s], UINT32_MAX);
+	uint8 peripheral = ATHRILL_STATE_U8(io, &state, peripheral_width, 4U);
+	uint8 memory = ATHRILL_STATE_U8(io, &state, memory_width, 4U);
+	ATHRILL_STATE_U32(io, &state, selection, UINT32_MAX);
+	uint32 directions = ATHRILL_STATE_U32(io, &state, directions, ATHRILL_CHANNEL_ALLOW_TO_OWNER);
+	ATHRILL_STATE_BOOL(io, &state, circular);
+	ATHRILL_STATE_BOOL(io, &state, memory_increment);
+	if (peripheral != memory) {
+		if (ATHRILL_STATE_U8(io, &state, packed_bytes, 3U)) {
+			ATHRILL_STATE_U32(io, &state, packed, UINT32_MAX);
+		}
+	}
+	if (!count || !peripheral || peripheral == 3U || !memory || memory == 3U || !directions) {
+		io->refuse(io->context, "invalid DMA channel configuration");
+		return;
+	}
+	if (io->mode == ATHRILL_STATE_LOAD) {
+		AthrillChannelConfig config = {0};
+		config.peripheral_width = peripheral;
+		config.memory_width = memory;
+		config.selection.value = state.selection;
+		config.count = count;
+		config.circular = state.circular;
+		config.directions = directions;
+		if (!stream_allocate(d, s, &config)) {
+			io->refuse(io->context, "cannot allocate DMA stream");
+			return;
+		}
+		athrill_dma_restore(d->protocol[s], &state);
+	}
+}
+
+static void dma_fields(void *instance, const AthrillStateIo *io)
+{
+	DmaType *d = instance;
+	for (uint32 i = 0; i < 2U; i++) {
+		ATHRILL_STATE_U32(io, d, isr[i], UINT32_MAX);
+	}
+	for (uint32 s = 0; s < STREAMS; s++) {
+		uint32 cr = ATHRILL_STATE_U32(io, d, stream[s][SxCR], UINT32_MAX);
+		for (uint32 r = SxNDTR; r <= SxFCR; r++) {
+			ATHRILL_STATE_U32(io, d, stream[s][r], UINT32_MAX);
+		}
+		ATHRILL_STATE_U32(io, d, requested[s], UINT32_MAX);
+		if (io->mode == ATHRILL_STATE_LOAD) {
+			stream_destroy(d, s);
+		}
+		if (cr & CR_EN) {
+			stream_state(d, s, io);
+		}
+	}
+}
+
+static void dma_loaded(void *instance)
+{
+	DmaType *d = instance;
+	for (uint32 s = 0; s < STREAMS; s++) {
+		if (d->protocol[s] != NULL) {
+			uint32 remaining = d->stream[s][SxNDTR];
+			d->transferred[s] = remaining ? d->ndtr_start[s] - remaining : 0U;
+			athrill_dma_loaded(d->protocol[s], d->stream[s][SxM0AR], remaining);
+		}
+	}
+}
+
+static const AthrillDeviceStateOps dma_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "st,stm32-dma-v1", 1, NULL, dma_fields, dma_loaded, NULL
+};
+
 const AthrillDeviceModelOps athrill_device_stm32_dma_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "stm32-dma", "1", dma_validate,
 	dma_create, dma_destroy, &dma_mmio, NULL, NULL, NULL,
-	dma_connect, dma_reset, NULL
+	dma_connect, dma_reset, NULL, NULL, NULL, &dma_state
 };

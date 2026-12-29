@@ -791,6 +791,49 @@ gpio_keys.c GpioKeys.event_count set up from the board and DEVICE_CONFIG_BUTTON_
 pwm_beeper.c Beeper.restore_speaker set up from DEVICE_CONFIG_BUZZER_SPEAKER on restore
 pwm_beeper.c Beeper.restore_record set up from DEVICE_CONFIG_BUZZER_FILE on restore
 pwm_beeper.c Beeper.restore_wav set up from DEVICE_CONFIG_BUZZER_WAV on restore
+stm32_dma.c DmaType.base set up from reg
+stm32_dma.c DmaType.target_ops link made at start
+stm32_dma.c DmaType.target link made at start
+stm32_dma.c DmaType.irq[].value link made by connect
+stm32_dma.c DmaType.transferred derived by loaded from ndtr_start and NDTR, zero after a circular reload
+stm32_dma.c DmaType.channel allocated on load for each enabled stream
+stm32_dma.c DmaType.protocol allocated on load for each enabled stream
+stm32_dma.c DmaType.endpoint[].controller link to the owning controller
+stm32_dma.c DmaType.endpoint[].stream set up from the stream index
+stm32_dma.c DmaType.servicing clear between service calls
+stm32_dma.c DmaType.bus_error cleared before each move
+# The DMA helpers are opaque to the model checker. AthrillDmaState carries
+# the opening widths, selection, directions, circular mode, increment and packing.
+# AthrillDmaProtocol.channel, ops, context are linked by stream allocation.
+# AthrillDmaProtocol.started and AthrillChannel.open follow EN.
+# AthrillDmaProtocol.initial_address comes from M0AR.
+# AthrillDmaProtocol.memory_address follows M0AR, the increment, widths,
+# completed items in this cycle and packed bytes.
+# AthrillDmaProtocol.cycles and AthrillChannel.cycles start equal at zero.
+# AthrillChannel.config.count comes from ndtr_start and remaining from NDTR.
+# AthrillChannel.config.capacity, threshold and burst are one.
+# AthrillChannel.config.selection.kind is REQUEST and count_kind is FIXED.
+# AthrillChannel.config.notifications is COMPLETE. notify and notify_context
+# are linked at allocation. protocol_ops and protocol_context are NULL.
+# AthrillChannel.fifo[].items are allocated empty. head, fill, ready,
+# overflow and underflow are zero between moves.
+# AthrillChannel.completed and completion_time have no reader here.
+# AthrillChannel.half_reported follows remaining and count.
+stm32_dmamux.c Stm32Dmamux.base set up from reg
+stm32_dmamux.c Stm32Dmamux.irq.value link made by connect
+stm32_dmamux.c Stm32Dmamux.id set up from the node
+stm32_dmamux.c Stm32Dmamux.resources link made by connect
+stm32_dmamux.c Stm32Dmamux.context link made by connect
+stm32_dmamux.c Stm32Dmamux.channels set up from dma-channels
+stm32_dmamux.c Stm32Dmamux.id_offset set up from the bindings
+stm32_dmamux.c Stm32Dmamux.id_shift set up from the bindings
+stm32_dmamux.c Stm32Dmamux.id_mask set up from the bindings
+stm32_dmamux.c Stm32Dmamux.passed derived by loaded from the selected request levels
+stm32_dmamux.c Stm32Dmamux.masters[].ops link looked up on demand
+stm32_dmamux.c Stm32Dmamux.masters[].instance link looked up on demand
+stm32_dmamux.c Stm32Dmamux.masters[].count cached dma-requests from the device tree
+stm32_dmamux.c Stm32Dmamux.master_count cached number of masters found
+stm32_dmamux.c Stm32Dmamux.masters_complete cached coverage of the channels
 # The sensor device shares the same base fields in all builds.
 hako_sensor_device_model.c HakoSensorModel.next link in the list of devices
 hako_sensor_device_model.c HakoSensorModel.target_ops link made by create

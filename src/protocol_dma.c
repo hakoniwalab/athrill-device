@@ -321,3 +321,44 @@ uint64 athrill_dma_completion_time(const AthrillDmaProtocol *protocol)
 	athrill_channel_status(protocol->channel, &status);
 	return status.completion_time;
 }
+
+void athrill_dma_get_state(const AthrillDmaProtocol *protocol, AthrillDmaState *state)
+{
+	const AthrillChannelConfig *config = athrill_channel_config(protocol->channel);
+	state->peripheral_width = config->peripheral_width;
+	state->memory_width = config->memory_width;
+	state->selection = config->selection.value;
+	state->directions = config->directions;
+	state->circular = config->circular;
+	state->memory_increment = protocol->memory_increment;
+	state->packed_bytes = protocol->packed_bytes;
+	state->packed = (uint32)protocol->packed;
+}
+
+void athrill_dma_restore(AthrillDmaProtocol *protocol, const AthrillDmaState *state)
+{
+	protocol->memory_increment = state->memory_increment;
+	protocol->packed_bytes = state->packed_bytes;
+	protocol->packed = state->packed;
+}
+
+void athrill_dma_loaded(AthrillDmaProtocol *protocol, uint32 initial_address, uint32 remaining)
+{
+	const AthrillChannelConfig *config = athrill_channel_config(protocol->channel);
+	protocol->started = TRUE;
+	protocol->initial_address = initial_address;
+	protocol->memory_address = initial_address;
+	athrill_channel_restore_dma(protocol->channel, remaining);
+	if (!protocol->memory_increment) {
+		return;
+	}
+
+	/* A read is ahead by the bytes still packed. A write advances by whole words. */
+	uint64 bytes = (config->count - remaining) * config->peripheral_width;
+	if (config->directions == ATHRILL_CHANNEL_ALLOW_TO_CHILD) {
+		bytes += protocol->packed_bytes;
+	} else {
+		bytes -= bytes % config->memory_width;
+	}
+	protocol->memory_address += bytes;
+}

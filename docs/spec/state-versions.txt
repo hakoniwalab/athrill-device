@@ -42,6 +42,11 @@ ti,am1808-ehrpwm 1 Am1808Pwm.gate Am1808Pwm.selected Am1808Pwm.level Am1808Pwm.b
 ti,am1808-ecap 1 Am1808Pwm.gate Am1808Pwm.selected Am1808Pwm.level Am1808Pwm.before Am1808Pwm.running Am1808Pwm.next Am1808Pwm.step Am1808Pwm.due Am1808Pwm.ticks Am1808Pwm.reset_time PwmWave.start PwmWave.first PwmWave.step PwmWave.period PwmWave.phase PwmWave.count PwmWave.edges[].phase PwmWave.edges[].action PwmWave.level PwmWave.selected PwmWave.running PwmWave.inverted Am1808Pwm.history_count Ecap.reg Ecap.warned Ecap.wrap
 pwm-beeper 1 Beeper.enabled Beeper.running Beeper.warned Beeper.since Beeper.period Beeper.high
 gpio-keys 1 GpioKeys.next Button.viewer Button.scripted
+st,stm32-dma-v1 1 DmaType.isr DmaType.stream DmaType.stream DmaType.requested DmaType.ndtr_start
+	AthrillDmaState.peripheral_width AthrillDmaState.memory_width AthrillDmaState.selection
+	AthrillDmaState.directions AthrillDmaState.circular AthrillDmaState.memory_increment
+	AthrillDmaState.packed_bytes AthrillDmaState.packed
+st,stm32-dmamux 1 Stm32Dmamux.regs Stm32Dmamux.requested
 hakoniwa,sensor-device 1
 	HakoSensorModel.sample.acceleration HakoSensorModel.sample.angular_velocity HakoSensorModel.sample.magnetic_field
 	HakoSensorModel.sample.pressure_hpa HakoSensorModel.sample.temperature_c HakoSensorModel.has_gps

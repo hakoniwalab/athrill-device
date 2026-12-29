@@ -174,15 +174,20 @@ static void pass_on(Stm32Dmamux *dmamux, uint32 c, std_bool asserted)
 	}
 }
 
+static std_bool selected_level(const Stm32Dmamux *dmamux, uint32 c)
+{
+	uint32 id = (dmamux->regs[dmamux->id_offset[c] / 4U] >> dmamux->id_shift) &
+		dmamux->id_mask;
+	return dmamux->requested[id];
+}
+
 /* Each channel passes on the level of the request its CxCR selects. */
 static void route(Stm32Dmamux *dmamux)
 {
 	uint32 c;
 
 	for (c = 0U; c < dmamux->channels; c++) {
-		uint32 id = (dmamux->regs[dmamux->id_offset[c] / 4U] >> dmamux->id_shift) &
-			dmamux->id_mask;
-		std_bool level = dmamux->requested[id];
+		std_bool level = selected_level(dmamux, c);
 
 		if (level != dmamux->passed[c]) {
 			dmamux->passed[c] = level;
@@ -275,9 +280,35 @@ static sint32 dmamux_reset(void *instance)
 	return 0;
 }
 
+static void dmamux_fields(void *instance, const AthrillStateIo *io)
+{
+	Stm32Dmamux *dmamux = instance;
+	for (uint32 i = 0; i < DMAMUX_SIZE / 4U; i++) {
+		if (i != DMAMUX_CFR / 4U) {
+			ATHRILL_STATE_U32(io, dmamux, regs[i], UINT32_MAX);
+		}
+	}
+	for (uint32 id = 0; id < DMAMUX_REQUESTS; id++) {
+		ATHRILL_STATE_BOOL(io, dmamux, requested[id]);
+	}
+}
+
+static void dmamux_loaded(void *instance)
+{
+	Stm32Dmamux *dmamux = instance;
+	for (uint32 c = 0; c < dmamux->channels; c++) {
+		dmamux->passed[c] = selected_level(dmamux, c);
+	}
+}
+
+static const AthrillDeviceStateOps dmamux_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "st,stm32-dmamux", 1, NULL,
+	dmamux_fields, dmamux_loaded, NULL
+};
+
 const AthrillDeviceModelOps athrill_device_stm32_dmamux_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "stm32-dmamux", "1", dmamux_validate,
 	dmamux_create, dmamux_destroy, &dmamux_mmio, NULL, NULL, NULL,
-	dmamux_connect, dmamux_reset, NULL
+	dmamux_connect, dmamux_reset, NULL, NULL, NULL, &dmamux_state
 };

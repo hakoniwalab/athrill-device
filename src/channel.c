@@ -3,7 +3,7 @@
  * Copyright 2026 Hakoniwa Laboratory
  * SPDX-License-Identifier: MIT
  */
-#include "athrill_channel.h"
+#include "athrill_protocol_dma.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -443,4 +443,11 @@ void athrill_channel_loaded(AthrillChannel *channel)
 		ChannelFifo *fifo = &channel->fifo[d];
 		fifo->ready = fifo->fill >= channel->config.threshold;
 	}
+}
+
+void athrill_channel_restore_dma(AthrillChannel *channel, uint64 remaining)
+{
+	channel->open = TRUE;
+	channel->remaining = remaining;
+	channel->half_reported = remaining <= channel->config.count / 2U;
 }
