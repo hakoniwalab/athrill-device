@@ -22,6 +22,7 @@ next X, outputs = F(X, P, T)
 | [SD host of the BCM2711](bcm2711-emmc2.md) | `bcm2711_emmc2.c`, `protocol_sd.c` | transfers that wait halfway; no time |
 | [Timer64P of the AM1808](am1808-timer.md) | `am1808_timer.c` | time that is counted by division, and a watchdog |
 | [ADS7957](ads7957.md) | `ads7957.c` | an SPI device whose commands act one or two frames later |
+| [EV3 robot side](ev3-body.md) | `ev3_body.c`, `ev3_motors.c`, `ev3_runtime.c` | a part with a world of its own, which may be steps ahead of the board |
 
 ## Four levels
 
