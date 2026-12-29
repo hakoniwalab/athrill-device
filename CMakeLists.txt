@@ -440,6 +440,10 @@ if(BUILD_TESTING)
   set(state_model_stm32_syscfg)
   set(state_model_stm32_adc battery_source) # and this one its model
   set(state_model_stm32_i2c stm32_i2c ../protocol_i2c)
+  set(state_model_stm32_spi stm32_spi stm32_spi_bindings spi_bus)
+  set(state_model_stm32h7_spi stm32h7_spi stm32_spi_bindings spi_bus)
+  set(state_link_stm32h7_spi athrill_device)
+  set(state_link_stm32_spi athrill_device) # both for the bindings, which need no sanitizer
   if(NOT WIN32)
     include(CheckCSourceCompiles)
     set(state_sanitizers -fsanitize=address,undefined -fno-sanitize-recover=all)
@@ -450,7 +454,7 @@ if(BUILD_TESTING)
   foreach(part IN ITEMS uart_16550 sd_card am1808_timer ads7957 am1808_edma am1808_mmc am1808_ehrpwm am1808_ecap aintc
       channel st7586s spi_bus am1808_spi am1808_pruss
       am1808_gpio gpio_keys am1808_control register_block pwm_beeper am1808_mcasp ev3_ports ev3_uart_sensor
-      stm32_iwdg stm32_gpio stm32_exti stm32_syscfg stm32_adc stm32_i2c)
+      stm32_iwdg stm32_gpio stm32_exti stm32_syscfg stm32_adc stm32_i2c stm32_spi stm32h7_spi)
     add_executable(test_state_${part} tests/state/${part}.c tests/state/part_check.c)
     target_compile_definitions(test_state_${part} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
     target_include_directories(test_state_${part} PRIVATE tests tests/state src/models src/net)
@@ -461,10 +465,11 @@ if(BUILD_TESTING)
       add_executable(test_state_${part}_broken tests/state/${part}.c tests/state/part_check.c ${sources}
         src/protocol_spi.c src/protocol_uart.c src/channel.c)
       target_compile_definitions(test_state_${part}_broken PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
-      target_include_directories(test_state_${part}_broken PRIVATE include src src/models src/net tests tests/state)
+      target_include_directories(test_state_${part}_broken PRIVATE include src src/models src/net tests tests/state
+        targets/stm32/config)
       target_compile_options(test_state_${part}_broken PRIVATE -O1 ${state_sanitizers})
       target_link_options(test_state_${part}_broken PRIVATE ${state_sanitizers})
-      target_link_libraries(test_state_${part}_broken PRIVATE ${ATHRILL_DEVICE_LIBM})
+      target_link_libraries(test_state_${part}_broken PRIVATE ${state_link_${part}} ${ATHRILL_DEVICE_LIBM})
       add_test(NAME state-broken-${part} COMMAND "${Python3_EXECUTABLE}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/state/state_checks.py" $<TARGET_FILE:test_state_${part}_broken>)
       set_tests_properties(state-broken-${part} PROPERTIES SKIP_RETURN_CODE 77)
