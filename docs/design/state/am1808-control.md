@@ -408,6 +408,8 @@ Use the machine clock and restored tick plan (`athrill_device.c:4056-4065,4151-4
 
 ## 6. Decisions
 
+The differences and open points are in hakoniwalab/athrill-device#305.
+
 | | Considered | Decided, and why |
 |---|---|---|
 | N1-N3 | apply each NEXT or respect domains and fixed states | use GO and the fixed list. Keep local reset separate |

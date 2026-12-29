@@ -1411,7 +1411,7 @@ static const PartMoment moments[] = {
 	{"S12", s12_at}, {"S13", s13_at}, {"S14", s14_at}, {"S15 break", s15_break}, {"S15 live", s15_live}
 };
 
-static const PartKnown known[] = {{"N1", "not opened yet"}, {"N2", "not opened yet"}, {"N3", "not opened yet"}};
+static const PartKnown known[] = {{"N1", "hakoniwalab/athrill-device#302"}, {"N2", "hakoniwalab/athrill-device#302"}, {"N3", "hakoniwalab/athrill-device#302"}};
 
 
 /* Bad X. The command and output indices are relative to the first saved byte. */

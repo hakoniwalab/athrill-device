@@ -1133,7 +1133,7 @@ static const PartMoment moments[] = {
 	{"S12, wrong", s12_wrong}, {"S12, alone", s12_alone}
 };
 
-#define BUG(n) {#n, "not opened yet"}
+#define BUG(n) {#n, "hakoniwalab/athrill-device#305"}
 static const PartKnown known[] = {
 	BUG(N1), BUG(N2), BUG(N3), BUG(N4), BUG(N5), BUG(N6), BUG(N7), BUG(N8), BUG(N9), BUG(N10), BUG(N11), BUG(N12),
 	BUG(N13), BUG(N14), BUG(N15)

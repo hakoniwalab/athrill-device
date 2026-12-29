@@ -1759,7 +1759,7 @@ static const PartMoment moments[] = {
 	{"S12", s12}, {"S13", s13}, {"S14", s14}
 };
 
-#define BUG(name) {#name, "not opened yet"}
+#define BUG(name) {#name, "hakoniwalab/athrill-device#303"}
 static const PartKnown known[] = {
 	BUG(N1), BUG(N2), BUG(N3), BUG(N4), BUG(N5), BUG(N6), BUG(N7), BUG(N8), BUG(N9), BUG(N10),
 	BUG(N11),	/* Reserved GPIO and configuration bits read back, 24.1.3-8, 24.1.15-20, 24.1.27-32 */

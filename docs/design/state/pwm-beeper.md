@@ -305,6 +305,8 @@ None found against the stated sources.
 
 ## 6. Decisions
 
+The open points are in hakoniwalab/athrill-device#307.
+
 | | Considered | Decided, and why |
 |---|---|---|
 | O1, D1 | steady level or tone | silence, as there is no pulse train |
