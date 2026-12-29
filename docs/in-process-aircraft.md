@@ -156,10 +156,14 @@ the sensor models and the random seed (`simulation.randomSeed`), as for the airc
 
 ### Wind over time
 
+The values are where the air flows **to**: `3 0 0` is air that flows to the north at 3 m/s and pushes the aircraft
+there. A weather report calls the same wind a south wind, by where it comes from, so its north wind of 3 m/s is
+`-3 0 0`, and its west wind `0 3 0`.
+
 `HAKO_AIRCRAFT_WIND` is a comma-separated list of `ms north east down`: whole milliseconds since reset, in increasing
-order, and the velocity of the air in m/s, so `3000 6 0 0` is a wind that pushes to the north. One space separates the
-values. Each wind blows until the next entry, and there is none before the first. It begins with the first sensor
-period that starts at its time or later, 4 ms with the X500.
+order, and the velocity of the air in m/s. One space separates the values. Each wind blows until the next entry, and
+there is none before the first. It begins with the first sensor period that starts at its time or later, 4 ms with the
+X500.
 
 The configuration reader splits at spaces and commas, so pass the list through the environment:
 
@@ -171,12 +175,14 @@ export WIND='3000 6 0 0,5000 0 -3 0.5,8000 0 0 0'
 HAKO_AIRCRAFT_WIND {WIND}
 ```
 
-The airframe needs `components.droneDynamics.enable_disturbance` true. Without it, with an invalid entry, or in a build
-with an aircraft extension, which has the disturbance for itself, the aircraft is not created.
+The airframe needs `components.droneDynamics.enable_disturbance` true. Without it, with an invalid entry, whose number
+the error gives, or in a build with an aircraft extension, which has the disturbance for itself, the aircraft is not
+created.
 
 After a restore from a [snapshot](#snapshots) the wind can go on differently, also from one that was saved without
 wind: change, add or remove any later entries. Those that the aircraft has taken have to stay as they were, or the
-restore is refused. With `--physics` the aircraft is up to one cycle ahead of the machine; the message says until when.
+restore is refused. With `--physics` the aircraft is up to one cycle ahead of the machine; the message says until
+when.
 
 ## Snapshots
 
