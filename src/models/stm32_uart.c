@@ -507,9 +507,8 @@ static std_bool next_input(Uart *u, uint8 *data)
  * change (it may move a character at once, and so come back here). */
 static void update_requests(Uart *u)
 {
-	std_bool tx = u->tx_dma_enabled && enabled(u, CR1_TE) &&
-		((reg(u, USART_CR3) & CR3_DMAT) != 0U) && !u->tdr_full;
 	std_bool rx = u->rxne && ((reg(u, USART_CR3) & CR3_DMAR) != 0U);
+	std_bool tx;
 
 	if (u->resources == NULL || u->resources->dma_request == NULL) {
 		return;
@@ -518,6 +517,9 @@ static void update_requests(Uart *u)
 		u->rx_request = rx;
 		(void)u->resources->dma_request(u->context, "rx", rx);
 	}
+	/* Not before: the DMA may have written TDR within the request above. */
+	tx = u->tx_dma_enabled && enabled(u, CR1_TE) &&
+		((reg(u, USART_CR3) & CR3_DMAT) != 0U) && !u->tdr_full;
 	if (tx != u->tx_request) {
 		u->tx_request = tx;
 		(void)u->resources->dma_request(u->context, "tx", tx);

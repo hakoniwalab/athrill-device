@@ -12,6 +12,8 @@ static uint64 clock_now;
 static uint8 output[64];
 static uint32 count;
 static std_bool cts;
+static const uint8 read_address[] = {1, 9, 16, 0};
+static uint32 feed_at;				/* the byte of the output during which read_address ends, or 0 */
 
 static uint64 now(void *target)
 {
@@ -57,6 +59,9 @@ static sint32 send_byte(void *context, uint8 data)
 	(void)context;
 	TEST_CHECK(count < sizeof(output));
 	output[count++] = data;
+	if (count == feed_at) {
+		return model->uart->receive_byte(chip, read_address[3]);
+	}
 	return 0;
 }
 
@@ -106,7 +111,6 @@ int main(void)
 	AthrillDeviceConnectArgs connect = {.resources = &resources};
 	UartFlow flow = {.set_cts = set_cts, .rts = TRUE, .baud = 115200U};
 	const uint8 speed[] = {1, 0x18, 0xfc, 6, 0, 0, 0xc0, 0xc6, 0x2d, 0};
-	const uint8 address[] = {1, 9, 16, 0};
 
 	TEST_CHECK(model->create(&args, &chip) == 0);
 	((const UartFlowOps *)model->uart)->bind(chip, &flow);
@@ -126,19 +130,28 @@ int main(void)
 	TEST_CHECK(cts && output[6] == HCI_OK);
 	TEST_CHECK(model->uart->receive_byte(chip, 1) < 0);
 	flow.baud = 3000000U;
-	feed(address, sizeof(address));
+	feed(read_address, sizeof(read_address));
 	TEST_CHECK(tick(0) == 39U);
 	tick(39U);
 	shutdown(chip, FALSE);
 	TEST_CHECK(tick(1000U) == ATHRILL_DEVICE_NO_EVENT && count == 8U);
 	power_on();
 	flow.baud = 115200U;
-	feed(address, sizeof(address));
+	feed(read_address, sizeof(read_address));
 	tick(0);
 	for (uint32 i = 0; i < 13U; i++) {
 		tick(1000U);
 	}
 	TEST_CHECK(count == 21U && cts && !memcmp(output + 15, (uint8[]){7, 6, 5, 4, 3, 2}, 6));
+	/* a command ends while a byte of the answer before goes out: both answers are complete */
+	feed(read_address, sizeof(read_address));
+	feed(read_address, 3U);
+	feed_at = 26U;
+	tick(0);
+	for (uint32 i = 0; i < 26U; i++) {
+		tick(1000U);
+	}
+	TEST_CHECK(count == 47U && !memcmp(output + 21, output + 8, 13) && !memcmp(output + 34, output + 8, 13));
 	model->destroy(chip);
 	return 0;
 }
