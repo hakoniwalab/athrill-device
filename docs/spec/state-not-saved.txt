@@ -1050,6 +1050,32 @@ stm32_iwdg.c Iwdg.reg_size set up from reg
 stm32_iwdg.c Iwdg.rate.hz set up from the target at reset
 stm32_iwdg.c Iwdg.lsi_hz set up from clock-frequency or the default
 stm32_iwdg.c Iwdg.can_reset derived at create from DEVICE_CONFIG_IWDG_RESET and the target reset hook
+ist8310.c Ist8310.target_ops link made by create
+ist8310.c Ist8310.target link made by create
+ist8310.c Ist8310.node link made by create
+ist8310.c Ist8310.source.ops link made by connect
+ist8310.c Ist8310.source.instance link made by connect
+ist8310.c Ist8310.mount_rotation.body_to_sensor derived at create from athrill,mount-rotation
+# Ist8310.registers[0] is the fixed WAI value set by reset.
+ms5611.c Ms5611.target_ops link made by create
+ms5611.c Ms5611.target link made by create
+ms5611.c Ms5611.node link made by create
+ms5611.c Ms5611.source.ops link made by connect
+ms5611.c Ms5611.source.instance link made by connect
+ms5611.c Ms5611.prom derived at reset from fixed calibration and CRC
+ms5611.c Ms5611.out derived by loaded from command, adc and prom
+ms5611.c Ms5611.out_len derived by loaded from command
+ms5611.c Ms5611.d1 overwritten before use in each conversion
+ms5611.c Ms5611.noise set to true by reset
+# Ms5611.d2 is overwritten before use when has_d2 is false.
+fm25v02.c Fm25v02.fd not open with snapshots, the file is only read by create
+fm25v02.c Fm25v02.dirty_lo not used with snapshots, no file is written
+fm25v02.c Fm25v02.dirty_hi not used with snapshots, no file is written
+eeprom_24lc64.c Eeprom24lc64.target_ops link made by create
+eeprom_24lc64.c Eeprom24lc64.target link made by create
+eeprom_24lc64.c Eeprom24lc64.write_clocks derived at create from the target frequency
+eeprom_24lc64.c Eeprom24lc64.fd not open with snapshots, the file is only read by create
+# Eeprom24lc64.high is used only in ADDRESS_LOW, page only in PAGE_PENDING and write_started only while busy.
 stm32_adc.c Adc.node link made by create
 stm32_adc.c Adc.family set up from the matched compatible
 stm32_adc.c Adc.base set up from reg

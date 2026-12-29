@@ -156,6 +156,21 @@ static void raw(const Ms5611 *chip, float32 pressure, float32 temperature,
 	*d1 = search(chip, TRUE, *d2, hundredths(pressure));
 }
 
+static inline void reply(Ms5611 *chip)
+{
+	if (chip->command == CMD_ADC_READ) {
+		chip->out[0] = (uint8)(chip->adc >> 16);
+		chip->out[1] = (uint8)(chip->adc >> 8);
+		chip->out[2] = (uint8)chip->adc;
+		chip->out_len = 3U;
+	} else if ((chip->command & 0xf0U) == CMD_PROM_READ) {
+		uint16 word = chip->prom[(chip->command >> 1) & 7U];
+		chip->out[0] = (uint8)(word >> 8);
+		chip->out[1] = (uint8)word;
+		chip->out_len = 2U;
+	}
+}
+
 static void command(Ms5611 *chip, uint8 value)
 {
 	AthrillDeviceSensorSample sample = {
@@ -188,16 +203,8 @@ static void command(Ms5611 *chip, uint8 value)
 			chip->has_d2 = chip->has_d2 || !d1;
 		}
 		chip->adc = d1 ? chip->d1 : chip->d2;
-	} else if (value == CMD_ADC_READ) {
-		chip->out[0] = (uint8)(chip->adc >> 16);
-		chip->out[1] = (uint8)(chip->adc >> 8);
-		chip->out[2] = (uint8)chip->adc;
-		chip->out_len = 3U;
-	} else if ((value & 0xf0U) == CMD_PROM_READ) {
-		uint16 word = chip->prom[(value >> 1) & 7U];
-		chip->out[0] = (uint8)(word >> 8);
-		chip->out[1] = (uint8)word;
-		chip->out_len = 2U;
+	} else {
+		reply(chip);
 	}
 }
 
@@ -328,8 +335,30 @@ static const AthrillDeviceI2cPeripheralOps i2c_ops = {
 	i2c_start, i2c_write_byte, i2c_read_byte, i2c_stop
 };
 
+static void ms5611_fields(void *instance, const AthrillStateIo *io)
+{
+	Ms5611 *chip = instance;
+
+	ATHRILL_STATE_U8(io, chip, command, UINT8_MAX);
+	ATHRILL_STATE_U32(io, chip, out_pos, UINT32_MAX);
+	ATHRILL_STATE_U32(io, chip, adc, UINT32_MAX);
+	if (ATHRILL_STATE_BOOL(io, chip, has_d2)) {
+		ATHRILL_STATE_U32(io, chip, d2, RAW_MAX);
+	}
+	ATHRILL_STATE_U64(io, chip, noise_state);
+}
+
+static void ms5611_loaded(void *instance)
+{
+	reply(instance);
+}
+
+static const AthrillDeviceStateOps ms5611_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "meas,ms5611", 1, NULL, ms5611_fields, ms5611_loaded, NULL
+};
+
 const AthrillDeviceModelOps athrill_device_ms5611_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "ms5611", "1", NULL,
-	create, free, NULL, &spi_ops, &i2c_ops, NULL, connect_model, reset, tick
+	create, free, NULL, &spi_ops, &i2c_ops, NULL, connect_model, reset, tick, NULL, NULL, &ms5611_state
 };

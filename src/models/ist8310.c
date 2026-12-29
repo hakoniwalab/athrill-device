@@ -232,8 +232,23 @@ static const AthrillDeviceI2cPeripheralOps i2c_ops = {
 	start, write_byte, read_byte, stop
 };
 
+static void ist8310_fields(void *instance, const AthrillStateIo *io)
+{
+	Ist8310 *chip = instance;
+
+	for (uint32 i = 1U; i < sizeof(chip->registers); i++) {
+		ATHRILL_STATE_U8(io, chip, registers[i], UINT8_MAX);
+	}
+	ATHRILL_STATE_U8(io, chip, pointer, UINT8_MAX);
+	ATHRILL_STATE_BOOL(io, chip, address_next);
+}
+
+static const AthrillDeviceStateOps ist8310_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "isentek,ist8310", 1, NULL, ist8310_fields, NULL, NULL
+};
+
 const AthrillDeviceModelOps athrill_device_ist8310_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "ist8310", "1", NULL,
-	create, free, NULL, NULL, &i2c_ops, NULL, connect_model, reset, tick
+	create, free, NULL, NULL, &i2c_ops, NULL, connect_model, reset, tick, NULL, NULL, &ist8310_state
 };
