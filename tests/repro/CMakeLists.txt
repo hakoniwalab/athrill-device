@@ -45,3 +45,6 @@ repro(repro_285_bxcan CASES reset-cancelled reset-on-line)
 repro(repro_285_fdcan CASES late-delivery esi-length nbtp-without-cce tscc-without-cce ram-failure cancel-then-init)
 
 repro(repro_281_dma CASES service-limit over-32-bits)
+
+repro(repro_283_i2c CASES start-only dma-request)
+repro(repro_283_spi CASES f7-interrupt)
