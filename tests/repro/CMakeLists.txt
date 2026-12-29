@@ -48,3 +48,6 @@ repro(repro_281_dma CASES service-limit over-32-bits)
 
 repro(repro_283_i2c CASES start-only dma-request)
 repro(repro_283_spi CASES f7-interrupt)
+
+repro(repro_284_imu CASES period-0-icm20689 period-0-icm42688p period-0-bmi055
+  no-history-icm20689 no-history-icm42688p no-history-bmi055)
