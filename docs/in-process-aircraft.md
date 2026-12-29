@@ -186,8 +186,8 @@ when.
 
 ## Snapshots
 
-This is the link's side only. A whole machine with a flight controller cannot be saved yet: the models of its board have no
-state functions ([Saving and restoring a device model](design/snapshot.md)).
+A Pixhawk 4 or 6C can be saved together with the aircraft ([Saving and restoring a device model](design/snapshot.md)).
+It needs athrill-target-stm32 with snapshot support.
 
 Build the in-process plugin with `HAKO_SENSOR_DEVICE_BUILD_INPROC=ON`. For motor status also set
 `HAKO_SENSOR_DEVICE_BUILD_INPROC_MOTOR=ON`. CMake looks for `hakoniwa/robot_runtime/embedded/state.h`

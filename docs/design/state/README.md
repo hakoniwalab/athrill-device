@@ -1,6 +1,7 @@
 # State specifications
 
-Status: saving and restoring works for the EV3 board (`lego-ev3`) only, and the form of the saved files may still change.
+Status: saving and restoring works for the EV3 board (`lego-ev3`), Pixhawk 4 and Pixhawk 6C, and the form of the
+saved files may still change.
 How to save, and the interface for a model: [Saving and restoring a device model](../snapshot.md).
 
 A state specification says what a part does next, as formulas. What has to be saved to go on with a simulation later

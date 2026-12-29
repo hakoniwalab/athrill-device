@@ -1,7 +1,8 @@
 # Saving and restoring a device model
 
-Status: works for the EV3 board (`lego-ev3`) only. On other boards a save is refused, and names the part that cannot be
-saved. **The form of the saved files may still change**, and a file of an older form is refused. Issue: hakoniwalab/athrill-device#271.
+Status: works for the EV3 board (`lego-ev3`), Pixhawk 4 and Pixhawk 6C. A board with a model that cannot be saved yet
+is refused, with the name of the part. **The form of the saved files may still change**, and a file of an older form is
+refused. Issue: hakoniwalab/athrill-device#271.
 
 | To know | Read |
 |---|---|
@@ -227,7 +228,7 @@ The whole-machine tests are in toppers/athrill.
 
 ## Boards
 
-Only the first is done. The others are the plan.
+The first is done. Of the second, `pixhawk4` and `pixhawk6c` can be saved. The third is the plan.
 
 | Order | Board | Adds |
 |---|---|---|
