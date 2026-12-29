@@ -1324,6 +1324,8 @@ if(BUILD_TESTING)
     COMMAND test_imu_fifo_history bmi055-gyro)
   add_test(NAME ADV-SENSOR-HOST-003.T1-icm42688p
     COMMAND test_imu_fifo_history icm42688p)
+  add_test(NAME ADV-CHIP-ICM42688-005.T1
+    COMMAND test_imu_fifo_history icm42688p count)
   add_test(NAME ADV-CHIP-IIM42652-001.T1
     COMMAND test_imu_fifo_history identity)
   add_test(NAME ADV-SENSOR-HOST-003.T1-icm20689
@@ -1360,6 +1362,8 @@ if(BUILD_TESTING)
     COMMAND test_imu_filters icm42688-gyro-ui)
   add_test(NAME ADV-IMU-FILTER-002.T1
     COMMAND test_imu_filters icm42688-gyro-ui)
+  add_test(NAME ADV-IMU-FILTER-002.T2
+    COMMAND test_imu_filters icm42688-accel-ui)
   add_executable(test_fm25v02 tests/test_fm25v02.c)
   target_compile_definitions(test_fm25v02 PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
   target_include_directories(test_fm25v02 PRIVATE src/models)

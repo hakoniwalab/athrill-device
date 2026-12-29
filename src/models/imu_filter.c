@@ -279,33 +279,27 @@ static sint32 restart_stream(ImuFilterStream *stream,
 	return 0;
 }
 
-sint32 imu_filter_sample(ImuFilterStream *stream,
+void imu_filter_sample(ImuFilterStream *stream,
 	const AthrillDeviceValueSource *source, uint64 time,
 	ImuFilterKind kind, float32 *output)
 {
 	/* [ADV-IMU-FILTER-002] Advance only on a read and restart inside retained history. */
 	AthrillDeviceSensorSample sample;
+	std_bool ready = stream->period != 0U && stream_active(stream) && has_history(source);
 	uint64 at;
-	if (stream->period == 0U || !stream_active(stream) ||
-	    !has_history(source)) {
-		imu_filter_source_sample(source, time, &sample);
-		memcpy(output, sample_values(&sample, kind), 3U * sizeof(float32));
-		return 0;
-	}
-	if (!stream->initialized || time < stream->reached) {
-		if (restart_stream(stream, source, time, kind) != 0) {
-			imu_filter_source_sample(source, time, &sample);
-			memcpy(output, sample_values(&sample, kind),
-				3U * sizeof(float32));
-			return 0;
-		}
+	if (ready && (!stream->initialized || time < stream->reached)) {
+		ready = restart_stream(stream, source, time, kind) == 0;
 	}
 	at = stream->reached + stream->period;
-	if (at <= time && history_sample(source, at, &sample) != 0) {
-		if (restart_stream(stream, source, time, kind) != 0) {
-			return -1;
-		}
+	if (ready && at <= time && history_sample(source, at, &sample) != 0) {
+		ready = restart_stream(stream, source, time, kind) == 0;
 		at = stream->reached + stream->period;
+	}
+	if (!ready) {
+		/* No filter or no history left: the source's value as it is. */
+		imu_filter_source_sample(source, time, &sample);
+		memcpy(output, sample_values(&sample, kind), 3U * sizeof(float32));
+		return;
 	}
 	while (at <= time) {
 		if (history_sample(source, at, &sample) != 0) {
@@ -315,5 +309,4 @@ sint32 imu_filter_sample(ImuFilterStream *stream,
 		at += stream->period;
 	}
 	memcpy(output, stream->output, 3U * sizeof(float32));
-	return 0;
 }

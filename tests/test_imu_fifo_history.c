@@ -867,6 +867,31 @@ static void test_saturation_avoids_invalid_marker(const ChipSpec *spec)
 	}
 }
 
+/* [ADV-CHIP-ICM42688-005.T1] Reading FIFO_COUNTH holds both bytes, also with a new record in between (#327). */
+static void test_count_latch(const ChipSpec *spec, uint8 byte_order)
+{
+	Fixture fixture;
+	uint8 data[2];
+	uint32 count;
+	uint32 records = 255U / spec->record_size;	/* one more goes over a byte */
+	if (setup_fixture(&fixture, spec, &history_ops, TRUE, TRUE) != 0) {
+		CHECK("count-latch", FALSE, "fixture setup");
+		return;
+	}
+	configure_fifo(&fixture);
+	spi_write(&fixture, 0x4CU, byte_order);
+	fixture.harness.now += records * spec->period_clocks;
+	spi_read(&fixture, 0x2EU, &data[0], 1U);
+	fixture.harness.now += spec->period_clocks;
+	spi_read(&fixture, 0x2FU, &data[1], 1U);
+	count = byte_order != 0U ? ((uint32)data[0] << 8) | data[1] : data[0] | ((uint32)data[1] << 8);
+	CHECK("count-latch", count == records * spec->record_size, "the bytes are of two counts");
+	spi_read(&fixture, 0x2EU, data, 2U);
+	count = byte_order != 0U ? ((uint32)data[0] << 8) | data[1] : data[0] | ((uint32)data[1] << 8);
+	CHECK("count-latch", count == (records + 1U) * spec->record_size, "the next read gives the new count");
+	fixture.spec->model->destroy(fixture.chip);
+}
+
 static int run_chip(const ChipSpec *spec)
 {
 	test_saturation_avoids_invalid_marker(spec);
@@ -875,6 +900,13 @@ static int run_chip(const ChipSpec *spec)
 	test_legacy_fallback(spec);
 	test_constant_equivalence(spec);
 	test_period_reports(spec);
+	return failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
+}
+
+static int run_count(const ChipSpec *spec)
+{
+	test_count_latch(spec, 0x00U);
+	test_count_latch(spec, 0x20U);
 	return failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }
 
@@ -910,7 +942,7 @@ int main(int argc, char **argv)
 {
 	uint32 i;
 	if (argc != 2 && argc != 3) {
-		fprintf(stderr, "usage: %s CHIP [retime]\n", argv[0]);
+		fprintf(stderr, "usage: %s CHIP [retime|count]\n", argv[0]);
 		return 2;
 	}
 	if (strcmp(argv[1], "identity") == 0) {
@@ -921,7 +953,9 @@ int main(int argc, char **argv)
 	for (i = 0U; i < sizeof(chips) / sizeof(chips[0]); i++) {
 		if (strcmp(argv[1], chips[i].name) == 0) {
 			int result = argc == 3 && strcmp(argv[2], "retime") == 0 ?
-				run_retime(&chips[i]) : run_chip(&chips[i]);
+				run_retime(&chips[i]) :
+				argc == 3 && strcmp(argv[2], "count") == 0 && chips[i].kind == CHIP_ICM42688 ?
+				run_count(&chips[i]) : run_chip(&chips[i]);
 			printf("%s: %d checks, %d failures\n",
 				chips[i].name, checks, failures);
 			return result;

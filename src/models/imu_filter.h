@@ -44,7 +44,7 @@ void imu_filter_configure(ImuFilterStream *stream, uint64 anchor,
 	const float32 *bandwidths, uint32 stage_count);
 void imu_filter_reset(ImuFilterStream *stream, uint64 anchor);
 void imu_filter_state(ImuFilterStream *stream, const AthrillStateIo *io);
-sint32 imu_filter_sample(ImuFilterStream *stream,
+void imu_filter_sample(ImuFilterStream *stream,
 	const AthrillDeviceValueSource *source, uint64 time,
 	ImuFilterKind kind, float32 *output);
 void imu_filter_source_sample(const AthrillDeviceValueSource *source,

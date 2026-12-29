@@ -174,6 +174,19 @@
   - id: ADV-CHIP-ICM42688-004.T1
     stimulus: Independently select gyro and accel third-order 100 Hz UI filters and valid 258 Hz gyro and 126 Hz accel AAF tuples at 1 kHz; for each, apply constant input and four bin-centred sine frequencies, plus athrill,ideal-filters.
     expect: Each stage has DC gain one and sine gains within 0.035 of its prewarped response; the DT bypass returns unfiltered values.
+- id: ADV-CHIP-ICM42688-005
+  statement: Reading FIFO_COUNTH (0x2E) holds both bytes of the FIFO count; FIFO_COUNTL (0x2F) gives the held byte.
+  source:
+    devicetree: invensense,icm42688
+    manual: ICM-42688-P datasheet DS-000347 Rev 1.9 sections 14.22 and 14.23 (FIFO_COUNTH, FIFO_COUNTL)
+  scope: A driver that reads the two bytes while records come.
+  verification: unit
+  applies_to: chip:invensense,icm42688
+  tests:
+  - id: ADV-CHIP-ICM42688-005.T1
+    stimulus: With a count just below 256 bytes, read FIFO_COUNTH, let one more record come, read FIFO_COUNTL; then read both again.
+      In both byte orders of INTF_CONFIG0.
+    expect: The count before the record, then the count with it.
 - id: ADV-CHIP-ICM20689-003
   statement: DLPF_CFG selects gyroscope cutoffs 250, 176, 92, 41, 20, 10, 5, and 3281 Hz and A_DLPF_CFG selects accelerometer cutoffs 218.1, 218.1, 99, 44.8, 21.2, 10.2, 5.1, and 420 Hz; FCHOICE_B or ACCEL_FCHOICE_B bypasses its filter; because the datasheet gives bandwidth and group delay but no order, the model uses second-order Butterworth responses.
   source:

@@ -137,9 +137,9 @@ static void raw_sample(Adis16470 *chip, uint64 time, RawSample *raw)
 	float32 accel[3] = {0};
 	float32 gyro[3] = {0};
 	uint32 axis;
-	(void)imu_filter_sample(&chip->accel_filter, &chip->source, time,
+	imu_filter_sample(&chip->accel_filter, &chip->source, time,
 		IMU_FILTER_ACCEL, accel);
-	(void)imu_filter_sample(&chip->gyro_filter, &chip->source, time,
+	imu_filter_sample(&chip->gyro_filter, &chip->source, time,
 		IMU_FILTER_GYRO, gyro);
 	imu_filter_source_sample(&chip->source, time, &sample);
 	/* Value sources are forward/right/down.  ADIS is forward/left/up. */

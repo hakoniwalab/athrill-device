@@ -185,12 +185,12 @@ static void filtered_sample(Icm45686 *chip, uint64 time,
 		return;
 	}
 	if (filter_active(&chip->accel_filter)) {
-		(void)imu_filter_sample(&chip->accel_filter, &chip->source, time,
+		imu_filter_sample(&chip->accel_filter, &chip->source, time,
 			IMU_FILTER_ACCEL, values);
 		memcpy(sample->acceleration, values, sizeof(values));
 	}
 	if (filter_active(&chip->gyro_filter)) {
-		(void)imu_filter_sample(&chip->gyro_filter, &chip->source, time,
+		imu_filter_sample(&chip->gyro_filter, &chip->source, time,
 			IMU_FILTER_GYRO, values);
 		memcpy(sample->angular_velocity, values, sizeof(values));
 	}

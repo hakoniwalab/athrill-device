@@ -557,6 +557,26 @@ static void test_history_restart(const ResponseCase *item)
 	fixture.model->destroy(fixture.chip);
 }
 
+/* [ADV-IMU-FILTER-002.T2] A running filter without any history left gives the source's latest value (#284). */
+static void test_history_lost(const ResponseCase *item)
+{
+	Fixture fixture;
+	if (setup_fixture(&fixture, item->kind, FALSE) != 0) {
+		CHECK(item->name, FALSE, "lost-history fixture setup");
+		return;
+	}
+	fixture.harness.constant = TRUE;
+	item->configure(&fixture);
+	fixture.harness.now = CPU_HZ;
+	CHECK(item->name, direct_value(&fixture) > 1, "the filter did not start");
+	/* The value is zero from here on, and no time is kept. */
+	fixture.harness.constant = FALSE;
+	fixture.harness.now = 2U * CPU_HZ;
+	fixture.harness.oldest = UINT64_MAX;
+	CHECK(item->name, direct_value(&fixture) == 0, "a value that is not from the source");
+	fixture.model->destroy(fixture.chip);
+}
+
 static int run_case(const ResponseCase *item)
 {
 	uint32 i;
@@ -566,6 +586,7 @@ static int run_case(const ResponseCase *item)
 	test_constant(item);
 	test_ideal_bypass(item);
 	test_history_restart(item);
+	test_history_lost(item);
 	return failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }
 
