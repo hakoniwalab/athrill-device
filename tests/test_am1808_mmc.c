@@ -10,6 +10,7 @@ enum {
 	SDIOCTL = MMC + 100, SDIOST = MMC + 104, SDIOIEN = MMC + 108, SDIOIST = MMC + 112,
 	FIFO = MMC + 116,
 	DONE = 1, BUSY_DONE = 2, ANSWER = 4, TX = 0x200, RX = 0x400, LAST = 0x1000,
+	CLKSTP = 2, FIFODIR = 2,
 	SHORT = 0x280, LONG = 0x480, DATA = 0xa000, WRITE = 0x800, DMA = 0x10000,
 	CARD_CLOCK = 12, BLOCK = 512, RCA = 0x12340000
 };
@@ -258,6 +259,68 @@ static void round_trip(std_bool dma, unsigned blocks, unsigned level)
 	TEST_CHECK(!memcmp(memory, expected, blocks * BLOCK));
 }
 
+static void reverse_fifo(std_bool writing)
+{
+	unsigned direction = writing ? FIFODIR : 0;
+	unsigned completed = interrupts[11];
+	write_reg(FIFO, 1);
+	write_reg(FIFO, direction);
+	write_reg(BLEN, BLOCK);
+	write_reg(NBLK, 1);
+	if (writing) {
+		for (unsigned i = 0; i < BLOCK; i++) {
+			memory[i] = i * 13 + (i >> 8);
+		}
+		for (unsigned i = 0; i < 64; i += 4) {
+			write_reg(DXR, read_reg(i));
+		}
+	}
+	command(SHORT | DATA | (writing ? WRITE | 24 : 17), 4);
+	advance(1);
+	TEST_CHECK(!(read_reg(ST1) & CLKSTP));
+
+	/* Empty or fill the FIFO before the first burst reaches the card. */
+	write_reg(FIFO, direction ^ FIFODIR);
+	for (unsigned i = 0; i < 64; i += 4) {
+		if (writing) {
+			TEST_CHECK(read_reg(DRR) == read_reg(i));
+		} else {
+			write_reg(DXR, 0x12345600 + i);
+		}
+	}
+	advance(64);
+	TEST_CHECK(read_reg(ST1) & CLKSTP);
+	TEST_CHECK(!(read_reg(ST0) & (RX | LAST | DONE)));
+	TEST_CHECK(read_reg(NBLC) == 1);
+
+	write_reg(FIFO, direction);
+	for (unsigned i = 0; i < 64; i += 4) {
+		if (writing) {
+			write_reg(DXR, read_reg(i));
+		} else {
+			TEST_CHECK(read_reg(DRR) == 0x12345600 + i);
+		}
+		TEST_CHECK(!!(read_reg(ST1) & CLKSTP) == (i < 28));
+	}
+	for (unsigned offset = 0; offset < BLOCK; offset += 32) {
+		advance(64 + (offset == 0));
+		if (writing) {
+			for (unsigned i = offset + 64; i < BLOCK && i < offset + 96; i += 4) {
+				write_reg(DXR, read_reg(i));
+			}
+		} else {
+			TEST_CHECK(read_reg(ST0) & RX);
+			for (unsigned i = offset; i < offset + 32; i += 4) {
+				write_reg(i, read_reg(DRR));
+			}
+		}
+	}
+	advance(17 + writing);
+	TEST_CHECK(read_reg(ST0) & DONE);
+	TEST_CHECK(!read_reg(NBLC) && interrupts[11] == completed && !read_reg(EDMA + 0x1068));
+	check_image(memory, BLOCK);
+}
+
 static void short_burst(void)
 {
 	/* Link an eight-byte final burst after a full 32-byte AB frame. */
@@ -393,6 +456,8 @@ int main(void)
 	round_trip(FALSE, 2, 64);
 	round_trip(TRUE, 1, 64);
 	round_trip(TRUE, 2, 32);
+	reverse_fifo(FALSE);
+	reverse_fifo(TRUE);
 	short_burst();
 	bus_widths();
 	read_wait();
