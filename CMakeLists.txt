@@ -1466,3 +1466,7 @@ install(FILES include/athrill_aintc.h include/athrill_device_if.h include/athril
   DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
 install(EXPORT athrill-device-targets NAMESPACE athrill-device::
   DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/athrill-device")
+
+if(BUILD_TESTING AND ATHRILL_DEVICE_REPRO)
+  add_subdirectory(tests/repro)
+endif()
