@@ -350,7 +350,7 @@ static const AthrillStateIo *begin(void *context, const char *kind, const char *
 	(void)name;
 	(void)type;
 	(void)version;
-	return strcmp(kind, "runtime") ? NULL : context;
+	return strcmp(kind, "board") ? NULL : context;
 }
 
 static void end(void *context) { (void)context; }
