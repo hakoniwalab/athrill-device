@@ -1122,8 +1122,9 @@ static void check_outputs(const PartScript *script)
 	}
 	L(E03);
 	finish(&f, T);
-	remove_files(w, number);
-	close_world(w);
+	World files_of = *w;
+	close_world(w);	/* Windows removes no open file */
+	remove_files(&files_of, number);
 }
 
 static void cleanup(void)

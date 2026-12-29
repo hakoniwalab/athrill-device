@@ -4,6 +4,7 @@
 
 import argparse
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -466,7 +467,7 @@ def main():
     clang = shutil.which("clang")
     if not clang:
         print("Skipping state fields: clang is not installed.")
-        return 77
+        return 1 if os.environ.get("CI") else 77  # no unseen skip in CI
     roots = {}
     for filename, function, names in args.root:
         roots.setdefault(filename, {})[function] = names.split(",")

@@ -401,11 +401,15 @@ if(BUILD_TESTING)
       FAIL_REGULAR_EXPRESSION "told late [1-9];WARNING: .*lost a frame.*WARNING: .*lost a frame")
   endif()
   find_package(Python3 REQUIRED COMPONENTS Interpreter)
-  add_test(NAME state-fields
-    COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/state_fields.py")
+  # It reads the sources of all boards, also of those that are not built for Windows. The result is the same everywhere.
+  if(NOT WIN32)
+    add_test(NAME state-fields
+      COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/state_fields.py")
+    set_tests_properties(state-fields PROPERTIES SKIP_RETURN_CODE 77)
+  endif()
   add_test(NAME state-fields-tests
     COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_state_fields.py")
-  set_tests_properties(state-fields state-fields-tests PROPERTIES SKIP_RETURN_CODE 77)
+  set_tests_properties(state-fields-tests PROPERTIES SKIP_RETURN_CODE 77)
   # The state specifications, docs/design/state. One tool, a table for each part.
   # The sources of each part's model, for the test with broken values. It needs the sanitizers in the model too.
   set(state_model_uart_16550 am1808_uart uart_16550)

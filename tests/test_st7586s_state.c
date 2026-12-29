@@ -270,9 +270,10 @@ static void compare(const Target *a, const Target *b)
 	}
 }
 
-static void output(Target *t)
+/* The names differ in themselves: mkstemp() of test_check.h may give the name of a removed file again. */
+static void output(Target *t, const char *name)
 {
-	strcpy(t->path, "lcd-state-XXXXXX");
+	strcpy(t->path, name);
 	int fd = mkstemp(t->path);
 	TEST_CHECK(fd >= 0);
 	TEST_CHECK(close(fd) == 0 && remove(t->path) == 0);
@@ -335,8 +336,8 @@ int main(void)
 	size_t count = sizeof(steps) / sizeof(steps[0]);
 	for (size_t cut = 0; cut <= count; cut++) {
 		Target a = {0}, b = {0};
-		output(&a);
-		output(&b);
+		output(&a, "lcd-saved-XXXXXX");
+		output(&b, "lcd-restored-XXXXXX");
 		setup(&a, FALSE);
 		for (size_t i = 0; i < cut; i++) {
 			step(&a, i);
