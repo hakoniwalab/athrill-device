@@ -990,7 +990,7 @@ static void conditions(const PartX *saved, const void *context, uint64 clock)
 }
 
 static const PartKnown known[] = {
-	{"N1", "not opened yet"}, {"N2", "not opened yet"}
+	{"N1", "hakoniwalab/athrill-device#306"}, {"N2", "hakoniwalab/athrill-device#306"}
 };
 
 /* F01 to F20 */

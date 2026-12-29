@@ -295,6 +295,8 @@ Load the other ends too. Test that no start-up call survives as a new edge after
 
 ## 6. Decisions
 
+The differences and open points are in hakoniwalab/athrill-device#304.
+
 | | Considered | Decided, and why |
 |---|---|---|
 | N1 | prepare a future output or ignore input writes | ignore them by 20.2.6.2. Keep the old latch |

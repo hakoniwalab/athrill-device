@@ -450,6 +450,7 @@ if(BUILD_TESTING)
       target_include_directories(test_state_${part}_broken PRIVATE include src src/models src/net tests tests/state)
       target_compile_options(test_state_${part}_broken PRIVATE -O1 ${state_sanitizers})
       target_link_options(test_state_${part}_broken PRIVATE ${state_sanitizers})
+      target_link_libraries(test_state_${part}_broken PRIVATE ${ATHRILL_DEVICE_LIBM})
       add_test(NAME state-broken-${part} COMMAND "${Python3_EXECUTABLE}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/state/state_checks.py" $<TARGET_FILE:test_state_${part}_broken>)
       set_tests_properties(state-broken-${part} PROPERTIES SKIP_RETURN_CODE 77)

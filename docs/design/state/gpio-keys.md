@@ -238,6 +238,8 @@ so use the original settings.
 
 ## 6. Decisions
 
+The open points are in hakoniwalab/athrill-device#307.
+
 | | Considered | Decided, and why |
 |---|---|---|
 | N1 | one hold or two sources | keep the viewer bit and work out the script. Either holds the line |

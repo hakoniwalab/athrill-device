@@ -656,7 +656,7 @@ static const PartMoment moments[] = {
 	{"S04", s04}, {"S05", s05}, {"S06", s06}, {"S07", s07}
 };
 
-static const PartKnown known[] = {{"N1", "not opened yet"}};
+static const PartKnown known[] = {{"N1", "hakoniwalab/athrill-device#307"}};
 
 static std_bool before_draw(const void *context)
 {

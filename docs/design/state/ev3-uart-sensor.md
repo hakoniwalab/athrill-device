@@ -418,8 +418,10 @@ progress. Its helper rebuilds frame ticks (`am1808_mcasp.c:976-1004,1025-1031`,
 
 ## 6. Decisions
 
+N1 to N3 and O10 are in hakoniwalab/athrill-device#302, O1 to O9 in hakoniwalab/athrill-device#307.
+
 Use kit 4.4 for the order, minimum break and 80 ms wait, and its suggested 10 ms gap.
-N1 uses the source at power-up or full reset. A turn before that cannot count. O1-O10 use the code until a trace or clearer rule settles them. Issue numbers are open.
+N1 uses the source at power-up or full reset. A turn before that cannot count. O1-O10 use the code until a trace or clearer rule settles them.
 
 ### What a correction adds to X
 

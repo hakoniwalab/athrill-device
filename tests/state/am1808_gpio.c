@@ -780,7 +780,7 @@ static const PartMoment moments[] = {
 };
 
 static const PartKnown known[] = {
-	{"N1", "not opened yet"}, {"N2", "not opened yet"}, {"N3", "not opened yet"},
+	{"N1", "hakoniwalab/athrill-device#304"}, {"N2", "hakoniwalab/athrill-device#304"}, {"N3", "hakoniwalab/athrill-device#304"},
 	{"O2", "immediate changes, K01-K04"}
 };
 

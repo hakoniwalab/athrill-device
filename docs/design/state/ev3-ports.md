@@ -408,6 +408,8 @@ Test the reset calls apart from loading. See `docs/design/snapshot.md:100-123`.
 
 ## 6. Decisions
 
+The differences and open points are in hakoniwalab/athrill-device#306.
+
 | | Considered | Decided, and why |
 |---|---|---|
 | N1 | zero or the divider | use the settled divider with detect low. Sheet 5 shows both legs |

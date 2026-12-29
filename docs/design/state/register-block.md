@@ -260,6 +260,8 @@ Loading has no read, batch end, clock or output.
 
 ## 6. Decisions
 
+The difference and the open points are in hakoniwalab/athrill-device#307.
+
 | | Considered | Decided, and why |
 |---|---|---|
 | N1 | cap IRQs or resolve all | all by ADV-DT-004. No guest IRQ status to add |

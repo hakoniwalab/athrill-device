@@ -428,6 +428,9 @@ The channel and UART bounds are in `channel.c:413-437` and `protocol_uart.c:164-
 | D3 | No clock or sync wave at pins. Polarity and sync width stored only. Shared R uses X divider but a separate start | :468-492,597-637. Written nowhere until now |
 | D4 | No recognition delay. IRQ changes only with the combined level. No separate request pulses | :92-101,760-768. Written nowhere until now |
 ## 6. Decisions
+
+The differences and open points are in hakoniwalab/athrill-device#303.
+
 Use the register and format tables for chip tests. Use K on open points and restore. Test gate and break at the board boundary. A change in saved fields needs a new version (snapshot rule 8).
 ### What a correction adds to X
 | Bug | Added |
