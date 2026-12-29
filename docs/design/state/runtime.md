@@ -160,3 +160,5 @@ The bus module saves what waits on a bus. The levels of interrupt lines belong t
 | what the parts promised | save it, tick all parts once more after a restore, or tick all before a save | save it. One tick more changes no result but the clocks that the parts save, so two snapshots of the same moment would differ. A tick before a save would touch the run |
 | names and numbers of lines | save and compare them, or not | not. The host compares the device tree, and the same tree gives the same lines |
 | O1 | see there | as the code does |
+
+A line changes only together with F. The open points are in hakoniwalab/athrill-device#293.

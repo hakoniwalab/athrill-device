@@ -208,3 +208,5 @@ F has what the code does.
 | `best` | save it, or work it out | worked out: it never differs from the other values |
 | the function that saves | in the target, or beside the model | beside the model, so that this specification, the model and its test are in one repository. The target calls it |
 | O1 to O7 | see each | as the code does. None adds a value |
+
+A line changes only together with F. The open points are in hakoniwalab/athrill-device#292.

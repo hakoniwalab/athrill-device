@@ -1606,7 +1606,7 @@ static const PartBad bad[] = {
 	{"C06", "next_command", 5, commands}, {"C07", "detect", 0, pressed},
 	{"C08", "clocks", D, always}
 };
-static const PartKnown known[] = {{"N1", "draft"}};
+static const PartKnown known[] = {{"N1", "hakoniwalab/athrill-device#290"}};
 
 static PartEvent event(PartRandom *r, const void *context)
 {
