@@ -436,19 +436,6 @@ own request and deadline are outside this part (`src/athrill_device.c:2635-2643,
 3997-4004`). Do not run a tick just to fill a gap. The code can give a different
 result when a span is split, as in F18 and F31.
 
-### Was missing in F after the first draft from the manual
-
-| Lines | What changed |
-|---|---|
-| B01-B11, R13-R14, V15-V16 | The code accepts subword calls and has three more writable words. Gaps are zero. A valid access first settles time. Even an ignored write can ask for a tick (`:311-325, 346-371`, `am1808.h:79-106`) |
-| B02-B04, N01-N07 | A fixed clock starts at zero. The code reports a deadline and can be skipped. The active count alone cannot give the time of a skipped tick (`:253-307`, `athrill_clock_rate.h:32-43`) |
-| A01, A06 | Chain reload changes both limits (30.1.5.4.2.1.1). The nonzero compare rule is in 30.1.5.4.2.2, before figure 30-6 |
-| A05, A10 | Table 30-17 also calls for a toggle on reaching zero by overflow. A masked hit sets the period flag in the code (`:171-173`) |
-| V09 | Reset holds the count (30.1.7.1). The draft test stopped short of reading it after release |
-| A08, K01-K09, W01-W03 | The watchdog has its own count rules, key state and reset output (30.1.6, figure 30-10, `:106-142`). Only timer 1 has this use on the chip |
-| Z02, D08-D09, B10 | The order of line calls, the distinction between pulses and levels, and a late enable (`:83-103, 167-176, 190-195, 343, 365, 419`) |
-| S01, S07, S09, S15-S17 | `high, cap, wave` are needed for F only. The draft left out the code's key, watchdog word, auxiliary words and possible clock lag |
-
 ### Checked by running
 
 `tests/state/am1808_timer.c`: F01 to F35 and further moments with their expected values, 51 in all, and 60 random runs. The clock products do
@@ -512,9 +499,9 @@ F uses the code's rule here. The entries also give the limits of the tests.
 
 | | What | Source |
 |---|---|---|
-| N29 | Fixed clock only. CLKSRC12 stops 12 or the joined count. No external edges, pin gate, input capture or pin drive. The control bits can still be stored | `docs/adding-a-board.md`, AM1808, for the fixed clock. The rest is written nowhere until now (`:34-38, 368, 423-432`) |
-| N30 | EMUMGT and both GPIO words are plain storage. No debug stop, power stop, pin mode or pin interrupt. No DMA events. EVTINTSTAT stays zero | written nowhere until now (`:167-176, 319, 364-368, 423-432`). Compare 30.1.9, 30.1.12-13 and tables 30-10 to 30-12 |
-| N31 | No watchdog reset without the target hook. The model prints a diagnostic instead. No separate watchdog IRQ output | `athrill_device_if.h:625-632` for the hook. The IRQ omission is written nowhere until now (`:106-117`) |
+| N29 | Fixed clock only. CLKSRC12 stops 12 or the joined count. No external edges, pin gate, input capture or pin drive. The control bits can still be stored | `docs/adding-a-board.md`, AM1808, for the fixed clock. The rest is stated only here (`:34-38, 368, 423-432`) |
+| N30 | EMUMGT and both GPIO words are plain storage. No debug stop, power stop, pin mode or pin interrupt. No DMA events. EVTINTSTAT stays zero | stated only here (`:167-176, 319, 364-368, 423-432`). Compare 30.1.9, 30.1.12-13 and tables 30-10 to 30-12 |
+| N31 | No watchdog reset without the target hook. The model prints a diagnostic instead. No separate watchdog IRQ output | `athrill_device_if.h:625-632` for the hook. The IRQ omission is stated only here (`:106-117`) |
 | N32 | The timer can take many steps by division. The divider ticks on the clock after a match. A chain reload finishes the old period first | comments at `:57, 179-180, 200`. The speedup must still give all the pulses in F |
 
 ## 6. Decisions

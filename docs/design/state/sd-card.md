@@ -180,14 +180,6 @@ those of `sdcard_card.c` before `disk_changes.c` was added.
 | `size` | P | from the image at each reset (`sdcard_card.c:79`) |
 | `target_ops`, `target` | P | |
 
-### Was missing in F after the first draft
-
-| Line | What the code told |
-|---|---|
-| A02, A06 | an unknown application command is taken as an ordinary one, and then without APP_CMD (`:247-253`) |
-| D01 | zeros after the end of a register (`:321`) |
-| C02 | `offset` stays from the last block transfer (`:333, 346`). The first draft saved it during a transfer only |
-
 ### Checked by running
 
 `tests/state/sd_card.c`: F01 to F08 with their expected values, and 12 random runs of 120 events, with two sizes of image and without

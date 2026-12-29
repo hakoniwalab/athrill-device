@@ -306,16 +306,6 @@ Try growth after one word, 0xFFFFFFFC, a failed allocation and short TX at finis
 | `sdmmc_mmio`, model table | not state | constants. Local response and memory buffers die within the call |
 | none | missing | command time, counters and FIFO steps, second bank progress and faults, see section 6 |
 
-### Was missing in F
-
-| Lines | Change |
-|---|---|
-| J01–J07 | H7 word access applies to all registers. DTEN blocks commands, is for data without a command and clears on completion. Zero length also clears CPSMEN. H 55.10, 55.10.4, 8, 9 |
-| J11,J13 | RESP4 bit 0 is always clear on both. F7 FIFOCNT loads on DTEN at idle, not at the reply. F 39.8.6,14 and H table 483 |
-| J21–J23 | H7 timer starts two clocks after the read command or block end, not at arm. Final bad TX waits for release. H 55.5.4, table 472. Only the fixed status limit applies here |
-| G01–G03,I01–I03 | Separate card permit, IRQ reassertion and DMA calls within calls. The card supplies no wire events. Both bindings store DTIMER only |
-| D03,E01 | F7 bypass uses the kernel clock. The kernel rates are fixed. The current deadline uses a whole transfer, with the extra clock in `transfer_clocks` |
-
 ### Existing bugs
 
 `test_stm32_sdmmc.c` and `test_sdmmc_errors.c` use immediate commands with power and clock controls at reset. The tests here are by reading and calculation.
@@ -340,7 +330,7 @@ At four lines the fixtures check F7 at 15188 and H7 at 22500. Both are late (F22
 
 ### Open
 
-| | Case | Decision for now |
+| | Case | Decision until it is settled |
 |---|---|---|
 | O1 | command overlap, gap writes, sampling ARG and D0, partial word at stop, new clock phase and tied edges | use the steps above. The card supplies no bit times. F7 short unused words take the card's zeros. F7 CMD12 alone gives immediate DTIMEOUT on pending data as in `command` (#114) |
 | O2 | F7 burst and flag timing, H7 TX start | F 39.3.2 gives four beats, tables 263–264 give eight for half flags. Use four and drain the tail. H 55.5.4 gives both one word and full or all data. Use one. H7 idle FIFO flags follow the code |
@@ -354,9 +344,9 @@ At four lines the fixtures check F7 at 15188 and H7 at 22500. Both are late (F22
 
 | | What | Source |
 |---|---|---|
-| S1 | No MMC, SDIO, stream, read wait, boot, voltage switch, card detect or write protect. Other control bits stored only. No feedback, DDR, flow control or power save | model scope and bindings. Stream and extra command modes written nowhere until now |
+| S1 | No MMC, SDIO, stream, read wait, boot, voltage switch, card detect or write protect. Other control bits stored only. No feedback, DDR, flow control or power save | model scope and bindings. Stream and extra command modes stated only here |
 | S2 | DTIMER stored, no wire faults, CRC generator, R1b busy or status bits. A failed card call stands for a data error | bindings, F7 file header, both `finish` comments. Fixed H7 status limit has no missing token here |
-| S3 | One deadline with 100 extra edges. No clock crossing or write spacing. F7 TX data comes in early, RX arrives at end. H7 IDMA uses one call at end. No MDMA or RCC input | both file headers and `transfer_clocks`. The parts with visible differences are N2, N8, N9 and N13. MDMA and RCC written nowhere until now |
+| S3 | One deadline with 100 extra edges. No clock crossing or write spacing. F7 TX data comes in early, RX arrives at end. H7 IDMA uses one call at end. No MDMA or RCC input | both file headers and `transfer_clocks`. The parts with visible differences are N2, N8, N9 and N13. MDMA and RCC stated only here |
 | S4 | H7 also accepts later DTEN on an SD command, despite H 55.10.9. D0 driven high if wired. No explicit low IRQ, host checks active | H7 `command` comment and `test_idma_blocks`, F7 header and both tick functions |
 
 ## 6. Decisions

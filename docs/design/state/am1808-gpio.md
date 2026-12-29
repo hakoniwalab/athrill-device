@@ -235,15 +235,6 @@ All 35 lines of F were used.
 | conditions on what is saved | always hold |
 | 4. broken values | 800, 758 of them accepted: no harm. No limit is needed against harm: the loops stop at pin 143 and bank 8 |
 
-### Was missing in F
-
-| Line | Correction |
-|---|---|
-| C01-C02, D02 | `:82-93,239-269` reads and subscribes on connect. A direct watcher gets a drive flag as well as a value |
-| A01-A02, W01-W05 | `am1808.h:86-107`, `:141-158,201-222` give byte lanes and limits |
-| K01-K04 | `:48-71,96-114,161-198` use the old data for edges. A direction change publishes even on equal levels. The input under an output is a value of its own |
-| P01, I01 | `:39-45` gives a level by bank. No evidence for dropping a pending level on stop. Use O1. The manual permits edges on outputs |
-
 ### Existing bugs
 
 | | Code | F and source | Seen by the program |
@@ -266,9 +257,9 @@ All 35 lines of F were used.
 
 | | Source |
 |---|---|
-| No time for input sync or edge checks. Each delivered change can count, even a short pulse | written nowhere until now. F08's short pulse alone is no proof of a chip fault |
-| The board has nine IRQs only. No EDMA events from GPIO, though SPRS653E table 6-12 assigns 6,7,22,23,28,29 on EDMA0 and 16,17,18 on EDMA1 | `am1808.dtsi:147-153`, `am1808_gpio.c:239-269`. Omission written nowhere until now |
-| No electrical pull or open-drain model. No SYSCFG pull or receiver path | written nowhere until now. `athrill,pull-up` is the board list in `docs/adding-a-board.md:240-241` |
+| No time for input sync or edge checks. Each delivered change can count, even a short pulse | stated only here. F08's short pulse alone is no proof of a chip fault |
+| The board has nine IRQs only. No EDMA events from GPIO, though SPRS653E table 6-12 assigns 6,7,22,23,28,29 on EDMA0 and 16,17,18 on EDMA1 | `am1808.dtsi:147-153`, `am1808_gpio.c:239-269`. Omission stated only here |
+| No electrical pull or open-drain model. No SYSCFG pull or receiver path | stated only here. `athrill,pull-up` is the board list in `docs/adding-a-board.md:240-241` |
 
 ### Saved
 

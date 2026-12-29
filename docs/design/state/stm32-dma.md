@@ -290,15 +290,6 @@ if past : a = ma[0] + m0*ceil((2^32 - ma[0])/m0)
 On a failed receive the write has already taken bytes from q. If part of the item was written first, the formula can point back inside the bus. Set past only if the actual address exceeds 0xFFFFFFFF and the first formula does not. Keep the first address outside the bus. Clear past at start, reload or stop.
 Normally the length is `(-d) mod m0` for send and `d mod m0` for receive. If a send partly fills q and then fails past the bus, the bytes are dead. Use zeros and keep their length for the address formula. For receive with p0 > m0 and a past the bus use an empty q on restore. Every try reads the port once and fails. With p0 <= m0 keep the actual length and data because a short group can still count.
 
-### Was missing in F
-
-| Lines | Change |
-|---|---|
-| R00–R04, G01–G07 | Short accesses, bad inputs, held levels and call order. `dma_read`, `dma_write`, `dma_request`, `service`. See `test_stm32_dma.c` and `test_stm32_dma_spec.c` |
-| B02–B05, W03–W04 | A copy forces DMDIS even if direct was selected. Use the two DBM exceptions to B009. RM0410 8.5.10, 8.3.10 and RM0433 15.5.10, 15.3.11 |
-| H01, I01 | HT uses B003. RM0410 8.3.18 and RM0433 15.3.19 put it at the destination. F10 shows the gap. The IRQ test uses the level rule in B007 |
-| D01–D04, M02 | A stop sets TC even without a flush. The last short write uses m bytes. RM0410 8.3.13–15, RM0433 15.3.14–16 |
-
 ### Code choices for tests 2 and 3
 
 Use all choices together. Names are in `stm32_dma.c` unless marked P for `protocol_dma.c` or C for `channel.c`.
@@ -368,7 +359,7 @@ K03–K04 use the channel's single slot for each read. No count change is visibl
 
 | | What | Source |
 |---|---|---|
-| L1 | No bus waits, priority timing, burst moves, peripheral flow control or MDMA. PL and PFCTRL have readback only. No DME or FIFO clash | model scope, `stream_error` comment. No clock gates, cache or TRBUFF timing written nowhere until now |
+| L1 | No bus waits, priority timing, burst moves, peripheral flow control or MDMA. PL and PFCTRL have readback only. No DME or FIFO clash | model scope, `stream_error` comment. No clock gates, cache or TRBUFF timing stated only here |
 | L2 | Port access stands for ack, no ack call. Held levels, scan order and no recursion on one unit | DMA file comment, ABI 1.14. See `test_stm32_dma.c` and `test_two_controllers_chained_request` |
 | L3 | The channel's own half notice, clocks and cycle totals have no user here | `stream_create`, `stream_notify`, `athrill_dma_request`. `test_dma_protocol.c` uses a different channel |
 

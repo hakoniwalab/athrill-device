@@ -327,16 +327,6 @@ lines, the converter and the robot. All 39 lines of F were used.
 | conditions | always hold |
 | 4. broken values | nothing is saved, so nothing can be broken. The damaged line counts and tick contracts belong to the runtime and were not tried here |
 
-### Was missing in F
-
-| Line | Correction |
-|---|---|
-| J01-J11, V01-V03 | The README lines 67-78,99-107,163-172 and the sample API give names, units and order. The code fills the gaps in O1. A lookup returns the whole row. Red 3 or blue 7 fails |
-| Z01-Z03, T01-T07 | Reset sets levels before any sample. A tick takes one sample for both switches. Even a light change can set the next time (`:342-388`) |
-| G01-G06 | The two ways to set L have different listeners. The child owns the break, and a byte has no GPIO steps (`athrill_device.c:1584-1626,1882-1907`, `ev3_uart_sensor.c:315-320,331-348,367-372`) |
-| A01-A09 | Include failed calls, the mV source, and the difference between the clock of a tick and that of a sample (`:254-311`). F10 uses 4950000, so the wide code is 1013 |
-| A04-A05 | Sheets 4 and 5 give the ADC taps. Easily missed: an empty port driven high and the empty motor divider |
-
 ### Existing bugs
 
 | | Code | F and source | Seen by the program |
@@ -361,10 +351,10 @@ F uses the code here. The issue numbers are open.
 
 | | What | Source |
 |---|---|---|
-| S1 | No load input. Channel 3 stays zero even with motors. No battery decay or wait for C135 | `:279-311`. Sheet 6 gives 0.8 V per amp. The README names a supply. The omissions are written nowhere until now |
-| S2 | Fixed kinds and ID voltages. No hot plug, contact bounce, pin 1 high supply or analog settling. The script drives no motor lines | `:154-165,215-226,254-311`. `ev3.dts:18-40` and README lines 163-172 give fixed settings. The rest is written nowhere until now |
-| S3 | No TX buffer control on pin 5. With port 1 free and GPIO 139 low, a low TX would pull pin 5 low on sheet 4. The model leaves 2 high. Pin 6 reports break only, even during a byte | `ev3.dts:31-40,102-138` links only pin 6 to the child. `ev3_uart_sensor.c:315-320,367-372` sends bytes apart from the break. The omissions are written nowhere until now |
-| S4 | GPIO sees inputs at once. No extra sync or mux step in these port calls | `am1808_gpio.c:34-37,56-71,96-114,197-198`. The lack of sync time is written nowhere until now |
+| S1 | No load input. Channel 3 stays zero even with motors. No battery decay or wait for C135 | `:279-311`. Sheet 6 gives 0.8 V per amp. The README names a supply. The omissions are stated only here |
+| S2 | Fixed kinds and ID voltages. No hot plug, contact bounce, pin 1 high supply or analog settling. The script drives no motor lines | `:154-165,215-226,254-311`. `ev3.dts:18-40` and README lines 163-172 give fixed settings. The rest is stated only here |
+| S3 | No TX buffer control on pin 5. With port 1 free and GPIO 139 low, a low TX would pull pin 5 low on sheet 4. The model leaves 2 high. Pin 6 reports break only, even during a byte | `ev3.dts:31-40,102-138` links only pin 6 to the child. `ev3_uart_sensor.c:315-320,367-372` sends bytes apart from the break. The omissions are stated only here |
+| S4 | GPIO sees inputs at once. No extra sync or mux step in these port calls | `am1808_gpio.c:34-37,56-71,96-114,197-198`. The lack of sync time is stated only here |
 
 ### Saved
 

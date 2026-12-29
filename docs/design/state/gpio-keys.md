@@ -190,15 +190,6 @@ All 13 lines of F were used.
 | conditions on what is saved | always hold |
 | 4. broken values | 800, 431 of them accepted: no harm. The check of the position in the list prevents no harm, the tick stops at the end of the list. It stays because it tells another list |
 
-### Was missing in F
-
-| Line | Correction |
-|---|---|
-| C01-C02, V01-V02 | The board and screen give a code map. A key can match more than one child. The model skips Zephyr children and ignores pointer calls |
-| Z02, L01-L04 | Reset does no list work. The first tick takes time zero. A late tick takes the whole prefix in order. The count goes by ticks, not by the time of the save |
-| D01-D02, U01 | A request is made even with no change. The line filters repeats. The screen supplies releases, `screen_input.c:160-166,190-204,248-272` and `athrill_device.c:1584-1602` |
-| S03, S06 | `docs/design/snapshot.md` rules 2 and 3 keep the last delivered hold and allow a boundary before the first tick |
-
 ### Existing bugs
 
 None found for the documented list and viewer calls.
@@ -216,7 +207,7 @@ None found for the documented list and viewer calls.
 
 | | Source |
 |---|---|
-| Only the six viewer usages, no pointer action, no switch bounce or delay after a due tick | `configuration.md:122-131` gives the six keys and the list. The rest is written nowhere until now |
+| Only the six viewer usages, no pointer action, no switch bounce or delay after a due tick | `configuration.md:122-131` gives the six keys and the list. The rest is stated only here |
 | Skip Zephyr keys | `gpio_keys.c:77-80` |
 
 ### Saved

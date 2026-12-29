@@ -386,17 +386,6 @@ test use both bytes of `threshold` in QWMTHRA. The direct event, live count and 
 bits cannot be recovered from history. At the limit a pending bit may be clear even when
 its event is in a slot (N3). Never add it back on restore.
 
-### Was missing in F
-
-| Lines | Change |
-|---|---|
-| E05–E06, Q01, V21 | The input keeps its last level. A nested call can post work before the outer one scans again (281–287, 313–328, 573) |
-| Q02–Q11 | One scan can fill both queues. The bypass can still be live at the limit (216–310). Test F22 |
-| V20, R04 | QUEPRI and CCCFG readback (445–448, 472–473). The master priority comes from SYSCFG, 17.2.13.4 |
-| R01–R05, V08 | Byte lanes, the two channel masks and the seven usable set bits (412–428, 524–571, table 17-26) |
-| T03, T05 | The merge needs all the tests in table 17-13. A step equal to ACNT alone is too little |
-| V18–V19, T07 | ERRCMD uses any fault, even disabled. A bad CC address can also cause MMRAERR. ERRDET uses the TC options (17.2.11.2, tables 17-68, 17-71 and 17-72) |
-
 ### Existing bugs
 
 F gives the rule. For tests 2 and 3 use the actual bits and calls below.
@@ -424,11 +413,11 @@ F gives the rule. For tests 2 and 3 use the actual bits and calls below.
 
 | | What | Source |
 |---|---|---|
-| L1 | The whole drain runs in one call, scanning all channels each time. No TC overlap, clock, PSC gate or bus wait survives. A nested call sees the live CC, including the updated PaRAM. T02–T06 and T09 give the chip rules | nested calls at 281, bypass at 235–236 and order at 255. The rest was written nowhere until now |
-| L2 | Paired reads and writes of 1, 2 or 4 bytes (153–170). No DBS split, master priority, RDRATE pace, read holes, write tags or TC data FIFO. The bus can see a different order and size from F14 and F25 | written nowhere until now |
-| L3 | No TC fault checks or error reports, even for bad alignment or a failed bus call (153–172, 202–213). No TC history, address check or error port in this model. The board owns the windows | idle status in adding-a-board.md, lines 248–249. The rest was written nowhere until now |
+| L1 | The whole drain runs in one call, scanning all channels each time. No TC overlap, clock, PSC gate or bus wait survives. A nested call sees the live CC, including the updated PaRAM. T02–T06 and T09 give the chip rules | nested calls at 281, bypass at 235–236 and order at 255. The rest is stated only here |
+| L2 | Paired reads and writes of 1, 2 or 4 bytes (153–170). No DBS split, master priority, RDRATE pace, read holes, write tags or TC data FIFO. The bus can see a different order and size from F14 and F25 | stated only here |
+| L3 | No TC fault checks or error reports, even for bad alignment or a failed bus call (153–172, 202–213). No TC history, address check or error port in this model. The board owns the windows | idle status in adding-a-board.md, lines 248–249. The rest is stated only here |
 | L4 | Q08 yields after 65536 transfers, using TCCERR even with no code outstanding. A write or fresh edge resumes it | comment at 295 and code at 296–298 |
-| L5 | Reset picks zero for undefined content (609–613). Unused CC offsets read zero. Bad DMA line numbers fail. No chip timing for ties between separate calls | written nowhere until now |
+| L5 | Reset picks zero for undefined content (609–613). Unused CC offsets read zero. Bad DMA line numbers fail. No chip timing for ties between separate calls | stated only here |
 
 ## 6. Decisions
 

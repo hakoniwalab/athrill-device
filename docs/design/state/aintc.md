@@ -188,7 +188,7 @@ F has what the code does.
 | | Code | Question |
 |---|---|---|
 | O1 | `priority` | 11.3.7 sets the level "when an interrupt is taken". The code takes the read of HIPIR or HIPVR for it |
-| O2 | `acknowledge` | "When the interrupt is completely serviced" the level returns. The code does this only if the cleared line is still the one shown. Without `hold`: 5 is in service, a more urgent 3 comes, 5 is cleared, 3 is disabled. The level of 5 stays, and its next interrupt never comes |
+| O2 | `acknowledge` | The level returns when the request has been dealt with (11.4.9). The code does this only if the cleared line is still the one shown. Without `hold`: 5 is in service, a more urgent 3 comes, 5 is cleared, 3 is disabled. The level of 5 stays, and its next interrupt never comes |
 | O3 | `output` | the levels count in modes 0 and 3 as well, and that of "all" in mode 1. The manual names no mode for a written level |
 | O4 | `write_word`, CR | a change of the mode sets the levels to 100h. The manual says nothing |
 | O5 | `vector` | sizes from 32 on wrap. The table ends with "5h-FFh ..." |
@@ -199,7 +199,7 @@ F has what the code does.
 
 | | What | Source |
 |---|---|---|
-| N1 | HIEISR "triggers the output again if already enabled" (11.4.9). The outputs are levels, and the processor looks at the level | written nowhere until now |
+| N1 | Enabling a host by HIEISR once more gives a new edge (11.4.9). The outputs are levels, and the processor looks at the level | stated only here |
 
 ## 6. Decisions
 

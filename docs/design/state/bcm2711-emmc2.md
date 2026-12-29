@@ -250,14 +250,6 @@ table that ends without data in an open transfer. Nobody can see it: the next co
 
 `t.buffer` of a read cannot be read from the card again. The card has given the block away and has moved on.
 
-### Was missing in F after the first draft
-
-| Line | What the code told |
-|---|---|
-| `t` apart from the registers | a transfer goes on with the values it began with (`:454-466`) |
-| M02, S03 | SDMA can pause in the middle of a block (`:318-358`) |
-| B01 | the card is asked again for each block (`:214-236`) |
-
 ### Checked by running
 
 Two copies of the host with a real card got the same events of a random driver that also stops halfway: port, SDMA and ADMA2,

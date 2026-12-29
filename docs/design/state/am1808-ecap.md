@@ -352,17 +352,6 @@ only give the same sums for all subranges. A run of identical spans still needs 
 breaks for the next eviction. Rebuild the current wave without a commit, pulse, tick
 request or call to a listener. Do not advance to T just to take X.
 
-### Was missing in F after the first draft from the manual
-
-| Line | What was missing |
-|---|---|
-| U01-U03, B01-B03 | The clock ratio, edge times, skipped steps and deadlines. A change of step starts a fresh interval. `am1808_pwm.c:41-51,187-244,280-289` |
-| U04-U06 | Bus size, byte merge, half order and route changes. `am1808.h:86-107`, `am1808_pwm.c:256-278`, `am1808_ecap.c:150-161,189-225` |
-| B04-B05, H01-H06 | The actual outputs and queries. A flip can double the period. The last 4096 spans and the current one serve old reads. `am1808_pwm.c:118-185,245-253,291-364` |
-| D03-D09, V15 | The last count, the held raw bit and the zero that follows a load. The period hit is at p, not a second hit at zero. `am1808_ecap.c:58-79,84-124,236-239`, 15.2.2.7-8 |
-| V07, V09-V11 | ECCTL1 includes PRESCALE. Even without capture input the four force and enable bits are visible. Tables 15-20, 15-22 to 15-25, `am1808_ecap.c:166-185` |
-| V14, V16-V17 | Entry copies CAP words. A warning survives reset. The changed bit comes from the active words and mode. `am1808_ecap.c:140-146,212-245` |
-
 ### Checked by hand
 
 The tests above are specifications. The numbers use the edge rules and the
@@ -398,15 +387,15 @@ F uses the code here.
 | | What | Source |
 |---|---|---|
 | N01 | No capture edges, sequence, RE-ARM action or input filter. Force still works | warning in `am1808_ecap.c:226-230` |
-| N02 | No sync input or output path. Only the local command works | written nowhere until now. Confirm against 15.2.2.4 and Table 15-21 |
-| N90 | One fixed rate. No pad delay, debug halt or clock tree changes. No period watch. The PWM calls use the change and high time interface | `am1808_control.c:142-145` for fixed clocks. `am1808_pwm.c:356-364` for the calls. The other limits were written nowhere until now |
+| N02 | No sync input or output path. Only the local command works | stated only here. Confirm against 15.2.2.4 and Table 15-21 |
+| N90 | One fixed rate. No pad delay, debug halt or clock tree changes. No period watch. The PWM calls use the change and high time interface | `am1808_control.c:142-145` for fixed clocks. `am1808_pwm.c:356-364` for the calls. The other limits are stated only here |
 
 ## 7. Decisions
 
 | | Considered | Decided, and why | Issue |
 |---|---|---|---|
 | B1-B3 | use the code's mask, reset and clear or the register rules | use Figures 15-8, 15-24 and Tables 15-20, 15-24. The rules cover the exact bits and the pulse | #289 |
-| Q01-Q05 | use a steady waveform or keep the last edge and the code's order | keep the edge and the order for now. A chip trace with writes at a match can settle the timing | #289 |
+| Q01-Q05 | use a steady waveform or keep the last edge and the code's order | keep the edge and the order. A chip trace with writes at a match can settle the timing | #289 |
 | Q06 | report a jump or only a change of settings | keep the code's calls pending a rule for phase changes | #289 |
 | N01-N02 | add input and sync paths or limit the model | limit it to the timer and APWM. The warning states the capture limit. Confirm sync | none |
 | N90 | clock and pad model or fixed clock and logical output | fixed clock and logical output. The provider gives clock counts. Confirm the limits above | none |

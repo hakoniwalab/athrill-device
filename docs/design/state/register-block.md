@@ -213,15 +213,6 @@ All 18 lines of F were used.
 | conditions on what is saved | always hold |
 | 4. broken values | 800, 800 of them accepted: no harm. No check is needed |
 
-### Was missing in F
-
-| Line | Correction |
-|---|---|
-| R08, F09 | ADV-DT-006 uses a board rule for EOC and zero DR. `:250-283` uses ADSTART and the format. Neither is a built-in rule of the block |
-| A01, W01, R09 | `:169-180,286-318` uses a whole window for bounds. F01 crosses a lane boundary within a word. F11 crosses a word |
-| C01-C04, Z01 | setup limits, GPIO requirement and reset order, `:321-396,418-460` |
-| R03, R07 | `:196-235` gives OR, one stream and one step per match. The next number can depend on a hidden draw |
-
 ### Existing bugs
 
 | | Code | F and source | Seen |

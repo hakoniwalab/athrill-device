@@ -454,19 +454,6 @@ The code leaves some old values after reset (117–133, 636–653). Use zero for
 parts. Keep the old `writing` even after reset. F40 shows how a later port access can
 use it (O7).
 
-### Was missing in F
-
-| Lines | Change |
-|---|---|
-| R04–R08, V08–V11 | Both ports have readable latches. The response words are writable. A narrow access has a lane shift as well as a FIFO width (26.4.11–12, 26.4.15–17, 458–527, 571–588) |
-| V01, worked out width | WIDTH1 and the full mask 0x7C7. The 8-bit choice is for MMC (table 26-6) |
-| V02–V04, V14–V17 | Separate resets, pause, FIFO gate and effects on ready and pending bytes (111–133, 437–450, 531–544, 603–615) |
-| W01–W06, T01–T03 | Separate carry for each path, even across an idle edge. A tick can serve several edges, command first on ties (95–108, 404–434) |
-| G01–G08, K02 | A counted request, a late trigger and a deferred second pulse replace the draft's separate service-end input (159–170, 381–390, 472–476, am1808.h, lines 21–38) |
-| K03, K06, K12 | The argument is copied on posting. The card gives words high first and a direction. The short byte belongs to MMCRSP5 (26.4.14–15, figure 26-34, table 26-21) |
-| B01–B05, D01–D10 | Latched size and direction, first start bit, check and busy deadlines. Only a read with no matching data takes the data timeout (179–221, 224–247, 270–301, 328–335) |
-| L01–L08, V12–V13 | Done per block. A read wait starts two clocks later, with a separate status latch and line (tables 26-25 to 26-28, 250–297, 590–601) |
-
 ### Existing bugs
 
 | | Code | F and source | Seen by the program |
@@ -497,10 +484,10 @@ use it (O7).
 
 | | What | Source |
 |---|---|---|
-| L1 | No removal, CRC errors or SDIO card events. No changing DAT3 or CCS source. Read wait is still present | board guide, lines 258–264, `sdcard_card.h:1–12`. Fixed pins and CCS written nowhere until now |
+| L1 | No removal, CRC errors or SDIO card events. No changing DAT3 or CCS source. Read wait is still present | board guide, lines 258–264, `sdcard_card.h:1–12`. The fixed pins and CCS are stated only here |
 | L2 | Card replies at once. No gap, command busy time or real CRC in the response. The host gives a short reply the end bit only. The host keeps the answer through a change of card state | 320, `sdcard_card.c:145–161, 239–268` and `sdcard_card.h:1–12` |
-| L3 | One accepted token and one busy clock per write. No wait for a real image write result. No extra status clocks | comment at 279, `sdcard.c:52–58` and `sdcard_card.c:336–347`. No extra status clocks written nowhere until now |
-| L4 | No PSC gate or live change of function clock. No per-bit shifter. Only complete bursts move across the card boundary. No external service-end call | burst deadlines in the board guide, lines 260–262, ownership at 159–160. The rest was written nowhere until now |
+| L3 | One accepted token and one busy clock per write. No wait for a real image write result. No extra status clocks | comment at 279, `sdcard.c:52–58` and `sdcard_card.c:336–347`. The missing status clocks are stated only here |
+| L4 | No PSC gate or live change of function clock. No per-bit shifter. Only complete bursts move across the card boundary. No external service-end call | burst deadlines in the board guide, lines 260–262, ownership at 159–160. The rest is stated only here |
 | L5 | The model has one reset entry. The runtime calls it for a machine reset. Z03 needs the caller to skip this host on emulator software reset | `athrill_device.c:3927–3944`, 636–653 and 686–698. The kind of reset at a given caller needs a board rule |
 
 ## 6. Decisions

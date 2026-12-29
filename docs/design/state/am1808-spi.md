@@ -226,13 +226,6 @@ A word of more than 16 bits, high byte first, has to be refused, in `form` durin
 | 3. one value left out | each makes runs differ, `rest` in the fewest: 8 of 64. The frame counts of the bus do not, as nobody reads them here |
 | 4. broken values | 2000, 1879 of them accepted: no harm. Without the refusal of long words the code shifts by a negative number |
 
-### Was missing in F
-
-| | |
-|---|---|
-| W05, D02, D06, D07 | a word waits longer than the registers it came from; `rest` lives as long as a chain of words; the gap comes after the release |
-| Q07, M02 | the notice of an empty SPIBUF, and requests within a request |
-
 ### Existing bugs
 
 | | Code | F and source | What a program sees | X may change |
@@ -265,10 +258,10 @@ A word of more than 16 bits, high byte first, has to be refused, in `form` durin
 
 | | What | Source |
 |---|---|---|
-| S1 | Master only, and no module clock gate | the first line of `am1808_spi.c`; the rest was written nowhere until now |
-| S2 | No ENA pin, parity, bit errors or their flags; no half clock for PHASE; POLARITY has no effect | written nowhere until now |
-| S3 | SPIPC2 has no levels from outside | written nowhere until now |
-| S4 | PARPOL can be written without privilege | written nowhere until now: an access has no privilege |
+| S1 | Master only, and no module clock gate | the first line of `am1808_spi.c`; the rest is stated only here |
+| S2 | No ENA pin, parity, bit errors or their flags; no half clock for PHASE; POLARITY has no effect | stated only here |
+| S3 | SPIPC2 has no levels from outside | stated only here |
+| S4 | PARPOL can be written without privilege | stated only here: an access has no privilege |
 
 ## 6. Decisions
 

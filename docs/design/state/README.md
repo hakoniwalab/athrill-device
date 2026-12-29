@@ -1,6 +1,7 @@
 # State specifications
 
-Status: the form is decided; the parts are added group by group. No model was changed.
+Status: saving and restoring works for the EV3 board (`lego-ev3`) only, and the form of the saved files may still change.
+How to save, and the interface for a model: [Saving and restoring a device model](../snapshot.md).
 
 A state specification says what a part does next, as formulas. What has to be saved to go on with a simulation later
 follows from them: it is what stands on the right side and is not given from elsewhere.
@@ -15,36 +16,57 @@ next X, outputs = F(X, P, T)
 | **P** | parameters: settings of the board, and what comes in: register accesses, lines, bytes | the normal start gives the settings; the other parts, restored too, give the same inputs |
 | **T** | the clock of the event | the machine's clock |
 
+## The parts
+
+New here? Read this page up to *How to read a formula*, then [the UART](uart-16550.md): a small part that has everything.
+
+### The board, and what parts share
+
 | Specification | Part | Why it is hard |
 |---|---|---|
-| [16550 UART](uart-16550.md) | `uart_16550.c`, `am1808_uart.c` | small, with time, queues, latches and lines |
-| [SD memory card](sd-card.md) | `sdcard_card.c`, `sdcard.c` | its contents are state too, and larger than all the rest |
-| [SD host of the BCM2711](bcm2711-emmc2.md) | `bcm2711_emmc2.c`, `protocol_sd.c` | transfers that wait halfway; no time |
-| [Timer64P of the AM1808](am1808-timer.md) | `am1808_timer.c` | time that is counted by division, and a watchdog |
-| [ADS7957](ads7957.md) | `ads7957.c` | an SPI device whose commands act one or two frames later |
+| [Lines and ticks of a board](runtime.md) | `athrill_device.c` | the order within one clock, levels of lines, ticks to come |
 | [Channel and SPI frame](channel.md) | `channel.c`, `protocol_spi.c` | shared: a part that owns one saves it among its own values |
 | [SPI bus](spi-bus.md) | `spi_bus.c` | shared by the SPI controllers: which chip gets a byte |
-| [SPI controller of the AM1808](am1808-spi.md) | `am1808_spi.c` | a word under way, one behind it, and DMA that answers within the call |
+| [16550 UART](uart-16550.md) | `uart_16550.c`, `am1808_uart.c` | small, with time, queues, latches and lines |
+| [SD memory card](sd-card.md) | `sdcard_card.c`, `sdcard.c` | its contents are state too, and larger than all the rest |
+
+### Processor chip of the EV3 (AM1808)
+
+| Specification | Part | Why it is hard |
+|---|---|---|
 | [Interrupt controller of the AM1808](aintc.md) | `aintc.c` | nesting levels and held numbers; no time |
-| [Lines and ticks of a board](runtime.md) | `athrill_device.c` | the order within one clock, levels of lines, ticks to come |
-| [EV3 robot side](ev3-body.md) | `ev3_body.c`, `ev3_motors.c`, `ev3_runtime.c` | a part with a world of its own, which may be steps ahead of the board |
-| [PRU subsystem of the AM1808](am1808-pruss.md) | `am1808_pruss.c`, `pru_core.c`, `pru_decode.c` | two processors in a part, the order within one clock, a wait that is skipped |
-| [EDMA3](am1808-edma.md) | `am1808_edma.c` | work that a write starts and that ends within the call |
-| [MMC/SD host](am1808-mmc.md) | `am1808_mmc.c` | two paths with their own time, a FIFO and settings taken at the start |
-| [eHRPWM](am1808-ehrpwm.md) | `am1808_ehrpwm.c`, `am1808_pwm.c` | an output whose past is still asked for |
-| [eCAP](am1808-ecap.md) | `am1808_ecap.c`, `am1808_pwm.c` | the same, with one channel |
-| [ST7586S](st7586s.md) | `st7586s.c`, `screen_input.c` | a display with a viewer, whose session ends with a restore |
-| [GPIO of the AM1808](am1808-gpio.md) | `am1808_gpio.c`, `athrill_device.c` | levels from outside, which a line keeps |
-| [GPIO keys](gpio-keys.md) | `gpio_keys.c` | keys that several viewers press |
 | [Start-up registers of the AM1808](am1808-control.md) | `am1808_control.c`, `am1808_pwm.c` | many registers with little behind them |
 | [Register block](register-block.md) | `register_block.c` | registers that only keep what is written |
-| [PWM beeper](pwm-beeper.md) | `pwm_beeper.c` | a sound file that is being written |
+| [Timer64P of the AM1808](am1808-timer.md) | `am1808_timer.c` | time that is counted by division, and a watchdog |
+| [EDMA3](am1808-edma.md) | `am1808_edma.c` | work that a write starts and that ends within the call |
+| [GPIO of the AM1808](am1808-gpio.md) | `am1808_gpio.c`, `athrill_device.c` | levels from outside, which a line keeps |
+| [SPI controller of the AM1808](am1808-spi.md) | `am1808_spi.c` | a word under way, one behind it, and DMA that answers within the call |
+| [MMC/SD host](am1808-mmc.md) | `am1808_mmc.c` | two paths with their own time, a FIFO and settings taken at the start |
+| [PRU subsystem of the AM1808](am1808-pruss.md) | `am1808_pruss.c`, `pru_core.c`, `pru_decode.c` | two processors in a part, the order within one clock, a wait that is skipped |
 | [McASP of the AM1808](am1808-mcasp.md) | `am1808_mcasp.c` | bits in time, with edges between two processors |
+| [eHRPWM](am1808-ehrpwm.md) | `am1808_ehrpwm.c`, `am1808_pwm.c` | an output whose past is still asked for |
+| [eCAP](am1808-ecap.md) | `am1808_ecap.c`, `am1808_pwm.c` | the same, with one channel |
+
+### What the EV3 has around it
+
+| Specification | Part | Why it is hard |
+|---|---|---|
+| [ST7586S](st7586s.md) | `st7586s.c`, `screen_input.c` | a display with a viewer, whose session ends with a restore |
+| [GPIO keys](gpio-keys.md) | `gpio_keys.c` | keys that several viewers press |
+| [PWM beeper](pwm-beeper.md) | `pwm_beeper.c` | a sound file that is being written |
+| [ADS7957](ads7957.md) | `ads7957.c` | an SPI device whose commands act one or two frames later |
 | [EV3 ports](ev3-ports.md) | `ev3_ports.c`, `ev3_config.c` | no state of its own: levels and voltages from the settings |
 | [EV3 UART sensors](ev3-uart-sensor.md) | `ev3_uart_sensor.c` | a talk of many steps, with values that a script changes |
+| [EV3 robot side](ev3-body.md) | `ev3_body.c`, `ev3_motors.c`, `ev3_runtime.c` | a part with a world of its own, which may be steps ahead of the board |
+
+### Other boards: specifications only, these controllers cannot be saved
+
+| Specification | Part | Why it is hard |
+|---|---|---|
 | [DMA of the STM32](stm32-dma.md) | `stm32_dma.c`, `protocol_dma.c`, `channel.c` | settings taken at the start, and requests that are served within a call |
 | [DMAMUX of the STM32H7](stm32-dmamux.md) | `stm32_dmamux.c` | it passes on only changes, so it has to know what it said last |
 | [SDMMC of the STM32](stm32-sdmmc.md) | `stm32_sdmmc.c`, `stm32h7_sdmmc.c`, `protocol_sd.c` | two hosts in one part, and data on the way to the card |
+| [SD host of the BCM2711](bcm2711-emmc2.md) | `bcm2711_emmc2.c`, `protocol_sd.c` | transfers that wait halfway; no time |
 
 ## Four levels
 
@@ -79,8 +101,7 @@ characters itself, so they are X of its type.
 2. F.
 3. Test specifications.
 4. The comparison with the code. Each member of the model's structs is one of:
-   **X**, **P**, **worked out** (not saved), **missing in F** (F was corrected; it says where),
-   or **not in the specification**.
+   **X**, **P**, **worked out** (not saved) or **not state**.
 5. The findings, in the three lists below.
 6. Decisions: what was considered, what was decided and why, and the issue that follows it.
 
@@ -132,51 +153,3 @@ part is complete when
 
 An existing bug has a switch with the number of its issue. The formula then takes the code's way, and the tool tells when the bug no
 longer shows. `tests/state/check_lines.py` compares the numbers of the lines in the document and in the test.
-
-## A proposal for the YAML files
-
-`docs/spec/` is generated from `spec/` by `tools/spec_doc.py`. These samples are written by hand, so they stand here until
-the form is decided. Then:
-
-- `spec/state/<part>.yaml` has one part each. `spec/models/` stays as it is: it describes a class of devices in abstract terms
-  for a firmware, while X belongs to one implementation with its queues and latches.
-- `tools/spec_doc.py` gets one more function and writes `docs/spec/state-<part>.md`, with the layout of these samples.
-- F is a literal block. It is for people and for the author of the tests. No tool interprets it.
-
-```yaml
-part: uart-16550
-prefix: ADV-16550            # line D03 is ADV-16550-D03, a test ADV-16550-S01
-sources: [SPRUH82C 31.2 and 31.3]
-parameters:
-  - {name: uart_hz, from: clock-frequency, meaning: input clock of the baud generator}
-state:
-  - {name: tx_due, type: u64, range: "0, or not before now", meaning: when the shifter is empty, member: Uart16550.tx_due}
-  - {name: rx, type: "bytes, at most 16", meaning: received and not read, member: [Uart16550.rx.bytes, Uart16550.rx.count]}
-conditions:
-  - {id: C02, rule: "tx_due != 0 => tx_on"}
-worked_out:
-  - {name: irq, rule: "id(X) != NONE", member: Uart16550.irq_level}
-events:
-  - name: The clock reaches T
-    f: |
-      D01  while tx_due != 0 and tx_due <= T:
-      D02      t := tx_due;  tx_due := 0
-tests:
-  - {id: S01, kind: continue, covers: [D01, D02], moment: ..., expect: ...}
-drop:
-  - {state: tx_due, moment: S01, differs: the character arrives at another clock}
-code:
-  - {member: Uart16550.irq, class: parameter, note: made by connect}
-```
-
-A check can then compare without understanding F:
-
-| Check | Fails when |
-|---|---|
-| lines and tests | a line of F has no test, or a test names a line that does not exist |
-| X and `drop` | a member of X has no test 3 |
-| `code` and the compiler's list of members | a member of a struct is in no class |
-| `state` and the members the model saves | the two sets differ |
-| `worked_out` and the list of members not saved | a reason differs |
-
-The last three can use the list that the snapshot work makes from the compiler, so a member is described once.

@@ -348,16 +348,6 @@ A saved time far in the past costs one reading for each
 missed poll: 10001 readings for 10 s, no endless loop. The limits of `line.baud` and `phase` could go. The check of the bytes to send was not shown to be
 needed: the harm needs both counts at 128 at once.
 
-### Was missing in F
-
-| Lines | Correction |
-|---|---|
-| §1, §2 | Actual symbols matter. One-byte symbols give short plans. Use the table, padding and checks, :18-60,104-156. TYPE, MODES, SPEED take 3+4+6 bytes |
-| B01,D06,D13 | Separate the sensor's byte offer from the wire. No bit ticks here. Keep the carry in live, :282-285,347-380 |
-| D01-D14,R01-R07 | Separate ACK expiry from due. Run through T before receive. The watchdog is 1000 ms from ACK or NACK, :384-419,460-483 |
-| M01-M05,R13-R17 | A poll runs even without change. Keep the old suffix, latest reading and two flags. SELECT starts a poll. WRITE can move the gyro origin, :296-316,425-450 |
-| R08-R18 | Any legal command can hold a prefix. A bad check still asks for a tick, :485-501 |
-
 ### Saved
 
 Version 1, type `lego,ev3-color-sensor` for all three. No ask, loaded or extra parts
@@ -395,7 +385,7 @@ progress. Its helper rebuilds frame ticks (`am1808_mcasp.c:976-1004,1025-1031`,
 
 ### Open
 
-| | Code | Question and rule for now |
+| | Code | Question and rule until it is settled |
 |---|---|---|
 | O1 | :18-60,90-156 | Which views for gyro, ranges, symbols, digits and decimals? Use §1, binary32, zero padding and no percent range |
 | O2 | :162-243,260-279 | Which colour cuts and raw scales? Is 8 used? Use §2, no 8. FAS gives rate. SELECT keeps the angle origin |
@@ -412,8 +402,8 @@ progress. Its helper rebuilds frame ticks (`am1808_mcasp.c:976-1004,1025-1031`,
 
 | | What | Source |
 |---|---|---|
-| D1 | Only break drives GPIO. Whole bytes, no parity or frame errors, no flow control. McASP times a new frame from the offer. A refused offer is lost | :319-332,374-379,517-519, `am1808_mcasp.c:211-225,257-290`. Timing split at :327-328. Rest written nowhere until now |
-| D2 | No sound input, listen always 0. No calibration, both CAL modes give zeros. No lamps, noise or sensor error model | inputs in `athrill_device_if.h:245-253`, :219-221,240-242,262-270. Written nowhere until now |
+| D1 | Only break drives GPIO. Whole bytes, no parity or frame errors, no flow control. McASP times a new frame from the offer. A refused offer is lost | :319-332,374-379,517-519, `am1808_mcasp.c:211-225,257-290`. Timing split at :327-328. Rest stated only here |
+| D2 | No sound input, listen always 0. No calibration, both CAL modes give zeros. No lamps, noise or sensor error model | inputs in `athrill_device_if.h:245-253`, :219-221,240-242,262-270. Stated only here |
 | D3 | Ideal light and gyro, white at 1020, simple colour cuts, sound speed about 333 m/s | :173-174,199,255. Board README 99-107 for the camera and gyro |
 
 ## 6. Decisions

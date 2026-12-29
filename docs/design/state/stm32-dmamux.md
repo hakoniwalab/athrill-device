@@ -182,15 +182,6 @@ After a nested call the outer scan reads fresh values. Every change runs
 the whole scan, so C33 holds when it returns. The stored master list only
 saves lookups on a fixed board.
 
-### Was missing in F
-
-| Lines | Change |
-|---|---|
-| V11–V14 | Both masks in the draft missed live bits. SE, SPOL and NBREQ occupy 16..23. GE and GPOL occupy 16..18. RM0433 17.6.1, 17.6.7 |
-| V10–V18 | The port shifts without cutting the read to k bytes. A byte clear acts in its own lane. See `dmamux_read`, `dmamux_write` and `test_stm32_dmamux.c` |
-| U11–U18 | A level is kept even before selection. A change of selection can raise or lower an output at once. The tuple and order come from `pass_on` and `route`. See `test_dma_request.c` and `test_stm32_dma_spec.c`, `test_dmamux_routing` |
-| Z11, C33–C34 | Reset forgets levels without calls. The part's level alone cannot give the state after reset or two senders |
-
 ### Existing bugs
 
 | | Code | F and source | Seen by the program | X may change |
@@ -214,8 +205,8 @@ saves lookups on a fixed board.
 |---|---|---|
 | L31 | No sync, event, generator, overrun or IRQ. The fields have readback only | file comment, `spec/semantics/st-stm32-dmamux.yaml`, model scope |
 | L32 | No second mux or BDMA in this spec. No timing for a wire. An access takes the place of ack | file comment, ABI 1.14 in `athrill_device_if.h` and `stm32_dma.c` header |
-| L33 | `dmamux_create` takes the last shift and mask. All C0..15 fields are 6:0. No difference here. A mixed layout would select the wrong ID | common field in the H7 bindings. Mixed layouts written nowhere until now |
-| L34 | No check of access alignment or of the tuple's channel and config. Invalid IDs above 127 have no output | tuple rule in file comment. Access and ID limits written nowhere until now |
+| L33 | `dmamux_create` takes the last shift and mask. All C0..15 fields are 6:0. No difference here. A mixed layout would select the wrong ID | common field in the H7 bindings. Mixed layouts stated only here |
+| L34 | No check of access alignment or of the tuple's channel and config. Invalid IDs above 127 have no output | tuple rule in file comment. Access and ID limits stated only here |
 
 ## 6. Decisions
 

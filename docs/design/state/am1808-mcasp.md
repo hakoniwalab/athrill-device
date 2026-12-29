@@ -365,13 +365,6 @@ All 84 lines of F were used.
 Left out one at a time were 6 registers, 2 of the 32 shift words and the first 3 places of a queue. The others of their kind are saved by
 the same loop, and are compared in test 2 after every step. The limits of `pins`, `delay`, `cursor`, `skipped`, `divider`, `ready`, the two speeds and `count_kind` could go.
 
-### Was missing in F
-| Lines | Correction |
-|---|---|
-| Z02,V01,V04 | Include ACLK defaults and XSLOT from figures 24-50,62,67. Use STAT bit numbers for flags and remap only the enables |
-| P05-P06,T04 | Format before X storage and after R storage. XLAST belongs to the requested word (24.0.21.4 and 5.1) |
-| K01-K15 | Include storage in gaps, independent clock starts, held pins, skipped bits and flushes, lazy queue expiry and warnings |
-| U06-U08,K16 | Rate at offer, not at start of a waiting reply. F18 ends the second at 8334. The helper has separate free times |
 ### Saved
 Version 1, :942-1035, `docs/spec/state-not-saved.txt:339-380`. No ask hook.
 Reset on a fresh instance clears registers and pins and opens the local helpers at 0.
@@ -423,10 +416,10 @@ The channel and UART bounds are in `channel.c:413-437` and `protocol_uart.c:164-
 ### Simplifications
 | | What | Source |
 |---|---|---|
-| D1 | No external clocks, clock check, DIT, mute, loopback, FIFO, or 384 slots. Some writes just store data | warnings :472-480,807-810. Clock check written nowhere until now |
-| D2 | Only AXR pins. No gate or break input here. No DMA wire. A child can offer bytes only | :4-8,293-336 and board node for the links. The omitted signals are written nowhere until now |
-| D3 | No clock or sync wave at pins. Polarity and sync width stored only. Shared R uses X divider but a separate start | :468-492,597-637. Written nowhere until now |
-| D4 | No recognition delay. IRQ changes only with the combined level. No separate request pulses | :92-101,760-768. Written nowhere until now |
+| D1 | No external clocks, clock check, DIT, mute, loopback, FIFO, or 384 slots. Some writes just store data | warnings :472-480,807-810. Clock check stated only here |
+| D2 | Only AXR pins. No gate or break input here. No DMA wire. A child can offer bytes only | :4-8,293-336 and board node for the links. The omitted signals are stated only here |
+| D3 | No clock or sync wave at pins. Polarity and sync width stored only. Shared R uses X divider but a separate start | :468-492,597-637. Stated only here |
+| D4 | No recognition delay. IRQ changes only with the combined level. No separate request pulses | :92-101,760-768. Stated only here |
 ## 6. Decisions
 
 The differences and open points are in hakoniwalab/athrill-device#303.

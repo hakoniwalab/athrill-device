@@ -1,7 +1,13 @@
 # Saving and restoring a device model
 
-Status: in work. Issue: hakoniwalab/athrill-device#271. The whole snapshot, its files and the moment at
-which it is taken are described in `docs/snapshot.md` of toppers/athrill.
+Status: works for the EV3 board (`lego-ev3`) only. On other boards a save is refused, and names the part that cannot be
+saved. **The form of the saved files may still change**, and a file of an older form is refused. Issue: hakoniwalab/athrill-device#271.
+
+| To know | Read |
+|---|---|
+| how to save and restore a run, the files, the moment | `docs/snapshot.md` of toppers/athrill |
+| what is saved of one part, and why | [State specifications](state/README.md), with a table of all parts |
+| how a model gets the functions for it | this page |
 
 All machines wait at a boundary. No callback, register access, DMA transfer loop or tick is under way.
 Then each model goes through its values once, with one function for asking, saving, checking and loading.
@@ -204,6 +210,8 @@ These moments have to be among the steps, where the model exists on the board:
 The whole-machine tests are in toppers/athrill.
 
 ## Boards
+
+Only the first is done. The others are the plan.
 
 | Order | Board | Adds |
 |---|---|---|

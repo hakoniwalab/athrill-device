@@ -268,7 +268,7 @@ L04  reload != 3 and due(reload) : delay := (f != sh)
 ```
 
 A compare load can be frozen with mode 3. For continuous force, 3 is direct.
-The force takes effect on the next TBCLK after a direct write or a shadow
+The force acts from the TBCLK that follows a direct write or a shadow
 load, Tables 16-64 and 16-65. For a tie at a load, use the new words for A.
 The code tests the old ones for E. With DOWN, old p = n = 0 and a new period,
 the code also sets n to the new p. See 16.2.3.3.1, 16.2.4.3 and 16.2.5.4.
@@ -562,19 +562,6 @@ only give the same sums for all subranges. A run of identical spans still needs 
 breaks for the next eviction. Rebuild the current wave without a commit, pulse, tick
 request or call to a listener. Do not advance to T just to take X.
 
-### Was missing in F after the first draft from the manual
-
-| Line | What was missing |
-|---|---|
-| U01-U03, B01-B03 | The clock ratio, edge times, skipped steps and deadlines. A change of step starts a fresh interval. `am1808_pwm.c:41-51,187-244,280-289` |
-| U04-U06 | Bus size, byte merge, half order and route changes. `am1808.h:86-107`, `am1808_pwm.c:256-278`, `am1808_ehrpwm.c:360-388,510-531` |
-| B04-B05, H01-H06 | The actual outputs and queries. A flip can double the period. The last 4096 spans and the current one serve old reads. `am1808_pwm.c:118-185,245-253,291-364` |
-| D02-D08, D10, V04 | The fresh edge, which count a read sees, sync at a match and the long span. `am1808_ehrpwm.c:147-180,215-236,254-268,426-431` |
-| A05, L01-L04 | The code also offers the down action at zero. At a transfer it can use new compares, and continuous force has a separate wait bit. `am1808_ehrpwm.c:77-113,269-318` |
-| V10-V11, D13-D14 | Pending shots and the word read while a force waits. One command per output. `am1808_ehrpwm.c:310-318,360-375,460-473` |
-| R10, V21-V22 | Storage and warnings, even across reset. `am1808_ehrpwm.c:345-356,391-408,496-505` |
-| V19 | Clearing CBC early leaves the pin latch alone until zero. Table 16-75 and Figure 16-37 settle this part of the old question |
-
 ### Checked by hand
 
 The tests above are specifications. The numbers use the edge rules and the
@@ -616,8 +603,8 @@ F uses the code here, except where the feature is absent.
 | | What | Source |
 |---|---|---|
 | N01 | Dead band, chopper and high resolution are stored only. No trip input, trip action or trip IRQ. The trip tests give the required behavior if implemented | warning text and conditions in `am1808_ehrpwm.c:391-408,496-505`. The model's header names 16.2.3-5 and 16.4 |
-| N02 | No external or chained sync. Only local SWFSYNC | written nowhere until now. Confirm against 16.2.3.3.2 and Table 16-52 |
-| N90 | One fixed rate. No pad delay, debug halt or clock tree changes. No period watch. The PWM calls use the change and high time interface | `am1808_control.c:142-145` for fixed clocks. `am1808_pwm.c:356-364` for the calls. The other limits were written nowhere until now |
+| N02 | No external or chained sync. Only local SWFSYNC | stated only here. Confirm against 16.2.3.3.2 and Table 16-52 |
+| N90 | One fixed rate. No pad delay, debug halt or clock tree changes. No period watch. The PWM calls use the change and high time interface | `am1808_control.c:142-145` for fixed clocks. `am1808_pwm.c:356-364` for the calls. The other limits are stated only here |
 
 ## 7. Decisions
 
@@ -626,7 +613,7 @@ F uses the code here, except where the feature is absent.
 | B1-B3 | phase shortcuts or the actual count and affected pin | use the count for max and ET and the pin for change reports. The manual separates ET from AQ | #289 |
 | B4-B5 | keep raw storage or follow the register fields | use the register fields. The stored-only limit explains missing actions but does not require false command reads | #289 |
 | B6 | report raw writes or active changes | compare the masked action word. The interface reports changes of active settings | #289 |
-| Q01-Q05 | infer edge order from steady traces or use the code | keep the code's edge order for now. Check a chip at a turn, a load and a change of clock | #289 |
+| Q01-Q05 | infer edge order from steady traces or use the code | keep the code's edge order. Check a chip at a turn, a load and a change of clock | #289 |
 | Q06-Q07 | counter text or register tables | keep the code's rules until a chip or erratum settles the conflict | #289 |
 | Q08 | repeat regardless of enable or gate it | use Figure 16-38 for the missing trip logic, pending a chip check | #289 |
 | Q09 | assume bus rules from the layout or use the code | use the code for bus order and keep the three stored words | #289 |

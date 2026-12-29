@@ -357,16 +357,6 @@ deadline, a level and three registers.
 | 3. one value left out | each makes runs differ, also each register, map and constant. The 52 constants that never change were left aside |
 | 4. broken values | 200, all accepted: no harm. Without the limit of `intc.outputs` the code reads past its lines |
 
-### Was missing in F
-
-| | |
-|---|---|
-| T01-T08, L02 | the order of the two PRUs, the serial port and the CPU at one clock, and how late the CPU's interrupt can be |
-| C02, C03, J03 | a burst or a scan has done its work when its clocks begin to pass; a branch to itself is counted but not fetched |
-| M04, B06 | a write of less than a word reads the word first |
-| K04, B08 | undefined code stops one PRU; a bus error is told once |
-| E02, I01, H04, N01 | the level of the McASP comes back after a clear, and a read takes an event |
-
 ### Existing bugs
 
 | | Code | F and source | What a program sees | X may change |
@@ -400,12 +390,12 @@ F has what the code does.
 
 | | What | Source |
 |---|---|---|
-| S1 | No pins: R30 only keeps its value, R31 has only bits 30 and 31 | written nowhere until now |
-| S2 | Of the events from outside only that of the McASP, 31. The programs of the EV3 use no other | written nowhere until now |
-| S3 | An access from a PRU to its own subsystem through 01C30000 takes no longer than another one (13.8.1.2: several clocks) | written nowhere until now |
-| S4 | SOFTRESET reads as 1 at once, not after one clock (table 13-34) | written nowhere until now |
-| S5 | HSTINTENIDXSET for a host that is enabled does not trigger again (13.8.2.9). The outputs are levels | written nowhere until now, as in [the AINTC](aintc.md) |
-| S6 | No clock gate, no other clock rate, no emulation halt | written nowhere until now |
+| S1 | No pins: R30 only keeps its value, R31 has only bits 30 and 31 | stated only here |
+| S2 | Of the events from outside only that of the McASP, 31. The programs of the EV3 use no other | stated only here |
+| S3 | An access from a PRU to its own subsystem through 01C30000 takes no longer than another one (13.8.1.2: several clocks) | stated only here |
+| S4 | SOFTRESET reads as 1 at once, not after one clock (table 13-34) | stated only here |
+| S5 | HSTINTENIDXSET for a host that is enabled does not trigger again (13.8.2.9). The outputs are levels | stated only here, as in [the AINTC](aintc.md) |
+| S6 | No clock gate, no other clock rate, no emulation halt | stated only here |
 | S7 | The CPU's interrupt can be 300 clocks late | the comment at `LATENCY` |
 
 ## 6. Decisions

@@ -255,16 +255,6 @@ All 43 lines of F were used.
 | conditions on what is saved | always hold |
 | 4. broken values | 2000, 1991 of them accepted: no harm. There is no check that could go |
 
-### Was missing in F
-
-| Lines | Correction |
-|---|---|
-| G01-G05 | The gate calls the reader. A watch takes the place of polling. A sample can first deliver old transfers (`:283-299,311-336`, PWM API 105-110) |
-| B01-B07 | Keep gate separate. No pulse gives silence. Keep a warning through reset. Truncate the printout (`:74-85,245-280,402-428`) |
-| W01-W08,I01-I05 | Only a change or finish writes. Mix parts, drop the last short span, use a fresh phase at load (`:126-230,432-439,547-559`) |
-| S01-S06,E01-E03 | Live uses its own clock. Finish stops, destroy closes (`pwm_beeper_speaker.c:9-39`, `:432-459`) |
-| L01-L05 | The new text starts with the held pair at T. A second save can still give the old change time (`:513-550`) |
-
 ### Saved
 
 Version 1, `:499-564`, `docs/spec/state-not-saved.txt:680-703,719-721`.
@@ -301,7 +291,7 @@ None found against the stated sources.
 |---|---|---|
 | D1 | Pitch and duty alone, no pin trace, PWM samples as music or speaker response. Audio silent outside 1..24000 Hz | Buzzer, `configuration.md:62-68` |
 | D2 | Live takes only the newest command and eases over 4 ms. WAV uses a fixed fraction when the exact one gets too large | Buzzer and `pwm_beeper_speaker.c:9-10`, `:155-156` |
-| D3 | With no watch, only polls and gate calls see changes. Short pulses can be missed | Tick skip 4 for polls. The loss is written nowhere until now |
+| D3 | With no watch, only polls and gate calls see changes. Short pulses can be missed | Tick skip 4 for polls. The loss is stated only here |
 
 ## 6. Decisions
 

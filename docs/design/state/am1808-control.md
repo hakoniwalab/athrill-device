@@ -336,16 +336,6 @@ All 67 lines of F were used.
 | conditions on what is saved | always hold |
 | 4. broken values | 200, 200 of them accepted: no harm. There is no check in the state function beyond the bools and none is needed |
 
-### Was missing in F
-
-| Line | Correction |
-|---|---|
-| P01, P06 | PSC1 module 31 is enabled in PD1 by table 8-2 and SPRS653E table 6-10. It is also in the board list |
-| P03, P10 | ARM local control and completed status can differ. `:40-54,72-85` copies the bit on GO |
-| L02, L15-L17 | 7.2.2 clears power-down on warm reset. `:91-103,129-155` gives sticky change, last GO enables, CKEN status and one warning |
-| Y05-Y07, Y10-Y11 | `:183-205` gives the key order and READY. LOCK alone does not change READY |
-| A01-A02, K08-K09 | `am1808.h:86-107` and `:274-310` give byte merges and the exact call sites. `am1808_pwm.c:256-277` gives the order |
-
 ### Existing bugs
 
 | | Code | F and source | Seen by the program |
@@ -384,9 +374,9 @@ All 67 lines of F were used.
 
 | | Source |
 |---|---|
-| PSC completes in the write with idle IRQ. Fixed CPU and peripheral rates, no PLL wait | `:320-322,142-145`, `boards/lego-ev3/README.md:17-19`. The PLL wait omission is written nowhere until now |
-| No IcePick, emulation counters, bus faults, privilege check, power or real clock tree. Only control words for most pin and power settings | start-up scope `:1-3`. Details written nowhere until now |
-| No capture event input, only PWM output selection. No McASP mute latch here | written nowhere until now. See N10 and N14 for the control side |
+| PSC completes in the write with idle IRQ. Fixed CPU and peripheral rates, no PLL wait | `:320-322,142-145`, `boards/lego-ev3/README.md:17-19`. The PLL wait omission is stated only here |
+| No IcePick, emulation counters, bus faults, privilege check, power or real clock tree. Only control words for most pin and power settings | start-up scope `:1-3`. Details stated only here |
+| No capture event input, only PWM output selection. No McASP mute latch here | stated only here. See N10 and N14 for the control side |
 
 ### Saved
 
