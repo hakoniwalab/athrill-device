@@ -623,13 +623,13 @@ F uses the code here, except where the feature is absent.
 
 | | Considered | Decided, and why | Issue |
 |---|---|---|---|
-| B1-B3 | phase shortcuts or the actual count and affected pin | use the count for max and ET and the pin for change reports. The manual separates ET from AQ | not opened |
-| B4-B5 | keep raw storage or follow the register fields | use the register fields. The stored-only limit explains missing actions but does not require false command reads | not opened |
-| B6 | report raw writes or active changes | compare the masked action word. The interface reports changes of active settings | not opened |
-| Q01-Q05 | infer edge order from steady traces or use the code | keep the code's edge order for now. Check a chip at a turn, a load and a change of clock | not opened |
-| Q06-Q07 | counter text or register tables | keep the code's rules until a chip or erratum settles the conflict | not opened |
-| Q08 | repeat regardless of enable or gate it | use Figure 16-38 for the missing trip logic, pending a chip check | not opened |
-| Q09 | assume bus rules from the layout or use the code | use the code for bus order and keep the three stored words | not opened |
+| B1-B3 | phase shortcuts or the actual count and affected pin | use the count for max and ET and the pin for change reports. The manual separates ET from AQ | #289 |
+| B4-B5 | keep raw storage or follow the register fields | use the register fields. The stored-only limit explains missing actions but does not require false command reads | #289 |
+| B6 | report raw writes or active changes | compare the masked action word. The interface reports changes of active settings | #289 |
+| Q01-Q05 | infer edge order from steady traces or use the code | keep the code's edge order for now. Check a chip at a turn, a load and a change of clock | #289 |
+| Q06-Q07 | counter text or register tables | keep the code's rules until a chip or erratum settles the conflict | #289 |
+| Q08 | repeat regardless of enable or gate it | use Figure 16-38 for the missing trip logic, pending a chip check | #289 |
+| Q09 | assume bus rules from the layout or use the code | use the code for bus order and keep the three stored words | #289 |
 | N01-N02 | model all submodules or keep the stated limits | keep the stored-only limits, with the trip rules here for reference. Confirm the sync limit | none |
 | N90 | clock and pad model or fixed clock and logical output | fixed clock and logical output. The provider gives clock counts. Confirm the limits above | none |
 

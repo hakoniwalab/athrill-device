@@ -405,9 +405,9 @@ F uses the code here.
 
 | | Considered | Decided, and why | Issue |
 |---|---|---|---|
-| B1-B3 | use the code's mask, reset and clear or the register rules | use Figures 15-8, 15-24 and Tables 15-20, 15-24. The rules cover the exact bits and the pulse | not opened |
-| Q01-Q05 | use a steady waveform or keep the last edge and the code's order | keep the edge and the order for now. A chip trace with writes at a match can settle the timing | not opened |
-| Q06 | report a jump or only a change of settings | keep the code's calls pending a rule for phase changes | not opened |
+| B1-B3 | use the code's mask, reset and clear or the register rules | use Figures 15-8, 15-24 and Tables 15-20, 15-24. The rules cover the exact bits and the pulse | #289 |
+| Q01-Q05 | use a steady waveform or keep the last edge and the code's order | keep the edge and the order for now. A chip trace with writes at a match can settle the timing | #289 |
+| Q06 | report a jump or only a change of settings | keep the code's calls pending a rule for phase changes | #289 |
 | N01-N02 | add input and sync paths or limit the model | limit it to the timer and APWM. The warning states the capture limit. Confirm sync | none |
 | N90 | clock and pad model or fixed clock and logical output | fixed clock and logical output. The provider gives clock counts. Confirm the limits above | none |
 

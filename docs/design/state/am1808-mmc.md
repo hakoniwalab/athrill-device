@@ -505,7 +505,7 @@ use it (O7).
 
 ## 6. Decisions
 
-A line changes only together with F. N6 is hakoniwalab/athrill-device#286. The others have no issue yet.
+A line changes only together with F. N6 is hakoniwalab/athrill-device#286. The other points are in hakoniwalab/athrill-device#288.
 
 | | Considered | Decided, and why |
 |---|---|---|
