@@ -15,11 +15,12 @@ next X, outputs = F(X, P, T)
 | **P** | parameters: settings of the board, and what comes in: register accesses, lines, bytes | the normal start gives the settings; the other parts, restored too, give the same inputs |
 | **T** | the clock of the event | the machine's clock |
 
-| Sample | Part | Why |
+| Specification | Part | Why it is hard |
 |---|---|---|
 | [16550 UART](uart-16550.md) | `uart_16550.c`, `am1808_uart.c` | small, with time, queues, latches and lines |
 | [SD memory card](sd-card.md) | `sdcard_card.c`, `sdcard.c` | its contents are state too, and larger than all the rest |
 | [SD host of the BCM2711](bcm2711-emmc2.md) | `bcm2711_emmc2.c`, `protocol_sd.c` | transfers that wait halfway; no time |
+| [Timer64P of the AM1808](am1808-timer.md) | `am1808_timer.c` | time that is counted by division, and a watchdog |
 
 ## How to read a formula
 
