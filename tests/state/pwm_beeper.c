@@ -11,7 +11,17 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
+#include <direct.h>
+#include <process.h>
+#define make_dir(path) mkdir(path)
+#define TEST_DIR "."
+#else
+#include <sys/stat.h>
 #include <unistd.h>
+#define make_dir(path) mkdir(path, 0700)
+#define TEST_DIR "/tmp"
+#endif
 
 enum { TICK, RESET, PWM, GATE, PENDING, FAIL, FINISH, RESTORE, RENDER, LATE, SAVE };
 enum { PLAIN = 1, POLL = 2, LOW = 4, OFF = 8, GHZ = 16, TEXT = 32 };
@@ -1134,12 +1144,8 @@ static void cleanup(void)
 
 static void more(void)
 {
-	const char *tmp = getenv("TMPDIR");
-	if (!tmp || !*tmp) {
-		tmp = "/tmp";
-	}
-	CHECK(snprintf(directory, sizeof(directory), "%s/beeper-XXXXXX", tmp) < (int)sizeof(directory));
-	CHECK(mkdtemp(directory));
+	CHECK(snprintf(directory, sizeof(directory), TEST_DIR "/athrill-beeper-%d", (int)getpid()) < (int)sizeof(directory));
+	CHECK(!make_dir(directory));
 	CHECK(!atexit(cleanup));
 	for (size_t i = 0; i < PART_COUNT(scripts); i++) {
 		check_outputs(&scripts[i]);

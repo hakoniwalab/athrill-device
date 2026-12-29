@@ -18,9 +18,9 @@
 #include <unistd.h>
 #endif
 
-enum { SELECT, RELEASE, BYTE, A0, RST, FAIL, RESET, TICK, FINISH, REQUEST, HOST, KEY, POINTER, LEAVE, WAIT, PIXEL, CHECK };
+enum { SELECT, RELEASE, TRANSFER, A0, RST, FAIL, RESET, TICK, FINISH, REQUEST, HOST, KEY, POINTER, LEAVE, WAIT, PIXEL, CHECK };
 enum { OFF, SINGLE, PREFIX, VIEW, VIEW_ONE, LINK, SMALL, SMALL_FILE, SMALL_LINK };
-enum { W = 178, H = 128, SIZE = W * H, RAM = 60 * H, CAPACITY = 64 };
+enum { W = 178, H = 128, PIXELS = W * H, RAM = 60 * H, CAPACITY = 64 };
 enum { RELEASES = 7 };	/* at most: six keys and the pointer */
 
 typedef struct {
@@ -44,7 +44,7 @@ typedef struct {
 	uint64 now, limit;
 	std_bool wanted, changes, sent;
 	uint32 waiting;
-	uint8 last[SIZE];
+	uint8 last[PIXELS];
 } Viewer;
 
 typedef struct World World;
@@ -391,7 +391,7 @@ static void read_file(World *w)
 		return;
 	}
 	char path[136], header[48], actual[48];
-	uint8 pixels[SIZE];
+	uint8 pixels[PIXELS];
 	file_name(w, path, sizeof(path));
 	FILE *file = fopen(path, "rb");
 	if (file == NULL) {
@@ -613,7 +613,7 @@ static uint64 apply(void *world, const PartEvent *e, uint64 clock)
 	case RELEASE:
 		spi_bus_select(&w->bus, e->op == SELECT ? 0U : 1U, clock);
 		break;
-	case BYTE:
+	case TRANSFER:
 		result = spi_bus_exchange_at(&w->bus, (uint8)e->a, clock);
 		break;
 	case A0:
@@ -673,7 +673,7 @@ static uint64 apply(void *world, const PartEvent *e, uint64 clock)
 	default:
 		break;
 	}
-	if (w->p.file && !w->fail_file && (e->op == BYTE || e->op == RST || (e->op == TICK && !w->p.viewer) || e->op == FINISH)) {
+	if (w->p.file && !w->fail_file && (e->op == TRANSFER || e->op == RST || (e->op == TICK && !w->p.viewer) || e->op == FINISH)) {
 		read_file(w);
 	}
 	return result;
@@ -694,7 +694,7 @@ typedef struct {
 typedef struct {
 	Range col, row;
 	uint8 cmd, arg[4], n, scan, start;
-	uint8 ram[RAM], shown[SIZE], last[SIZE];
+	uint8 ram[RAM], shown[PIXELS], last[PIXELS];
 	std_bool sel, sleep, visible, invert, mono, made, pending;
 	uint32 frames;
 	uint64 next;
@@ -1054,7 +1054,7 @@ static uint64 formula(void *context, const PartEvent *e, uint64 T, unsigned know
 			L(B01); f->bus = f->sel = TRUE;
 		}
 		break;
-	case BYTE:
+	case TRANSFER:
 		if (!f->bus) {
 			L(B02); return 0xff;
 		}
@@ -1275,7 +1275,7 @@ static PartEvent event(PartRandom *random, const void *context)
 		return (PartEvent){POINTER, byte << 16 | part_random(random, 512), part_random(random, 32)};
 	}
 	if (!f->bus || !f->sel) {
-		return (PartEvent){f->bus ? RELEASE : kind < 40U ? BYTE : SELECT, byte, 0};
+		return (PartEvent){f->bus ? RELEASE : kind < 40U ? TRANSFER : SELECT, byte, 0};
 	}
 	if (!f->rst) {
 		return (PartEvent){RST, 1, 0};
@@ -1293,20 +1293,20 @@ static PartEvent event(PartRandom *random, const void *context)
 		if (f->cmd == 0x2c && kind < 80U) {
 			return (PartEvent){A0, 1, 0};
 		}
-		return (PartEvent){BYTE, PART_PICK(random, commands), 0};
+		return (PartEvent){TRANSFER, PART_PICK(random, commands), 0};
 	}
 	if (f->cmd == 0x2a || f->cmd == 0x2b) {
 		unsigned lo = f->cmd == 0x2a ? 2U : 0U;
 		unsigned value = f->n == 3 ? lo + part_random(random, 3) : f->n == 1 ? lo : 0;
-		return (PartEvent){BYTE, value, 0};
+		return (PartEvent){TRANSFER, value, 0};
 	}
 	if ((f->cmd == 0x36 || f->cmd == 0x37) && f->n < 4U) {
-		return (PartEvent){BYTE, byte, 0};
+		return (PartEvent){TRANSFER, byte, 0};
 	}
 	if (f->cmd == 0x2c && kind < 88U) {
-		return (PartEvent){BYTE, byte, 0};
+		return (PartEvent){TRANSFER, byte, 0};
 	}
-	return (PartEvent){kind < 64U ? BYTE : A0, kind < 64U ? byte : 0, 0};
+	return (PartEvent){kind < 64U ? TRANSFER : A0, kind < 64U ? byte : 0, 0};
 }
 
 /* F01 to F18. PGM outputs give the suffix and the two end pixels. */
@@ -1315,7 +1315,7 @@ static PartEvent event(PartRandom *random, const void *context)
 #define S E(SELECT, 0, 0)
 #define END E(RELEASE, 0, 0)
 #define A_(v) E(A0, v, 0)
-#define B_(wait, b, out) {wait, {BYTE, b, 0}, 255, out}
+#define B_(wait, b, out) {wait, {TRANSFER, b, 0}, 255, out}
 #define D(b) B_(0, b, "")
 #define C_(b) A_(0), D(b)
 #define DATA(b) A_(1), D(b)
