@@ -19,8 +19,10 @@
  * the chips are per controller (spi_bus.c), and a register read ends
  * the CPU batch through end_batch (the target's read barrier did it).
  * DMA (step 4-5): the controller raises its "tx" request while CFG1
- * TXDMAEN is set and SR TXP, its "rx" request while RXDMAEN is set and SR
- * RXP (RM0433 50.4.14), on its dmas tuples (ABI 1.14 dma_request); the
+ * TXDMAEN is set and a session runs (SPE and CSTART), its "rx" request while
+ * RXDMAEN is set and SR RXP (RM0433 50.4.14), on its dmas tuples (ABI 1.14
+ * dma_request). The chip fills its TxFIFO before CSTART too, but sends nothing
+ * from it; this model has no TxFIFO, so it asks only once it may send. The
  * DMA writes TXDR and reads RXDR on the bus as the CPU does, so the
  * received bytes pass through the RX FIFO (before, the target's DMA
  * exchanged outside it).
@@ -203,12 +205,13 @@ static uint32 exchange(H7SpiType *s, uint32 size, uint32 value, std_bool queue)
 	return response;
 }
 
-/* The DMA requests follow TXDMAEN/TXP (TXP is always set) and RXDMAEN/RXP;
- * the DMA is told each change (it may move items, and so come back here). */
+/* The DMA requests follow TXDMAEN in a session (CSTART, which the end of TSIZE,
+ * CSUSP and SPE = 0 clear) and RXDMAEN/RXP; the DMA is told each change (it
+ * may move items, and so come back here). */
 static void update_requests(H7SpiType *s)
 {
 	uint32 cfg1 = s->regs[CFG1_OFFSET / 4U];
-	std_bool tx = (cfg1 & CFG1_TXDMAEN) != 0U;
+	std_bool tx;
 	std_bool rx = ((cfg1 & CFG1_RXDMAEN) != 0U) && (s->count != 0U);
 
 	if (s->resources == NULL) {
@@ -218,6 +221,8 @@ static void update_requests(H7SpiType *s)
 		s->rx_request = rx;
 		(void)s->resources->dma_request(s->context, "rx", rx);
 	}
+	/* Not before: the DMA may have ended the session within the request above. */
+	tx = ((cfg1 & CFG1_TXDMAEN) != 0U) && ((s->regs[CR1_OFFSET / 4U] & CR1_CSTART) != 0U);
 	if (tx != s->tx_request) {
 		s->tx_request = tx;
 		(void)s->resources->dma_request(s->context, "tx", tx);

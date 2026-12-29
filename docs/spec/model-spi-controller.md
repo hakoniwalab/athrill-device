@@ -60,7 +60,7 @@ Master-mode SPI controller as used by PX4 and ArduPilot sensor drivers (full dup
 | ADV-SPI-B005 | base | tx_space is on whenever another frame can be queued; rx_available turns off when the last readable frame is read from rx_data. |
 | ADV-SPI-B006 | base | When a frame completes while the receive storage is full, the frame is lost and overrun turns on until overrun_ack. |
 | ADV-SPI-B007 | base | irq is raised while (tx_irq_enable and tx_space) or (rx_irq_enable and rx_available) or (error_irq_enable and overrun). |
-| ADV-SPI-B008 | dma | rx_dma_request is raised while rx_dma_enable and rx_available; tx_dma_request while tx_dma_enable and tx_space. |
+| ADV-SPI-B008 | dma | rx_dma_request is raised while rx_dma_enable and rx_available; tx_dma_request while tx_dma_enable and tx_space. A controller with start raises tx_dma_request only from start to end_of_transfer. |
 | ADV-SPI-B009 | fifo_threshold | rx_available is on only when at least fifo_threshold frames can be read; tx_space only when fifo_threshold frames can be queued. |
 | ADV-SPI-B010 | transfer_size | With transfer_size, end_of_transfer reads on whenever no frame is in flight, which under instant exchange is always; transfer_size and start are stored, and frames written after transfer_size are still exchanged (the count is not enforced; enforcing it belongs to frame_timing). irq is raised while eot_irq_enable and end_of_transfer. |
 | ADV-SPI-B011 | base | The controller never selects a child itself; chip select is a GPIO driven by the firmware (Devicetree cs-gpios), and frames go to the child selected at the frame's start. |

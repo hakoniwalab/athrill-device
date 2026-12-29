@@ -1,6 +1,7 @@
 /*
- * A write that raises the receive and the transmit request of a controller at once, with the real DMA
- * models. The DMA moves data for both within the first request. No character may get lost.
+ * Requests to the real DMA models, which move data within the request.
+ * UART and BCM2835 SPI: a write raises the receive and the transmit request at once. No character may get lost.
+ * STM32H7 SPI: no request to transmit before CSTART.
  * SPDX-License-Identifier: MIT
  */
 #include "models.h"
@@ -10,6 +11,7 @@
 
 #define UART_BASE 0x40004800U			/* USART3 */
 #define DMA1_BASE 0x40026000U
+#define H7_SPI_BASE 0x40003800U			/* SPI2 */
 #define SPI_BASE 0xFE204000U
 #define DMA_BASE 0xFE007000U
 #define RAM_BASE 0x20000000U
@@ -26,7 +28,8 @@ static Part uart = {&athrill_device_stm32_uart_model, UART_BASE, 0x400U, {{1U, 4
 static Part dma1 = {&athrill_device_stm32_dma_model, DMA1_BASE, 0x400U, {{0U}}, NULL};
 static Part spi = {&athrill_device_bcm2835_spi_model, SPI_BASE, 0x200U, {{7U}, {6U}}, NULL};
 static Part dma = {&athrill_device_bcm2835_dma_model, DMA_BASE, 0x1000U, {{0U}}, NULL};
-static Part *const parts[] = {&uart, &dma1, &spi, &dma};
+static Part h7_spi = {&athrill_device_stm32h7_spi_model, H7_SPI_BASE, 0x400U, {{1U, 4U}, {3U, 4U}}, NULL};
+static Part *const parts[] = {&uart, &dma1, &spi, &dma, &h7_spi};
 static const AthrillDeviceDmaProviderOps *provider;
 static void *provider_instance;
 static AthrillDeviceGpioEdge select_edge;	/* of chip 0 of the SPI */
@@ -35,6 +38,7 @@ static uint64 now;
 static uint8 ram[0x200];
 static uint8 sent[16];				/* what the chip on the line gets */
 static uint32 count;
+static uint32 interrupts;
 static sint32 (*to_uart)(void *instance, uint8 data);
 
 static uint64 time_now(void *t) { (void)t; return now; }
@@ -44,7 +48,8 @@ static std_bool irq_is_active(void *t, AthrillDeviceIrqLine line) { (void)t; (vo
 
 static sint32 irq_set(void *t, AthrillDeviceIrqLine line, std_bool on)
 {
-	(void)t; (void)line; (void)on;
+	(void)t; (void)line;
+	interrupts += on ? 1U : 0U;
 	return 0;
 }
 
@@ -65,7 +70,7 @@ static Part *part_at(uint64 address)
 {
 	uint32 i;
 
-	for (i = 0U; i < 4U; i++) {
+	for (i = 0U; i < sizeof(parts) / sizeof(parts[0]); i++) {
 		if (address >= parts[i]->base && address < parts[i]->base + parts[i]->size) {
 			return parts[i];
 		}
@@ -107,6 +112,14 @@ static sint32 memory_write(void *t, uint64 address, const void *data, uint32 siz
 static void wr(uint64 address, uint32 value)
 {
 	TEST_CHECK(memory_write(NULL, address, &value, 4U) == 0);
+}
+
+static uint32 rd(uint64 address)
+{
+	uint32 value = 0U;
+
+	TEST_CHECK(memory_read(NULL, address, &value, 4U) == 0);
+	return value;
 }
 
 static sint32 get_u32(void *c, const char *name, uint32 index, uint32 *value)
@@ -169,7 +182,7 @@ static sint32 chip_receive(void *instance, uint8 data)
 static uint8 chip_exchange(void *instance, uint8 data)
 {
 	(void)chip_receive(instance, data);
-	return 0U;
+	return (uint8)~data;
 }
 
 static sint32 get_spi_peripheral(void *c, uint32 cs, const AthrillDeviceSpiPeripheralOps **ops, void **instance)
@@ -269,12 +282,12 @@ static void start(Part *part)
 }
 
 /* A stream of DMA1: channel 4, bytes, interrupts off */
-static void stream(uint32 number, uint32 data_register, uint32 memory, uint32 items, uint32 direction)
+static void stream(uint32 number, uint32 peripheral, uint32 memory, uint32 items, uint32 direction)
 {
 	uint32 base = DMA1_BASE + 0x10U + 0x18U * number;
 
 	wr(base + 0x04U, items);
-	wr(base + 0x08U, UART_BASE + data_register);
+	wr(base + 0x08U, peripheral);
 	wr(base + 0x0CU, memory);
 	wr(base, (4U << 25) | (1U << 10) | (direction << 6) | 1U);
 }
@@ -292,8 +305,8 @@ static void test_stm32_uart(void)
 	TEST_CHECK(to_uart(uart.instance, 'r') == 0);
 	now += 1000000U;
 	TEST_CHECK(uart.model->tick(uart.instance, now, &result) == 0);
-	stream(1U, 0x24U, RAM_BASE + 0x100U, 1U, 0U);	/* from RDR */
-	stream(3U, 0x28U, RAM_BASE, 4U, 1U);		/* to TDR */
+	stream(1U, UART_BASE + 0x24U, RAM_BASE + 0x100U, 1U, 0U);	/* from RDR */
+	stream(3U, UART_BASE + 0x28U, RAM_BASE, 4U, 1U);		/* to TDR */
 	TEST_CHECK(count == 0U);
 	wr(UART_BASE + 0x08U, 0xC0U);			/* CR3: DMAT and DMAR at once */
 	TEST_CHECK(ram[0x100] == 'r');
@@ -340,11 +353,114 @@ static void test_bcm2835_spi(void)
 	TEST_CHECK(count == 12U && memcmp(sent, "ABCDEFGHIJKL", 12U) == 0);
 }
 
+#define H7_CR1 (H7_SPI_BASE + 0x00U)
+#define H7_CR2 (H7_SPI_BASE + 0x04U)
+#define H7_CFG1 (H7_SPI_BASE + 0x08U)
+#define H7_IER (H7_SPI_BASE + 0x10U)
+#define H7_SR (H7_SPI_BASE + 0x14U)
+#define H7_IFCR (H7_SPI_BASE + 0x18U)
+#define SPE 1U
+#define CSTART (1U << 9)
+#define RXDMAEN (1U << 14)
+#define TXDMAEN (1U << 15)
+#define EOT 0x8U
+#define TXTF 0x10U
+#define TXC 0x1000U
+
+static void set(uint32 address, uint32 bits) { wr(address, rd(address) | bits); }
+static void clear(uint32 address, uint32 bits) { wr(address, rd(address) & ~bits); }
+
+/* The order of NuttX (stm32h7/stm32_spi.c spi_exchange) up to SPE. Nothing may be sent yet. */
+static void h7_prepare(const char *data, uint32 items)
+{
+	memcpy(ram, data, items);
+	memset(&ram[0x100], 0, 0x10U);
+	count = 0U;
+	clear(H7_CR1, SPE);
+	wr(DMA1_BASE + 0x08U, 0xFFFFFFFFU);		/* the flags of the transfer before */
+	set(H7_CFG1, RXDMAEN);
+	stream(1U, H7_SPI_BASE + 0x30U, RAM_BASE + 0x100U, items, 0U);	/* from RXDR */
+	stream(3U, H7_SPI_BASE + 0x20U, RAM_BASE, items, 1U);		/* to TXDR */
+	set(H7_CFG1, TXDMAEN);
+	TEST_CHECK(count == 0U);
+	set(H7_CR1, SPE);
+	TEST_CHECK(count == 0U);
+}
+
+static void h7_exchanged(const char *data, uint32 items)
+{
+	uint32 i;
+
+	TEST_CHECK(count == items && memcmp(sent, data, items) == 0);
+	for (i = 0U; i < items; i++) {
+		TEST_CHECK(ram[0x100U + i] == (uint8)~data[i]);
+	}
+}
+
+static void h7_finish(void)
+{
+	clear(H7_CR1, SPE);
+	clear(H7_CFG1, TXDMAEN | RXDMAEN);
+	set(H7_CR1, SPE);
+}
+
+static void test_stm32h7_spi(void)
+{
+	static const char *const blocks[] = {"ABCD", "efgh"};
+	uint32 i;
+
+	start(&dma1);
+	start(&h7_spi);
+	select_edge(select_instance, FALSE);
+
+	/* TSIZE = 0, as NuttX: EOTIE after the DMA, then its interrupt with TXC */
+	for (i = 0U; i < 2U; i++) {
+		h7_prepare(blocks[i], 4U);
+		set(H7_CR1, CSTART);
+		h7_exchanged(blocks[i], 4U);
+		TEST_CHECK((rd(DMA1_BASE) & (1U << 11)) != 0U);	/* the receive stream is complete */
+		interrupts = 0U;
+		set(H7_IER, EOT);
+		TEST_CHECK(interrupts == 1U && (rd(H7_SR) & (EOT | TXC)) == TXC);
+		clear(H7_IER, EOT);
+		h7_finish();
+	}
+
+	/* TSIZE = 3: the end of the transfer. Twice: the second starts as the first. */
+	for (i = 0U; i < 2U; i++) {
+		clear(H7_CR1, SPE);
+		wr(H7_CR2, 3U);
+		set(H7_IER, EOT);
+		h7_prepare(blocks[i], 3U);
+		TEST_CHECK((rd(H7_SR) & (EOT | TXTF | TXC)) == 0U);
+		interrupts = 0U;
+		set(H7_CR1, CSTART);
+		h7_exchanged(blocks[i], 3U);
+		TEST_CHECK(interrupts == 1U);
+		TEST_CHECK((rd(H7_SR) & (0xFFFF0000U | EOT | TXTF | TXC)) == (EOT | TXTF | TXC));
+		TEST_CHECK((rd(H7_CR1) & CSTART) == 0U);
+		wr(H7_IFCR, EOT | TXTF);
+		h7_finish();
+	}
+
+	/* The DMA has more items than TSIZE: the rest stays for the next start. */
+	h7_prepare("ABCDEF", 6U);
+	set(H7_CR1, CSTART);
+	h7_exchanged("ABC", 3U);
+	TEST_CHECK(rd(DMA1_BASE + 0x10U + 0x18U * 3U + 0x04U) == 3U);	/* NDTR */
+	wr(H7_IFCR, EOT | TXTF);
+	set(H7_CR1, CSTART);
+	h7_exchanged("ABCDEF", 6U);
+	TEST_CHECK((rd(H7_SR) & EOT) != 0U);
+}
+
 int main(int argc, char **argv)
 {
 	TEST_CHECK(argc == 2);
 	if (strcmp(argv[1], "stm32-uart") == 0) {
 		test_stm32_uart();
+	} else if (strcmp(argv[1], "stm32h7-spi") == 0) {
+		test_stm32h7_spi();
 	} else {
 		test_bcm2835_spi();
 	}
