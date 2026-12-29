@@ -489,3 +489,232 @@ st7586s.c Lcd.view.x derived from the panel and screen scale at connect
 st7586s.c Lcd.view.y derived from the panel and screen scale at connect
 st7586s.c Lcd.wait outside opened for the new run
 st7586s.c Lcd.width set up from the device tree and clocks
+# am1808_ehrpwm.c
+am1808_ehrpwm.c Am1808Pwm.device.node link made by create or connect
+am1808_ehrpwm.c Am1808Pwm.device.target_ops link made by create or connect
+am1808_ehrpwm.c Am1808Pwm.device.target link made by create or connect
+am1808_ehrpwm.c Am1808Pwm.device.resources link made by create or connect
+am1808_ehrpwm.c Am1808Pwm.device.context link made by create or connect
+am1808_ehrpwm.c Am1808Pwm.device.base set up from the board and clock
+am1808_ehrpwm.c Am1808Pwm.functions link made by create or connect
+am1808_ehrpwm.c Am1808Pwm.irq.value link made by create or connect
+am1808_ehrpwm.c Am1808Pwm.channels set up from the board and clock
+am1808_ehrpwm.c Am1808Pwm.mux set up from the board and clock
+am1808_ehrpwm.c Am1808Pwm.clock set up from the board and clock
+am1808_ehrpwm.c Am1808Pwm.wave.start saved by pwm_wave_state as PwmWave.start
+am1808_ehrpwm.c Am1808Pwm.wave.first saved by pwm_wave_state as PwmWave.first
+am1808_ehrpwm.c Am1808Pwm.wave.step saved by pwm_wave_state as PwmWave.step
+am1808_ehrpwm.c Am1808Pwm.wave.period saved by pwm_wave_state as PwmWave.period
+am1808_ehrpwm.c Am1808Pwm.wave.phase saved by pwm_wave_state as PwmWave.phase
+am1808_ehrpwm.c Am1808Pwm.wave.edges[].phase saved by pwm_wave_state as PwmWave.edges[].phase
+am1808_ehrpwm.c Am1808Pwm.wave.edges[].action saved by pwm_wave_state as PwmWave.edges[].action
+am1808_ehrpwm.c Am1808Pwm.wave.count saved by pwm_wave_state as PwmWave.count
+am1808_ehrpwm.c Am1808Pwm.wave.level saved by pwm_wave_state as PwmWave.level
+am1808_ehrpwm.c Am1808Pwm.wave.selected saved by pwm_wave_state as PwmWave.selected
+am1808_ehrpwm.c Am1808Pwm.wave.running saved by pwm_wave_state as PwmWave.running
+am1808_ehrpwm.c Am1808Pwm.wave.inverted saved by pwm_wave_state as PwmWave.inverted
+am1808_ehrpwm.c Am1808Pwm.history[].start saved by pwm_wave_state as PwmWave.start
+am1808_ehrpwm.c Am1808Pwm.history[].first saved by pwm_wave_state as PwmWave.first
+am1808_ehrpwm.c Am1808Pwm.history[].step saved by pwm_wave_state as PwmWave.step
+am1808_ehrpwm.c Am1808Pwm.history[].period saved by pwm_wave_state as PwmWave.period
+am1808_ehrpwm.c Am1808Pwm.history[].phase saved by pwm_wave_state as PwmWave.phase
+am1808_ehrpwm.c Am1808Pwm.history[].edges[].phase saved by pwm_wave_state as PwmWave.edges[].phase
+am1808_ehrpwm.c Am1808Pwm.history[].edges[].action saved by pwm_wave_state as PwmWave.edges[].action
+am1808_ehrpwm.c Am1808Pwm.history[].count saved by pwm_wave_state as PwmWave.count
+am1808_ehrpwm.c Am1808Pwm.history[].level saved by pwm_wave_state as PwmWave.level
+am1808_ehrpwm.c Am1808Pwm.history[].selected saved by pwm_wave_state as PwmWave.selected
+am1808_ehrpwm.c Am1808Pwm.history[].running saved by pwm_wave_state as PwmWave.running
+am1808_ehrpwm.c Am1808Pwm.history[].inverted saved by pwm_wave_state as PwmWave.inverted
+am1808_ehrpwm.c Am1808Pwm.history_next derived from history_count with the oldest span in slot zero
+am1808_ehrpwm.c Am1808Pwm.callback[].enabled link installed by watch_changes
+am1808_ehrpwm.c Am1808Pwm.callback[].period_clocks link installed by watch_changes
+am1808_ehrpwm.c Am1808Pwm.callback[].high_clocks link installed by watch_changes
+am1808_ehrpwm.c Am1808Pwm.listener link made by create or connect
+am1808_ehrpwm.c Ehrpwm.pwm.device.node link made by create or connect
+am1808_ehrpwm.c Ehrpwm.pwm.device.target_ops link made by create or connect
+am1808_ehrpwm.c Ehrpwm.pwm.device.target link made by create or connect
+am1808_ehrpwm.c Ehrpwm.pwm.device.resources link made by create or connect
+am1808_ehrpwm.c Ehrpwm.pwm.device.context link made by create or connect
+am1808_ehrpwm.c Ehrpwm.pwm.device.base set up from the board and clock
+am1808_ehrpwm.c Ehrpwm.pwm.functions link made by create or connect
+am1808_ehrpwm.c Ehrpwm.pwm.irq.value link made by create or connect
+am1808_ehrpwm.c Ehrpwm.pwm.channels set up from the board and clock
+am1808_ehrpwm.c Ehrpwm.pwm.mux set up from the board and clock
+am1808_ehrpwm.c Ehrpwm.pwm.gate saved by am1808_pwm_state as Am1808Pwm.gate
+am1808_ehrpwm.c Ehrpwm.pwm.selected saved by am1808_pwm_state as Am1808Pwm.selected
+am1808_ehrpwm.c Ehrpwm.pwm.level saved by am1808_pwm_state as Am1808Pwm.level
+am1808_ehrpwm.c Ehrpwm.pwm.running saved by am1808_pwm_state as Am1808Pwm.running
+am1808_ehrpwm.c Ehrpwm.pwm.clock set up from the board and clock
+am1808_ehrpwm.c Ehrpwm.pwm.next saved by am1808_pwm_state as Am1808Pwm.next
+am1808_ehrpwm.c Ehrpwm.pwm.step saved by am1808_pwm_state as Am1808Pwm.step
+am1808_ehrpwm.c Ehrpwm.pwm.due saved by am1808_pwm_state as Am1808Pwm.due
+am1808_ehrpwm.c Ehrpwm.pwm.ticks saved by am1808_pwm_state as Am1808Pwm.ticks
+am1808_ehrpwm.c Ehrpwm.pwm.reset_time saved by am1808_pwm_state as Am1808Pwm.reset_time
+am1808_ehrpwm.c Ehrpwm.pwm.before saved by am1808_pwm_state as Am1808Pwm.before
+am1808_ehrpwm.c Ehrpwm.pwm.wave.start saved by pwm_wave_state as PwmWave.start
+am1808_ehrpwm.c Ehrpwm.pwm.wave.first saved by pwm_wave_state as PwmWave.first
+am1808_ehrpwm.c Ehrpwm.pwm.wave.step saved by pwm_wave_state as PwmWave.step
+am1808_ehrpwm.c Ehrpwm.pwm.wave.period saved by pwm_wave_state as PwmWave.period
+am1808_ehrpwm.c Ehrpwm.pwm.wave.phase saved by pwm_wave_state as PwmWave.phase
+am1808_ehrpwm.c Ehrpwm.pwm.wave.edges[].phase saved by pwm_wave_state as PwmWave.edges[].phase
+am1808_ehrpwm.c Ehrpwm.pwm.wave.edges[].action saved by pwm_wave_state as PwmWave.edges[].action
+am1808_ehrpwm.c Ehrpwm.pwm.wave.count saved by pwm_wave_state as PwmWave.count
+am1808_ehrpwm.c Ehrpwm.pwm.wave.level saved by pwm_wave_state as PwmWave.level
+am1808_ehrpwm.c Ehrpwm.pwm.wave.selected saved by pwm_wave_state as PwmWave.selected
+am1808_ehrpwm.c Ehrpwm.pwm.wave.running saved by pwm_wave_state as PwmWave.running
+am1808_ehrpwm.c Ehrpwm.pwm.wave.inverted saved by pwm_wave_state as PwmWave.inverted
+am1808_ehrpwm.c Ehrpwm.pwm.history[].start saved by pwm_wave_state as PwmWave.start
+am1808_ehrpwm.c Ehrpwm.pwm.history[].first saved by pwm_wave_state as PwmWave.first
+am1808_ehrpwm.c Ehrpwm.pwm.history[].step saved by pwm_wave_state as PwmWave.step
+am1808_ehrpwm.c Ehrpwm.pwm.history[].period saved by pwm_wave_state as PwmWave.period
+am1808_ehrpwm.c Ehrpwm.pwm.history[].phase saved by pwm_wave_state as PwmWave.phase
+am1808_ehrpwm.c Ehrpwm.pwm.history[].edges[].phase saved by pwm_wave_state as PwmWave.edges[].phase
+am1808_ehrpwm.c Ehrpwm.pwm.history[].edges[].action saved by pwm_wave_state as PwmWave.edges[].action
+am1808_ehrpwm.c Ehrpwm.pwm.history[].count saved by pwm_wave_state as PwmWave.count
+am1808_ehrpwm.c Ehrpwm.pwm.history[].level saved by pwm_wave_state as PwmWave.level
+am1808_ehrpwm.c Ehrpwm.pwm.history[].selected saved by pwm_wave_state as PwmWave.selected
+am1808_ehrpwm.c Ehrpwm.pwm.history[].running saved by pwm_wave_state as PwmWave.running
+am1808_ehrpwm.c Ehrpwm.pwm.history[].inverted saved by pwm_wave_state as PwmWave.inverted
+am1808_ehrpwm.c Ehrpwm.pwm.history_next derived from history_count with the oldest span in slot zero
+am1808_ehrpwm.c Ehrpwm.pwm.history_count saved by am1808_pwm_state as Am1808Pwm.history_count
+am1808_ehrpwm.c Ehrpwm.pwm.callback[].enabled link installed by watch_changes
+am1808_ehrpwm.c Ehrpwm.pwm.callback[].period_clocks link installed by watch_changes
+am1808_ehrpwm.c Ehrpwm.pwm.callback[].high_clocks link installed by watch_changes
+am1808_ehrpwm.c Ehrpwm.pwm.listener link made by create or connect
+am1808_ehrpwm.c Ehrpwm.trip_irq.value link made by create or connect
+
+# am1808_ecap.c
+am1808_ecap.c Am1808Pwm.device.node link made by create or connect
+am1808_ecap.c Am1808Pwm.device.target_ops link made by create or connect
+am1808_ecap.c Am1808Pwm.device.target link made by create or connect
+am1808_ecap.c Am1808Pwm.device.resources link made by create or connect
+am1808_ecap.c Am1808Pwm.device.context link made by create or connect
+am1808_ecap.c Am1808Pwm.device.base set up from the board and clock
+am1808_ecap.c Am1808Pwm.functions link made by create or connect
+am1808_ecap.c Am1808Pwm.irq.value link made by create or connect
+am1808_ecap.c Am1808Pwm.channels set up from the board and clock
+am1808_ecap.c Am1808Pwm.mux set up from the board and clock
+am1808_ecap.c Am1808Pwm.clock set up from the board and clock
+am1808_ecap.c Am1808Pwm.wave.start saved by pwm_wave_state as PwmWave.start
+am1808_ecap.c Am1808Pwm.wave.first saved by pwm_wave_state as PwmWave.first
+am1808_ecap.c Am1808Pwm.wave.step saved by pwm_wave_state as PwmWave.step
+am1808_ecap.c Am1808Pwm.wave.period saved by pwm_wave_state as PwmWave.period
+am1808_ecap.c Am1808Pwm.wave.phase saved by pwm_wave_state as PwmWave.phase
+am1808_ecap.c Am1808Pwm.wave.edges[].phase saved by pwm_wave_state as PwmWave.edges[].phase
+am1808_ecap.c Am1808Pwm.wave.edges[].action saved by pwm_wave_state as PwmWave.edges[].action
+am1808_ecap.c Am1808Pwm.wave.count saved by pwm_wave_state as PwmWave.count
+am1808_ecap.c Am1808Pwm.wave.level saved by pwm_wave_state as PwmWave.level
+am1808_ecap.c Am1808Pwm.wave.selected saved by pwm_wave_state as PwmWave.selected
+am1808_ecap.c Am1808Pwm.wave.running saved by pwm_wave_state as PwmWave.running
+am1808_ecap.c Am1808Pwm.wave.inverted saved by pwm_wave_state as PwmWave.inverted
+am1808_ecap.c Am1808Pwm.history[].start saved by pwm_wave_state as PwmWave.start
+am1808_ecap.c Am1808Pwm.history[].first saved by pwm_wave_state as PwmWave.first
+am1808_ecap.c Am1808Pwm.history[].step saved by pwm_wave_state as PwmWave.step
+am1808_ecap.c Am1808Pwm.history[].period saved by pwm_wave_state as PwmWave.period
+am1808_ecap.c Am1808Pwm.history[].phase saved by pwm_wave_state as PwmWave.phase
+am1808_ecap.c Am1808Pwm.history[].edges[].phase saved by pwm_wave_state as PwmWave.edges[].phase
+am1808_ecap.c Am1808Pwm.history[].edges[].action saved by pwm_wave_state as PwmWave.edges[].action
+am1808_ecap.c Am1808Pwm.history[].count saved by pwm_wave_state as PwmWave.count
+am1808_ecap.c Am1808Pwm.history[].level saved by pwm_wave_state as PwmWave.level
+am1808_ecap.c Am1808Pwm.history[].selected saved by pwm_wave_state as PwmWave.selected
+am1808_ecap.c Am1808Pwm.history[].running saved by pwm_wave_state as PwmWave.running
+am1808_ecap.c Am1808Pwm.history[].inverted saved by pwm_wave_state as PwmWave.inverted
+am1808_ecap.c Am1808Pwm.history_next derived from history_count with the oldest span in slot zero
+am1808_ecap.c Am1808Pwm.callback[].enabled link installed by watch_changes
+am1808_ecap.c Am1808Pwm.callback[].period_clocks link installed by watch_changes
+am1808_ecap.c Am1808Pwm.callback[].high_clocks link installed by watch_changes
+am1808_ecap.c Am1808Pwm.listener link made by create or connect
+am1808_ecap.c Ecap.pwm.device.node link made by create or connect
+am1808_ecap.c Ecap.pwm.device.target_ops link made by create or connect
+am1808_ecap.c Ecap.pwm.device.target link made by create or connect
+am1808_ecap.c Ecap.pwm.device.resources link made by create or connect
+am1808_ecap.c Ecap.pwm.device.context link made by create or connect
+am1808_ecap.c Ecap.pwm.device.base set up from the board and clock
+am1808_ecap.c Ecap.pwm.functions link made by create or connect
+am1808_ecap.c Ecap.pwm.irq.value link made by create or connect
+am1808_ecap.c Ecap.pwm.channels set up from the board and clock
+am1808_ecap.c Ecap.pwm.mux set up from the board and clock
+am1808_ecap.c Ecap.pwm.gate saved by am1808_pwm_state as Am1808Pwm.gate
+am1808_ecap.c Ecap.pwm.selected saved by am1808_pwm_state as Am1808Pwm.selected
+am1808_ecap.c Ecap.pwm.level saved by am1808_pwm_state as Am1808Pwm.level
+am1808_ecap.c Ecap.pwm.running saved by am1808_pwm_state as Am1808Pwm.running
+am1808_ecap.c Ecap.pwm.clock set up from the board and clock
+am1808_ecap.c Ecap.pwm.next saved by am1808_pwm_state as Am1808Pwm.next
+am1808_ecap.c Ecap.pwm.step saved by am1808_pwm_state as Am1808Pwm.step
+am1808_ecap.c Ecap.pwm.due saved by am1808_pwm_state as Am1808Pwm.due
+am1808_ecap.c Ecap.pwm.ticks saved by am1808_pwm_state as Am1808Pwm.ticks
+am1808_ecap.c Ecap.pwm.reset_time saved by am1808_pwm_state as Am1808Pwm.reset_time
+am1808_ecap.c Ecap.pwm.before saved by am1808_pwm_state as Am1808Pwm.before
+am1808_ecap.c Ecap.pwm.wave.start saved by pwm_wave_state as PwmWave.start
+am1808_ecap.c Ecap.pwm.wave.first saved by pwm_wave_state as PwmWave.first
+am1808_ecap.c Ecap.pwm.wave.step saved by pwm_wave_state as PwmWave.step
+am1808_ecap.c Ecap.pwm.wave.period saved by pwm_wave_state as PwmWave.period
+am1808_ecap.c Ecap.pwm.wave.phase saved by pwm_wave_state as PwmWave.phase
+am1808_ecap.c Ecap.pwm.wave.edges[].phase saved by pwm_wave_state as PwmWave.edges[].phase
+am1808_ecap.c Ecap.pwm.wave.edges[].action saved by pwm_wave_state as PwmWave.edges[].action
+am1808_ecap.c Ecap.pwm.wave.count saved by pwm_wave_state as PwmWave.count
+am1808_ecap.c Ecap.pwm.wave.level saved by pwm_wave_state as PwmWave.level
+am1808_ecap.c Ecap.pwm.wave.selected saved by pwm_wave_state as PwmWave.selected
+am1808_ecap.c Ecap.pwm.wave.running saved by pwm_wave_state as PwmWave.running
+am1808_ecap.c Ecap.pwm.wave.inverted saved by pwm_wave_state as PwmWave.inverted
+am1808_ecap.c Ecap.pwm.history[].start saved by pwm_wave_state as PwmWave.start
+am1808_ecap.c Ecap.pwm.history[].first saved by pwm_wave_state as PwmWave.first
+am1808_ecap.c Ecap.pwm.history[].step saved by pwm_wave_state as PwmWave.step
+am1808_ecap.c Ecap.pwm.history[].period saved by pwm_wave_state as PwmWave.period
+am1808_ecap.c Ecap.pwm.history[].phase saved by pwm_wave_state as PwmWave.phase
+am1808_ecap.c Ecap.pwm.history[].edges[].phase saved by pwm_wave_state as PwmWave.edges[].phase
+am1808_ecap.c Ecap.pwm.history[].edges[].action saved by pwm_wave_state as PwmWave.edges[].action
+am1808_ecap.c Ecap.pwm.history[].count saved by pwm_wave_state as PwmWave.count
+am1808_ecap.c Ecap.pwm.history[].level saved by pwm_wave_state as PwmWave.level
+am1808_ecap.c Ecap.pwm.history[].selected saved by pwm_wave_state as PwmWave.selected
+am1808_ecap.c Ecap.pwm.history[].running saved by pwm_wave_state as PwmWave.running
+am1808_ecap.c Ecap.pwm.history[].inverted saved by pwm_wave_state as PwmWave.inverted
+am1808_ecap.c Ecap.pwm.history_next derived from history_count with the oldest span in slot zero
+am1808_ecap.c Ecap.pwm.history_count saved by am1808_pwm_state as Am1808Pwm.history_count
+am1808_ecap.c Ecap.pwm.callback[].enabled link installed by watch_changes
+am1808_ecap.c Ecap.pwm.callback[].period_clocks link installed by watch_changes
+am1808_ecap.c Ecap.pwm.callback[].high_clocks link installed by watch_changes
+am1808_ecap.c Ecap.pwm.listener link made by create or connect
+
+# pwm_beeper.c
+pwm_beeper.c Beeper.target_ops link made by create or connect
+pwm_beeper.c Beeper.target link made by create or connect
+pwm_beeper.c Beeper.resources link made by create or connect
+pwm_beeper.c Beeper.context link made by create or connect
+pwm_beeper.c Beeper.rate.hz set up from the board and clock
+pwm_beeper.c Beeper.pwm.ops link made by create or connect
+pwm_beeper.c Beeper.pwm.instance link made by create or connect
+pwm_beeper.c Beeper.pwm.channel link made by create or connect
+pwm_beeper.c Beeper.enable.value link made by create or connect
+pwm_beeper.c Beeper.has_enable set up from the board and clock
+pwm_beeper.c Beeper.active_low set up from the board and clock
+pwm_beeper.c Beeper.watched set up from the board and clock
+pwm_beeper.c Beeper.speaker outside begins anew on restore
+pwm_beeper.c Beeper.audible derived from period and rate by loaded
+pwm_beeper.c Beeper.start outside new WAV starts at the restore clock
+pwm_beeper.c Beeper.first_tone derived from since at the start of a new WAV
+pwm_beeper.c Beeper.record outside begins anew on restore
+pwm_beeper.c Beeper.wav outside begins anew on restore
+pwm_beeper.c Beeper.samples outside new WAV starts at the restore clock
+pwm_beeper.c Beeper.area outside new WAV starts at the restore clock
+pwm_beeper.c Beeper.denominator outside new WAV starts at the restore clock
+pwm_beeper.c Beeper.duty_num outside new WAV starts at the restore clock
+pwm_beeper.c Beeper.duty_den outside new WAV starts at the restore clock
+
+# gpio_keys.c
+gpio_keys.c Button.label link made by create or connect
+gpio_keys.c Button.line.value link made by create or connect
+gpio_keys.c Button.usage set up from the board and clock
+gpio_keys.c Button.active_low set up from the board and clock
+gpio_keys.c GpioKeys.node link made by create or connect
+gpio_keys.c GpioKeys.target_ops link made by create or connect
+gpio_keys.c GpioKeys.target link made by create or connect
+gpio_keys.c GpioKeys.resources link made by create or connect
+gpio_keys.c GpioKeys.context link made by create or connect
+gpio_keys.c GpioKeys.buttons set up from the board and DEVICE_CONFIG_BUTTON_EVENTS
+gpio_keys.c GpioKeys.count set up from the board and clock
+gpio_keys.c GpioKeys.events set up from the board and DEVICE_CONFIG_BUTTON_EVENTS
+gpio_keys.c GpioKeys.event_count set up from the board and DEVICE_CONFIG_BUTTON_EVENTS
+pwm_beeper.c Beeper.restore_speaker set up from DEVICE_CONFIG_BUZZER_SPEAKER on restore
+pwm_beeper.c Beeper.restore_record set up from DEVICE_CONFIG_BUZZER_FILE on restore
+pwm_beeper.c Beeper.restore_wav set up from DEVICE_CONFIG_BUZZER_WAV on restore

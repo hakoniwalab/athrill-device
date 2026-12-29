@@ -76,4 +76,75 @@ static inline std_bool am1808_pwm_action(std_bool level, unsigned action)
 	return action == PWM_KEEP ? level : action == PWM_HIGH;
 }
 
+/* A span keeps its own timing and pin state, even after the registers change. */
+static inline uint64 pwm_wave_state(PwmWave *w, const AthrillStateIo *io, std_bool *running)
+{
+	uint64 start = ATHRILL_STATE_U64(io, w, start);
+	ATHRILL_STATE_U64(io, w, first);
+	uint64 step = ATHRILL_STATE_U64(io, w, step);
+	uint64 period = ATHRILL_STATE_U64(io, w, period);
+	ATHRILL_STATE_U64(io, w, phase);
+	unsigned count = ATHRILL_STATE_U32(io, w, count, sizeof(w->edges) / sizeof(w->edges[0]));
+	for (unsigned i = 0; i < count; i++) {
+		ATHRILL_STATE_U64(io, w, edges[i].phase);
+		for (unsigned j = 0; j < 2; j++) {
+			ATHRILL_STATE_U8(io, w, edges[i].action[j], PWM_TOGGLE);
+		}
+	}
+	for (unsigned i = 0; i < 2; i++) {
+		ATHRILL_STATE_BOOL(io, w, level[i]);
+		ATHRILL_STATE_BOOL(io, w, selected[i]);
+	}
+	*running = ATHRILL_STATE_BOOL(io, w, running);
+	ATHRILL_STATE_BOOL(io, w, inverted);
+	if (*running && (!step || !period || period > UINT64_MAX / step)) {
+		io->refuse(io->context, "invalid PWM span");
+	}
+	return start;
+}
+
+static inline void am1808_pwm_state(Am1808Pwm *p, const AthrillStateIo *io)
+{
+	ATHRILL_STATE_BOOL(io, p, gate);
+	for (unsigned i = 0; i < 2; i++) {
+		ATHRILL_STATE_BOOL(io, p, selected[i]);
+		ATHRILL_STATE_BOOL(io, p, level[i]);
+		ATHRILL_STATE_BOOL(io, p, before[i]);
+	}
+	std_bool running = ATHRILL_STATE_BOOL(io, p, running);
+	uint64 next = ATHRILL_STATE_U64(io, p, next);
+	uint64 step = ATHRILL_STATE_U64(io, p, step);
+	uint64 due = ATHRILL_STATE_U64(io, p, due);
+	ATHRILL_STATE_U64(io, p, ticks);
+	uint64 reset = ATHRILL_STATE_U64(io, p, reset_time);
+	std_bool active;
+	uint64 start = pwm_wave_state(&p->wave, io, &active);
+	if (running != active || (active && !step) ||
+	    (due != UINT64_MAX && (!active || due < next))) {
+		io->refuse(io->context, "invalid PWM deadline");
+	}
+
+	/* Only the order is visible. On restore the oldest span goes in slot zero. */
+	unsigned count = ATHRILL_STATE_U32(io, p, history_count, AM1808_PWM_HISTORY);
+	unsigned oldest = 0;
+	if (io->mode == ATHRILL_STATE_ASK || io->mode == ATHRILL_STATE_SAVE) {
+		oldest = (p->history_next + AM1808_PWM_HISTORY - count) % AM1808_PWM_HISTORY;
+	} else if (io->mode == ATHRILL_STATE_LOAD) {
+		p->history_next = count % AM1808_PWM_HISTORY;
+	}
+	uint64 previous = reset;
+	for (unsigned i = 0; i < count; i++) {
+		unsigned index = (oldest + i) % AM1808_PWM_HISTORY;
+		uint64 time = pwm_wave_state(&p->history[index], io, &active);
+		if (time < previous || (i && time == previous)) {
+			io->refuse(io->context, "invalid PWM history order");
+		}
+		previous = time;
+	}
+	/* high_time walks backwards until it finds a span covering the request. */
+	if (start < previous || (count && start == previous) || (!count && start != reset)) {
+		io->refuse(io->context, "invalid PWM history start");
+	}
+}
+
 #endif

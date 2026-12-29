@@ -536,6 +536,32 @@ static const AthrillDeviceMmioOps mmio = {
 	sizeof(AthrillDeviceMmioOps), read_register, write_register
 };
 
+static void fields(void *instance, const AthrillStateIo *io)
+{
+	Ehrpwm *e = instance;
+	am1808_pwm_state(&e->pwm, io);
+	for (unsigned i = 0; i < sizeof(e->reg) / sizeof(e->reg[0]); i++) {
+		ATHRILL_STATE_U16(io, e, reg[i], UINT16_MAX);
+	}
+	ATHRILL_STATE_U16(io, e, high_resolution, UINT16_MAX);
+	ATHRILL_STATE_U16(io, e, period, UINT16_MAX);
+	ATHRILL_STATE_U16(io, e, force, UINT16_MAX);
+	ATHRILL_STATE_U32(io, e, warned, UINT32_MAX);
+	for (unsigned i = 0; i < 2; i++) {
+		ATHRILL_STATE_U16(io, e, compare[i], UINT16_MAX);
+		ATHRILL_STATE_U32(io, e, one_shot[i], PWM_TOGGLE);
+	}
+	ATHRILL_STATE_BOOL(io, e, down);
+	ATHRILL_STATE_BOOL(io, e, sync);
+	ATHRILL_STATE_BOOL(io, e, first);
+	ATHRILL_STATE_BOOL(io, e, force_pending);
+	ATHRILL_STATE_BOOL(io, e, started);
+}
+
+static const AthrillDeviceStateOps state = {
+	ATHRILL_STATE_ABI, sizeof(state), "ti,am1808-ehrpwm", 1, NULL, fields, NULL, NULL
+};
+
 const AthrillDeviceModelOps athrill_device_am1808_ehrpwm_model = {
 	.abi_major = ATHRILL_DEVICE_ABI_MAJOR,
 	.abi_minor = ATHRILL_DEVICE_ABI_MINOR,
@@ -543,5 +569,5 @@ const AthrillDeviceModelOps athrill_device_am1808_ehrpwm_model = {
 	.model_name = "am1808-ehrpwm", .model_version = "1",
 	.create = create, .destroy = am1808_pwm_destroy, .mmio = &mmio,
 	.connect = connect, .reset = reset, .tick = am1808_pwm_tick,
-	.pwm = &am1808_pwm_ops
+	.pwm = &am1808_pwm_ops, .state = &state
 };

@@ -252,6 +252,21 @@ static const AthrillDeviceMmioOps mmio = {
 	sizeof(AthrillDeviceMmioOps), read_register, write_register
 };
 
+static void fields(void *instance, const AthrillStateIo *io)
+{
+	Ecap *c = instance;
+	am1808_pwm_state(&c->pwm, io);
+	for (unsigned i = 0; i < sizeof(c->reg) / sizeof(c->reg[0]); i++) {
+		ATHRILL_STATE_U32(io, c, reg[i], UINT32_MAX);
+	}
+	ATHRILL_STATE_BOOL(io, c, warned);
+	ATHRILL_STATE_BOOL(io, c, wrap);
+}
+
+static const AthrillDeviceStateOps state = {
+	ATHRILL_STATE_ABI, sizeof(state), "ti,am1808-ecap", 1, NULL, fields, NULL, NULL
+};
+
 const AthrillDeviceModelOps athrill_device_am1808_ecap_model = {
 	.abi_major = ATHRILL_DEVICE_ABI_MAJOR,
 	.abi_minor = ATHRILL_DEVICE_ABI_MINOR,
@@ -259,5 +274,5 @@ const AthrillDeviceModelOps athrill_device_am1808_ecap_model = {
 	.model_name = "am1808-ecap", .model_version = "1",
 	.create = create, .destroy = am1808_pwm_destroy, .mmio = &mmio,
 	.connect = am1808_pwm_connect, .reset = reset, .tick = am1808_pwm_tick,
-	.pwm = &am1808_pwm_ops
+	.pwm = &am1808_pwm_ops, .state = &state
 };

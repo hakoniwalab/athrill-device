@@ -661,6 +661,14 @@ if(BUILD_TESTING)
   add_dependencies(test_pwm_beeper generate-test-dtbs)
   add_test(NAME pwm-beeper COMMAND test_pwm_beeper)
 
+  foreach(model IN ITEMS am1808_pwm pwm_beeper gpio_keys)
+    add_executable(test_${model}_state tests/test_${model}_state.c tests/state_check.c)
+    target_compile_definitions(test_${model}_state PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+    target_include_directories(test_${model}_state PRIVATE src/models)
+    target_link_libraries(test_${model}_state PRIVATE athrill_device)
+    add_test(NAME ${model}-state COMMAND test_${model}_state)
+  endforeach()
+
   add_executable(test_ev3_screen tests/test_ev3_screen.c)
   target_compile_definitions(test_ev3_screen PRIVATE
     ATHRILL_DEVICE_STANDALONE_TYPES ATHRILL_DEVICE_NET_TESTING

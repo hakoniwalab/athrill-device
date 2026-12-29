@@ -29,7 +29,8 @@ typedef struct {
 	Button *buttons;
 	uint32 count;
 	ButtonEvent *events;
-	size_t next, event_count;
+	uint64 next;
+	size_t event_count;
 } GpioKeys;
 
 /* The screen queue has already translated the viewer's key to HID page 7. */
@@ -246,11 +247,14 @@ static sint32 reset(void *instance)
 {
 	GpioKeys *keys = instance;
 	keys->next = 0;
+	const AthrillDeviceTargetOps *ops = keys->target_ops;
+	std_bool restoring = ops->abi_minor >= 36U && ops->struct_size >= sizeof(*ops) &&
+		ops->restoring && ops->restoring(keys->target);
 	for (uint32 i = 0; i < keys->count; i++) {
 		Button *button = &keys->buttons[i];
 		button->viewer = FALSE;
 		button->scripted = FALSE;
-		if (drive(keys, button) != 0) {
+		if (!restoring && drive(keys, button) != 0) {
 			return -1;
 		}
 	}
@@ -279,6 +283,23 @@ static sint32 tick(void *instance, uint64 now, AthrillDeviceTickResult *result)
 	return 0;
 }
 
+static void fields(void *instance, const AthrillStateIo *io)
+{
+	GpioKeys *keys = instance;
+	if (ATHRILL_STATE_U64(io, keys, next) > keys->event_count) {
+		io->refuse(io->context, "invalid DEVICE_CONFIG_BUTTON_EVENTS position");
+	}
+	for (uint32 i = 0; i < keys->count; i++) {
+		Button *button = &keys->buttons[i];
+		ATHRILL_STATE_BOOL(io, button, viewer);
+		ATHRILL_STATE_BOOL(io, button, scripted);
+	}
+}
+
+static const AthrillDeviceStateOps state = {
+	ATHRILL_STATE_ABI, sizeof(state), "gpio-keys", 1, NULL, fields, NULL, NULL
+};
+
 const AthrillDeviceModelOps athrill_device_gpio_keys_model = {
 	.abi_major = ATHRILL_DEVICE_ABI_MAJOR,
 	.abi_minor = ATHRILL_DEVICE_ABI_MINOR,
@@ -289,5 +310,6 @@ const AthrillDeviceModelOps athrill_device_gpio_keys_model = {
 	.destroy = destroy,
 	.connect = connect_model,
 	.reset = reset,
-	.tick = tick
+	.tick = tick,
+	.state = &state
 };
