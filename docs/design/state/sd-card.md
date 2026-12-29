@@ -85,7 +85,7 @@ D01  read, payload != [] : -> the first n of payload, zeros after its end;  payl
 D02  read, else          : -> disk[offset .. offset + n), zeros from size on;  offset := offset + n
 D03  write               : disk[offset .. offset + n) := the bytes, as far as below size;  offset := offset + n
 D04                        every block touched is in written from now on
-D05  the host cannot read or write base : a warning, and it goes on as if (see N6)
+D05  the host cannot read or write base : a warning, and it goes on as if (see N6). No state can be saved from then on
 D06  done                : not multi : state := TRAN
 
 Z01  machine reset : as at power-on, but written stays: a card does not forget
@@ -96,14 +96,15 @@ Z01  machine reset : as at power-on, but written stays: a card does not forget
 `base` is a parameter and only `written` is state, so a snapshot has the blocks written since the start, and the name and
 SHA-256 of `base`. The size follows from what the program wrote, not from the size of the card.
 
-What it needs:
+How it is done (`src/models/disk_changes.c`, which knows nothing of SD):
 
 | | |
 |---|---|
-| **`base` must not change** | **Not so today.** The card opens the image for writing and writes into it (`sdcard_card.c:69, 342`), as `docs/configuration.md` says. After the first write there is no `base` any more |
-| which blocks were written | not known today. D03 is the only place that writes, so one bit for each unit there is enough |
-| the unit | 4096 bytes, that of the snapshot's `blocks` files: 256 KiB of marks for a card of 8 GiB |
+| **`base` must not change** | in a run with snapshots the image is only read. Replacing or changing it from outside meanwhile refuses the next snapshot |
+| which blocks were written | one bit for each unit, set in D04. D03 is the only place that writes |
+| the unit | 4096 bytes: 256 KiB of marks for a card of 8 GiB. The first write into a unit copies the rest of it from `base` |
 | marks after a restore | the units in the file. Without them a second snapshot would lose the first one's blocks |
+| where the units are | in a file of the run's own directory, one for each machine |
 
 The mark costs one bit operation for each write of the controller, and nothing for an instruction.
 
@@ -111,13 +112,12 @@ Three ways to keep `base`:
 
 | | Way | For | Against |
 |---|---|---|---|
-| **a** | The image is opened read-only. Written units go to a temporary file beside it, and reading looks at the mark first | works on every file system; a restore puts the snapshot's units into the same place and copies no image | what was written does not reach the image. Needs a switch, or a merge at the end |
+| **a** | The image is opened read-only. Written units go to a temporary file beside it, and reading looks at the mark first | works on every file system; a restore puts the snapshot's units into the same place and copies no image | what was written does not reach the image |
 | b | A copy at the start (a clone on APFS, Btrfs, XFS) and writing into the copy | the card's reads and writes stay as they are | ext4 and NTFS have no clones: a full copy at each start |
 | c | Writing into the image, and keeping the old contents of a unit before its first write | normal runs keep their meaning | two files belong together, and an abort between them destroys `base` |
 
-Decided: **a**, only when a snapshot can be taken or was restored. All other runs write into the image as today, so
-ADV-SDMMC-B006 (the contents persist through the image) stays true for them. Without **a**, `written` is found by comparing the
-whole image with a copy of `base`, or the whole image is saved.
+Decided: **a**, only when a snapshot can be taken or was restored. All other runs write into the image as before, so
+ADV-SDMMC-B006 (the contents persist through the image) stays true for them.
 
 The SHA-256 of `base` reads the whole file once. How long that takes is not measured.
 
@@ -133,7 +133,7 @@ The SHA-256 of `base` reads the whole file once. How long that takes is not meas
 | F04 | A04, A05, C04, C05, D01 | 55 before each of 51, 13, 6; then 6 without 55: asks, sets high speed, asks again with 0xF | constants, R1; the last tells high speed |
 | F05 | C07, C11, C14 | 7 with another address, 5, 1, 16 | no response and STBY; none; none; R1 |
 | F06 | D02, D03 | the last block, and one beyond `size` | the block; zeros, and nothing written |
-| F07 | D04 | write blocks 3 and 9, and one with the bytes that it had | the three are in `written` (with units of 4096 bytes: 0 and 1, and that of the third); the file of `base` is byte for byte as before |
+| F07 | D04 | write blocks 3 and 9, and the last one with the bytes that it had | the three are in `written` (units 0, 1 and the last); the file of `base` is byte for byte as before |
 | F08 | Z01 | reset after F07 | IDLE, and the blocks are still there |
 
 ### 2. Goes on the same: the moments
@@ -150,8 +150,8 @@ The SHA-256 of `base` reads the whole file once. How long that takes is not meas
 | S08 | restore with another image, or `base` missing | refused, with its name |
 | S09 | two runs from one snapshot | neither sees what the other wrote |
 
-S02 and S04 need a controller that moves less than a block at a time, as the AM1808's does. F07 and S06 to S09 need the
-change described in 4. Until then the image already has what was written.
+S02 and S04 need a controller that moves less than a block at a time, as the AM1808's does. S08 is in `tests/test_disk_changes.c`, the
+others are in `tests/state/sd_card.c`.
 
 ### 3. Nothing too much: leave one out
 
@@ -164,20 +164,21 @@ change described in 4. Until then the image already has what was written.
 | `payload` | S04, with image bytes that are not 0 | the second half |
 | `offset` | S02 | the data land in block 0 |
 | `multi` | S03, between the read and `done` | 12 tells TRAN |
-| `written` | S06 | the old contents |
+| `written`: `count`, `unit`, `data` | S06 | the old contents, or the new ones at another place |
 
 ## 6. Comparison with the code
 
-`SdcardType` (`sdcard_card.h:40-52`) and `SdCardModel` (`sdcard.c:22-26`).
+`SdcardType` (`sdcard_card.h`), `SdCardModel` (`sdcard.c`) and `DiskChanges` (`disk_changes.c`). The line numbers in this document are
+those of `sdcard_card.c` before `disk_changes.c` was added.
 
 | Member | Class | |
 |---|---|---|
 | `state`, `app_cmd`, `high_speed`, `rca`, `offset`, `multi` | X | the same |
 | `reg`, `reg_len`, `reg_pos` | X | together `payload`. What was sent already is not state |
-| `fd` | P | the open image. Its **contents** are `base` and `written` in one |
+| `changes` | X | `written`: its count, and the number and data of each unit in their order |
+| `fd` | P | the open image of a run without snapshots, which has no state to save |
 | `size` | P | from the image at each reset (`sdcard_card.c:79`) |
 | `target_ops`, `target` | P | |
-| no member | missing | `written` or a mark: see 4 |
 
 ### Was missing in F after the first draft
 
@@ -190,15 +191,20 @@ change described in 4. Until then the image already has what was written.
 ### Checked by running
 
 `tests/state/sd_card.c`: F01 to F08 with their expected values, and 12 random runs of 120 events, with two sizes of image and without
-one. The runs are below no host: the test gives commands, reads and writes itself.
+one. The runs are below no host: the test gives commands, reads and writes itself. They are runs with snapshots.
 
 | Test | Result |
 |---|---|
 | 1. next X, answers, data | equal in all, with the code's way in N8 |
-| 2. saved and put into a new model | equal in all, the contents of the image too. The image was copied. S01 to S09 were all met |
-| 3. one member left out | each of the 9 members of the code makes runs differ, `high_speed` in the fewest: 3 of 22 |
+| 2. saved and put into a new model | equal in all, the contents too. The new model gets a fresh `base` and only `written`. S01 to S07 were all met |
+| `base` | byte for byte as before at the end of every run |
+| S09 | three cards from one state, each written differently: none sees the others' data |
+| D05 | the program goes on, and saving is refused from then on |
+| a run without snapshots | F01 to F08: the same answers, and what was written is in the image |
+| 3. one member left out | each of the 12 members of the code makes runs differ, `high_speed` in the fewest: 3 of 22 |
 | conditions on what is saved | C01, C02, C04 and C05 always hold, but C01 for the values that N8 moves |
-| 4. broken values | 2000, 1554 of them accepted: no harm. Needed: the size of the image (else writes behind its end), `reg_pos`, and `reg_pos + reg_len` (else reads outside `reg`). The limit of `reg_len` alone could go |
+| 4. broken values | 2000, 1256 of them accepted: no harm. Needed: `reg_pos` and `reg_pos + reg_len` (else reads outside `reg`), and one check each of `count`, of the unit's number, and of their order (else accesses outside the marks). The size of the image is compared to notice another card |
+| the test itself | six mistakes put into the code were all found: no marks after a restore, the rest of a unit not copied, no mark for the same bytes, a failed read forgotten, units saved from the image, a reset that forgets |
 
 Earlier runs had the card below the BCM2711's host as described in [its specification](bcm2711-emmc2.md). N1, N2 and N7 below were
 seen in them.
@@ -232,7 +238,7 @@ What was considered where F could have been written in another way. A line chang
 | N1 to N7 | another way, or as the code | **as the code.** The SD specification is not used, and memory is not a source. The drivers below work with the card as it is | #274 |
 | N7 | `offset` in X only during a transfer, or always | always. The code uses the old value, and a restored machine has to go on as the saved one | #274 |
 | N8 | X without a card: always as after power-on, or whatever the calls left | as after power-on | #274 |
-| 4 | ways a, b and c of section 4, and what `base` is: the image that the run writes into, or one that does not change | **a**: one that does not change, if a snapshot is used. Else there is no difference to save. It needs no file system with clones, and a restore copies no image. The code cannot do it yet | #271 |
+| 4 | ways a, b and c of section 4, and what `base` is: the image that the run writes into, or one that does not change | **a**: one that does not change, if a snapshot is used. Else there is no difference to save. It needs no file system with clones, and a restore copies no image. | #271 |
 
 ### When this is looked at again
 
