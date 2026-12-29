@@ -114,6 +114,7 @@ Both robot plugins accept `DEVICE_CONFIG_ROBOT_RUNTIME_COMMANDS` with entries
 such as `0:arm:position:0.5,20:load:effort:-1,40:wheel:velocity:3`. Times are
 nondecreasing milliseconds. Each command takes effect before the first step
 starting at or after its time, after the board's motor writes for that step.
+After a restore, the commands until the saved time have to be the same, and later ones can differ.
 `DEVICE_CONFIG_ROBOT_RUNTIME_SEND` publishes the robot's state after each step:
 
 | Value | Meaning |

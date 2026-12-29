@@ -130,6 +130,9 @@ list of `milliseconds:label:down` or `milliseconds:label:up` entries. Use
 nondecreasing whole milliseconds since reset. Equal times follow list order.
 The list works without VNC. A button stays pressed while either source holds it.
 
+After a restore from a [snapshot](design/snapshot.md) the list can go on differently: change, add or remove any
+entries later than the saved time. Those until then have to stay as they were, or the restore is refused.
+
 On ARM926, use environment substitution to pass the strings through the
 configuration reader, which splits commas and colons and reads bare numbers
 as integers. For example, set these shell variables before starting Athrill.

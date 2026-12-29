@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT
- * EV3 kit §§4.4, 12, 14, 15. Message layout and mode names in ev3-board.md.
+ * EV3 kit §§4.4, 12, 14, 15. Message layout and mode names in docs/design/state/ev3-uart-sensor.md.
  */
 #include "ev3_ports.h"
 #include "athrill_clock_rate.h"
@@ -155,8 +155,12 @@ static void announce_mode(Sensor *sensor)
 	}
 }
 
+/* A restored state can have a NaN as the origin of the angle: it reads as 0. */
 static int rounded(double value)
 {
+	if (isnan(value)) {
+		return 0;
+	}
 	if (value <= -32768) {
 		return -32768;
 	}

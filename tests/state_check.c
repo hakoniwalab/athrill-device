@@ -105,6 +105,12 @@ static void disk(void *context, const char *setting, const char *path)
 	TEST_CHECK(setting && path);
 }
 
+static void own_setting(void *context, const char *setting)
+{
+	(void)context;
+	TEST_CHECK(setting && *setting);
+}
+
 AthrillStateIo state_io(StateBuffer *buffer, AthrillStateMode mode)
 {
 	buffer->position = 0U;
@@ -114,7 +120,7 @@ AthrillStateIo state_io(StateBuffer *buffer, AthrillStateMode mode)
 		buffer->size = 0U;
 	}
 	return (AthrillStateIo){ATHRILL_STATE_ABI, sizeof(AthrillStateIo), mode, buffer,
-		value, bytes, refuse, outside, disk};
+		value, bytes, refuse, outside, disk, own_setting};
 }
 
 void state_check(const AthrillDeviceStateOps *state, void *original, void *restored)

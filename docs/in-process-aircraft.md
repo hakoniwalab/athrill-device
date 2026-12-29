@@ -155,6 +155,9 @@ the sensor models and the random seed (`simulation.randomSeed`), as for the airc
 
 ## Snapshots
 
+This is the link's side only. A whole machine with a flight controller cannot be saved yet: the models of its board have no
+state functions ([Saving and restoring a device model](design/snapshot.md)).
+
 Build the in-process plugin with `HAKO_SENSOR_DEVICE_BUILD_INPROC=ON`. For motor status also set
 `HAKO_SENSOR_DEVICE_BUILD_INPROC_MOTOR=ON`. CMake looks for `hakoniwa/robot_runtime/embedded/state.h`
 under `HAKO_ROBOT_RUNTIME_INCLUDE_DIR`, which defaults to the sibling Robot Runtime's `include` directory.

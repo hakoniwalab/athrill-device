@@ -64,6 +64,7 @@ add_library(athrill_device STATIC
   src/models/stm32_sdmmc.c
   src/models/stm32h7_sdmmc.c
   src/models/disk_changes.c
+  src/models/input_list.c
   src/models/sdcard.c
   src/models/sdcard_card.c
   src/models/register_block.c
@@ -243,7 +244,7 @@ set_target_properties(athrill_hakoniwa_sensor PROPERTIES
 
 set(robot_link_sources
   board/robot-runtime/src/hako_sensor_device_link_robot_runtime.c
-  board/common/src/hako_sensor_physics_module.c)
+  board/common/src/hako_sensor_physics_module.c src/models/input_list.c)
 set(ev3_sources board/ev3/src/ev3_body.c board/ev3/src/ev3_motors.c
   src/models/ev3_config.c board/ev3/src/ev3_runtime.c board/common/src/hako_step_worker.c)
 set(robot_state_sources board/common/src/hako_runtime_state.c board/common/src/hako_sensor_physics_state.c)
@@ -400,11 +401,122 @@ if(BUILD_TESTING)
       FAIL_REGULAR_EXPRESSION "told late [1-9];WARNING: .*lost a frame.*WARNING: .*lost a frame")
   endif()
   find_package(Python3 REQUIRED COMPONENTS Interpreter)
-  add_test(NAME state-fields
-    COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/state_fields.py")
+  # It reads the sources of all boards, also of those that are not built for Windows. The result is the same everywhere.
+  if(NOT WIN32)
+    add_test(NAME state-fields
+      COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/state_fields.py")
+    set_tests_properties(state-fields PROPERTIES SKIP_RETURN_CODE 77)
+  endif()
   add_test(NAME state-fields-tests
     COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_state_fields.py")
-  set_tests_properties(state-fields state-fields-tests PROPERTIES SKIP_RETURN_CODE 77)
+  set_tests_properties(state-fields-tests PROPERTIES SKIP_RETURN_CODE 77)
+  # The state specifications, docs/design/state. One tool, a table for each part.
+  # The sources of each part's model, for the test with broken values. It needs the sanitizers in the model too.
+  set(state_model_uart_16550 am1808_uart uart_16550)
+  set(state_model_sd_card sdcard sdcard_card disk_changes)
+  set(state_model_am1808_timer am1808_timer)
+  set(state_model_ads7957 ads7957 spi_bus)
+  set(state_model_am1808_edma am1808_edma)
+  set(state_model_am1808_mmc am1808_mmc)
+  set(state_model_am1808_ehrpwm am1808_ehrpwm am1808_pwm)
+  set(state_model_am1808_ecap am1808_ecap am1808_pwm)
+  set(state_model_aintc ../aintc)
+  set(state_model_channel) # the broken test has it anyway
+  set(state_model_st7586s st7586s screen_input spi_bus)
+  set(state_model_spi_bus spi_bus)
+  set(state_model_am1808_spi am1808_spi spi_bus)
+  set(state_model_am1808_pruss am1808_pruss pru_core pru_decode)
+  set(state_model_am1808_gpio am1808_gpio)
+  set(state_model_gpio_keys gpio_keys input_list)
+  set(state_model_am1808_control am1808_control)
+  set(state_model_register_block register_block)
+  set(state_model_pwm_beeper pwm_beeper)
+  set(state_model_am1808_mcasp am1808_mcasp)
+  set(state_model_ev3_ports ev3_ports ev3_config)
+  set(state_model_ev3_uart_sensor ev3_uart_sensor)
+  if(NOT WIN32)
+    include(CheckCSourceCompiles)
+    set(state_sanitizers -fsanitize=address,undefined -fno-sanitize-recover=all)
+    set(CMAKE_REQUIRED_FLAGS "-fsanitize=address,undefined -fno-sanitize-recover=all")
+    check_c_source_compiles("int main(void) { return 0; }" ATHRILL_DEVICE_SANITIZERS)
+    unset(CMAKE_REQUIRED_FLAGS)
+  endif()
+  foreach(part IN ITEMS uart_16550 sd_card am1808_timer ads7957 am1808_edma am1808_mmc am1808_ehrpwm am1808_ecap aintc
+      channel st7586s spi_bus am1808_spi am1808_pruss
+      am1808_gpio gpio_keys am1808_control register_block pwm_beeper am1808_mcasp ev3_ports ev3_uart_sensor)
+    add_executable(test_state_${part} tests/state/${part}.c tests/state/part_check.c)
+    target_compile_definitions(test_state_${part} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+    target_include_directories(test_state_${part} PRIVATE tests tests/state src/models src/net)
+    target_link_libraries(test_state_${part} PRIVATE athrill_device)
+    add_test(NAME state-spec-${part} COMMAND test_state_${part})
+    if(ATHRILL_DEVICE_SANITIZERS)
+      list(TRANSFORM state_model_${part} REPLACE "(.+)" "src/models/\\1.c" OUTPUT_VARIABLE sources)
+      add_executable(test_state_${part}_broken tests/state/${part}.c tests/state/part_check.c ${sources}
+        src/protocol_spi.c src/protocol_uart.c src/channel.c)
+      target_compile_definitions(test_state_${part}_broken PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+      target_include_directories(test_state_${part}_broken PRIVATE include src src/models src/net tests tests/state)
+      target_compile_options(test_state_${part}_broken PRIVATE -O1 ${state_sanitizers})
+      target_link_options(test_state_${part}_broken PRIVATE ${state_sanitizers})
+      target_link_libraries(test_state_${part}_broken PRIVATE ${ATHRILL_DEVICE_LIBM})
+      add_test(NAME state-broken-${part} COMMAND "${Python3_EXECUTABLE}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/state/state_checks.py" $<TARGET_FILE:test_state_${part}_broken>)
+      set_tests_properties(state-broken-${part} PROPERTIES SKIP_RETURN_CODE 77)
+    endif()
+  endforeach()
+  if(NOT WIN32)
+    # The board's core, with and without the code that leaves out ticks
+    add_library(test_state_runtime_model MODULE tests/state/runtime.c)
+    target_compile_definitions(test_state_runtime_model PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES RUNTIME_PLUGIN)
+    target_include_directories(test_state_runtime_model PRIVATE include tests/state)
+    set(runtime_state_tests runtime runtime_no_skip)
+    if(ATHRILL_DEVICE_SANITIZERS)
+      list(APPEND runtime_state_tests runtime_broken)
+    endif()
+    foreach(part IN LISTS runtime_state_tests)
+      add_executable(test_state_${part} tests/state/runtime.c tests/state/part_check.c src/athrill_device.c)
+      add_dependencies(test_state_${part} test_state_runtime_model)
+      target_compile_definitions(test_state_${part} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES
+        RUNTIME_MODEL="$<TARGET_FILE:test_state_runtime_model>")
+      target_include_directories(test_state_${part} PRIVATE tests/state src src/net targets/stm32/config
+        third_party/libfdt)
+      target_link_libraries(test_state_${part} PRIVATE athrill_device)
+    endforeach()
+    target_compile_definitions(test_state_runtime PRIVATE ATHRILL_DEVICE_TICK_SKIP)
+    add_test(NAME state-spec-runtime COMMAND test_state_runtime)
+    add_test(NAME state-spec-runtime-no-skip COMMAND test_state_runtime_no_skip)
+    if(ATHRILL_DEVICE_SANITIZERS)
+      target_compile_definitions(test_state_runtime_broken PRIVATE ATHRILL_DEVICE_TICK_SKIP)
+      target_compile_options(test_state_runtime_broken PRIVATE -O1 ${state_sanitizers})
+      target_link_options(test_state_runtime_broken PRIVATE ${state_sanitizers})
+      add_test(NAME state-broken-runtime COMMAND "${Python3_EXECUTABLE}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/state/state_checks.py" $<TARGET_FILE:test_state_runtime_broken>)
+      set_tests_properties(state-broken-runtime PROPERTIES SKIP_RETURN_CODE 77)
+    endif()
+    set(ev3_state_sources tests/state/ev3_body.c tests/state/part_check.c
+      ${robot_link_sources} ${ev3_sources} ${robot_state_sources})
+    add_executable(test_state_ev3_body ${ev3_state_sources})
+    add_test(NAME state-spec-ev3_body COMMAND test_state_ev3_body)
+    set(ev3_state_targets test_state_ev3_body)
+    if(ATHRILL_DEVICE_SANITIZERS)
+      add_executable(test_state_ev3_body_broken ${ev3_state_sources})
+      list(APPEND ev3_state_targets test_state_ev3_body_broken)
+      target_compile_options(test_state_ev3_body_broken PRIVATE -O1 ${state_sanitizers})
+      target_link_options(test_state_ev3_body_broken PRIVATE ${state_sanitizers})
+      add_test(NAME state-broken-ev3_body COMMAND "${Python3_EXECUTABLE}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/state/state_checks.py" $<TARGET_FILE:test_state_ev3_body_broken>)
+      set_tests_properties(state-broken-ev3_body PROPERTIES SKIP_RETURN_CODE 77)
+    endif()
+    foreach(target IN LISTS ev3_state_targets)
+      target_compile_definitions(${target} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES HAKO_SENSOR_DEVICE_SNAPSHOT
+        HAKO_ROBOT_RUNTIME_LINK)
+      target_include_directories(${target} PRIVATE ${robot_includes} board/ev3/src tests/ev3)
+      target_link_libraries(${target} PRIVATE Threads::Threads ${ATHRILL_DEVICE_LIBM} ${CMAKE_DL_LIBS})
+    endforeach()
+  endif()
+  add_test(NAME state-spec-lines COMMAND "${Python3_EXECUTABLE}" -B
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/state/check_lines.py"
+    "${CMAKE_CURRENT_SOURCE_DIR}/docs/design/state" "${CMAKE_CURRENT_SOURCE_DIR}/tests/state")
+  set_tests_properties(state-spec-lines PROPERTIES SKIP_RETURN_CODE 77)
   if(WIN32)
     # The tests and the generated traceability tests use the same POSIX headers.
     include_directories(BEFORE ${ATHRILL_DEVICE_WINDOWS_COMPAT_DIRS})
@@ -697,7 +809,7 @@ if(BUILD_TESTING)
     add_test(NAME ${model}-state COMMAND test_${model}_state)
   endforeach()
 
-  add_executable(test_ev3_screen tests/test_ev3_screen.c)
+  add_executable(test_ev3_screen tests/test_ev3_screen.c tests/state_check.c)
   target_compile_definitions(test_ev3_screen PRIVATE
     ATHRILL_DEVICE_STANDALONE_TYPES ATHRILL_DEVICE_NET_TESTING
     EV3_DTB="${CMAKE_CURRENT_SOURCE_DIR}/boards/lego-ev3/ev3.dtb"
@@ -791,6 +903,11 @@ if(BUILD_TESTING)
   target_include_directories(test_disk_changes PRIVATE src/models)
   target_link_libraries(test_disk_changes PRIVATE athrill_device)
   add_test(NAME disk-changes COMMAND test_disk_changes)
+  add_executable(test_input_list tests/test_input_list.c tests/state_check.c)
+  target_compile_definitions(test_input_list PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_include_directories(test_input_list PRIVATE src/models)
+  target_link_libraries(test_input_list PRIVATE athrill_device)
+  add_test(NAME input-list COMMAND test_input_list)
   add_executable(test_sdcard_large tests/test_sdcard_large.c)
   target_compile_definitions(test_sdcard_large PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
   target_include_directories(test_sdcard_large PRIVATE src/models)

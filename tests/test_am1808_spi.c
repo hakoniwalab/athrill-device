@@ -303,7 +303,7 @@ static void panel_commands(void)
 
 static void frame_sequence(void)
 {
-	char prefix[128], first[160], second[160], third[160];
+	char prefix[sizeof(path) + 16], first[sizeof(prefix) + 16], second[sizeof(first)], third[sizeof(first)];
 	snprintf(prefix, sizeof(prefix), "%s-sequence", path);
 	snprintf(first, sizeof(first), "%s-000000.pgm", prefix);
 	snprintf(second, sizeof(second), "%s-000001.pgm", prefix);

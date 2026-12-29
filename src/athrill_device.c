@@ -4136,6 +4136,10 @@ void athrill_device_state(AthrillDeviceRuntime *runtime, const AthrillStateParts
 	if (runtime == NULL) {
 		return;
 	}
+	if (parts->abi != ATHRILL_STATE_ABI) {
+		parts->refuse(parts->context, "board", "", "athrill3 and the devices have different versions of athrill_state.h");
+		return;
+	}
 	if (parts->mode != ATHRILL_STATE_LOADED) {
 		const AthrillStateIo *io = parts->begin(parts->context, "board", "", "athrill-device", 1U);
 		if (io != NULL) {

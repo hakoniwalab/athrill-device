@@ -1,7 +1,13 @@
 # Saving and restoring a device model
 
-Status: in work. Issue: hakoniwalab/athrill-device#271. The whole snapshot, its files and the moment at
-which it is taken are described in `docs/snapshot.md` of toppers/athrill.
+Status: works for the EV3 board (`lego-ev3`) only. On other boards a save is refused, and names the part that cannot be
+saved. **The form of the saved files may still change**, and a file of an older form is refused. Issue: hakoniwalab/athrill-device#271.
+
+| To know | Read |
+|---|---|
+| how to save and restore a run, the files, the moment | `docs/snapshot.md` of toppers/athrill |
+| what is saved of one part, and why | [State specifications](state/README.md), with a table of all parts |
+| how a model gets the functions for it | this page |
 
 All machines wait at a boundary. No callback, register access, DMA transfer loop or tick is under way.
 Then each model goes through its values once, with one function for asking, saving, checking and loading.
@@ -39,7 +45,7 @@ A value over its limit is refused, and 0 is returned. The function then ends nor
 
 ```c
 /* include/athrill_state.h */
-#define ATHRILL_STATE_ABI 1U
+#define ATHRILL_STATE_ABI 2U
 
 typedef enum {
 	ATHRILL_STATE_TYPE_U8, ATHRILL_STATE_TYPE_U16, ATHRILL_STATE_TYPE_U32, ATHRILL_STATE_TYPE_U64,
@@ -62,6 +68,8 @@ typedef struct {
 	void (*outside)(void *context, const char *kind, const char *need);
 	/* The read-only image that the changes refer to. Give the same setting in every mode. */
 	void (*disk)(void *context, const char *setting, const char *path);
+	/* This part compares the device setting itself. Call it in every mode, also without a value. */
+	void (*own_setting)(void *context, const char *setting);
 } AthrillStateIo;
 
 /* include/athrill_device_if.h, ABI 1.36 */
@@ -105,7 +113,8 @@ name. "Has no state" is version 0, and is something else than a missing `state`.
 3. **What it saw last.** The last level of an input, the last level it drove, a request already made, a warning already
    given. The other end saves its own.
 4. **No effect on loading.** Assign members. Do not call the model's own register, line, select or transfer functions.
-   `loaded` neither: it works out tables and views, and it does not send or drive.
+   `loaded` neither: it works out tables and views, and it does not send or drive. It can ask for a tick, if the new run
+   can have something to do that the saved one did not know of: a viewer, or later entries of a list.
 5. **Held results are values.** A reply read before its register changed, a held vector and a drawn frame are saved even
    if they look like they could be computed again.
 6. **Things that exist only sometimes.** Save first whether they do. On loading, make them with the helper's
@@ -157,6 +166,16 @@ The model then saves the count of marked units and each unit's number and 4096 b
 Checking validates the count and numbers. Loading writes the units to the
 new file and marks them. A later save includes writes from before and after the restore.
 
+## Lists of inputs
+
+The host compares every device setting, and refuses a restore with another value. A part takes a setting over with
+`io->own_setting`, and then compares what it has to. The host refuses a restore if only one of the two sides did so.
+
+`input_list_state` does this for a list `ms:...,ms:...` of inputs. It saves the part's time and a hash of the entries up to
+it. On a restore these entries have to be the same, and later ones can differ. An entry put in before the saved time
+would be made too late, so it is refused. After loading, a part whose list can have more entries than before asks for a
+tick, as the promise of when it has something to do is older than the list.
+
 ## Forgotten members
 
 A forgotten member is the likely mistake, and a run can look right for long with one.
@@ -204,6 +223,8 @@ These moments have to be among the steps, where the model exists on the board:
 The whole-machine tests are in toppers/athrill.
 
 ## Boards
+
+Only the first is done. The others are the plan.
 
 | Order | Board | Adds |
 |---|---|---|

@@ -7,7 +7,7 @@ athrill,esc-fault-bypass 0
 athrill,esc-fault-schedule 0
 athrill,ev3-input 0
 athrill,ev3-ports 0
-lego,ev3-body 1
+lego,ev3-body 2
 	Body.origin Body.sample_count @count WorldStep.commands[].duty WorldStep.commands[].brake WorldStep.commands[].coast
 	AthrillDeviceEv3Sample.touch AthrillDeviceEv3Sample.touch AthrillDeviceEv3Sample.reflected
 	AthrillDeviceEv3Sample.red AthrillDeviceEv3Sample.green AthrillDeviceEv3Sample.blue
@@ -17,7 +17,7 @@ lego,ev3-body 1
 	AthrillDeviceEv3Sample.distance AthrillDeviceEv3Sample.angle AthrillDeviceEv3Sample.rate
 	ParallelStep.wheels[].angle Ev3Motor.inputs[].output Ev3Motor.inputs[].high Ev3Motor.detect
 	Ev3Motor.clocks Ev3Motor.origin Ev3Motor.phase Ev3Motor.destination Ev3Motor.start Ev3Motor.emitted
-	@next_command Ev3Runtime.wheels[].speed Ev3Runtime.sensors[].angle Ev3Runtime.sensors[].time_usec
+	@input_list.until @input_list.entries @next_command Ev3Runtime.wheels[].speed Ev3Runtime.sensors[].angle Ev3Runtime.sensors[].time_usec
 	Ev3Runtime.sensors[].sampled Ev3Runtime.sensors[].time_usec Ev3Runtime.sensors[].rgb
 hakoniwa,sensor-instance 0
 test-peripheral 0
@@ -48,7 +48,7 @@ sitronix,st7586s 1 Lcd.ram Lcd.pixels Lcd.command Lcd.parameters Lcd.count Lcd.c
 ti,am1808-ehrpwm 1 Am1808Pwm.gate Am1808Pwm.selected Am1808Pwm.level Am1808Pwm.before Am1808Pwm.running Am1808Pwm.next Am1808Pwm.step Am1808Pwm.due Am1808Pwm.ticks Am1808Pwm.reset_time PwmWave.start PwmWave.first PwmWave.step PwmWave.period PwmWave.phase PwmWave.count PwmWave.edges[].phase PwmWave.edges[].action PwmWave.level PwmWave.selected PwmWave.running PwmWave.inverted Am1808Pwm.history_count Ehrpwm.reg Ehrpwm.high_resolution Ehrpwm.period Ehrpwm.force Ehrpwm.warned Ehrpwm.compare Ehrpwm.one_shot Ehrpwm.down Ehrpwm.sync Ehrpwm.first Ehrpwm.force_pending Ehrpwm.started
 ti,am1808-ecap 1 Am1808Pwm.gate Am1808Pwm.selected Am1808Pwm.level Am1808Pwm.before Am1808Pwm.running Am1808Pwm.next Am1808Pwm.step Am1808Pwm.due Am1808Pwm.ticks Am1808Pwm.reset_time PwmWave.start PwmWave.first PwmWave.step PwmWave.period PwmWave.phase PwmWave.count PwmWave.edges[].phase PwmWave.edges[].action PwmWave.level PwmWave.selected PwmWave.running PwmWave.inverted Am1808Pwm.history_count Ecap.reg Ecap.warned Ecap.wrap
 pwm-beeper 1 Beeper.enabled Beeper.running Beeper.warned Beeper.since Beeper.period Beeper.high
-gpio-keys 1 GpioKeys.next Button.viewer Button.scripted
+gpio-keys 2 @input_list.until @input_list.entries GpioKeys.next Button.viewer Button.scripted
 st,stm32-dma-v1 1 DmaType.isr DmaType.stream DmaType.stream DmaType.requested DmaType.ndtr_start
 	AthrillDmaState.peripheral_width AthrillDmaState.memory_width AthrillDmaState.selection
 	AthrillDmaState.directions AthrillDmaState.circular AthrillDmaState.memory_increment

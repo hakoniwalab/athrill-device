@@ -34,6 +34,12 @@ static std_bool restoring(void *context)
 	return target(context)->restoring;
 }
 
+/* Saving reads the clock. */
+static uint64 now(void *context)
+{
+	return ((Target *)context)->clock;
+}
+
 static uint64 frequency(void *context)
 {
 	(void)target(context);
@@ -103,6 +109,12 @@ static sint32 gpio_drive(void *context, AthrillDeviceGpioLine line, std_bool lev
 	return 0;
 }
 
+/* Asked for by loaded */
+static void request_tick(void *context)
+{
+	(void)context;
+}
+
 static sint32 provide(void *context, const AthrillDeviceInputOps *ops, void *instance)
 {
 	Target *t = target(context);
@@ -117,10 +129,11 @@ static void start(Target *t, std_bool restore)
 {
 	static const AthrillDeviceTargetOps ops = {
 		.abi_minor = ATHRILL_DEVICE_ABI_MINOR, .struct_size = sizeof(ops),
-		.time_frequency_hz = frequency, .host_value = host, .restoring = restoring
+		.time_now = now, .time_frequency_hz = frequency, .host_value = host, .restoring = restoring
 	};
 	static const AthrillDeviceResourceOps resources = {
-		.get_gpio = get_gpio, .gpio_drive = gpio_drive, .input_provide = provide
+		.get_gpio = get_gpio, .gpio_drive = gpio_drive, .input_provide = provide,
+		.request_tick = request_tick
 	};
 	t->node = (AthrillDeviceNode){ .path = "/keys", .context = t };
 	AthrillDeviceCreateArgs create = { &ops, t, &t->node };
@@ -155,7 +168,7 @@ static uint64 step(Target *t, size_t i)
 	AthrillDeviceTickResult tick = {0};
 	TEST_CHECK(!model->tick(t->keys, t->clock, &tick));
 	TEST_CHECK(tick.can_skip);
-	TEST_CHECK(tick.contract == (t->clock < 7000 ? ATHRILL_DEVICE_TICK_DEADLINE : ATHRILL_DEVICE_TICK_NONE));
+	TEST_CHECK(tick.contract == ATHRILL_DEVICE_TICK_DEADLINE);
 	if (t->clock == 3000) {
 		TEST_CHECK(t->calls == 2 && t->pins[0] == 102 && t->pins[1] == 106);
 		TEST_CHECK(t->levels[0] && !t->levels[1]);

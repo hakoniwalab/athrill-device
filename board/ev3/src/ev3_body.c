@@ -116,10 +116,11 @@ static sint32 start_history(Body *body)
 		return -1;
 	}
 	if (capacity != body->sample_capacity) {
-		AthrillDeviceEv3Sample *samples = realloc(body->samples, capacity * sizeof(*samples));
+		AthrillDeviceEv3Sample *samples = calloc(capacity, sizeof(*samples));
 		if (!samples) {
 			return -1;
 		}
+		free(body->samples);
 		body->samples = samples;
 		body->sample_capacity = capacity;
 	}
@@ -599,7 +600,7 @@ void hako_sensor_device_state(const AthrillStateParts *parts)
 #endif
 
 static const AthrillDeviceStateOps state = {
-	ATHRILL_STATE_ABI, sizeof(state), "lego,ev3-body", 1, body_ask, body_fields, body_loaded, body_parts
+	ATHRILL_STATE_ABI, sizeof(state), "lego,ev3-body", 2, body_ask, body_fields, body_loaded, body_parts
 };
 
 static const AthrillDeviceModelOps model = {

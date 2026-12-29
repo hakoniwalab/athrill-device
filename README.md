@@ -73,6 +73,9 @@ same flight and no second process: see the design, [docs/in-process-aircraft.md]
 Devices of different machines in one process talk over a communication bus with virtual time. The UARTs of
 the STM32 and of Arm use it: [docs/device-bus.md](docs/device-bus.md).
 
+A running simulation of the EV3 can be saved and continued later. The form of the files may still change:
+[docs/design/snapshot.md](docs/design/snapshot.md).
+
 ## Layout
 
 | Path | What |

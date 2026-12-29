@@ -16,7 +16,7 @@ static void test_close(ScreenInputQueue *, ScreenVnc *);
 #include "st7586s.c"
 #undef screen_input_close
 
-enum { WIDTH = 5, HEIGHT = 2, SIZE = WIDTH * HEIGHT };
+enum { WIDTH = 5, HEIGHT = 2, PIXELS = WIDTH * HEIGHT };
 
 typedef struct {
 	void *panel;
@@ -26,7 +26,7 @@ typedef struct {
 	uint64 clock;
 	unsigned reads, wakes, outside;
 	unsigned events;
-	uint8 picture[SIZE];
+	uint8 picture[PIXELS];
 	char path[64];
 } Target;
 
@@ -111,7 +111,12 @@ static sint32 read_gpio(void *context, AthrillDeviceGpioLine line, std_bool *lev
 
 static void wake(void *context)
 {
-	target(context)->wakes++;
+	Target *t = context;
+	if (t->checking) {
+		TEST_CHECK(t->viewer);	/* the only call after a restore */
+		return;
+	}
+	t->wakes++;
 }
 
 static void key(void *context, uint8 usage, std_bool down)
@@ -164,7 +169,7 @@ ScreenVnc *test_open(uint16 *port, std_bool wait, uint32 width, uint32 height, S
 void test_tick(ScreenVnc *screen, const ScreenFrame *view, const AthrillDeviceTargetOps *ops, void *context)
 {
 	TEST_CHECK(!ops && !context && view->pitch == WIDTH && view->depth == 8);
-	memcpy(target(screen->target)->picture, view->pixels, SIZE);
+	memcpy(target(screen->target)->picture, view->pixels, PIXELS);
 }
 
 void test_close(ScreenInputQueue *input, ScreenVnc *screen)
@@ -202,20 +207,20 @@ static void setup(Target *t, std_bool restore)
  * before the first one disappears from the screen. */
 static const struct {
 	uint64 time;
-	enum { SELECT, RESET, A0, BYTE, TICK } op;
+	enum { SELECT, RESET, A0, TRANSFER, TICK } op;
 	unsigned value;
 } steps[] = {
-	{0, RESET, 1}, {0, SELECT, 1}, {0, BYTE, 0x11}, {0, BYTE, 0x29},
-	{1, BYTE, 0x2a}, {1, A0, 1}, {1, BYTE, 1}, {1, BYTE, 1}, {1, BYTE, 1}, {1, BYTE, 2},
-	{2, A0, 0}, {2, BYTE, 0x2b}, {2, A0, 1}, {2, BYTE, 0}, {2, BYTE, 0}, {2, BYTE, 0}, {2, BYTE, 1},
-	{3, A0, 0}, {3, BYTE, 0x2c}, {3, A0, 1}, {3, BYTE, 0xc0}, {3, BYTE, 0x40},
-	{3, BYTE, 0x80}, {3, BYTE, 0}, {4, BYTE, 0}, {4, BYTE, 0x80}, {4, TICK, 0},
-	{5, BYTE, 0x40}, {5, BYTE, 0xc0}, {6, TICK, 17}, {22, TICK, 1}, {23, TICK, 0},
-	{24, A0, 0}, {24, BYTE, 0x21}, {25, BYTE, 0x39}, {26, BYTE, 0x36}, {26, A0, 1},
-	{26, BYTE, 0xc0}, {27, A0, 0}, {27, BYTE, 0x37}, {27, A0, 1}, {27, BYTE, 1},
-	{43, TICK, 0}, {44, A0, 0}, {44, BYTE, 0x10}, {45, BYTE, 0x28}, {46, BYTE, 0x38},
-	{47, BYTE, 0x20}, {63, TICK, 0}, {64, BYTE, 0x11}, {65, BYTE, 0x29}, {83, TICK, 0},
-	{84, RESET, 0}, {84, BYTE, 0x11}, {85, RESET, 1}, {85, SELECT, 0}, {103, TICK, 0}
+	{0, RESET, 1}, {0, SELECT, 1}, {0, TRANSFER, 0x11}, {0, TRANSFER, 0x29},
+	{1, TRANSFER, 0x2a}, {1, A0, 1}, {1, TRANSFER, 1}, {1, TRANSFER, 1}, {1, TRANSFER, 1}, {1, TRANSFER, 2},
+	{2, A0, 0}, {2, TRANSFER, 0x2b}, {2, A0, 1}, {2, TRANSFER, 0}, {2, TRANSFER, 0}, {2, TRANSFER, 0}, {2, TRANSFER, 1},
+	{3, A0, 0}, {3, TRANSFER, 0x2c}, {3, A0, 1}, {3, TRANSFER, 0xc0}, {3, TRANSFER, 0x40},
+	{3, TRANSFER, 0x80}, {3, TRANSFER, 0}, {4, TRANSFER, 0}, {4, TRANSFER, 0x80}, {4, TICK, 0},
+	{5, TRANSFER, 0x40}, {5, TRANSFER, 0xc0}, {6, TICK, 17}, {22, TICK, 1}, {23, TICK, 0},
+	{24, A0, 0}, {24, TRANSFER, 0x21}, {25, TRANSFER, 0x39}, {26, TRANSFER, 0x36}, {26, A0, 1},
+	{26, TRANSFER, 0xc0}, {27, A0, 0}, {27, TRANSFER, 0x37}, {27, A0, 1}, {27, TRANSFER, 1},
+	{43, TICK, 0}, {44, A0, 0}, {44, TRANSFER, 0x10}, {45, TRANSFER, 0x28}, {46, TRANSFER, 0x38},
+	{47, TRANSFER, 0x20}, {63, TICK, 0}, {64, TRANSFER, 0x11}, {65, TRANSFER, 0x29}, {83, TICK, 0},
+	{84, RESET, 0}, {84, TRANSFER, 0x11}, {85, RESET, 1}, {85, SELECT, 0}, {103, TICK, 0}
 };
 
 static void step(Target *t, size_t index)
@@ -233,7 +238,7 @@ static void step(Target *t, size_t index)
 	case A0:
 		t->pins[0] = (std_bool)value;
 		break;
-	case BYTE:
+	case TRANSFER:
 		TEST_CHECK(model->spi->exchange_byte(t->panel, (uint8)value) == 0xff);
 		break;
 	case TICK: {
@@ -251,7 +256,7 @@ static void compare(const Target *a, const Target *b)
 	const Lcd *x = a->panel, *y = b->panel;
 	TEST_CHECK(a->reads == b->reads && a->wakes == b->wakes);
 	TEST_CHECK(!memcmp(x->ram, y->ram, x->columns * x->height));
-	TEST_CHECK(!memcmp(x->pixels, y->pixels, SIZE) && y->view.pixels == y->pixels);
+	TEST_CHECK(!memcmp(x->pixels, y->pixels, PIXELS) && y->view.pixels == y->pixels);
 	TEST_CHECK(x->command == y->command && x->count == y->count);
 	TEST_CHECK(!memcmp(x->parameters, y->parameters, sizeof(x->parameters)));
 	TEST_CHECK(x->column.first == y->column.first && x->column.last == y->column.last);
@@ -261,13 +266,14 @@ static void compare(const Target *a, const Target *b)
 	TEST_CHECK(x->mono == y->mono && x->inverted == y->inverted && x->has_frame == y->has_frame);
 	TEST_CHECK(x->pending == y->pending && x->next_write == y->next_write && x->frames == y->frames);
 	if (x->frames) {
-		TEST_CHECK(!memcmp(x->previous, y->previous, SIZE));
+		TEST_CHECK(!memcmp(x->previous, y->previous, PIXELS));
 	}
 }
 
-static void output(Target *t)
+/* The names differ in themselves: mkstemp() of test_check.h may give the name of a removed file again. */
+static void output(Target *t, const char *name)
 {
-	strcpy(t->path, "lcd-state-XXXXXX");
+	strcpy(t->path, name);
 	int fd = mkstemp(t->path);
 	TEST_CHECK(fd >= 0);
 	TEST_CHECK(close(fd) == 0 && remove(t->path) == 0);
@@ -279,10 +285,10 @@ static void check_file(const Target *t)
 	const Lcd *lcd = t->panel;
 	FILE *file = fopen(t->path, "rb");
 	TEST_CHECK(file);
-	uint8 bytes[SIZE];
+	uint8 bytes[PIXELS];
 	char header[32];
 	TEST_CHECK(fread(header, 1, 11, file) == 11 && !memcmp(header, "P5\n5 2\n255\n", 11));
-	TEST_CHECK(fread(bytes, 1, SIZE, file) == SIZE && !memcmp(bytes, lcd->previous, SIZE));
+	TEST_CHECK(fread(bytes, 1, PIXELS, file) == PIXELS && !memcmp(bytes, lcd->previous, PIXELS));
 	TEST_CHECK(fgetc(file) == EOF && fclose(file) == 0);
 }
 
@@ -318,8 +324,8 @@ static void viewer(void)
 	/* The first tick released the key and the button. The wheel of buttons = 17 did not turn again. */
 	TEST_CHECK(b.events == 4 && !lcd->input.count && !lcd->input.held[4] && !lcd->input.buttons);
 	TEST_CHECK(model->tick(b.panel, 5, &tick) == 0 && b.events == 4);
-	static const uint8 first[SIZE] = {0, 255, 255, 170, 255, 85, 255, 255, 255, 255};
-	TEST_CHECK(!memcmp(b.picture, first, SIZE));
+	static const uint8 first[PIXELS] = {0, 255, 255, 170, 255, 85, 255, 255, 255, 255};
+	TEST_CHECK(!memcmp(b.picture, first, PIXELS));
 	model->destroy(a.panel);
 	model->destroy(b.panel);
 }
@@ -330,8 +336,8 @@ int main(void)
 	size_t count = sizeof(steps) / sizeof(steps[0]);
 	for (size_t cut = 0; cut <= count; cut++) {
 		Target a = {0}, b = {0};
-		output(&a);
-		output(&b);
+		output(&a, "lcd-saved-XXXXXX");
+		output(&b, "lcd-restored-XXXXXX");
 		setup(&a, FALSE);
 		for (size_t i = 0; i < cut; i++) {
 			step(&a, i);

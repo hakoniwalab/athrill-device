@@ -262,8 +262,11 @@ static uint64 invalid_value(void *context, const char *name, AthrillStateType ty
 	if (!strcmp(name, "data.phase")) {
 		return PAYLOAD;
 	}
+	if (!strcmp(name, "remaining")) {
+		return 32;
+	}
 	if (!strcmp(name, "reg_len") || !strcmp(name, "reg_pos") ||
-	    !strcmp(name, "chunk") || !strcmp(name, "remaining") || !strcmp(name, "block_length")) {
+	    !strcmp(name, "chunk") || !strcmp(name, "block_length")) {
 		return 64;
 	}
 	return !strcmp(name, "writing");
@@ -287,7 +290,7 @@ static void invalid_states(void)
 	};
 	start(&t, NULL, NULL, TRUE);
 	t.loading = TRUE;
-	/* A register cursor past the end and a write with an empty FIFO. */
+	/* A register cursor past the end and a burst larger than what is left. */
 	disk->state->fields(t.card, &io);
 	TEST_CHECK(refused);
 	refused = FALSE;

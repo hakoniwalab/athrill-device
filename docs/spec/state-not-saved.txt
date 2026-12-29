@@ -19,8 +19,8 @@ athrill_device.c AthrillDeviceRuntime.gpio_line_count set up by GPIO registratio
 athrill_device.c AthrillDeviceRuntime.gpio_watch_count set up by GPIO registration
 athrill_device.c AthrillDeviceRuntime.gpio_subscriber_count set up by GPIO registration
 athrill_device.c AthrillDeviceRuntime.gpio_lines[].handle set up from the provider and pin
-athrill_device.c AthrillDeviceRuntime.gpio_lines[].follower link made by gpio_follow_output
-athrill_device.c AthrillDeviceRuntime.gpio_lines[].follower_instance link made by gpio_follow_output
+athrill_device.c AthrillDeviceRuntime.gpio_lines[].follower link made by connect
+athrill_device.c AthrillDeviceRuntime.gpio_lines[].follower_instance link made by connect
 athrill_device.c AthrillDeviceRuntime.gpio_watches[].line.value set up by the watch registration
 athrill_device.c AthrillDeviceRuntime.gpio_watches[].owner set up by the watch registration
 athrill_device.c AthrillDeviceRuntime.gpio_watches[].callback link made by watch_gpio
@@ -201,6 +201,7 @@ ev3_body.c Ev3Runtime.sensors[].index set by port binding
 ev3_body.c AthrillDeviceEv3Sample.ambient always zero (N3)
 ev3_body.c RobotLink.runtime opened at start
 ev3_body.c RobotLink.outputs opened at start
+ev3_body.c RobotLink.command_list the setting, compared up to the last step
 ev3_body.c RobotLink.commands set by the script
 ev3_body.c RobotLink.command_count set by the script
 ev3_body.c RobotLink.next_command saved as next_command
@@ -916,6 +917,8 @@ gpio_keys.c GpioKeys.buttons set up from the board and DEVICE_CONFIG_BUTTON_EVEN
 gpio_keys.c GpioKeys.count set up from the board and clock
 gpio_keys.c GpioKeys.events set up from the board and DEVICE_CONFIG_BUTTON_EVENTS
 gpio_keys.c GpioKeys.event_count set up from the board and DEVICE_CONFIG_BUTTON_EVENTS
+gpio_keys.c GpioKeys.text set up from the board and DEVICE_CONFIG_BUTTON_EVENTS
+gpio_keys.c GpioKeys.rate.hz set up from the board and clock
 pwm_beeper.c Beeper.restore_speaker set up from DEVICE_CONFIG_BUZZER_SPEAKER on restore
 pwm_beeper.c Beeper.restore_record set up from DEVICE_CONFIG_BUZZER_FILE on restore
 pwm_beeper.c Beeper.restore_wav set up from DEVICE_CONFIG_BUZZER_WAV on restore
