@@ -17,3 +17,7 @@ endfunction()
 repro(repro_296_sdhost WRAP calloc
   CASES dma-ring sdhost-hbct-0 sdhost-4gib sdhost-hblc-0 sdhost-no-memory dma-2d-again dma-enable)
 repro(repro_296_sdhci CASES command-in-transfer no-card unknown-command-sdio)
+
+repro(repro_298_net CASES num-0-transmit num-0-receive num-huge-ring tcp-stops frame-too-long)
+repro(repro_298_block CASES partial-write)
+repro(repro_298_emmc2 CASES auto-error-stays)
