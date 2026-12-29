@@ -31,9 +31,11 @@ typedef struct {
 	const PartStep *steps;
 	size_t count;
 	std_bool slow;		/* leaving out values uses it only if the others show nothing, and broken values never */
+	std_bool apart;		/* restored only at the moments, not after each step: a restore changes what follows */
 } PartScript;
-#define PART_SCRIPT(name, config, steps) {name, config, steps, PART_COUNT(steps), FALSE}
-#define PART_SLOW_SCRIPT(name, config, steps) {name, config, steps, PART_COUNT(steps), TRUE}
+#define PART_SCRIPT(name, config, steps) {name, config, steps, PART_COUNT(steps), FALSE, FALSE}
+#define PART_SLOW_SCRIPT(name, config, steps) {name, config, steps, PART_COUNT(steps), TRUE, FALSE}
+#define PART_APART_SCRIPT(name, config, steps) {name, config, steps, PART_COUNT(steps), FALSE, TRUE}
 
 /* A moment that a run has to meet. It is looked at after each event, and a restore is made there. */
 typedef struct {
@@ -42,6 +44,7 @@ typedef struct {
 } PartMoment;
 
 /* An existing bug. While its bit is set, the formula takes the way of the code. */
+#define PART_COMPARED 0x80000000U	/* set too when F is compared with the code, not with the specification's examples */
 typedef struct {
 	const char *name;
 	const char *issue;
@@ -77,6 +80,9 @@ typedef struct {
 	uint64 (*model)(void *world, const PartEvent *event, uint64 clock);
 	/* What belongs to the world and not to the part, as a disk. NULL: nothing */
 	void (*carry)(void *from, void *to);
+	/* What a restore does on purpose, as ending a viewer's session. F and the unbroken model are told of each
+	 * restore and do the same. NULL: a restore changes nothing */
+	void (*restored)(void *f, void *unbroken);
 
 	/* F. Its state is one struct without pointers to itself. */
 	size_t formula_size;

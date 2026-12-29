@@ -11,7 +11,7 @@
 enum { TICK, READ, WRITE, RB, WB, RH, WH, BAD_SIZE, BAD_WRITE, NULL_READ, ROUTE, WATCH, SAMPLE, HIGH, BOUNDARY,
 	NULL_SAMPLE, NULL_HIGH, NULL_BOUNDARY, RESET, SETUP, PAIR, REGISTERS, FEATURES };
 enum { CHANNELS = 2, LIMIT = 0x2000, MODULES = 2 };
-enum { B1 = 1, B2 = 2, B3 = 4, B4 = 8, B5 = 16, B6 = 32, X1 = 64 };
+enum { B1 = 1, B2 = 2, B3 = 4, B4 = 8, B5 = 16, B6 = 32 };
 enum { TBCTL, TBSTS = 2, TBPHSHR = 4, TBPHS = 6, TBCNT = 8, TBPRD = 10, CMPCTL = 14,
 	CMPAHR = 16, CMPA = 18, CMPB = 20, AQCTLA = 22, AQCTLB = 24, AQSFRC = 26, AQCSFRC = 28,
 	DBCTL = 30, DBRED = 32, DBFED = 34, TZSEL = 36, TZCTL = 40, TZEINT = 42, TZFLG = 44, TZCLR = 46,
@@ -708,12 +708,7 @@ static void plan(F *f)
 		dir == BOTH && !f->up && f->n && !f->spill ? (unsigned)s->length - f->n : f->n;
 	s->origin = f->fresh ? 0 : (pos + 1U) % s->length;
 	if (f->spill) {
-		/* X1. The code measures from n instead of the first edge, n + 1. */
-		if (dir != DOWN && (f->known & X1)) {
-			hit(f, 0, 0);
-		} else {
-			hit(f, dir == DOWN ? 0 : 65535, 0);
-		}
+		hit(f, 0, 0);
 	}
 	if (f->sync || f->delay || f->shot[0] || f->shot[1]) {
 		hit(f, s->origin, 0);
@@ -1590,7 +1585,7 @@ static const PartStep select_both[] = {WAVE, ROUTE_(2, 4, "k1"), ROUTE_(0, 7, "k
 static const PartStep restart[] = {WAVE, W(2, TBCNT, 0), W(0, TBCTL, 11), W(0, TBCTL, 8), N(1),
 	W(0, TBCTL, 11), W(0, TBCNT, 0), W(0, TBCTL, 8), N(0)};
 static const PartStep spill[] = {TIMER(BOTH, 4), W(0, TBCNT, 65530), R(2, TBCNT, 4), R(0, TBSTS, 0),
-	SAMPLE_(1, 65536, 0), N(3), N(2), Q(1, TBCNT, 1, "k1"), N(0)};
+	SAMPLE_(1, 65536, 0), N(3), N(2), N(1), Q(1, TBCNT, 0, "k1")};
 static const PartStep cbc[] = {TIMER(UP, 4), W(0, TZEINT, 2), V(1, TZFRC, 2, TRIP " k1"), W(1, TZCLR, 2),
 	R(0, TZFLG, 1), Q(4, TZFLG, 1, "k1"), W(0, TZCLR, 1), R(0, TZFLG, 0)};
 static const PartStep slow[] = {PINS(UP, 4, 0, 3, 0, 2), W(4, AQCTLB, 0x10), R(6, TBCNT, 2),
@@ -1710,7 +1705,6 @@ static const PartKnown known[] = {
 	{"B4", "not opened yet"},
 	{"B5", "not opened yet"},
 	{"B6", "not opened yet"},
-	{"X1", "not opened yet"},
 };
 
 static const PartNeedless needless[] = {

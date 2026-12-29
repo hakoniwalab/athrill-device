@@ -273,8 +273,9 @@ static sint32 get_card(void *context, const void **ops, void **instance)
 static uint64 port(World *w, const PartEvent *e)
 {
 	uint64 address = 0x01c40000 + e->a, value = 0;
-	/* N6. During a burst the model lets the program use the FIFO in the other direction. The burst then goes past the
-	 * FIFO's end. No event of the normal runs does that, but events that follow broken values can. */
+	/* N6, hakoniwalab/athrill-device#286. During a burst the model lets the program use the FIFO in the other
+	 * direction. The burst then goes past the FIFO's end. No event of the normal runs does that, but events that
+	 * follow broken values can. */
 	const Mmc *m = w->host;
 	if (m->data.phase == PAYLOAD && e->a / 4U >= DRR && e->a / 4U <= DXR &&
 			m->writing != ((m->registers[FCTL] & FIFODIR) != 0)) {
