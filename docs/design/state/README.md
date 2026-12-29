@@ -59,6 +59,12 @@ New here? Read this page up to *How to read a formula*, then [the UART](uart-165
 | [EV3 UART sensors](ev3-uart-sensor.md) | `ev3_uart_sensor.c` | a talk of many steps, with values that a script changes |
 | [EV3 robot side](ev3-body.md) | `ev3_body.c`, `ev3_motors.c`, `ev3_runtime.c` | a part with a world of its own, which may be steps ahead of the board |
 
+### Processor chips of the flight controllers (STM32F7, STM32H7)
+
+| Specification | Part | Why it is hard |
+|---|---|---|
+| [Independent watchdog](stm32-iwdg.md) | `stm32_iwdg.c` | small: a clock that is only state while the watchdog counts |
+
 ### Other boards: specifications only, these controllers cannot be saved
 
 | Specification | Part | Why it is hard |
