@@ -508,16 +508,17 @@ static uint64 due(const void *context)
 	return PART_NO_CLOCK;
 }
 
-static void conditions(const void *context, uint64 clock)
+static void conditions(const PartX *saved, const void *context, uint64 clock)
 {
+#define V(name) part_value(saved, name)
 	const F *f = context;
 	(void)clock;
-	PART_CHECK(f->state <= RCV && (f->rca == 0 || f->rca == RCA), "range");
-	PART_CHECK(f->pos + f->length <= sizeof(f->reg), "C02");
-	if (!f->size) {
-		PART_CHECK(f->state == IDLE && !f->app && !f->high_speed && !f->rca && !f->length && !f->offset && !f->multi,
-			"C01");
-	}
+	PART_CHECK(V("state") <= RCV && (V("rca") == 0 || V("rca") == RCA), "range");
+	PART_CHECK(V("reg_pos") + V("reg_len") <= sizeof(f->reg), "C02");
+	/* N8 moves the state and the offset without a card */
+	PART_CHECK(f->size || ((V("state") == IDLE || f->absent_done) && !V("app_cmd") && !V("high_speed") && !V("rca") &&
+		!V("reg_len") && !V("reg_pos") && V("offset") == f->absent_offset && !V("multi")), "C01");
+	PART_CHECK(V("size") == f->size, "C05");
 	/* C03 has no alignment rule. C04 has one place for each block. */
 	unsigned count = 0;
 	for (unsigned i = 0; i < PART_COUNT(f->written); i++) {
@@ -525,6 +526,7 @@ static void conditions(const void *context, uint64 clock)
 		count += f->written[i];
 	}
 	PART_CHECK(count == f->blocks_written, "C04");
+#undef V
 }
 
 static void x(const void *context, PartX *to)
@@ -689,32 +691,35 @@ static const PartMoment moments[] = {
 
 static const PartKnown known_bugs[] = {{"N8", "hakoniwalab/athrill-device#274"}};
 
-/* T4 */
+/* What the conditions have to see */
 #define WHEN(name, condition) static std_bool name(const void *context) { const F *f = context; return (condition); }
-WHEN(absent_card, !f->size)
+WHEN(absent_card, !f->size && !f->absent_done && !f->absent_offset)
 WHEN(present, f->size != 0)
 WHEN(no_register, f->size && !f->length && !f->pos)
 WHEN(full_register, f->length == 64)
 WHEN(read_register, f->pos == 64)
 
-#define UNCHECKED "the state function does not look at it yet"
 static const PartBad bad[] = {
-	{"C01", "state", TRAN, absent_card, UNCHECKED},
-	{"C01", "app_cmd", 1, absent_card, UNCHECKED},
-	{"C01", "high_speed", 1, absent_card, UNCHECKED},
-	{"C01", "rca", RCA, absent_card, UNCHECKED},
-	{"C01", "offset", 1, absent_card, UNCHECKED},
-	{"C01", "reg_len", 1, absent_card, UNCHECKED},
-	{"C01", "reg_pos", 1, absent_card, UNCHECKED},
-	{"C01", "multi", 1, absent_card, UNCHECKED},
-	{"C02", "reg_len", 65, no_register, NULL},
-	{"C02", "reg_pos", 65, no_register, NULL},
-	{"C02", "reg_pos", 1, full_register, NULL},
-	{"C02", "reg_len", 1, read_register, NULL},
-	{"C05", "size", 0, present, NULL},
-	{"C05", "size", UNIT, absent_card, NULL},
-	{"range", "state", 7, present, UNCHECKED},
-	{"range", "rca", 1, present, UNCHECKED}
+	{"C01", "state", TRAN, absent_card},
+	{"C01", "app_cmd", 1, absent_card},
+	{"C01", "high_speed", 1, absent_card},
+	{"C01", "rca", RCA, absent_card},
+	{"C01", "offset", 1, absent_card},
+	{"C01", "reg_len", 1, absent_card},
+	{"C01", "reg_pos", 1, absent_card},
+	{"C01", "multi", 1, absent_card},
+	{"C02", "reg_len", 65, no_register},
+	{"C02", "reg_pos", 65, no_register},
+	{"C02", "reg_pos", 1, full_register},
+	{"C02", "reg_len", 1, read_register},
+	{"C05", "size", 0, present},
+	{"C05", "size", UNIT, absent_card},
+	{"range", "state", 7, present},
+	{"range", "rca", 1, present}
+};
+
+static const PartNeedless needless[] = {
+	{"limit reg_len", "the check of reg_pos and reg_len together refuses it too. It could go"}
 };
 
 int main(int argc, char **argv)
@@ -727,7 +732,8 @@ int main(int argc, char **argv)
 		.conditions = conditions, .lines = line_names, .line_count = LINE_COUNT, .event = event,
 		.waits = waits, .wait_count = PART_COUNT(waits), .scripts = scripts, .script_count = PART_COUNT(scripts),
 		.moments = moments, .moment_count = PART_COUNT(moments), .known = known_bugs,
-		.known_count = PART_COUNT(known_bugs), .bad = bad, .bad_count = PART_COUNT(bad), .checks = checks, .runs = 12, .steps = 120
+		.known_count = PART_COUNT(known_bugs), .bad = bad, .bad_count = PART_COUNT(bad), .needless = needless,
+		.needless_count = PART_COUNT(needless), .checks = checks, .runs = 12, .steps = 120
 	};
 	PartCheck with_state = check;
 	with_state.state = model->state;

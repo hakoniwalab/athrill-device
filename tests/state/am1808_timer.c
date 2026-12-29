@@ -4,6 +4,7 @@
 #include "part_check.h"
 #include "models.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -1001,9 +1002,18 @@ static uint64 due(const void *context)
 	return interval > 9U ? PART_NO_CLOCK : f->clock + interval;
 }
 
-static void conditions(const void *context, uint64 T)
+static void conditions(const PartX *saved, const void *context, uint64 T)
 {
-	const F *f = context;
+	F s = *(const F *)context;
+	for (unsigned i = 0; i < PART_COUNT(s.reg); i++) {
+		char name[16];
+		snprintf(name, sizeof(name), "reg[%u]", i);
+		s.reg[i] = (uint32)part_value(saved, name);
+	}
+	s.key = part_value(saved, "service_key") != 0U;
+	s.last = part_value(saved, "last");
+	const F *f = &s;
+	PART_CHECK(f->reg[0] == REVID, "C01");
 	PART_CHECK(!(f->reg[TCR] & ~0x04c03ffeU) && !(f->reg[TGCR] & ~0xff1fU), "C01");
 	PART_CHECK(!(f->reg[CTL] & ~0x70007U), "C01");
 	PART_CHECK(f->reg[WD] == 0 || f->reg[WD] == 0x4000 || f->reg[WD] == 0x8000, "C01");
@@ -1241,17 +1251,16 @@ static const PartKnown known[] = {
 	{"N33", ISSUE}
 };
 
-/* T4 */
+/* What the conditions have to see */
 #define WHEN(name, condition) static std_bool name(const void *context) { const F *f = context; return (condition); }
 WHEN(off, !WDEN(f))
 WHEN(always, f != NULL)
 
-#define UNCHECKED "the state function does not look at it yet"
 static const PartBad bad[] = {
-	{"C01", "reg[0]", 0, always, UNCHECKED},
-	{"C01", "reg[8]", 1, always, UNCHECKED},
-	{"C02", "service_key", 1, off, UNCHECKED},
-	{"C05", "last", M, always, UNCHECKED}
+	{"C01", "reg[0]", 0, always},
+	{"C01", "reg[8]", 1, always},
+	{"C02", "service_key", 1, off},
+	{"C05", "last", M, always}
 };
 
 /* Start each run in one of the modes. Waits, ticks at a deadline and

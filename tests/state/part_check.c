@@ -41,6 +41,8 @@ typedef struct {
 	const char *omit;		/* keeps the value that a new part has */
 	size_t change;			/* put changed_to in place of this entry */
 	uint64 changed_to;
+	const char *without;		/* the check that is switched off */
+	const char *reason;		/* of the last refusal, NULL for a limit */
 	std_bool refused, misplaced;
 } Pass;
 
@@ -57,12 +59,22 @@ typedef struct {
 	uint64 clock;
 } Past;
 
+/* The names of all values that were ever saved */
+typedef struct {
+	char (*names)[64];
+	size_t count;
+} Names;
+
 static const PartCheck *part;
 static Outputs *output;
 static std_bool saving;
 static jmp_buf *stop;		/* a difference is what we look for */
 static unsigned long *line_hits, *moment_hits, bad_tries[64];
+static const char *probing;	/* the condition that a changed value has to break */
+static std_bool probed;
 static std_bool counting;
+static Names *collecting;
+static void collect(Names *names, const PartX *x);
 static char where[96];
 static Past past[8];
 static unsigned past_count;
@@ -84,6 +96,17 @@ void part_fail(const char *format, ...)
 			p->event.op, (uint64_t)p->event.a, (uint64_t)p->event.b, (uint64_t)p->clock);
 	}
 	exit(EXIT_FAILURE);
+}
+
+void part_condition(std_bool holds, const char *name)
+{
+	if (holds) {
+		return;
+	}
+	if (probing == NULL) {
+		part_fail("%s does not hold in what was saved", name);
+	}
+	probed |= strcmp(probing, name) == 0;
 }
 
 /* A mistake of the test itself, never a difference that is looked for */
@@ -166,8 +189,10 @@ static Entry *add(PartX *x, const char *name)
 		}
 		depth -= *c == ']';
 	}
-	for (size_t i = 0; i + 1U < x->count; i++) {
-		e->index += strcmp(x->entries[i].name, e->name) == 0;
+	for (size_t i = x->count - 1U; i-- > 0U && e->index == 0U;) {
+		if (strcmp(x->entries[i].name, e->name) == 0) {
+			e->index = x->entries[i].index + 1U;
+		}
 	}
 	return e;
 }
@@ -184,6 +209,21 @@ static std_bool listed(const char *const *list, const char *name)
 static void unit(const Entry *e, char *text, size_t size)
 {
 	snprintf(text, size, listed(part->each, e->name) ? "%s[%u]" : "%s", e->name, e->index);
+}
+
+uint64 part_value(const PartX *saved, const char *name)
+{
+	const char *bracket = strchr(name, '[');
+	size_t length = bracket != NULL ? (size_t)(bracket - name) : strlen(name);
+	unsigned index = bracket != NULL ? (unsigned)strtoul(bracket + 1, NULL, 10) : 0U;
+	for (size_t i = 0; i < saved->count; i++) {
+		const Entry *e = &saved->entries[i];
+		if (e->index == index && strlen(e->name) == length && memcmp(e->name, name, length) == 0) {
+			return e->bits;
+		}
+	}
+	broken("no such member", name);
+	return 0;
 }
 
 static void clear(PartX *x)
@@ -271,6 +311,12 @@ static std_bool omitted(const Pass *p, const Entry *e)
 	return strcmp(p->omit, name) == 0;
 }
 
+static std_bool switched_off(const Pass *p, const char *kind, const char *name)
+{
+	size_t length = strlen(kind);
+	return p->without != NULL && strncmp(p->without, kind, length) == 0 && strcmp(p->without + length, name) == 0;
+}
+
 static uint64_t pass_value(void *context, const char *name, AthrillStateType type, void *field, uint64_t most)
 {
 	Pass *p = context;
@@ -300,7 +346,7 @@ static uint64_t pass_value(void *context, const char *name, AthrillStateType typ
 	if (omitted(p, e) && field != NULL) {
 		return number ? get(type, field) : 0;
 	}
-	if (bits > most && number) {
+	if (bits > most && number && !switched_off(p, "limit ", e->name)) {
 		p->refused = TRUE;
 		return 0;
 	}
@@ -330,8 +376,11 @@ static void pass_bytes(void *context, const char *name, void *data, uint64_t siz
 
 static void pass_refuse(void *context, const char *reason)
 {
-	(void)reason;
-	((Pass *)context)->refused = TRUE;
+	Pass *p = context;
+	if (!switched_off(p, "refuse ", reason)) {
+		p->reason = reason;
+		p->refused = TRUE;
+	}
 }
 
 static void pass_outside(void *context, const char *kind, const char *need)
@@ -436,9 +485,8 @@ static void compare_outputs(const char *what, uint64 result, const Outputs *a, u
 	}
 }
 
-/* T4 */
-static void refuses(void *world, unsigned config, PartX *x, size_t entry, uint64 value, const char *condition,
-	const char *accepted)
+/* A value over its limit is refused */
+static void refuses(void *world, unsigned config, PartX *x, size_t entry, uint64 value)
 {
 	Pass p = pass(x, NULL);
 	p.change = entry;
@@ -449,24 +497,28 @@ static void refuses(void *world, unsigned config, PartX *x, size_t entry, uint64
 	}
 	go_through(&p, ATHRILL_STATE_CHECK, other);
 	part->close(other);
-	if (p.refused == (accepted != NULL)) {
-		part_fail(p.refused ? "%s: %s = 0x%" PRIx64 " is refused now, remove it from the known ones" :
-			"%s: %s = 0x%" PRIx64 " is not refused", condition, x->entries[entry].name, (uint64_t)value);
+	if (!p.refused) {
+		part_fail("%s = 0x%" PRIx64 " is not refused", x->entries[entry].name, (uint64_t)value);
 	}
+}
+
+static std_bool limited(const Entry *e)
+{
+	static const uint64 largest[] = {UINT8_MAX, UINT16_MAX, UINT32_MAX, UINT64_MAX, 0, 0, 0, 0, UINT8_MAX};
+	return e->data == NULL && e->most < largest[e->type];
 }
 
 static void check_limits(void *world, unsigned config, PartX *x)
 {
-	static const uint64 largest[] = {UINT8_MAX, UINT16_MAX, UINT32_MAX, UINT64_MAX, 0, 0, 0, 0, UINT8_MAX};
 	for (size_t i = 0; i < x->count; i++) {
-		const Entry *e = &x->entries[i];
-		if (e->data == NULL && e->most < largest[e->type]) {
-			refuses(world, config, x, i, e->most + 1U, "limit", NULL);
+		if (limited(&x->entries[i])) {
+			refuses(world, config, x, i, x->entries[i].most + 1U);
 		}
 	}
 }
 
-static void check_bad(void *world, unsigned config, PartX *x, const void *f)
+/* The conditions see what is wrong with a value */
+static void check_bad(PartX *x, const void *f, uint64 clock)
 {
 	for (size_t b = 0; b < part->bad_count; b++) {
 		const PartBad *bad = &part->bad[b];
@@ -486,7 +538,16 @@ static void check_bad(void *world, unsigned config, PartX *x, const void *f)
 			broken("no such member", bad->member);
 		}
 		bad_tries[b]++;
-		refuses(world, config, x, i, bad->value, bad->condition, bad->accepted);
+		uint64 bits = x->entries[i].bits;
+		x->entries[i].bits = bad->value;
+		probing = bad->condition;
+		probed = FALSE;
+		part->conditions(x, f, clock);
+		probing = NULL;
+		x->entries[i].bits = bits;
+		if (!probed) {
+			part_fail("%s holds with %s = 0x%" PRIx64, bad->condition, bad->member, (uint64_t)bad->value);
+		}
 	}
 }
 
@@ -569,15 +630,18 @@ static void run_events(const Run *run, Machines *m)
 		uint64 ra = part->model(m->unbroken, &event, clock);
 		output = NULL;
 		save(m->unbroken, &m->x);
+		if (collecting != NULL) {
+			collect(collecting, &m->x);
+		}
 		if (s != NULL && run->script != NULL && run->known == 0U) {
 			check_expected(s, rf, &m->of);
 		}
 		if (compared) {
-			part->conditions(m->f, clock);
 			compare_outputs("F and the code", rf, &m->of, ra, &m->oa);
 			clear(&m->xf);
 			part->x(m->f, &m->xf);
 			compare_x("F", &m->xf, &m->x);
+			part->conditions(&m->x, m->f, clock);
 		}
 		if (!run->restore) {
 			continue;
@@ -602,7 +666,7 @@ static void run_events(const Run *run, Machines *m)
 		}
 		if (now) {
 			if (counting) {
-				check_bad(m->unbroken, config, &m->x, m->f);
+				check_bad(&m->x, m->f, clock);
 				if (i % 50U == 0U) {
 					Pass p = pass(&m->x, NULL);
 					check_limits(m->unbroken, config, &m->x);
@@ -688,14 +752,162 @@ static unsigned count_differing(Run run, unsigned runs, unsigned *of)
 	return count;
 }
 
-/* The names of all values that were ever saved */
-typedef struct {
-	char (*names)[64];
-	size_t count;
-} Names;
+static void collect(Names *names, const PartX *x)
+{
+	char last[64] = "";
+	for (size_t i = 0; i < x->count; i++) {
+		char name[64];
+		unit(&x->entries[i], name, sizeof(name));
+		if (strcmp(name, last) == 0) {
+			continue;
+		}
+		memcpy(last, name, sizeof(name));
+		size_t k = 0;
+		while (k < names->count && strcmp(names->names[k], name) != 0) {
+			k++;
+		}
+		if (k == names->count) {
+			names->names = room(names->names, (k + 1U) * sizeof(*names->names));
+			memcpy(names->names[names->count++], name, sizeof(name));
+		}
+	}
+}
 
 static void collect_names(Names *names)
 {
+	collecting = names;
+	for (unsigned config = 0; config < part->configs + part->script_count; config++) {
+		Machines *m = machines();
+		Run run = { .seed = config, .known = ~0U };
+		if (config >= part->configs) {
+			run.script = &part->scripts[config - part->configs];
+		}
+		run_events(&run, m);
+		done(m);
+	}
+	collecting = NULL;
+}
+
+/* T4: broken values are refused, or the part goes on without harm. The sanitizers look for the harm. */
+
+#if defined(__SANITIZE_ADDRESS__)
+#define SANITIZED TRUE
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define SANITIZED TRUE
+#endif
+#endif
+#ifndef SANITIZED
+#define SANITIZED FALSE
+#endif
+
+typedef struct {
+	const char *without;
+	unsigned tried, accepted;
+	const char *reasons[32];
+	unsigned reason_count;
+} Broken;
+
+static uint64 broken_value(PartRandom *r, const Entry *e, std_bool over)
+{
+	static const uint64 odd[] = {0, 1, 2, 7, 15, 16, 17, 63, 64, 65, 255, 256, 65535, 0x7fffffff, 0x80000000, UINT32_MAX,
+		1ULL << 63, UINT64_MAX - 1U, UINT64_MAX};
+	static const uint64 widest[] = {UINT8_MAX, UINT16_MAX, UINT32_MAX, UINT64_MAX, UINT32_MAX, UINT64_MAX, UINT32_MAX,
+		UINT64_MAX, UINT8_MAX};
+	uint64 value;
+	switch (part_random(r, 4)) {
+	case 0:
+		value = PART_PICK(r, odd);
+		break;
+	case 1:
+		value = e->bits + 1U - 2U * part_random(r, 2);
+		break;
+	case 2:
+		value = e->most - part_random(r, 3);
+		break;
+	default:
+		value = (uint64)part_random(r, UINT32_MAX) << part_random(r, 33);
+		break;
+	}
+	if (over) {
+		return e->most + 1U + value % (widest[e->type] - e->most);
+	}
+	value &= widest[e->type];
+	return value <= e->most ? value : value % (e->most + 1U);
+}
+
+static void go_on_broken(unsigned seed, Broken *b)
+{
+	PartRandom r = { seed * 77777ULL + 5U };
+	unsigned config = seed % part->configs;
+	Machines *m = machines();
+	Run run = { .seed = seed, .known = ~0U };
+	unsigned script = part_random(&r, (uint32)part->script_count + 4U);
+	if (script < part->script_count) {
+		run.script = &part->scripts[script];
+		config = run.script->config;
+	}
+	run_events(&run, m);
+	uint64 clock = past_count ? past[(past_count - 1U) % PART_COUNT(past)].clock : 0U;
+	std_bool aimed = b->without != NULL && strncmp(b->without, "limit ", 6) == 0;
+	unsigned changes = 1U + part_random(&r, 3);
+	for (unsigned k = 0; k < changes && m->x.count != 0U; k++) {
+		Entry *e = &m->x.entries[part_random(&r, (uint32)m->x.count)];
+		std_bool over = FALSE;
+		if (aimed && k == 0U) {
+			uint32 from = part_random(&r, (uint32)m->x.count);
+			for (size_t i = 0; i < m->x.count && !over; i++) {
+				e = &m->x.entries[(from + i) % m->x.count];
+				over = strcmp(e->name, b->without + 6) == 0;
+			}
+		}
+		if (e->data != NULL) {
+			e->data[part_random(&r, (uint32)e->size)] = (uint8)part_random(&r, 256);
+		} else {
+			e->bits = broken_value(&r, e, over);
+		}
+	}
+	void *world = part->open(config, TRUE);
+	if (part->carry != NULL) {
+		part->carry(m->unbroken, world);
+	}
+	Pass p = pass(&m->x, NULL);
+	p.without = b->without;
+	go_through(&p, ATHRILL_STATE_CHECK, world);
+	b->tried++;
+	if (p.reason != NULL) {
+		unsigned i = 0;
+		while (i < b->reason_count && strcmp(b->reasons[i], p.reason) != 0) {
+			i++;
+		}
+		if (i == b->reason_count && i < PART_COUNT(b->reasons)) {
+			b->reasons[b->reason_count++] = p.reason;
+		}
+	}
+	if (!p.refused) {
+		b->accepted++;
+		p = pass(&m->x, NULL);
+		p.without = b->without;
+		go_through(&p, ATHRILL_STATE_LOAD, world);
+		for (unsigned i = 0; i < 60U; i++) {
+			PartEvent event = part->event(&r, m->f);
+			clock += part->waits[part_random(&r, (uint32)part->wait_count)];
+			part->model(world, part_random(&r, 4) == 0 ? &part->tick : &event, clock);
+		}
+	}
+	part->close(world);
+	done(m);
+}
+
+/* --checks lists what the state function checks. A bool is always limited, as its macro does it. */
+static int list_checks(void)
+{
+	static const char *names[256];
+	size_t count = 0;
+	Broken b = {0};
+	for (unsigned seed = 0; seed < 2000U; seed++) {
+		go_on_broken(seed, &b);
+	}
 	for (unsigned config = 0; config < part->configs + part->script_count; config++) {
 		Machines *m = machines();
 		Run run = { .seed = config, .known = ~0U };
@@ -704,19 +916,43 @@ static void collect_names(Names *names)
 		}
 		run_events(&run, m);
 		for (size_t i = 0; i < m->x.count; i++) {
-			char name[64];
-			unit(&m->x.entries[i], name, sizeof(name));
+			const Entry *e = &m->x.entries[i];
 			size_t k = 0;
-			while (k < names->count && strcmp(names->names[k], name) != 0) {
+			while (k < count && strcmp(names[k], e->name) != 0) {
 				k++;
 			}
-			if (k == names->count) {
-				names->names = room(names->names, (k + 1U) * sizeof(*names->names));
-				memcpy(names->names[names->count++], name, sizeof(name));
+			if (k == count && count < PART_COUNT(names) && limited(e) && e->type != ATHRILL_STATE_TYPE_BOOL) {
+				char *copy = room(NULL, sizeof(e->name));
+				memcpy(copy, e->name, sizeof(e->name));
+				names[count++] = copy;
 			}
 		}
 		done(m);
 	}
+	printf("%s\n", SANITIZED ? "sanitized" : "not sanitized");
+	for (size_t i = 0; i < count; i++) {
+		printf("check limit %s\n", names[i]);
+		free((void *)names[i]);
+	}
+	for (unsigned i = 0; i < b.reason_count; i++) {
+		printf("check refuse %s\n", b.reasons[i]);
+	}
+	for (size_t i = 0; i < part->needless_count; i++) {
+		printf("needless %s\t%s\n", part->needless[i].check, part->needless[i].reason);
+	}
+	return EXIT_SUCCESS;
+}
+
+/* --broken from to [check]: goes on with broken values, with one check switched off */
+static int go_on_all_broken(int argc, char **argv)
+{
+	unsigned from = (unsigned)strtoul(argv[2], NULL, 0), to = (unsigned)strtoul(argv[3], NULL, 0);
+	Broken b = { .without = argc > 4 ? argv[4] : NULL };
+	for (unsigned seed = from; seed < to; seed++) {
+		go_on_broken(seed, &b);
+	}
+	printf("%s: %u broken states, %u accepted, no harm\n", part->name, b.tried, b.accepted);
+	return EXIT_SUCCESS;
 }
 
 int part_check_main(const PartCheck *check, int argc, char **argv)
@@ -732,6 +968,12 @@ int part_check_main(const PartCheck *check, int argc, char **argv)
 	if (line_hits == NULL || moment_hits == NULL) {
 		broken("no memory", "");
 	}
+	if (argc > 1 && strcmp(argv[1], "--checks") == 0) {
+		return list_checks();
+	}
+	if (argc > 3 && strcmp(argv[1], "--broken") == 0) {
+		return go_on_all_broken(argc, argv);
+	}
 	const unsigned all = (1U << part->known_count) - 1U;
 
 	counting = TRUE;
@@ -741,7 +983,7 @@ int part_check_main(const PartCheck *check, int argc, char **argv)
 		run_events(&(Run){ .script = &part->scripts[i] }, m);
 		done(m);
 	}
-	/* T1, T2, T4 */
+	/* T1 and T2, with the conditions of all that is saved */
 	for (size_t i = 0; i < part->script_count; i++) {
 		has_to_agree(&(Run){ .script = &part->scripts[i], .known = all, .formula = TRUE, .restore = TRUE });
 	}
@@ -767,9 +1009,6 @@ int part_check_main(const PartCheck *check, int argc, char **argv)
 		if (bad_tries[i] == 0U) {
 			missing++;
 			printf("  condition %s was never tried with %s\n", part->bad[i].condition, part->bad[i].member);
-		} else if (part->bad[i].accepted != NULL) {
-			printf("  condition %s: %s = 0x%" PRIx64 " is accepted, %s\n", part->bad[i].condition, part->bad[i].member,
-				(uint64_t)part->bad[i].value, part->bad[i].accepted);
 		}
 	}
 	/* Existing bugs: they are still there */

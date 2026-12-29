@@ -45,14 +45,20 @@ typedef struct {
 	const char *issue;
 } PartKnown;
 
-/* X that breaks a condition: the value is put in place of the one saved, when the moment fits. */
+/* X that breaks a condition: the value is put in place of the one saved, when the moment fits. It shows that
+ * conditions() would see a mistake in what is saved. A restore need not refuse it. */
 typedef struct {
 	const char *condition;
 	const char *member;
 	uint64 value;
 	std_bool (*when)(const void *f);
-	const char *accepted;	/* the issue, if the code does not refuse it yet */
 } PartBad;
+
+/* A check of the state function that no broken value proves to be needed, and why it stays */
+typedef struct {
+	const char *check;	/* "limit rx.count", or "refuse " and its reason */
+	const char *reason;
+} PartNeedless;
 
 typedef struct PartX PartX;
 typedef struct PartRandom PartRandom;
@@ -76,7 +82,8 @@ typedef struct {
 	uint64 (*formula)(void *f, const PartEvent *event, uint64 clock, unsigned known);
 	void (*x)(const void *f, PartX *x);
 	uint64 (*due)(const void *f);	/* What F has to do at a clock, or PART_NO_CLOCK. The clock does not pass it. */
-	void (*conditions)(const void *f, uint64 clock);
+	/* PART_CHECK for each condition of X, on what was saved. F helps with P and with what is worked out. */
+	void (*conditions)(const PartX *saved, const void *f, uint64 clock);
 	const char *const *lines;
 	size_t line_count;
 
@@ -95,6 +102,8 @@ typedef struct {
 	size_t known_count;
 	const PartBad *bad;
 	size_t bad_count;
+	const PartNeedless *needless;
+	size_t needless_count;
 	/* Saved only to be compared, so that leaving it out changes nothing. NULL-terminated, or NULL */
 	const char *const *checks;
 	/* Arrays whose elements are state of their own, as registers. They are left out one by one, and in checks
@@ -125,11 +134,15 @@ void part_x(PartX *x, const char *name, uint64 value);
 void part_x_any(PartX *x, const char *name);
 void part_x_bytes(PartX *x, const char *name, const void *data, size_t size);
 
+/* What was saved: "divisor", or "reg[8]" for one of several */
+uint64 part_value(const PartX *saved, const char *name);
+
 /* Always the same numbers on every platform */
 uint32 part_random(PartRandom *random, uint32 below);
 #define PART_PICK(random, array) ((array)[part_random(random, PART_COUNT(array))])
 
 void part_fail(const char *format, ...);
-#define PART_CHECK(condition, name) ((condition) ? (void)0 : part_fail("%s does not hold in F", name))
+void part_condition(std_bool holds, const char *name);
+#define PART_CHECK(condition, name) part_condition(condition, name)
 
 #endif

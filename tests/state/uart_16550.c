@@ -696,21 +696,39 @@ static void start(void *context, unsigned config)
 	*(F *)context = (F){ .p = parameters(config) };
 }
 
-static void conditions(const void *context, uint64 T)
+/* The registers of what was saved, as F has them */
+static void conditions(const PartX *saved, const void *context, uint64 T)
 {
-	const F *f = context;
+#define V(name) part_value(saved, name)
+	F s = *(const F *)context;
+	s.fcr = (uint8)V("fcr");
+	s.mcr = (uint8)V("mcr");
+	s.power = (uint32)V("power");
+	s.nrx = (unsigned)V("rx.count");
+	s.ntx = (unsigned)V("tx.count");
+	s.divisor = (uint16)V("divisor");
+	s.timeout = V("timeout") != 0U;
+	s.overrun = V("overrun") != 0U;
+	s.thre = V("empty_interrupt") != 0U;
+	s.ier = (uint8)V("ier");
+	s.rts = V("rts") != 0U;
+	uint64 tx_due = V("tx_due"), rx_due = V("rx_due");
+	const F *f = &s;
+	PART_CHECK(!(s.fcr & 0x36U) && !(s.mcr & ~0x3eU), "range");
 	PART_CHECK(f->nrx <= depth(f) && f->ntx <= depth(f), "C01");
-	PART_CHECK(f->tx_due == 0U || TX_ON(f), "C02");
-	PART_CHECK(f->rx_due == 0U || (FIFO(f) && f->nrx != 0U && f->divisor != 0U && !f->timeout), "C03");
+	PART_CHECK(tx_due == 0U || TX_ON(f), "C02");
+	PART_CHECK(rx_due == 0U || (FIFO(f) && f->nrx != 0U && f->divisor != 0U && !f->timeout), "C03");
 	PART_CHECK(!f->timeout || (FIFO(f) && f->nrx != 0U), "C04");
 	PART_CHECK(RX_ON(f) || (f->nrx == 0U && !f->overrun), "C05");
 	PART_CHECK(TX_ON(f) || f->ntx == 0U, "C05");
-	F same = *f;
 	std_bool ready = RX_ON(f) && !LOOP(f) &&
 		(!AFE(f) || (RTS(f) && f->nrx < level(f) && (f->rts || level(f) == 14U || f->nrx == 0U)));
-	PART_CHECK(ready == same.rts, "C06");
-	PART_CHECK((f->tx_due == 0U || f->tx_due >= T) && (f->rx_due == 0U || f->rx_due >= T), "C07");
-	PART_CHECK(!RX_ON(f) || f->since <= T, "C08");
+	PART_CHECK(ready == f->rts, "C06");
+	PART_CHECK((tx_due == 0U || tx_due >= T) && (rx_due == 0U || rx_due >= T), "C07");
+	PART_CHECK(!RX_ON(f) || V("since") <= T, "C08");
+	PART_CHECK(V("irq_level") == (id(f) != 1U), "worked out");
+	PART_CHECK((V("msr") & 0xf0U) == modem((const F *)context), "worked out");
+#undef V
 }
 
 static void x(const void *context, PartX *to)
@@ -904,29 +922,33 @@ static const PartKnown known[] = {
 	{"N3", "hakoniwalab/athrill-device#272"}, {"N5", "hakoniwalab/athrill-device#272"}
 };
 
-/* T4 */
+/* What the conditions have to see */
 #define WHEN(name, condition) static std_bool name(const void *context) { const F *f = context; return (condition); }
 WHEN(no_transmitter, !TX_ON(f))
 WHEN(nothing_received, f->nrx == 0U)
 WHEN(no_receiver, !RX_ON(f))
-WHEN(sending_late, f->tx_due > 1U)
+WHEN(sending_late, f->tx_due > 1U && RX_ON(f) && f->since > 1U)
 WHEN(no_interrupt, id(f) == 1U)
 WHEN(no_loop, !LOOP(f))
 WHEN(always, f != NULL)
 
-#define UNCHECKED "the state function does not look at it yet"
 static const PartBad bad[] = {
-	{"C01", "rx.count", 17, always, NULL},
-	{"C02", "tx_due", UINT64_MAX, no_transmitter, UNCHECKED},
-	{"C03", "rx_due", UINT64_MAX, nothing_received, UNCHECKED},
-	{"C04", "timeout", 1, nothing_received, UNCHECKED},
-	{"C05", "overrun", 1, no_receiver, UNCHECKED},
-	{"C06", "rts", 1, no_receiver, UNCHECKED},
-	{"C07", "tx_due", 1, sending_late, UNCHECKED},
-	{"range", "fcr", 2, always, UNCHECKED},
-	{"range", "mcr", 1, always, UNCHECKED},
-	{"worked out", "irq_level", 1, no_interrupt, UNCHECKED},
-	{"worked out", "msr", 0x80, no_loop, UNCHECKED}
+	{"C01", "rx.count", 17, always},
+	{"C02", "tx_due", UINT64_MAX, no_transmitter},
+	{"C03", "rx_due", UINT64_MAX, nothing_received},
+	{"C04", "timeout", 1, nothing_received},
+	{"C05", "overrun", 1, no_receiver},
+	{"C06", "rts", 1, no_receiver},
+	{"C07", "tx_due", 1, sending_late},
+	{"range", "fcr", 2, always},
+	{"range", "mcr", 1, always},
+	{"worked out", "irq_level", 1, no_interrupt},
+	{"worked out", "msr", 0x80, no_loop}
+};
+
+#define NO_HARM "no harm: only the known bits are used. It could go"
+static const PartNeedless needless[] = {
+	{"limit power", NO_HARM}, {"limit mdr", NO_HARM}, {"limit ier", NO_HARM}
 };
 
 int main(int argc, char **argv)
@@ -939,7 +961,8 @@ int main(int argc, char **argv)
 		.conditions = conditions, .lines = line_names, .line_count = LINE_COUNT, .event = event, .tick = {TICK, 0, 0},
 		.waits = waits, .wait_count = PART_COUNT(waits), .begin = begin, .begin_count = PART_COUNT(begin),
 		.scripts = scripts, .script_count = PART_COUNT(scripts), .moments = moments, .moment_count = PART_COUNT(moments),
-		.known = known, .known_count = PART_COUNT(known), .bad = bad, .bad_count = PART_COUNT(bad)
+		.known = known, .known_count = PART_COUNT(known), .bad = bad, .bad_count = PART_COUNT(bad),
+		.needless = needless, .needless_count = PART_COUNT(needless)
 	};
 	PartCheck with_state = check;
 	with_state.state = model->state;
