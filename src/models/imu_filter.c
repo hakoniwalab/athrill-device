@@ -125,6 +125,28 @@ void imu_filter_reset(ImuFilterStream *stream, uint64 anchor)
 	stream->stage_count = stage_count;
 }
 
+void imu_filter_state(ImuFilterStream *stream, const AthrillStateIo *io)
+{
+	ATHRILL_STATE_U64(io, stream, anchor);
+	ATHRILL_STATE_BOOL(io, stream, initialized);
+	ATHRILL_STATE_U64(io, stream, reached);
+	for (uint32 i = 0; i < stream->stage_count; i++) {
+		ImuFilterStage *stage = &stream->stages[i];
+		for (uint32 j = 0; j < stage->count; j++) {
+			ImuFilterSection *s = &stage->sections[j];
+			for (uint32 k = 0; k < 3; k++) {
+				ATHRILL_STATE_F32(io, s, x1[k]);
+				ATHRILL_STATE_F32(io, s, x2[k]);
+				ATHRILL_STATE_F32(io, s, y1[k]);
+				ATHRILL_STATE_F32(io, s, y2[k]);
+				if (io->mode == ATHRILL_STATE_LOAD) {
+					stream->output[k] = s->y1[k];
+				}
+			}
+		}
+	}
+}
+
 static void prime_section(ImuFilterSection *section, const float32 *value)
 {
 	uint32 axis;

@@ -515,7 +515,7 @@ static float32 aaf_bandwidth(uint8 delt, uint16 deltsqr,
 }
 
 /* [ADV-CHIP-ICM42688-004] AAF and UI stages selected by their register fields. */
-static void configure_filters(Icm42688p *chip)
+static void configure_filters(Icm42688p *chip, uint64 now)
 {
 	uint64 gyro_rate_mhz = chip_icm42688_gyro_rate_mhz(
 		chip->regs[0][REG_GYRO_CONFIG0]);
@@ -528,7 +528,6 @@ static void configure_filters(Icm42688p *chip)
 	float32 gyro_bandwidths[2];
 	float32 accel_bandwidths[2];
 	uint16 square;
-	uint64 now = time_now(chip);
 	uint8 code;
 
 	square = (uint16)chip->regs[1][0x0DU] |
@@ -606,14 +605,14 @@ static void write_register(Icm42688p *chip, uint8 address, uint8 value)
 		chip->regs[chip->bank][address] = value;
 		if ((chip->bank == 1U && address >= 0x0BU && address <= 0x0EU) ||
 		    (chip->bank == 2U && address >= 0x03U && address <= 0x05U)) {
-			configure_filters(chip);
+			configure_filters(chip, time_now(chip));
 		}
 		return;
 	}
 	if (address == REG_DEVICE_CONFIG && (value & DEVICE_SOFT_RESET) != 0U) {
 		reset_registers(chip);
 		apply_rate(chip);
-		configure_filters(chip);
+		configure_filters(chip, time_now(chip));
 		fifo_restart(chip);
 		return;
 	}
@@ -644,7 +643,7 @@ static void write_register(Icm42688p *chip, uint8 address, uint8 value)
 	    address == REG_GYRO_CONFIG1 ||
 	    address == REG_GYRO_ACCEL_CONFIG0 ||
 	    address == REG_ACCEL_CONFIG1) {
-		configure_filters(chip);
+		configure_filters(chip, time_now(chip));
 	}
 	if (!was_on && fifo_on(chip)) {
 		fifo_restart(chip);
@@ -695,7 +694,7 @@ static sint32 reset(void *instance)
 	chip->address = 0U;
 	reset_registers(chip);
 	apply_rate(chip);
-	configure_filters(chip);
+	configure_filters(chip, time_now(chip));
 	fifo_restart(chip);
 	if (chip->data_ready_resolved) {
 		(void)chip->gpio_resources->gpio_drive(chip->gpio_context,
@@ -729,7 +728,7 @@ static sint32 create_variant(const AthrillDeviceCreateArgs *args, void **instanc
 	chip->ideal_filters = args->node->ops->get_property(
 		args->node->context, "athrill,ideal-filters", &ideal,
 		&ideal_size) == 0;
-	configure_filters(chip);
+	configure_filters(chip, time_now(chip));
 	if (athrill_mount_rotation_parse(args->node,
 		&chip->mount_rotation) != 0) {
 		free(chip);
@@ -813,6 +812,60 @@ static sint32 tick(void *instance, uint64 now,
 	return 0;
 }
 
+static void icm42688p_fields(void *instance, const AthrillStateIo *io)
+{
+	Icm42688p *chip = instance;
+	Icm42688p check = {.frequency_hz = chip->frequency_hz};
+	Icm42688p *design = io->mode == ATHRILL_STATE_CHECK ? &check : chip;
+
+	for (uint32 b = 0; b < 5; b++) {
+		for (uint32 i = 0; i < 128; i++) {
+			check.regs[b][i] = ATHRILL_STATE_U8(io, chip, regs[b][i], UINT8_MAX);
+		}
+	}
+	ATHRILL_STATE_U8(io, chip, bank, 4);
+	std_bool started = ATHRILL_STATE_BOOL(io, chip, started);
+	ATHRILL_STATE_BOOL(io, chip, reading);
+	ATHRILL_STATE_U8(io, chip, address, started ? 127 : UINT8_MAX);
+	ATHRILL_STATE_U64(io, chip, fifo_start);
+	ATHRILL_STATE_U64(io, chip, fifo_read_bytes);
+	ATHRILL_STATE_U64(io, chip, reported_gyro_ns);
+	ATHRILL_STATE_U64(io, chip, reported_accel_ns);
+	ATHRILL_STATE_U64(io, chip, next_data_ready);
+	ATHRILL_STATE_BYTES(io, chip, record);
+	uint32 hi = ATHRILL_STATE_U32(io, chip, fifo_materialized_bytes, FIFO_BYTES);
+	ATHRILL_STATE_U32(io, chip, fifo_materialized_read, hi);
+	io->bytes(io->context, "fifo_materialized", chip->fifo_materialized, FIFO_BYTES);
+
+	if (io->mode == ATHRILL_STATE_CHECK || io->mode == ATHRILL_STATE_LOAD) {
+		configure_filters(design, 0);
+	}
+	uint64 step = design->gyro_filter.period;
+	uint32 threshold = design->regs[0][REG_FIFO_CONFIG2] |
+		((uint32)(design->regs[0][REG_FIFO_CONFIG3] & 15U) << 8);
+	uint32 size = record_bytes(design);
+	uint32 samples = threshold == 0 ? 1 : (threshold + size - 1) / size;
+	if (step == 0) {
+		step = ATHRILL_STATE_U64(io, chip, clocks_per_sample);
+	}
+	else if (io->mode == ATHRILL_STATE_LOAD) {
+		chip->clocks_per_sample = step;
+	}
+	if (step * samples == 0) {
+		io->refuse(io->context, "zero IMU sample interval");
+	}
+	imu_filter_state(&design->accel_filter, io);
+	imu_filter_state(&design->gyro_filter, io);
+}
+
+static const AthrillDeviceStateOps icm42688p_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "invensense,icm42688", 1, NULL, icm42688p_fields, NULL, NULL
+};
+
+static const AthrillDeviceStateOps iim42652_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "invensense,iim42652", 1, NULL, icm42688p_fields, NULL, NULL
+};
+
 static const AthrillDeviceSpiPeripheralOps spi_ops = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceSpiPeripheralOps), chip_select, chip_exchange
@@ -821,11 +874,11 @@ static const AthrillDeviceSpiPeripheralOps spi_ops = {
 const AthrillDeviceModelOps athrill_device_icm42688p_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "icm42688p", "1", NULL,
-	create, free, NULL, &spi_ops, NULL, NULL, connect_model, reset, tick
+	create, free, NULL, &spi_ops, NULL, NULL, connect_model, reset, tick, NULL, NULL, &icm42688p_state
 };
 
 const AthrillDeviceModelOps athrill_device_iim42652_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "iim42652", "1", NULL,
-	create_iim42652, free, NULL, &spi_ops, NULL, NULL, connect_model, reset, tick
+	create_iim42652, free, NULL, &spi_ops, NULL, NULL, connect_model, reset, tick, NULL, NULL, &iim42652_state
 };

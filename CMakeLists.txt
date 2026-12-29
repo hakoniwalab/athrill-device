@@ -654,7 +654,7 @@ if(BUILD_TESTING)
     add_test(NAME ${model} COMMAND test_${model})
   endforeach()
 
-  foreach(model IN ITEMS am1808_spi ads7957 st7586s)
+  foreach(model IN ITEMS am1808_spi ads7957 st7586s icm42688p icm20689 bmi055)
     add_executable(test_${model}_state tests/test_${model}_state.c tests/state_check.c)
     target_compile_definitions(test_${model}_state PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
     target_include_directories(test_${model}_state PRIVATE src/models src/net)
