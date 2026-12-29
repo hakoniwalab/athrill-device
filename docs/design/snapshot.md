@@ -118,7 +118,7 @@ The order of parts has no meaning, as no part looks at another before `loaded`.
 
 ## What the runtime saves
 
-The part `runtime` has what belongs to no model: the level of each GPIO line, the last level that each watcher was told,
+The part `board` has what belongs to no model: the level of each GPIO line, the last level that each watcher was told,
 until when the line of a bus port is busy, and, with skipping of ticks, until when each part promised to have nothing to
 do ([its specification](state/runtime.md)).
 
