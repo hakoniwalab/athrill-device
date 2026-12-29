@@ -9,7 +9,7 @@
 #include <string.h>
 
 enum { READ, WRITE, BYTE, HALF, READ_BYTE, READ_HALF, INPUT, RESET, BUS, WRITER, TC_READ, TC_WRITE, TC_REPLY, TC_COUNT };
-enum { N1 = 1, N2 = 2, N3 = 4, N4 = 8, X1 = 16, L1 = 32, L3 = 64 };
+enum { N1 = 1, N2 = 2, N3 = 4, N4 = 8, L1 = 16, L3 = 32 };
 enum { ER, MANUAL, CER, QER };
 enum { OPT, SRC, COUNT, DST, BIDX, LINK, CIDX, CCNT };
 enum { SAM = 1, DAM = 2, AB = 4, STATIC = 8, EARLY = 0x800, IRQ = 1 << 20, CHAIN = 1 << 22, ICHAIN = 1 << 23 };
@@ -349,11 +349,7 @@ static void reset(F *f)
 {
 	L(Z01);
 	f->fault = f->enable = f->detail = f->rate = f->outstanding = 0;
-	f->x = (X){ .limit = 0x1010 };
-	/* X1. The second threshold resets to zero on unit 1. */
-	if ((f->known & X1) && queues(f->config) == 1) {
-		f->x.limit = 16;
-	}
+	f->x = (X){ .limit = queues(f->config) == 1 ? 0x10 : 0x1010 };
 	L(Z02);
 	f->x.q[0].direct = f->x.q[1].direct = -1;
 }
@@ -361,7 +357,7 @@ static void reset(F *f)
 static void start(void *context, unsigned config)
 {
 	F *f = context;
-	*f = (F){ .config = config, .known = X1 };
+	*f = (F){ .config = config };
 	start_bus(&f->bus);
 	reset(f);
 }
@@ -962,9 +958,6 @@ static uint64 formula(void *context, const PartEvent *e, uint64 clock, unsigned 
 {
 	F *f = context;
 	(void)clock;
-	if (f->known == X1 && !(known & X1) && queues(f->config) == 1) {
-		f->x.limit = 0x1010;
-	}
 	f->known = known;
 	if (e->op >= TC_READ) {
 		return tc(f, e);
@@ -1108,7 +1101,7 @@ static void saved(const void *context, PartX *to)
 #define TW(r, v, out) {0, {TC_WRITE, r, v}, 0, out}
 #define Z W(P(3, SRC), 100), W(PRI, 1), {0, {RESET, 0, 0}, 0, ""}, R(P(3, SRC), 0), R(STAT, 0), R(SLOT, 0), R(0, 0x40015300), TR(0, 0x40003b00), TR(0x100, 0)
 static const PartStep f01[] = {Z, TR(4, 0x212), R(4, 0x213344), R(LIMIT, 0x1010)};
-static const PartStep f01b[] = {Z, TR(4, 0x213), R(4, 0x203344), R(LIMIT, 0x1010)};
+static const PartStep f01b[] = {Z, TR(4, 0x213), R(4, 0x203344), R(LIMIT, 0x10)};
 static const PartStep f02[] = {SIMPLE(16, STATIC), E(16, 1, ""), E(16, 0, ""), E(16, 1, ""), R(G, 0x10000), R(EMR, 0),
 	O(G + EESR, 0x10000, ONE), R(G, 0), R(STAT, 0)};
 static const PartStep f03[] = {SIMPLE(3, IRQ | 5 << 12), W(DRAE, 8), O(H + ESR, 40, ONE), R(G + IPR, 32),
@@ -1244,7 +1237,7 @@ static const PartMoment moments[] = {
 
 static const PartKnown known[] = {
 	{"N1", "not opened yet"}, {"N2", "not opened yet"}, {"N3", "not opened yet"}, {"N4", "not opened yet"},
-	{"X1", "not opened yet"}, {"L1, synchronous TC", "not opened yet"}, {"L3, idle TC", "not opened yet"}
+	{"L1, synchronous TC", "not opened yet"}, {"L3, idle TC", "not opened yet"}
 };
 
 #define HIGH "the bits above channel 7 are never used"
