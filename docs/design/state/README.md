@@ -34,6 +34,9 @@ next X, outputs = F(X, P, T)
 | [eHRPWM](am1808-ehrpwm.md) | `am1808_ehrpwm.c`, `am1808_pwm.c` | an output whose past is still asked for |
 | [eCAP](am1808-ecap.md) | `am1808_ecap.c`, `am1808_pwm.c` | the same, with one channel |
 | [ST7586S](st7586s.md) | `st7586s.c`, `screen_input.c` | a display with a viewer, whose session ends with a restore |
+| [DMA of the STM32](stm32-dma.md) | `stm32_dma.c`, `protocol_dma.c`, `channel.c` | settings taken at the start, and requests that are served within a call |
+| [DMAMUX of the STM32H7](stm32-dmamux.md) | `stm32_dmamux.c` | it passes on only changes, so it has to know what it said last |
+| [SDMMC of the STM32](stm32-sdmmc.md) | `stm32_sdmmc.c`, `stm32h7_sdmmc.c`, `protocol_sd.c` | two hosts in one part, and data on the way to the card |
 
 ## Four levels
 
