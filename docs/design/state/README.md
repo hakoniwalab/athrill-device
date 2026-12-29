@@ -75,7 +75,9 @@ reason for F stays here, also after the issue is closed. A decision looks at wha
 counts more than one sentence of a manual. Bugs are corrected on their own, not together with saving and restoring.
 
 Behaviour that is only in the code belongs into one of the three. A state is saved as the code has it, bugs included: a restored
-machine has to go on as the one that was saved.
+machine has to go on as the one that was saved. So a part is complete for the behaviour of today's model, not for that of the manual, and its
+open issues are named beside it. If a correction needs further values, they are added to X, the version of the part's saved state goes up,
+and a file with the older version is refused. The decisions of the specification list these values.
 
 The conditions of X stay in the specification even if a restore does not look at them. The test checks them on everything that is
 saved, so that a mistake when saving shows.

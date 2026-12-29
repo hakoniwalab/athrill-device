@@ -233,3 +233,14 @@ What was considered where F could have been written in another way. A line chang
 | N7 | `offset` in X only during a transfer, or always | always. The code uses the old value, and a restored machine has to go on as the saved one. Without N7 it can become smaller | #274 |
 | N8 | X without a card: always as after power-on, or whatever the calls left | as after power-on | #274 |
 | 4 | ways a, b and c of section 4, and what `base` is: the image that the run writes into, or one that does not change | **a**: one that does not change, if a snapshot is used. Else there is no difference to save. It needs no file system with clones, and a restore copies no image. The code cannot do it yet | #271 |
+
+### What a correction adds to X
+
+Not decided: it needs the SD specification. Until then this part is not complete, also not for the behaviour of today's model.
+
+| | May be added |
+|---|---|
+| N3, N4, N6 | the error bits of R1 that stay until they are read |
+| N5 | the width of the bus |
+
+N1, N2 and N8 add no value. N7 can only make X smaller.

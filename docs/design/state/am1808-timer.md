@@ -523,8 +523,27 @@ What was considered where F could have been written in another way. A line chang
 
 | | Considered | Decided, and why | Issue |
 |---|---|---|---|
-| N1 to N14, N33 | F as the code, or as the manual | as the manual, which is clear. Before N5 and N6 are corrected, the systems that run on this timer have to boot with the change: they may write to a running timer without knowing that a chip ignores it | not opened |
-| N8 | a level until the flag is cleared, or one pulse for each hit | a pulse: 11.3 says that the interrupts of the chip are pulses | not opened |
-| N9, N10, N14 | a fast way that may differ in rare cases, or one that never differs | never. Skipping is for speed only | not opened |
-| N15 to N28 | a guess from the manual, or as the code | as the code, until a chip tells | not opened |
+| N1 to N14, N33 | F as the code, or as the manual | as the manual, which is clear. Before N5 and N6 are corrected, the systems that run on this timer have to boot with the change: they may write to a running timer without knowing that a chip ignores it | #276 |
+| N8 | a level until the flag is cleared, or one pulse for each hit | a pulse: 11.3 says that the interrupts of the chip are pulses | #276 |
+| N9, N10, N14 | a fast way that may differ in rare cases, or one that never differs | never. Skipping is for speed only | #276 |
+| N15 to N28 | a guess from the manual, or as the code | as the code, until a chip tells | #276 |
 | X | only what the code has, or also what F needs | both, in two tables. **Correcting N1, N2, N4, N11 or N12 adds members to X**, so the version of the saved state goes up with them | none |
+
+### What a correction adds to X
+
+The state is saved as the model has it today. When one of these points is corrected, the values are added and the version of the part's saved
+state goes up. A file with the older version is refused: the new values cannot be worked out from it.
+
+| | Added | Why not now |
+|---|---|---|
+| N1 | `high`: the upper word held by a read of the lower one. N19 decides its value before the first read | the bug is corrected on its own |
+| N2 | `cap`: two registers. N23 decides which halves a capture takes | as N1 |
+| N4 | `wave`: the clocks left of the output's pulse. N24 decides its exact shape | as N1 |
+| N11 | `pre`: the watchdog waits for its second key. N26 decides about stray keys | as N1 |
+| N12 | `lock`: the watchdog stays off after a timeout | as N1 |
+| N15 | perhaps the phase of the first edge after enabling | the fixed grid is used until a chip shows something else |
+| N18 | perhaps a mark that a one-shot has ended | it stops at its limit, as in F, until a chip shows something else |
+| N22 | perhaps the reload value taken at the match | it is taken at the turn, as in F, until a chip shows something else |
+| N29, N30 | the levels of the pins, the edge detectors, and what a debug or power stop holds | left out on purpose: the board descriptions connect none of these pins |
+
+None of the other points adds a value.
