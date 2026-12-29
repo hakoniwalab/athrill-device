@@ -117,13 +117,16 @@ static void wake(void *context)
 static void key(void *context, uint8 usage, std_bool down)
 {
 	Target *t = target(context);
-	TEST_CHECK(t->events++ == 0 && usage == 4 && down);
+	TEST_CHECK(usage == 4 && t->events == (down ? 0 : 2));
+	t->events++;
 }
 
 static void pointer(void *context, sint32 x, sint32 y, uint8 buttons, sint32 wheel)
 {
 	Target *t = target(context);
-	TEST_CHECK(t->events++ == 1 && x == 32767 && y == 0 && buttons == 1 && wheel == -1);
+	TEST_CHECK(x == 32767 && y == 0 && t->events == (buttons ? 1 : 3));
+	TEST_CHECK(buttons ? buttons == 1 && wheel == -1 : wheel == 0);
+	t->events++;
 }
 
 static sint32 get_input(void *context, const char *name, const AthrillDeviceInputOps **ops, void **instance)
@@ -306,13 +309,15 @@ static void viewer(void)
 	a.checking = b.checking = b.restoring = FALSE;
 	Lcd *lcd = b.panel;
 	TEST_CHECK(lcd->screen && lcd->ram[0] == 0 && lcd->ram[1] == 0x80);
-	TEST_CHECK(lcd->input.count == 2 && !b.events);
+	TEST_CHECK(lcd->input.count == 2 && !b.events && lcd->input.held[4] && lcd->input.buttons == 17);
 	AthrillStateIo io = {.mode = ATHRILL_STATE_ASK, .context = &b, .outside = outside};
 	model->state->ask(b.panel, &io);
 	TEST_CHECK(b.outside == 1);
 	AthrillDeviceTickResult tick;
 	TEST_CHECK(model->tick(b.panel, 4, &tick) == 0 && tick.contract == ATHRILL_DEVICE_TICK_EVERY);
-	TEST_CHECK(b.events == 2 && !lcd->input.count);
+	/* The first tick released the key and the button. The wheel of buttons = 17 did not turn again. */
+	TEST_CHECK(b.events == 4 && !lcd->input.count && !lcd->input.held[4] && !lcd->input.buttons);
+	TEST_CHECK(model->tick(b.panel, 5, &tick) == 0 && b.events == 4);
 	static const uint8 first[SIZE] = {0, 255, 255, 170, 255, 85, 255, 255, 255, 255};
 	TEST_CHECK(!memcmp(b.picture, first, SIZE));
 	model->destroy(a.panel);

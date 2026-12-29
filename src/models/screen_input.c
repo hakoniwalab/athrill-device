@@ -107,17 +107,17 @@ static uint8 usage(uint32 keysym)
 
 static std_bool merge_move(ScreenInputQueue *input, const ScreenInputEvent *event)
 {
-	ScreenInputEvent *last = &input->events[SCREEN_INPUT_EVENTS - 1U];
+	ScreenInputEvent *last = &input->events[input->count - 1U];
 	uint32 i;
 
 	if (last->move && event->move) {
 		*last = *event;
 		return TRUE;
 	}
-	for (i = 0U; i < SCREEN_INPUT_EVENTS; i++) {
+	for (i = 0U; i < input->count; i++) {
 		if (input->events[i].move) {
 			memmove(&input->events[i], &input->events[i + 1U],
-				(SCREEN_INPUT_EVENTS - i - 1U) * sizeof(*last));
+				(input->count - i - 1U) * sizeof(*last));
 			*last = *event;
 			return TRUE;
 		}
@@ -125,11 +125,24 @@ static std_bool merge_move(ScreenInputQueue *input, const ScreenInputEvent *even
 	return FALSE;
 }
 
-static void enqueue(ScreenInputQueue *input, const ScreenInputEvent *event)
+/* What the viewer holds changes together with the queue, so that a snapshot has both or neither. */
+static void hold(ScreenInputQueue *input, const ScreenInputEvent *event, uint32 buttons)
+{
+	if (event->usage != 0U) {
+		input->held[event->usage] = event->down;
+	} else {
+		input->buttons = buttons;
+		input->x = event->x;
+		input->y = event->y;
+	}
+}
+
+static void enqueue(ScreenInputQueue *input, const ScreenInputEvent *event, uint32 buttons)
 {
 	pthread_mutex_lock(&input->mutex);
-	while (input->count == SCREEN_INPUT_EVENTS) {
+	while (input->count >= SCREEN_INPUT_EVENTS) {
 		if (merge_move(input, event) || atomic_load(&input->ends)) {
+			hold(input, event, buttons);
 			pthread_mutex_unlock(&input->mutex);
 			return;
 		}
@@ -139,6 +152,7 @@ static void enqueue(ScreenInputQueue *input, const ScreenInputEvent *event)
 		pthread_mutex_lock(&input->mutex);
 	}
 	input->events[input->count++] = *event;
+	hold(input, event, buttons);
 	atomic_store(&input->pending, 1);
 	pthread_mutex_unlock(&input->mutex);
 }
@@ -148,8 +162,7 @@ static void key(ScreenInputQueue *input, uint8 code, std_bool down)
 	ScreenInputEvent event = { .usage = code, .down = down };
 
 	if ((code != 0U) && (input->held[code] != down)) {
-		input->held[code] = down;
-		enqueue(input, &event);
+		enqueue(input, &event, 0U);
 	}
 }
 
@@ -171,10 +184,7 @@ static void pointer(ScreenInputQueue *input, uint32 buttons, uint16 x, uint16 y)
 	};
 
 	event.move = (event.wheel == 0) && (((buttons ^ input->buttons) & 7U) == 0U);
-	input->buttons = buttons;
-	input->x = x;
-	input->y = y;
-	enqueue(input, &event);
+	enqueue(input, &event, buttons);
 }
 
 static void release(ScreenInputQueue *input)
@@ -192,10 +202,37 @@ static void release(ScreenInputQueue *input)
 	input->buttons = 0U;
 }
 
+/*
+ * The viewer of the saved run is gone, as after a disconnection. The first tick or a new viewer tells the program,
+ * whichever comes first. The queue has room for it, as nothing was added since the restore.
+ */
+static void release_restored(ScreenInputQueue *input)
+{
+	uint32 i;
+
+	if (!input->restored) {
+		return;
+	}
+	input->restored = FALSE;
+	for (i = 0U; i < SCREEN_INPUT_USAGES; i++) {
+		if (input->held[i]) {
+			input->held[i] = FALSE;
+			input->events[input->count++] = (ScreenInputEvent){ .usage = (uint8)i };
+		}
+	}
+	if ((input->buttons & 7U) != 0U) {
+		input->events[input->count++] = (ScreenInputEvent){ .x = input->x, .y = input->y };
+	}
+	input->buttons = 0U;
+}
+
 void screen_input_event(void *context, const ScreenEvent *event)
 {
 	ScreenInputQueue *input = context;
 
+	pthread_mutex_lock(&input->mutex);
+	release_restored(input);
+	pthread_mutex_unlock(&input->mutex);
 	if (event == NULL) {
 		release(input);
 	} else if (event->key) {
@@ -208,7 +245,7 @@ void screen_input_event(void *context, const ScreenEvent *event)
 
 void screen_input_tick(ScreenInputQueue *input)
 {
-	ScreenInputEvent events[SCREEN_INPUT_EVENTS];
+	ScreenInputEvent events[SCREEN_INPUT_ROOM];
 	uint32 count;
 	uint32 i;
 
@@ -216,6 +253,7 @@ void screen_input_tick(ScreenInputQueue *input)
 		return;
 	}
 	pthread_mutex_lock(&input->mutex);
+	release_restored(input);
 	count = input->count;
 	memcpy(events, input->events, count * sizeof(*events));
 	input->count = 0U;
@@ -240,10 +278,7 @@ void screen_input_state(ScreenInputQueue *input, const AthrillStateIo *io)
 	if (live) {
 		pthread_mutex_lock(&input->mutex);
 	}
-	uint32 count = ATHRILL_STATE_U32(io, input, count, SCREEN_INPUT_EVENTS);
-	if (count && !input->ops) {
-		io->refuse(io->context, "screen input has no provider");
-	}
+	uint32 count = ATHRILL_STATE_U32(io, input, count, SCREEN_INPUT_ROOM);
 	for (uint32 i = 0; i < count; i++) {
 		ATHRILL_STATE_U8(io, input, events[i].usage, 0xe7);
 		ATHRILL_STATE_BOOL(io, input, events[i].down);
@@ -253,6 +288,19 @@ void screen_input_state(ScreenInputQueue *input, const AthrillStateIo *io)
 		ATHRILL_STATE_S32(io, input, events[i].wheel);
 		ATHRILL_STATE_BOOL(io, input, events[i].move);
 	}
+	uint32 releases = 1U;
+	for (uint32 i = 0; i < SCREEN_INPUT_USAGES; i++) {
+		releases += ATHRILL_STATE_BOOL(io, input, held[i]) != 0;
+	}
+	if (count + releases > SCREEN_INPUT_ROOM) {
+		io->refuse(io->context, "too many screen input events");
+	}
+	uint32 buttons = ATHRILL_STATE_U32(io, input, buttons, UINT32_MAX);
+	if ((count || releases > 1U || buttons) && !input->ops) {
+		io->refuse(io->context, "screen input has no provider");
+	}
+	ATHRILL_STATE_U16(io, input, x, 32767);
+	ATHRILL_STATE_U16(io, input, y, 32767);
 	if (live) {
 		pthread_mutex_unlock(&input->mutex);
 	}
@@ -260,5 +308,10 @@ void screen_input_state(ScreenInputQueue *input, const AthrillStateIo *io)
 
 void screen_input_loaded(ScreenInputQueue *input)
 {
-	atomic_store(&input->pending, input->count != 0);
+	std_bool holds = (input->buttons & 7U) != 0U;
+	for (uint32 i = 0U; i < SCREEN_INPUT_USAGES; i++) {
+		holds |= input->held[i];
+	}
+	input->restored = TRUE;
+	atomic_store(&input->pending, input->count != 0U || holds);
 }

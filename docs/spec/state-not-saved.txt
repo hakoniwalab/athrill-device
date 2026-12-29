@@ -450,17 +450,14 @@ st7586s.c Lcd.columns set up from the device tree and clocks
 st7586s.c Lcd.command_line.value link made at start
 st7586s.c Lcd.context link made at start
 st7586s.c Lcd.height set up from the device tree and clocks
-st7586s.c ScreenInputQueue.buttons outside new viewer session
 st7586s.c ScreenInputQueue.ends outside new viewer session
 st7586s.c ScreenInputQueue.height set up from the scaled view
-st7586s.c ScreenInputQueue.held outside new viewer session
 st7586s.c ScreenInputQueue.instance link made by screen_input_connect
 st7586s.c ScreenInputQueue.mutex outside new viewer session
 st7586s.c ScreenInputQueue.ops link made by screen_input_connect
 st7586s.c ScreenInputQueue.pending derived from count by loaded
+st7586s.c ScreenInputQueue.restored derived set by loaded until the first tick
 st7586s.c ScreenInputQueue.width set up from the scaled view
-st7586s.c ScreenInputQueue.x outside new viewer session
-st7586s.c ScreenInputQueue.y outside new viewer session
 st7586s.c Lcd.node link made at start
 st7586s.c Lcd.offset set up from the device tree and clocks
 st7586s.c Lcd.path outside opened for the new run
