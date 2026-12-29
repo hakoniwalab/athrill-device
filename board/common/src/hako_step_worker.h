@@ -9,6 +9,8 @@ typedef int (*HakoStepFunction)(void *context);
 HakoStepWorker *hako_step_worker_create(unsigned capacity);
 void hako_step_worker_start(HakoStepWorker *worker, HakoStepFunction function, void *context);
 int hako_step_worker_wait(HakoStepWorker *worker);
+/* Until all started steps have ended. Their results stay for hako_step_worker_wait. */
+void hako_step_worker_settle(HakoStepWorker *worker);
 void hako_step_worker_destroy(HakoStepWorker *worker);
 
 #endif

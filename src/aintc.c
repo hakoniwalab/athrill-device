@@ -332,3 +332,36 @@ void athrill_aintc_write(AthrillAintc *c, uint32_t offset, uint32_t size, uint32
 	}
 	write_word(c, offset, value);
 }
+
+void athrill_aintc_fields(AthrillAintc *c, const AthrillStateIo *io)
+{
+	for (unsigned i = 0; i < 4; i++) {
+		ATHRILL_STATE_U32(io, c, raw[i], UINT32_MAX);
+		ATHRILL_STATE_U32(io, c, enabled[i], UINT32_MAX);
+		ATHRILL_STATE_U32(io, c, levels[i], UINT32_MAX);
+	}
+	for (unsigned i = 0; i < ATHRILL_AINTC_LINES; i++) {
+		ATHRILL_STATE_U8(io, c, channel[i], UINT8_MAX);
+	}
+	ATHRILL_STATE_U32(io, c, control, UINT32_MAX);
+	ATHRILL_STATE_U32(io, c, global_enable, UINT32_MAX);
+	ATHRILL_STATE_U32(io, c, host_enable, UINT32_MAX);
+	ATHRILL_STATE_U32(io, c, vector_base, UINT32_MAX);
+	ATHRILL_STATE_U32(io, c, vector_size, UINT32_MAX);
+	ATHRILL_STATE_U32(io, c, vector_null, UINT32_MAX);
+	for (unsigned i = 0; i < 3; i++) {
+		ATHRILL_STATE_U32(io, c, nesting[i], UINT32_MAX);
+	}
+	for (unsigned i = 0; i < 2; i++) {
+		if (ATHRILL_STATE_U8(io, c, held[i], 1U)) {
+			uint32_t index = ATHRILL_STATE_U32(io, c, held_index[i], NONE);
+			if (index >= ATHRILL_AINTC_LINES && index != NONE) {
+				io->refuse(io->context, "invalid AINTC index");
+			}
+			ATHRILL_STATE_U32(io, c, held_vector[i], UINT32_MAX);
+		}
+	}
+	if (io->mode == ATHRILL_STATE_LOAD) {
+		prioritize(c);
+	}
+}

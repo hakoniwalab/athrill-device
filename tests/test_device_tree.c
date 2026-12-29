@@ -621,7 +621,7 @@ static const AthrillStateIo *begin(void *context, const char *kind, const char *
 	Parts *p = context;
 	TEST_CHECK(version == 1U);
 	if (p->count == 0U) {
-		TEST_CHECK(!strcmp(kind, "runtime") && !strcmp(name, "") && !strcmp(type, "athrill-device"));
+		TEST_CHECK(!strcmp(kind, "board") && !strcmp(name, "") && !strcmp(type, "athrill-device"));
 	} else {
 		TEST_CHECK(p->count == 1U && !strcmp(kind, "device") && !strcmp(name, "/uart@9000000"));
 		TEST_CHECK(!strcmp(type, "arm,pl011"));

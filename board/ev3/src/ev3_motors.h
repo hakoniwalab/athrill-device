@@ -41,5 +41,7 @@ sint32 ev3_motor_command(Ev3Motor *motor, uint64 end, uint64 duration, std_bool 
 sint32 ev3_motor_schedule(Ev3Motor *motor, uint64 start, uint64 duration, double angle);
 uint64 ev3_motor_next(const Ev3Motor *motor);
 sint32 ev3_motor_emit(Ev3Motor *motor, uint64 now);
+/* deadline: when the present step of duration clocks ends */
+void ev3_motor_fields(Ev3Motor *motor, uint64 deadline, uint64 duration, const AthrillStateIo *io);
 
 #endif

@@ -79,7 +79,10 @@ static void check(AthrillStateMode mode, HakoRobotRuntimeStateMode expected)
 	HakoRobotRuntimeStateParts *p = &state.parts;
 	TEST_CHECK(p->mode == expected && p->abi == HAKO_ROBOT_RUNTIME_STATE_ABI);
 	TEST_CHECK(p->begin(p->context, "kind", "name", "type", 0U) == NULL && host.begins == 0U);
+	p->end(p->context); /* The Runtime ends every part. */
 	TEST_CHECK(p->begin(p->context, "kind", "name", "type", 2U) == NULL && host.begins == 1U);
+	p->end(p->context);
+	TEST_CHECK(host.ends == 0);
 	const HakoRobotRuntimeStateIo *io = p->begin(p->context, "kind", "name", "type", 1U);
 	TEST_CHECK(io != NULL && io->mode == expected && io->abi == HAKO_ROBOT_RUNTIME_STATE_ABI);
 	uint64_t word = 1U;

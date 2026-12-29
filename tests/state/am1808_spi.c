@@ -859,7 +859,7 @@ static const PartMoment moments[] = {
 	{"S10", s10}, {"S11", s11}, {"S12", s12}, {"S13", s13}
 };
 
-#define ISSUE "hakoniwalab/athrill-device, not opened yet"
+#define ISSUE "hakoniwalab/athrill-device#294"
 static const PartKnown known[] = {
 	{"N1", ISSUE}, {"N2", ISSUE}, {"N3", ISSUE}, {"N4", ISSUE}, {"N5", ISSUE}, {"N6", ISSUE}, {"N7", ISSUE}, {"N8", ISSUE},
 	{"N9", ISSUE}

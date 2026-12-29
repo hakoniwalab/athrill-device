@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: MIT
  */
 #include "part_check.h"
-#include "spi_bus.h"
+#include "../../src/models/spi_bus.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -285,7 +285,7 @@ AT(s02, b->chip[0].selected && b->chip[1].selected)
 AT(s03, !b->chip[0].selected && b->chip[0].items)
 static const PartMoment moments[] = {{"S01", s01}, {"S02", s02}, {"S03", s03}};
 
-#define ISSUE "hakoniwalab/athrill-device, not opened yet"
+#define ISSUE "hakoniwalab/athrill-device#294"
 static const PartKnown known[] = {{"N1", ISSUE}, {"N2", ISSUE}};
 
 static std_bool always(const void *f) { return f != NULL; }
