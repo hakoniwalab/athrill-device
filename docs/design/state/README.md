@@ -67,6 +67,7 @@ New here? Read this page up to *How to read a formula*, then [the UART](uart-165
 | [GPIO port](stm32-gpio.md) | `stm32_gpio.c` | small: the registers, and what comes from outside for each pin, also while the pin drives |
 | [External interrupts](stm32-exti.md) | `stm32_exti.c` | small: the registers. Whether an interrupt is high is worked out |
 | [System configuration](stm32-syscfg.md) | `stm32_exti.c` | small: 256 words, four of them shared with the external interrupts |
+| [ADC](stm32-adc.md) | `stm32_adc.c` | small: the registers and three messages. A conversion ends in the write that starts it |
 
 ### Other boards: specifications only, these controllers cannot be saved
 

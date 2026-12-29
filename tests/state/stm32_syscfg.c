@@ -189,7 +189,7 @@ static const PartStep f03[] = {
 static const PartStep f04[] = {W64(0), W64(64), W64(128), W64(192), R64(0), R64(64), R64(128), R64(192)};
 static const PartScript scripts[] = {
 	PART_SCRIPT("F01 F7", F7, f01), PART_SCRIPT("F01 H7", H7, f01), PART_SCRIPT("F02 F7", F7, f02_f7),
-	PART_SCRIPT("F02 H7", H7, f02_h7), PART_SCRIPT("F03", F7, f03), PART_SCRIPT("F04", H7, f04)
+	PART_SCRIPT("F02 H7", H7, f02_h7), PART_SCRIPT("F03", F7, f03), PART_SLOW_SCRIPT("F04", H7, f04)
 };
 
 static std_bool s01(const void *context, const PartEvent *last, uint64 clock)
