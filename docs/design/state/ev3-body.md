@@ -37,8 +37,7 @@ For the whole robot:
 | `n` | u64 | at least 1 | samples so far. Sample `i` is that of the clock `origin + i*D` |
 | `past` | `min(n, K)` samples | | the last ones: touch[2], light, colour, distance, angle, rate |
 | `queue` | commands of 0 or more steps | empty without a conductor | steps that are over but wait for the conductor |
-| `early` | `ahead` results | | steps the world has made, but whose clock has not come: sample, wheel angles, or the text of the failure |
-| `failed` | bit | 0, 1 | no more steps |
+| `early` | `ahead` results | | steps the world has made, but whose clock has not come: sample and wheel angles |
 
 For each motor that is there:
 
@@ -65,9 +64,7 @@ Of the link to the world:
 
 | Name | Type | Meaning |
 |---|---|---|
-| `time` | µs | time of the world's newest step |
 | `next` | index | the first command of `script` not given yet |
-| `broken` | text or none | the world failed. It stays so, also after a reset |
 
 ### Conditions
 
@@ -75,12 +72,13 @@ Of the link to the world:
 |---|---|
 | C01 | `past` holds the samples `n - min(n,K)` to `n-1`. Older ones and slots never written have no meaning |
 | C02 | without a conductor `queue` is empty. With one it has only steps up to the clock of the save |
-| C03 | `early` has exactly `ahead` results, the oldest first. After one that failed, all later ones have failed too |
+| C03 | `early` has exactly `ahead` results, the oldest first |
 | C04 | the sum of `share` is at most D. D itself occurs at the end of a step only, before its tick |
 | C05 | `done + abs(to - at) <= D`. With `at = to` neither `start` nor `done` matters |
-| C06 | `time` is the world's own time. `next` counts the commands up to the begin of the world's newest step |
+| C06 | `next` counts the commands up to the begin of the world's newest step |
 | C07 | `det`, `in` equal what the restored GPIO controller drives, and INT and DIR what M07 gives. Each side saves its own. Nothing is sent on a restore |
 | C08 | the PWM part can still tell `net` from `since` on |
+| C09 | nothing has failed: neither a step the world has made, nor a motor. A save is refused after a failure, even if the board has not been told of it yet |
 
 ### Worked out, never needed
 
@@ -89,8 +87,9 @@ end      = origin + (n + |queue|) * D             the clock at which the present
 since[m] = end - D + sum of share[m]              counted up to here. A reset and a step begin with an empty share
 total[m] = done + abs(to - at)                    pulses of the step
 wheel angle, target                               read or made again before they are used
+time                                              the world's own time, read from it after a restore
 end of queued step i of k = end - (k - i) * D     i from 0, before the last measurement
-failed (worker)                                   one of early failed
+failed, broken                                    0 and none (C09)
 ```
 
 The code may save these. Then they have to agree.
@@ -205,7 +204,6 @@ A command measured in step `k` drives step `k + ahead`.
 | S08 | more than K samples | ring of `past` |
 | S09 | a reader is behind by almost 1 s | old samples of `past` |
 | S10 | detection line high | `det` |
-| S11 | `early` has a failure whose clock has not come | its text is told at that clock |
 | S12 | before the last command of the script | `next` |
 
 ### 3. Nothing too much
@@ -215,19 +213,20 @@ A command measured in step `k` drives step `k + ahead`.
 | `origin`, `n` | any | clock of the next step, sample number |
 | `past` | S08, S09 | readings of the past |
 | `queue`, `early` | S06, S07 | the next steps' commands, samples and pulses |
-| `failed`, `early` error | S11, after a failure | the next tick works |
 | `in`, `share` | S01 | next command |
 | `det` | S10 | INT at the next pulse |
 | `zero` | S03 | position of all pulses |
 | `at`, `to`, `done`, `start` | S02 | the next pulses |
 | `speed` | S04 | next target |
 | gyro, colour | S05 | next readings |
-| `time`, `next`, `broken` | S12, S11 | number of steps made, commands given again |
+| `next` | S12 | commands given again |
 
 ### 4. Survives broken values
 
-`n = 0`, `queue` longer than what follows, `done` above the total and a sum of `share` above D have to be refused or do no harm. A loop over `queue`
-or over pulses has to end.
+Refused: `queue` longer than a cycle has steps, and more pulses than fit into a step or a `to` beyond 2^62.
+Without the first, loading would not end, and without the other the loop over the pulses. After a
+`next` behind the last command no more commands come. Any `origin`, `n` and `share` do no harm: an end before the present clock makes at most
+the steps of the whole run again.
 
 ## 5. What a restore has to do
 
@@ -236,7 +235,7 @@ or over pulses has to end.
 - **The worker first ends its steps** (`hako_step_worker_settle`), on a save. How far it is depends on the host, the results of its `ahead` steps
   do not. The world is saved after that, so it is `ahead` steps in front of the board. On a restore the results are put back, the oldest first, and
   none is made again.
-- **The world and this part are of one moment.** `time` shows a mistake (C06).
+- **The world and this part are of one moment.** One save has both.
 - **The settings are compared**, as every other value would then mean something else: `D`, `ahead`, `cycle`, `kind`, `V`, `port`, `fwd`,
   `eq`, `script`. The file of the trace may change.
 
@@ -246,17 +245,18 @@ or over pulses has to end.
 |---|---|---|
 | `Body.next, target_ops, target, node, samples, pending, capacity, worker, steps` | not saved | made at the start. What they point to is below |
 | `Body.rate, duration, sample_capacity, parallel` | P | `D`, `K`, `ahead` |
-| `Body.origin, sample_count, failed` | X | |
+| `Body.origin, sample_count` | X | |
+| `Body.failed` | worked out | 0 (C09) |
 | `Body.deadline` | worked out | `end` |
 | `Body.samples[]` | X | `past`: only the last `min(n, K)` |
 | `Body.pending[], count` | X | `queue`. `pending[].end` is worked out |
-| `Body.steps[].sample, wheels[].angle, result, error` | X | `early`. The oldest is at `(sample_count - 1) % parallel` |
-| `Body.steps[].body, commands`, other wheel values | not saved | commands were used when the step was made |
-| `Body.worker_failed` | worked out | a result of `early` that is not 0 |
+| `Body.steps[].sample, wheels[].angle` | X | `early`. The oldest is at `(sample_count - 1) % parallel` |
+| `Body.steps[].body, commands, result, error`, other wheel values | not saved | commands were used when the step was made. No step has failed (C09) |
+| `Body.worker_failed` | worked out | 0 (C09) |
 | `Ev3Motor.target_ops ... direction`, `inputs[].motor` | not saved | made by `connect` |
 | `Ev3Motor.forward_input, equal_on_forward, present` | P | |
 | `Ev3Motor.inputs[].output, high`, `detect` | X | `high` without `output` has no meaning |
-| `Ev3Motor.failed` | X | part of `failed`: the step's measurement fails next |
+| `Ev3Motor.failed` | worked out | 0 (C09) |
 | `Ev3Motor.since`, `transitions`, `duration` | worked out | `duration` is always D |
 | `Ev3Motor.clocks, origin, phase, destination, start, emitted` | X | `share, zero, at, to, start, done` |
 | `Ev3Runtime.link, trace, config` | not saved, P | |
@@ -265,16 +265,30 @@ or over pulses has to end.
 | `Ev3Wheel.index, Ev3Sensor.index` | P | |
 | `Ev3Sensor.angle, time_usec` | X | gyro |
 | `Ev3Sensor.rgb, time_usec, sampled` | X | colour |
-| `Ev3Runtime.time_usec`, `RobotLink.time_usec` | X | `time`, the same value twice |
+| `RobotLink.time_usec` | worked out | the world's own time |
 | `RobotLink.next_command` | X | `next` |
-| `RobotLink.failed, reason` | X | `broken` |
+| `RobotLink.failed, reason` | worked out | `broken`: none (C09) |
 | all other members of `RobotLink` | P | names, ports, script |
 
 `hako_sensor_physics_cycle_usec` is `cycle`. The robots with the other board use the same `RobotLink`.
 
-### Existing bugs
+### Checked by running
 
-Found by reading. Nothing of this part has been run against F yet.
+`tests/state/ev3_body.c`: F01 to F17 with their expected values and four other scripts, and 6 random runs of 18 events. A world that follows the
+commands stands for the Robot Runtime, and is saved and loaded by its own function as the real one is.
+
+| Test | Result |
+|---|---|
+| 1. next X, lines, samples, results | equal in all, with the code's way in N1 |
+| 2. saved and put into a new model, with the world | equal in all. S01 to S10 and S12 were all met |
+| 3. one member left out | each of the 29 values makes runs differ, those of `queue` in the fewest: 1 of 27 |
+| conditions on what is saved | C01 to C09 always hold |
+| 4. broken values | 200, 172 of them accepted: no harm. The limit of `queue` and the refusal of too many pulses are needed |
+
+Five deliberate mistakes in the state functions were each found by the first test that met them: `done` forgotten, `since` not worked out, the
+results of the worker in the wrong slots, the ends in `queue` one step off, the samples from the wrong place in the ring.
+
+### Existing bugs
 
 | | Code | F and source | Seen by the program |
 |---|---|---|---|
@@ -300,10 +314,11 @@ Found by reading. Nothing of this part has been run against F yet.
 | | Considered | Decided, and why |
 |---|---|---|
 | Moment | save the board and let the world go on, or both together | both together. With `ahead` the world is in front, and its results are saved with the board |
+| Failures | save them, or refuse | refuse. The Runtime refuses after a failed step too, and such a run has no future |
 | Samples | the newest only, or `past` | `past`. Readers may ask for up to 1 s back |
 | N1 | `failed` at every failure, or as the code | at every failure |
 | O1, O2 | see each | as the code does |
 
 ### What a correction adds to X
 
-None of these points adds a value. `failed` is there already.
+None of these points adds a value.
