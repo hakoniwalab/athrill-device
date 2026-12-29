@@ -16,6 +16,8 @@ AthrillDeviceUartLinks *athrill_device_uart_links(const AthrillDeviceNode *node)
 
 struct Stm32ExtiFabric;
 struct Stm32ExtiFabric **athrill_device_exti_fabrics(const AthrillDeviceNode *node);
+sint32 athrill_device_gpio_follow_output(const AthrillDeviceNode *node, AthrillDeviceGpioLine line,
+	AthrillDeviceGpioEdge callback, void *instance);
 
 extern const AthrillDeviceModelOps athrill_device_fm25v02_model;
 extern const AthrillDeviceModelOps athrill_device_eeprom_24lc64_model;

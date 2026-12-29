@@ -24,6 +24,9 @@
 #define GPIO_REGS    0x28U
 #define GPIO_PINS    16U
 
+#define MODE_OUTPUT  1U
+#define MODE_ANALOG  3U
+
 typedef struct {
 	const AthrillDeviceTargetOps *target_ops;
 	void *target;
@@ -83,15 +86,39 @@ static sint32 gpio_create(const AthrillDeviceCreateArgs *args, void **instance)
 	return 0;
 }
 
-static uint32 output_pins(const Stm32Gpio *gpio)
+static uint32 pins_in_mode(const Stm32Gpio *gpio, uint32 mode)
 {
 	uint32 pins = 0U, pin;
 	for (pin = 0U; pin < GPIO_PINS; pin++) {
-		if (((gpio->regs[GPIO_MODER / 4U] >> (2U * pin)) & 3U) == 1U) {
+		if (((gpio->regs[GPIO_MODER / 4U] >> (2U * pin)) & 3U) == mode) {
 			pins |= 1U << pin;
 		}
 	}
 	return pins;
+}
+
+/* The lines: an output's own level, else what drives the pin from outside. */
+static uint32 line_levels(const Stm32Gpio *gpio)
+{
+	uint32 outputs = pins_in_mode(gpio, MODE_OUTPUT);
+	return (gpio->regs[GPIO_ODR / 4U] & outputs) | (gpio->inputs & ~outputs);
+}
+
+/* Tell the lines of these pins only: the others belong to whoever drives them. */
+static void publish(Stm32Gpio *gpio, uint32 pins)
+{
+	AthrillDeviceGpioLine lines[GPIO_PINS];
+	uint32 levels = line_levels(gpio), values = 0U, count = 0U, pin;
+	for (pin = 0U; pin < GPIO_PINS; pin++) {
+		if ((pins & (1U << pin)) != 0U) {
+			lines[count] = gpio->lines[pin];
+			values |= ((levels >> pin) & 1U) << count;
+			count++;
+		}
+	}
+	if (count != 0U) {
+		(void)gpio->resources->publish_gpio_outputs(gpio->resource_context, lines, count, values);
+	}
 }
 
 static sint32 gpio_read(void *instance, uint64 address, uint32 size,
@@ -107,9 +134,7 @@ static sint32 gpio_read(void *instance, uint64 address, uint32 size,
 	shift = 8U * (offset & 3U);
 	offset &= ~3U;
 	if (offset == GPIO_IDR) {
-		uint32 outputs = output_pins(gpio);
-		value = (gpio->regs[GPIO_ODR / 4U] & outputs) |
-			(gpio->inputs & ~outputs);
+		value = line_levels(gpio) & ~pins_in_mode(gpio, MODE_ANALOG);
 	} else if (offset < GPIO_REGS && offset != GPIO_BSRR) {
 		value = gpio->regs[offset / 4U];
 	} else {
@@ -121,11 +146,10 @@ static sint32 gpio_read(void *instance, uint64 address, uint32 size,
 
 static void set_odr(Stm32Gpio *gpio, uint32 value)
 {
-	uint32 old = gpio->regs[GPIO_ODR / 4U];
+	uint32 changed = gpio->regs[GPIO_ODR / 4U] ^ (value & 0xffffU);
 	gpio->regs[GPIO_ODR / 4U] = value & 0xffffU;
-	if (old != gpio->regs[GPIO_ODR / 4U]) {
-		(void)gpio->resources->publish_gpio_outputs(gpio->resource_context,
-			gpio->lines, GPIO_PINS, gpio->regs[GPIO_ODR / 4U]);
+	if (changed != 0U) {
+		publish(gpio, changed & pins_in_mode(gpio, MODE_OUTPUT));
 	}
 }
 
@@ -133,7 +157,7 @@ static sint32 gpio_write(void *instance, uint64 address, uint32 size,
 	uint64 input)
 {
 	Stm32Gpio *gpio = &((Stm32GpioInstance *)instance)->gpio;
-	uint32 offset, shift, mask, value, odr;
+	uint32 offset, shift, mask, value, odr, outputs;
 	if (address < gpio->base || address >= (uint64)gpio->base + GPIO_STRIDE ||
 	    (size != 1U && size != 2U && size != 4U)) {
 		return -1;
@@ -154,6 +178,11 @@ static sint32 gpio_write(void *instance, uint64 address, uint32 size,
 		set_odr(gpio, (gpio->regs[GPIO_ODR / 4U] & ~mask) | value);
 		break;
 	case GPIO_IDR:
+		break;
+	case GPIO_MODER:
+		outputs = pins_in_mode(gpio, MODE_OUTPUT);
+		gpio->regs[GPIO_MODER / 4U] = (gpio->regs[GPIO_MODER / 4U] & ~mask) | value;
+		publish(gpio, outputs ^ pins_in_mode(gpio, MODE_OUTPUT));
 		break;
 	default:
 		if (offset < GPIO_REGS) {
@@ -214,6 +243,7 @@ static sint32 gpio_reset(void *instance)
 	Stm32Gpio *gpio = &((Stm32GpioInstance *)instance)->gpio;
 	uint32 port_base = gpio->base >= H7_GPIO_BASE ? H7_GPIO_BASE : F7_GPIO_BASE;
 	uint32 port = (gpio->base - port_base) / GPIO_STRIDE;
+	uint32 outputs = pins_in_mode(gpio, MODE_OUTPUT);
 	memset(gpio->regs, 0, sizeof(gpio->regs));
 	/* Preserve levels driven by board models during the connect phase. */
 	if (port == 0U) {
@@ -224,6 +254,7 @@ static sint32 gpio_reset(void *instance)
 		gpio->regs[GPIO_OSPEEDR / 4U] = 0x000000c0U;
 		gpio->regs[GPIO_PUPDR / 4U] = 0x00000100U;
 	}
+	publish(gpio, outputs);
 	return 0;
 }
 
