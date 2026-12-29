@@ -374,10 +374,12 @@ static const Step h7[] = {
 	{PIN, 0, 0, 0, "CS"},
 	{WRITE, CR2, 4, 2, ""},
 	{SERVICE, 0, 0, WRITE_PORT, ""},
-	{WRITE, CFG1, 4, 0x8007, "TCECE"},
+	{WRITE, CFG1, 4, 0x8007, ""},
+	{WRITE, CR1, 4, 0x201, "TCECEt"},
 	{READ, RXDR, 2, 0x87b4, "B"},
 	{WRITE, CR1, 4, 1, ""},
-	{WRITE, CFG1, 4, 0x4027, "t"},
+	{WRITE, IFCR, 4, 0x18, ""},
+	{WRITE, CFG1, 4, 0x4027, ""},
 	{WRITE, IER, 4, 4, ""},
 	{WRITE, TXDR, 1, 0x11, "CER"},
 	{READ, SR, 4, 3, "B"},
@@ -478,7 +480,7 @@ static void requests(const AthrillDeviceModelOps *model, std_bool h7)
 	uint32 status = h7 ? SR : 8;
 	Step steps[] = {
 		{PIN, 0, 0, 0, "CS"},
-		{WRITE, CR1, 4, h7 ? 1 : 0x40, ""},
+		{WRITE, CR1, 4, h7 ? 0x201 : 0x40, ""},
 		{WRITE, enable, 4, format | rx | tx, "T"},
 		{WRITE, data, 1, 0x12, "CER"},
 		{READ, status, 4, h7 ? 0x1003 : 0x203, "B"},
