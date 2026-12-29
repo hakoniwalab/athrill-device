@@ -78,6 +78,13 @@ New here? Read this page up to *How to read a formula*, then [the UART](uart-165
 | [SDMMC](stm32-sdmmc.md) | `stm32_sdmmc.c`, `stm32h7_sdmmc.c`, `protocol_sd.c` | two hosts in one part, and data on the way to the card |
 | [FDCAN](stm32-fdcan.md) | `stm32_fdcan.c`, `stm32_fdcan_filter.c`, `can_frame.c` | frames that wait, are booked on a bus or on their way, and what the bus answers later |
 
+### What the flight controllers have around it
+
+| Specification | Part | Why it is hard |
+|---|---|---|
+| [IST8310](ist8310.md) | `ist8310.c`, `mount_rotation.c` | small: registers. A magnetometer that measures once for each command |
+| [MS5611](ms5611.md) | `ms5611.c` | small: a barometer whose words depend on the temperature it measured before |
+
 ### Other boards: specifications only, these controllers cannot be saved
 
 | Specification | Part | Why it is hard |

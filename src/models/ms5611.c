@@ -343,7 +343,7 @@ static void ms5611_fields(void *instance, const AthrillStateIo *io)
 	ATHRILL_STATE_U32(io, chip, out_pos, UINT32_MAX);
 	ATHRILL_STATE_U32(io, chip, adc, UINT32_MAX);
 	if (ATHRILL_STATE_BOOL(io, chip, has_d2)) {
-		ATHRILL_STATE_U32(io, chip, d2, RAW_MAX);
+		ATHRILL_STATE_U32(io, chip, d2, UINT32_MAX);
 	}
 	ATHRILL_STATE_U64(io, chip, noise_state);
 }

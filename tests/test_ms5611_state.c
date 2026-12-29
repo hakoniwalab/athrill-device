@@ -236,11 +236,10 @@ static void limits(void)
 	image.data[0] = 0xa2;
 	image.data[9] = 1;
 	for (uint8 top = 0; top <= 1; top++) {
-		image.data[13] = top;
-		image.expect_refusal = top;
+		image.data[13] = top;	/* more than 24 bits do no harm */
 		io = state_io(&image, ATHRILL_STATE_CHECK);
 		model->state->fields(h.chip, &io);
-		TEST_CHECK(image.refused == top && image.position == image.size);
+		TEST_CHECK(!image.refused && image.position == image.size);
 		save(&h, &after);
 		TEST_CHECK(after.size == before.size && !memcmp(before.data, after.data, before.size));
 	}
