@@ -135,21 +135,15 @@ static sint32 reset(void *instance)
 	return 0;
 }
 
-static int32_t rounded_raw(float32 gauss)
-{
-	float32 raw = gauss * RAW_PER_GAUSS;
-	return (int32_t)(raw < 0.0F ? raw - 0.5F : raw + 0.5F);
-}
-
 static int16_t raw_axis(float32 gauss, std_bool z_axis,
 	std_bool *overflow)
 {
 	/* [ADV-CHIP-BMM150-005] [ADV-CHIP-BMM150-006] Fixed trims make
 	 * raw = field_gauss * 1600; reserved most-negative codes mean overflow. */
-	int32_t raw = rounded_raw(gauss);
-	int32_t minimum = z_axis ? -16383 : -4095;
-	int32_t maximum = z_axis ? 16383 : 4095;
-	if (raw < minimum || raw > maximum) {
+	float32 limit = z_axis ? 16384.0F : 4096.0F;
+	float32 raw = gauss * RAW_PER_GAUSS;
+	raw += raw < 0.0F ? -0.5F : 0.5F;
+	if (!(raw > -limit && raw < limit)) {	/* also what is not a number */
 		*overflow = TRUE;
 		return z_axis ? OVERFLOW_Z : OVERFLOW_XY;
 	}

@@ -1308,6 +1308,8 @@ if(BUILD_TESTING)
     COMMAND test_bmm150 round-trip)
   add_test(NAME ADV-CHIP-BMM150-006.T1
     COMMAND test_bmm150 overflow)
+  add_test(NAME ADV-CHIP-BMM150-006.T2
+    COMMAND test_bmm150 no-number)
   add_executable(test_imu_fifo_history tests/test_imu_fifo_history.c)
   target_compile_definitions(test_imu_fifo_history PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
   target_include_directories(test_imu_fifo_history PRIVATE src/models)

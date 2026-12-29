@@ -437,7 +437,7 @@
     stimulus: Replay PX4 startup, read trim, sweep signed raw values across the valid X/Y and Z ranges, decode the register fields, and apply the PX4 compensation equations independently.
     expect: Compensated values differ from the input field converted to microtesla by no more than 0.0625 microtesla.
 - id: ADV-CHIP-BMM150-006
-  statement: A field outside an axis's encodable range produces the datasheet overflow code -4096 for X/Y or -16384 for Z and sets STATUS (0x4A) Overflow bit 6.
+  statement: A field outside an axis's encodable range, or one that is not a number, produces the datasheet overflow code -4096 for X/Y or -16384 for Z and sets STATUS (0x4A) Overflow bit 6.
   source:
     devicetree: bosch,bmm150
     manual: Bosch BMM150 datasheet BST-BMM150-DS001-05 revision 1.4 section 4.6.6 and section 5.5 Table 14
@@ -448,6 +448,9 @@
   - id: ADV-CHIP-BMM150-006.T1
     stimulus: Supply X=2.56 G, Y=-2.56 G and Z=10.24 G, one count outside the selected inverse ranges.
     expect: X and Y decode as -4096, Z as -16384, and STATUS bit 6 is set.
+  - id: ADV-CHIP-BMM150-006.T2
+    stimulus: Supply not a number, both infinities and 1e30 G with both signs as X and Z, and Y=1 G.
+    expect: X decodes as -4096, Y as 1600, Z as -16384, and STATUS bit 6 is set.
 - id: ADV-CHIP-ICM45686-001
   statement: SPI register addresses use bit 7 as the read flag. In user bank 0, WHO_AM_I (0x72) reads 0xE9; writing REG_MISC2.SOFT_RST (0x7F bit 1) performs a soft reset, self-clears the command, and restores PWR_MGMT0 to 0x00 and ACCEL_CONFIG0 and GYRO_CONFIG0 to 0x06.
   source:

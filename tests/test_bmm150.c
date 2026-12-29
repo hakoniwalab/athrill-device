@@ -478,6 +478,28 @@ static void test_overflow(void)
 	athrill_device_bmm150_model.destroy(fixture.chip);
 }
 
+/* [ADV-CHIP-BMM150-006.T2] */
+static void test_no_number(void)
+{
+	static const float32 fields[] = { NAN, INFINITY, -INFINITY, 1e30F, -1e30F };
+	uint32 i;
+	for (i = 0U; i < sizeof(fields) / sizeof(fields[0]); i++) {
+		Fixture fixture;
+		Trim trim;
+		uint8 data[9];
+		setup(&fixture);
+		px4_start(&fixture, &trim);
+		set_field(&fixture, fields[i], 1.0F, fields[i]);
+		fixture.harness.now = 50000U;
+		read_registers(&fixture, REG_DATA, data, sizeof(data));
+		TEST_CHECK(combine_xy(data[1], data[0]) == -4096);
+		TEST_CHECK(combine_xy(data[3], data[2]) == 1600);
+		TEST_CHECK(combine_z(data[5], data[4]) == -16384);
+		TEST_CHECK((data[8] & (1U << 6)) != 0U);
+		athrill_device_bmm150_model.destroy(fixture.chip);
+	}
+}
+
 int main(int argc, char **argv)
 {
 	TEST_CHECK(argc == 2);
@@ -495,6 +517,9 @@ int main(int argc, char **argv)
 	}
 	else if (strcmp(argv[1], "overflow") == 0) {
 		test_overflow();
+	}
+	else if (strcmp(argv[1], "no-number") == 0) {
+		test_no_number();
 	}
 	else {
 		return EXIT_FAILURE;
