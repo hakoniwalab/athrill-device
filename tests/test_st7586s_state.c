@@ -111,7 +111,7 @@ static sint32 read_gpio(void *context, AthrillDeviceGpioLine line, std_bool *lev
 
 static void wake(void *context)
 {
-	target(context)->wakes++;
+	((Target *)context)->wakes++;	/* also after a restore, for a viewer */
 }
 
 static void key(void *context, uint8 usage, std_bool down)
@@ -305,7 +305,9 @@ static void viewer(void)
 	screen_input_event(input, &(ScreenEvent){.x = 19, .buttons = 17});
 	setup(&b, TRUE);
 	a.checking = b.checking = TRUE;
+	unsigned before = a.wakes;
 	state_check(model->state, a.panel, b.panel);
+	TEST_CHECK(a.wakes == before && b.wakes == 1);
 	a.checking = b.checking = b.restoring = FALSE;
 	Lcd *lcd = b.panel;
 	TEST_CHECK(lcd->screen && lcd->ram[0] == 0 && lcd->ram[1] == 0x80);
