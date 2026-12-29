@@ -1329,7 +1329,8 @@ static const PartNeedless needless[] = {
 	{"limit block_length", "a burst is at most as long as the FIFO, whatever is left"},
 	{"limit chunk", "a burst larger than the FIFO never has its room or bytes, so it stalls"},
 	{"limit requested", "it is only counted down, not below 0"},
-	{"limit remaining", "as block_length"}
+	{"limit remaining", "a value above that of block_length, which has the same limit, is refused too"},
+	{"refuse invalid MMC payload", "the count of bytes left would go below 0 and the block would not end, but no access leaves the FIFO"}
 };
 
 #define WHEN(name, condition) static std_bool name(const void *context) { const F *f = context; return (condition); }

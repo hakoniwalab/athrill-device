@@ -696,7 +696,7 @@ static void mmc_fields(void *instance, const AthrillStateIo *io)
 	unsigned remaining = ATHRILL_STATE_U32(io, m, remaining, 0xfff);
 	unsigned chunk = ATHRILL_STATE_U32(io, m, chunk, FIFO_SIZE);
 	ATHRILL_STATE_U32(io, m, requested, FIFO_SIZE);
-	std_bool writing = ATHRILL_STATE_BOOL(io, m, writing);
+	ATHRILL_STATE_BOOL(io, m, writing);
 	ATHRILL_STATE_BOOL(io, m, streaming);
 	ATHRILL_STATE_BOOL(io, m, dma);
 	ATHRILL_STATE_BOOL(io, m, waiting);
@@ -707,8 +707,8 @@ static void mmc_fields(void *instance, const AthrillStateIo *io)
 	if (!m->card && (phase >= PAYLOAD || remaining || direction != ATHRILL_SD_DATA_NONE)) {
 		io->refuse(io->context, "MMC data without a card");
 	}
-	if (remaining > length || (phase == PAYLOAD &&
-	    (!chunk || chunk > remaining || chunk > (writing ? used : FIFO_SIZE - used)))) {
+	/* A burst without its bytes or room is valid: a program can turn the FIFO during it. */
+	if (remaining > length || (phase == PAYLOAD && (!chunk || chunk > remaining))) {
 		io->refuse(io->context, "invalid MMC payload");
 	}
 }

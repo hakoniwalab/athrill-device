@@ -61,7 +61,7 @@ The host still has read wait. The card's own state is in [sd-card.md](sd-card.md
 | C01 | Only send uses `sent_arg`. Only reply uses `answer`. A short answer has one word. No reply with TOR zero leaves the command idle |
 | C02 | `left > 0` means `1 <= left <= length`. Idle with bytes left is a stall. A trailer or program has `left = 0`. Program needs a write |
 | C03 | While a block is live, `nb > 0`, and `endless` gives `nb = 0xFFFF`. A finite count can also be 0xFFFF |
-| C04 | In payload `chunk <= left`. Keep the size even if FIFOLEV changes. The room or the bytes were there when it was armed. A program that turns FIFODIR and uses a data port can take them away before the edge (D11), and such a state can be saved too |
+| C04 | In payload `1 <= chunk <= left`. A restore refuses anything else. Keep the size even if FIFOLEV changes. The room or the bytes were there when it was armed. A program that turns FIFODIR and uses a data port can take them away before the edge (D11), and such a state can be saved too |
 | C05 | `requested` is independent of ready bits and DMA. A request can outlast data. Clearing a ready bit need not end it |
 | C06 | Only send, reply and command timeout have a command deadline. Only data timeout, payload, trailer, program and wait start have a data deadline. Waiting has no deadline |
 | C07 | The SD bus uses 1 or 4 bits. Width code 2 is for MMC. Keep the programmed length, direction and width fixed during normal data (26.4.8, tables 26-6 and 26-13) |
@@ -522,4 +522,4 @@ None of the other points adds a value.
 ### Checked by running
 
 `tests/state/am1808_mmc.c` applied all 90 lines of F, 28 moments, 55 saved values: every line was used, every moment was met, and each value made a difference
-when left out. With broken values the restore took 1,904 of 2,000 states, and none did harm. A burst that finds the FIFO turned is in F44, F45 and the random runs.
+when left out. With broken values the restore took 1,771 of 2,000 states, and none did harm. A burst that finds the FIFO turned is in F44, F45 and the random runs.
