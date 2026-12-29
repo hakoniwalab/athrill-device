@@ -449,6 +449,17 @@ result when a span is split, as in F18 and F31.
 | Z02, D08-D09, B10 | The order of line calls, the distinction between pulses and levels, and a late enable (`:83-103, 167-176, 190-195, 343, 365, 419`) |
 | S01, S07, S09, S15-S17 | `high, cap, wave` are needed for F only. The draft left out the code's key, watchdog word, auxiliary words and possible clock lag |
 
+### Checked by running
+
+A program with the lines of F, and the model itself, got the same events: 200 random runs with 12,369 calls, and 53 directed
+ones.
+
+| Test | Result |
+|---|---|
+| 1. next X, outputs, values read | with the code's way in N1 to N14, 173 of 200 runs are equal. The other 27 are N33 (9), N28 (15) and the late calls of N10 (3). Each of N1 to N14 alone makes runs differ: from 2 of 200 (N1, N14) to all (N8) |
+| 2. saved and put into a new model | equal in all 2,412 restores |
+| 3. one member left out | each of the 22 members of the code's X changes a later value or output |
+
 ### Existing bugs: the code differs from F
 
 The tests of these rules fail until the code is fixed. The last column gives
@@ -465,11 +476,12 @@ the result of the code. A bare line number is in `models/am1808_timer.c`.
 | N7 | `:145-159, 190-196, 278-283` includes a zero CMP | A06, N04, 30.1.5.4.2.2 | F06 sends CMP1 at 4. At 3 the interval is 1 instead of 3. Unused zero words can fire on every wrap |
 | N8 | `:94-103, 171-173, 343, 365` holds an enabled period line high until the flag or enable clears | D09, 11.3 and 11.3.1, 30.1.8 and 30.1.11. Each hit gives a pulse | In F07 clear the AINTC pending bit after 2. The shared input stays high after the write, so the hit at 5 cannot set the bit again (`src/aintc.c:41-54, 230-234`). With separate lines the same loss occurs if software leaves the flag set |
 | N9 | `:209-212, 286-290` divides an initial value above the limit as if it contained whole ticks | D06-D07, N06, table 30-18 and 30.1.5.4.2.2.1. The next tick follows equality | F18 first interval 1. At 1 the code takes two count steps and hits, divider 0. In F35 the split interval wraps to `M`, so a skipped tick can miss the hit entirely |
-| N10 | `:190-197, 200-250, 253-262` sends at most one pulse per match word per call and takes all of 12 first | B02, D08-D09, 30.1.5.4 and 30.1.8. Each match counts. `docs/design/tick-skip.md`, sections 1 and 2, requires quiet skips | F16 with 6 sends one pulse per T. F31 gives 12 then 34, losing one pulse and reversing the first two |
+| N10 | `:190-197, 200-250, 253-262` sends at most one pulse per match word per call and takes all of 12 first | B02, D08-D09, 30.1.5.4 and 30.1.8. Each match counts. `docs/design/tick-skip.md`, sections 1 and 2, requires quiet skips | F16 with 6 sends one pulse per T. F31 gives 12 then 34, losing one pulse and reversing the first two. A call that is late also compares with the old period for all of its span, and with counts that are never reached: TIM12 = 0xFFFFFFFF, PRD12 = 1 and CMP0 = 2 send CMP0 after three edges |
 | N11 | `:31-32, 129-139, 203-207` counts as soon as WDEN sets, and accepts the second key with WDEN clear in the write | K05-K08, 30.1.6.3 and figure 30-10. Activation needs the second key with WDEN set | F21 times out at 3 before activation. F23 starts counting after 0xDA7E0000 |
 | N12 | `:109-111, 122-135` allows rearming after timeout | K02, W01, 30.1.6.4 | In F23 the last write sets 0x4000 and waits for DA7E, even before hardware reset |
 | N13 | `:125-135, 385-405` permits watchdog mode on any timer | K02, SPRS653E 6.30 gives this use only to timer 1 | F32 starts a watchdog on timer 0 and can reset the target |
 | N14 | `:209-219, 227-229` keeps a remainder if the span gives exactly the final number of whole steps | D06-D07, A12, table 30-18. The divider stops on the hit | F34 with 5 leaves TDDR34 = 2. With 7 the code clips the step count and clears the divider. F gives 0 in both cases |
+| N33 | `:122-125, 357` tests the flag bit in the word merged with the old value | B07, K01, table 30-19: writing 1 clears WDFLAG | after a timeout, 0x1234 written to the upper halfword at 2A clears the flag |
 
 ### Open: the source is not clear enough to call it a bug
 
@@ -490,7 +502,7 @@ F uses the code's rule here. The entries also give the limits of the tests.
 | N25 | `:31-38, 203-206, 236-238`, `e`, A01. Mode 3 reloads even without PLUSEN | 30.1.5.1 rules out the feature without PLUSEN. It gives no fallback mode for an illegal setting |
 | N26 | `:120-142, 330-331, 366-368`, K01-K09. A repeated A5C6 keeps the key pending. A lone DA7E in active mode times out. Wrong first keys are ignored. WDKEY reads zero | Figure 30-10 and 30.1.6.3 differ in detail on stray keys. Table 30-19 gives no key readback rule. The effect of flag-only writes while active is also unclear |
 | N27 | `:311-324, 346-370`, `am1808.h:86-106`, B01-B11. A byte or halfword inside one word uses little-endian lanes, even at an odd offset. A partial read can reset the whole count. Gaps read zero | Table 30-8 gives word offsets only. It does not say what a narrow access does or whether reserved bits read back |
-| N28 | `:145-159, 210-212, 286-305`, N02. A full 64-bit turn has distance 0. Overlarge products can give no deadline or wrap | The clock header (`:9-11`) sets a bound on products. The guide gives no limits on the two rates. The code has no check for a wrapped E or H |
+| N28 | `:145-159, 210-212, 286-305`, N02. A full 64-bit turn has distance 0. Overlarge products can give no deadline or wrap | The clock header (`:9-11`) sets a bound on products. The guide gives no limits on the two rates. The code has no check for a wrapped E or H: with `hz = 3` and `machine_hz = 1` a due event gives no deadline, and `last` stays behind |
 
 ### Simplifications: intended, and part of this specification
 
@@ -507,7 +519,7 @@ What was considered where F could have been written in another way. A line chang
 
 | | Considered | Decided, and why | Issue |
 |---|---|---|---|
-| N1 to N14 | F as the code, or as the manual | as the manual, which is clear. Before N5 and N6 are corrected, the systems that run on this timer have to boot with the change: they may write to a running timer without knowing that a chip ignores it | not opened |
+| N1 to N14, N33 | F as the code, or as the manual | as the manual, which is clear. Before N5 and N6 are corrected, the systems that run on this timer have to boot with the change: they may write to a running timer without knowing that a chip ignores it | not opened |
 | N8 | a level until the flag is cleared, or one pulse for each hit | a pulse: 11.3 says that the interrupts of the chip are pulses | not opened |
 | N9, N10, N14 | a fast way that may differ in rare cases, or one that never differs | never. Skipping is for speed only | not opened |
 | N15 to N28 | a guess from the manual, or as the code | as the code, until a chip tells | not opened |
