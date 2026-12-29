@@ -81,7 +81,7 @@ behaviour:
     rule: With the boolean athrill,ideal-filters property on an IMU node, all modeled in-chip filters are bypassed and FIFO and direct data use the unfiltered time-resolved value-source sample; without it filters are enabled.
   - id: ADV-IMU-FILTER-002
     feature: base
-    rule: Filter state advances only when FIFO or direct data is read, at the selected output data rate through value-source history; if the unread interval starts before retained history, state restarts at the oldest retained sample, so work is bounded by retained history.
+    rule: Filter state advances only when FIFO or direct data is read, at the selected output data rate through value-source history; if the unread interval starts before retained history, state restarts at the oldest retained sample, so work is bounded by retained history. With no retained sample the output is the source's latest value, unfiltered.
 
 timing: Samples are produced at output_rate in model time; the sensor source's sample at that time is used.
 out_of_scope:
