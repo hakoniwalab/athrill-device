@@ -93,6 +93,7 @@
 #define LENGTH_BYTES 2U			/* before each received frame; they count themselves */
 #define MAC_SIZE 6U
 #define POLLS_A_SECOND 10000U
+#define TCP_PORT_KEY "DEVICE_CONFIG_W5500_TCP_PORT"
 
 typedef struct {
 	const AthrillDeviceNode *node;
@@ -127,6 +128,12 @@ static void set16(uint8 *registers, uint32 at, uint16 value)
 {
 	registers[at] = (uint8)(value >> 8);
 	registers[at + 1U] = (uint8)value;
+}
+
+/* The byte of a register of 16 bits at an even address */
+static uint8 byte_of16(uint32 value, uint32 at)
+{
+	return (uint8)(((at & 1U) != 0U) ? value : (value >> 8));
 }
 
 /* The size of a buffer of socket 0: 0, 1, 2, 4, 8 or 16 KB */
@@ -270,13 +277,15 @@ static uint8 read_socket(W5500 *w, uint32 socket, uint32 at)
 	if (at >= SOCKET_REGISTERS) {
 		return 0U;
 	}
-	if (socket == 0U) {
+	if ((socket == 0U) && ((at & ~1U) == SN_TX_FSR)) {
 		uint32 waiting = (uint16)(get16(s, SN_TX_WR) - get16(s, SN_TX_RD));
 		uint32 room = buffer_size(w, SN_TXBUF_SIZE);
 
 		/* A frame is sent at once: only what is written for the next one takes room. */
-		set16(s, SN_TX_FSR, (uint16)((waiting < room) ? (room - waiting) : 0U));
-		set16(s, SN_RX_RSR, (uint16)received_size(w));
+		return byte_of16((waiting < room) ? (room - waiting) : 0U, at);
+	}
+	if ((socket == 0U) && ((at & ~1U) == SN_RX_RSR)) {
+		return byte_of16(received_size(w), at);
 	}
 	return s[at];
 }
@@ -503,7 +512,7 @@ static void w5500_destroy(void *instance)
 /* The cable of the configuration; -1 when it cannot be plugged in */
 static sint32 plug_in(W5500 *w)
 {
-	static const char *const key = "DEVICE_CONFIG_W5500_TCP_PORT";
+	static const char *const key = TCP_PORT_KEY;
 	const char *text = NULL;
 	char *end = NULL;
 	unsigned long port;
@@ -544,9 +553,41 @@ static sint32 w5500_reset(void *instance)
 	return 0;
 }
 
+/* A new connection after a restore: frames that wait in it are lost, as when the cable is pulled and plugged in again. */
+static void w5500_ask(void *instance, const AthrillStateIo *io)
+{
+	const W5500 *w = instance;
+
+	if (w->link != NULL) {
+		io->outside(io->context, "Ethernet over TCP", TCP_PORT_KEY);
+	}
+}
+
+static void w5500_fields(void *instance, const AthrillStateIo *io)
+{
+	W5500 *w = instance;
+
+	ATHRILL_STATE_BOOL(io, w, int_level);
+	ATHRILL_STATE_U64(io, w, next_poll);
+	ATHRILL_STATE_BYTES(io, w, common);
+	ATHRILL_STATE_BYTES(io, w, sockets);
+	ATHRILL_STATE_U16(io, w, rx_read, UINT16_MAX);
+	ATHRILL_STATE_BYTES(io, w, tx);
+	ATHRILL_STATE_BYTES(io, w, rx);
+	ATHRILL_STATE_U32(io, w, header_count, UINT32_MAX);
+	ATHRILL_STATE_U16(io, w, address, UINT16_MAX);
+	ATHRILL_STATE_U8(io, w, control, UINT8_MAX);
+	ATHRILL_STATE_U32(io, w, data_left, UINT32_MAX);
+	ATHRILL_STATE_BOOL(io, w, told_mode);
+}
+
+static const AthrillDeviceStateOps w5500_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "wiznet,w5500", 1, w5500_ask, w5500_fields, NULL, NULL
+};
+
 const AthrillDeviceModelOps athrill_device_w5500_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "w5500", "1", NULL,
 	w5500_create, w5500_destroy, NULL, &w5500_spi, NULL, NULL,
-	w5500_connect, w5500_reset, w5500_tick
+	w5500_connect, w5500_reset, w5500_tick, NULL, NULL, &w5500_state
 };

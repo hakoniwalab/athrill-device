@@ -1648,3 +1648,12 @@ mcp2515.c Chip.rate.hz set up from the device tree and connections
 mcp2515.c Chip.resources link made by create or connect
 mcp2515.c Chip.target link made by create or connect
 mcp2515.c Chip.target_ops link made by create or connect
+w5500.c W5500.context link made by create or connect
+w5500.c W5500.frame dead only used within a call
+w5500.c W5500.int_line.value link made by create or connect
+w5500.c W5500.link outside begins anew
+w5500.c W5500.node link made by create or connect
+w5500.c W5500.poll_clocks derived from the rate by create
+w5500.c W5500.resources link made by create or connect
+w5500.c W5500.target link made by create or connect
+w5500.c W5500.target_ops link made by create or connect

@@ -20,7 +20,6 @@ shakti_uart
 stm32_bxcan
 virtio_block
 virtio_net
-w5500
 
 # Boards on which every model has all three. The CPU and a whole run are tested in the target's repository.
 board boards/lego-ev3/ev3.dtb

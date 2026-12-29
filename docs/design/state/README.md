@@ -98,8 +98,8 @@ New here? Read this page up to *How to read a formula*, then [the UART](uart-165
 
 ### Raspberry Pi Zero 2 W
 
-Only what the board needs to run from its SD card with a console. With USB, Bluetooth, Wi-Fi, I2C, SPI, PWM or the mini UART on it, it cannot be
-saved yet.
+The SD card, the console, GPIO, I2C, SPI, PWM and the mini UART, and two chips on SPI for CAN and Ethernet. With USB, Bluetooth, Wi-Fi or virtio on
+it, the board cannot be saved yet.
 
 | Specification | Part | Why it is hard |
 |---|---|---|
@@ -114,6 +114,7 @@ saved yet.
 | [SPI](bcm2835-spi.md) | `bcm2835_spi.c`, `spi_bus.c` | two FIFOs, one waits for the other, and a DMA that answers within a request |
 | [mini UART](bcm2835-aux.md) | `bcm2835_aux.c` | two queues, and a terminal that is asked for its keys |
 | [CAN MCP2515](mcp2515.md) | `mcp2515.c` | a chip on SPI: a frame that is with the bus, and an instruction half read |
+| [Ethernet W5500](w5500.md) | `w5500.c` | a chip on SPI with two buffers, and a cable of the host |
 
 ### Other boards: specifications only, these controllers cannot be saved
 
