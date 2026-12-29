@@ -654,6 +654,19 @@ static void snapshot(AthrillDeviceRuntime *runtime, Parts *p, AthrillStateMode m
 	TEST_CHECK(p->count == count);
 }
 
+static const AthrillStateIo *no_part(void *context, const char *kind, const char *name, const char *type, uint32 version)
+{
+	(void)context; (void)kind; (void)name; (void)type; (void)version;
+	TEST_CHECK(0);
+	return NULL;
+}
+
+static void other_abi(void *context, const char *kind, const char *name, const char *reason)
+{
+	TEST_CHECK(!strcmp(kind, "board") && !strcmp(name, "") && strstr(reason, "athrill_state.h") != NULL);
+	++*(uint32 *)context;
+}
+
 static sint32 uart_irq(void *context, AthrillDeviceIrqLine line, std_bool level)
 {
 	TestTarget *target = context;
@@ -693,6 +706,13 @@ static void test_state(void)
 	TEST_CHECK(athrill_device_gpio_drive(a, "/gpio@40020000", 4U, FALSE) == 0);
 	TEST_CHECK(original.ops->write(original.instance, 0x9000030U, 4U, 0x301U) == 0);
 	TEST_CHECK(athrill_device_console_input(a, 0U, 'x') == 0);
+	{
+		uint32 refused = 0U;
+		AthrillStateParts old = {ATHRILL_STATE_ABI - 1U, sizeof(old), ATHRILL_STATE_ASK, &refused, no_part, NULL, NULL,
+			other_abi, NULL};
+		athrill_device_state(a, &old);
+		TEST_CHECK(refused == 1U);
+	}
 	snapshot(a, &p, ATHRILL_STATE_ASK, 2U);
 	snapshot(a, &p, ATHRILL_STATE_SAVE, 2U);
 	restored.checking = TRUE;

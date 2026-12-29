@@ -64,6 +64,7 @@ add_library(athrill_device STATIC
   src/models/stm32_sdmmc.c
   src/models/stm32h7_sdmmc.c
   src/models/disk_changes.c
+  src/models/input_list.c
   src/models/sdcard.c
   src/models/sdcard_card.c
   src/models/register_block.c
@@ -895,6 +896,11 @@ if(BUILD_TESTING)
   target_include_directories(test_disk_changes PRIVATE src/models)
   target_link_libraries(test_disk_changes PRIVATE athrill_device)
   add_test(NAME disk-changes COMMAND test_disk_changes)
+  add_executable(test_input_list tests/test_input_list.c tests/state_check.c)
+  target_compile_definitions(test_input_list PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_include_directories(test_input_list PRIVATE src/models)
+  target_link_libraries(test_input_list PRIVATE athrill_device)
+  add_test(NAME input-list COMMAND test_input_list)
   add_executable(test_sdcard_large tests/test_sdcard_large.c)
   target_compile_definitions(test_sdcard_large PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
   target_include_directories(test_sdcard_large PRIVATE src/models)
