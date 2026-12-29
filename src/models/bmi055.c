@@ -142,7 +142,7 @@ static void filtered_sample(Bmi055 *chip, uint64 time, int16_t *raw)
 	float32 value[3];
 	imu_filter_source_sample(&chip->source, time, &sample);
 	if (!chip->ideal_filters) {
-		(void)imu_filter_sample(&chip->filter, &chip->source, time,
+		imu_filter_sample(&chip->filter, &chip->source, time,
 			chip->kind == BMI055_ACCEL ? IMU_FILTER_ACCEL :
 			IMU_FILTER_GYRO, value);
 		if (chip->kind == BMI055_ACCEL) {

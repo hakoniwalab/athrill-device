@@ -28,7 +28,7 @@ Each accelerometer and gyroscope path owns fixed filter state, its ODR period, a
 A FIFO frame or direct data read advances that state through the value-source history at ODR times. No tick does
 filter work. If the next needed time predates retained history, a binary search finds the oldest retained time and
 the state is primed there, bounding subsequent work by the retained history. A source without ABI 1.24 history
-uses its latest sample.
+uses its latest sample, unfiltered, and so does a stream that finds no retained sample at all.
 
 The boolean `athrill,ideal-filters` property bypasses every chip filter. It defaults absent, so filters are on.
 
