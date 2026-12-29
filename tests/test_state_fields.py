@@ -40,15 +40,19 @@ OMITTED = "sample.c Sample.bytes same storage as word\n"
 VERSION = "sample 1 Sample.items[].number Sample.inner.count Sample.word Sample.clock\n"
 
 
-def check_removed(args):
+def check_removed(args, helpers=()):
     # The target and core pass the same arguments as for their state-fields test.
     cases = {
         "arm_state.c": ("ATHRILL_STATE_U32(io, state, far, UINT32_MAX);", "ArmV5State.far"),
-        "device.c": ("ATHRILL_STATE_U32(io, c, vector_null, UINT32_MAX);", "AthrillAintc.vector_null"),
+        "aintc.c": ("ATHRILL_STATE_U32(io, c, vector_null, UINT32_MAX);", "AthrillAintc.vector_null"),
         "cpuemu.cpp": ("ATHRILL_STATE_U64(io, device, intclock);", "DeviceClockType.intclock"),
+        "ev3_motors.c": ("ATHRILL_STATE_BOOL(io, motor, detect);", "Ev3Motor.detect"),
     }
     with tempfile.TemporaryDirectory() as tmp:
         sources = {}
+        for source in helpers:
+            sources[source.name] = Path(tmp) / source.name
+            shutil.copyfile(source, sources[source.name])
         for i, arg in enumerate(args[:]):
             source = Path(arg)
             if source.is_absolute() and source.suffix in (".c", ".cpp"):
@@ -67,7 +71,8 @@ def check_removed(args):
                 raise AssertionError(f"Expected one {line} in {filename}")
             source.write_text(original.replace(line, ""), encoding="utf-8")
             result = subprocess.run([sys.executable, "-B", str(TOOL), *args], capture_output=True, text=True)
-            expected = f"{filename}: {member} is missing"
+            model = "ev3_body.c" if filename == "ev3_motors.c" else filename
+            expected = f"{model}: {member} is missing"
             if result.returncode != 1 or expected not in result.stderr.splitlines():
                 raise AssertionError(f"Expected {expected!r}, got {result.stderr!r}")
             source.write_text(original, encoding="utf-8")
@@ -129,6 +134,21 @@ void save(const AthrillStateParts *parts, Queue *q)
               options=options, omitted=alias, versions="queue/test 1 @length\n")
         check("Queue.extra is missing", code=part.replace("count;", "count, extra;"),
               options=options, omitted=alias, versions="queue/test 1 @size\n")
+
+        # Run the real body with a private copy of its motor helper.
+        ev3 = TOOL.parents[1] / "board/ev3/src"
+        spec = TOOL.parents[1] / "docs/spec"
+        omitted = (spec / "state-not-saved.txt").read_text(encoding="utf-8").splitlines()
+        (root / "state-not-saved.txt").write_text(
+            "\n".join(line for line in omitted if line.startswith("ev3_body.c ")), encoding="utf-8")
+        versions = (spec / "state-versions.txt").read_text(encoding="utf-8").splitlines()
+        start = versions.index("lego,ev3-body 1")
+        end = start + 1
+        while versions[end].startswith("\t"):
+            end += 1
+        (root / "state-versions.txt").write_text("\n".join(versions[start:end]), encoding="utf-8")
+        check_removed(["--spec", str(root), str(ev3 / "ev3_body.c")],
+                      helpers=(ev3 / "ev3_motors.c", ev3 / "ev3_runtime.c"))
     return 0
 
 

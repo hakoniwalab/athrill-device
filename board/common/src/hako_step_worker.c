@@ -142,6 +142,15 @@ int hako_step_worker_wait(HakoStepWorker *worker)
 	return result;
 }
 
+void hako_step_worker_settle(HakoStepWorker *worker)
+{
+	lock(worker);
+	while (worker->completed < worker->count) {
+		wait_for(worker, done);
+	}
+	unlock(worker);
+}
+
 void hako_step_worker_destroy(HakoStepWorker *worker)
 {
 	if (!worker) {

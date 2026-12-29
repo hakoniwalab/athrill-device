@@ -246,6 +246,7 @@ set(robot_link_sources
   board/common/src/hako_sensor_physics_module.c)
 set(ev3_sources board/ev3/src/ev3_body.c board/ev3/src/ev3_motors.c
   src/models/ev3_config.c board/ev3/src/ev3_runtime.c board/common/src/hako_step_worker.c)
+set(robot_state_sources board/common/src/hako_runtime_state.c board/common/src/hako_sensor_physics_state.c)
 set(robot_includes include board/common/src board/common/include board/robot-runtime/src src/models)
 
 option(ATHRILL_DEVICE_WITH_ROBOT_RUNTIME "Build the plugins that use the Hakoniwa Robot Runtime" OFF)
@@ -261,6 +262,16 @@ if(ATHRILL_DEVICE_WITH_ROBOT_RUNTIME)
   add_library(athrill_raspimouse MODULE ${robot_link_sources}
     board/raspimouse/src/raspimouse_body.c board/raspimouse/src/raspimouse_world.c)
   add_library(athrill_ev3 MODULE ${robot_link_sources} ${ev3_sources})
+  # A Runtime that can be saved gives snapshots of the robot
+  get_target_property(robot_runtime_includes hakoniwa::robot_runtime INTERFACE_INCLUDE_DIRECTORIES)
+  set(CMAKE_REQUIRED_INCLUDES ${robot_runtime_includes})
+  include(CheckIncludeFile)
+  check_include_file(hakoniwa/robot_runtime/embedded/state.h HAKO_ROBOT_RUNTIME_HAS_STATE)
+  unset(CMAKE_REQUIRED_INCLUDES)
+  if(HAKO_ROBOT_RUNTIME_HAS_STATE)
+    target_sources(athrill_ev3 PRIVATE ${robot_state_sources})
+    target_compile_definitions(athrill_ev3 PRIVATE HAKO_SENSOR_DEVICE_SNAPSHOT)
+  endif()
   foreach(target IN ITEMS athrill_raspimouse athrill_ev3)
     target_include_directories(${target} PRIVATE ${robot_includes} board/ev3/src board/raspimouse/src)
     target_compile_definitions(${target} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)

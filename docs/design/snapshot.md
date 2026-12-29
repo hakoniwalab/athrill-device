@@ -118,27 +118,27 @@ The order of parts has no meaning, as no part looks at another before `loaded`.
 
 ## What the runtime saves
 
-The part `runtime` has what belongs to no model: for each node the tick contract, due time and request, the quiet
-time, the level of each GPIO line, and the last level that each watcher was told, by node and position.
-The list of active nodes and the look-up tables are made again.
+The part `runtime` has what belongs to no model: the level of each GPIO line, the last level that each watcher was told,
+until when the line of a bus port is busy, and, with skipping of ticks, until when each part promised to have nothing to
+do ([its specification](state/runtime.md)).
 
 The bus module saves for each port its requests, notices and events in their order, the counters, the state and the
 time at which the line is free, and for Ethernet the addresses learned. The numbers of requests go on.
 
 Shared helpers have functions of their own that a model calls from its `fields`: the channel and the SPI, I2C, UART, SD
-and DMA protocols, the 16550, SPI bus, SD card, IMU filter, scenario, step worker.
+and DMA protocols, the 16550, SPI bus, SD card, IMU filter and scenario.
+
+Before saving, the EV3 body calls `hako_step_worker_settle` and saves the results of the steps it has yet to use.
 
 ```c
 /* channel, protocols: as created, but without telling anybody */
 /* hako_step_worker.h */
 /* Waits until all steps begun have ended. Their results stay. */
 void hako_step_worker_settle(HakoStepWorker *worker);
-/* The result of the step number i of those not waited for, the oldest first. */
-unsigned hako_step_worker_left(const HakoStepWorker *worker);
-int hako_step_worker_result(const HakoStepWorker *worker, unsigned i);
-/* Restoring: a step that has already ended with this result. The function is not called. */
-void hako_step_worker_put(HakoStepWorker *worker, HakoStepFunction function, void *context, int result);
 ```
+
+On restore the body puts the results into its own steps. For each step, oldest first, it starts a function
+that returns 0 at once. The usual wait then takes the next saved result.
 
 ## Disks
 
