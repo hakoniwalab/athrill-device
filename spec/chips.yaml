@@ -410,17 +410,20 @@
     stimulus: Evaluate all eight ODR codes, then run PX4 configuration (20 Hz, REPXY 0x17, REPZ 0x52).
     expect: All rates equal Table 17, repetition registers read back, and one 50000000 ns magnetic period is reported.
 - id: ADV-CHIP-BMM150-004
-  statement: In normal mode each data burst is a coherent sample from sensor_sample_at at the latest BMM150 output boundary not after the read. Revision-6 rotation 0 is identity. Two reads at the same virtual time return identical bytes and do not resample.
+  statement: In normal mode each data burst is a coherent sample from sensor_sample_at at the latest BMM150 output boundary not after the read. Revision-6 rotation 0 is identity. A measurement that comes while data are read waits for the stop, so all bytes of a burst are of one sample. The end of a read of data clears DRDY; a second read at the same virtual time returns the same values with DRDY 0 and does not resample.
   source:
     devicetree: bosch,bmm150; Pixhawk 6X revision 6 rotation 0
-    manual: Bosch BMM150 datasheet BST-BMM150-DS001-05 revision 1.4 sections 4.2.4 and 5.4; athrill-device ABI 1.24 sensor_sample_at
+    manual: Bosch BMM150 datasheet BST-BMM150-DS001-05 revision 1.4 sections 4.2.4, 4.3.1, 4.6.1 and 5.4; athrill-device ABI 1.24 sensor_sample_at
   scope: Lazy 20 Hz normal-mode sampling; no mount-rotation feature.
   verification: unit
   applies_to: chip:bosch,bmm150
   tests:
   - id: ADV-CHIP-BMM150-004.T1
     stimulus: Advance a 1 MHz target in 50000-clock periods with negative and positive fields, read 0x42..0x4A, then repeat a read without advancing time.
-    expect: History is requested at each measurement's own boundary, axes retain identity, and the repeated burst is byte-identical.
+    expect: History is requested at each measurement's own boundary, axes retain identity, and the repeated burst has the same values with DRDY 1, then 0.
+  - id: ADV-CHIP-BMM150-004.T2
+    stimulus: Let a new measurement with another field come before the second to the ninth byte of a burst from 0x42, in turn. Then read twice more.
+    expect: All axes of the burst are of the first field. The next read gives the second field with DRDY 1, the one after it DRDY 0.
 - id: ADV-CHIP-BMM150-005
   statement: Data registers encode signed 13-bit X/Y, signed 15-bit Z, 14-bit RHALL=8192 and DRDY in RHALL_LSB bit 0. With the fixed trims, PX4 v1.17.0 compensation returns raw/16 microtesla, so raw=round(field_gauss*1600) inversely represents the source field to within one 0.0625 microtesla raw LSB.
   source:
@@ -434,7 +437,7 @@
     stimulus: Replay PX4 startup, read trim, sweep signed raw values across the valid X/Y and Z ranges, decode the register fields, and apply the PX4 compensation equations independently.
     expect: Compensated values differ from the input field converted to microtesla by no more than 0.0625 microtesla.
 - id: ADV-CHIP-BMM150-006
-  statement: A field outside an axis's encodable range produces the datasheet overflow code -4096 for X/Y or -16384 for Z and sets STATUS (0x4A) Overflow bit 6.
+  statement: A field outside an axis's encodable range, or one that is not a number, produces the datasheet overflow code -4096 for X/Y or -16384 for Z and sets STATUS (0x4A) Overflow bit 6.
   source:
     devicetree: bosch,bmm150
     manual: Bosch BMM150 datasheet BST-BMM150-DS001-05 revision 1.4 section 4.6.6 and section 5.5 Table 14
@@ -445,6 +448,9 @@
   - id: ADV-CHIP-BMM150-006.T1
     stimulus: Supply X=2.56 G, Y=-2.56 G and Z=10.24 G, one count outside the selected inverse ranges.
     expect: X and Y decode as -4096, Z as -16384, and STATUS bit 6 is set.
+  - id: ADV-CHIP-BMM150-006.T2
+    stimulus: Supply not a number, both infinities and 1e30 G with both signs as X and Z, and Y=1 G.
+    expect: X decodes as -4096, Y as 1600, Z as -16384, and STATUS bit 6 is set.
 - id: ADV-CHIP-ICM45686-001
   statement: SPI register addresses use bit 7 as the read flag. In user bank 0, WHO_AM_I (0x72) reads 0xE9; writing REG_MISC2.SOFT_RST (0x7F bit 1) performs a soft reset, self-clears the command, and restores PWR_MGMT0 to 0x00 and ACCEL_CONFIG0 and GYRO_CONFIG0 to 0x06.
   source:

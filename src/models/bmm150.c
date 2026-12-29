@@ -54,6 +54,7 @@ typedef struct {
 	uint8 pointer;
 	std_bool address_next;
 	std_bool sample_valid;
+	std_bool data_read;	/* in the transfer under way */
 } Bmm150;
 
 static uint64 time_now(const Bmm150 *chip)
@@ -128,15 +129,10 @@ static sint32 reset(void *instance)
 	reset_registers(chip, FALSE);
 	chip->pointer = 0U;
 	chip->address_next = FALSE;
+	chip->data_read = FALSE;
 	chip->sampled_at = 0U;
 	chip->reported_period_ns = 0U;
 	return 0;
-}
-
-static int32_t rounded_raw(float32 gauss)
-{
-	float32 raw = gauss * RAW_PER_GAUSS;
-	return (int32_t)(raw < 0.0F ? raw - 0.5F : raw + 0.5F);
 }
 
 static int16_t raw_axis(float32 gauss, std_bool z_axis,
@@ -144,10 +140,10 @@ static int16_t raw_axis(float32 gauss, std_bool z_axis,
 {
 	/* [ADV-CHIP-BMM150-005] [ADV-CHIP-BMM150-006] Fixed trims make
 	 * raw = field_gauss * 1600; reserved most-negative codes mean overflow. */
-	int32_t raw = rounded_raw(gauss);
-	int32_t minimum = z_axis ? -16383 : -4095;
-	int32_t maximum = z_axis ? 16383 : 4095;
-	if (raw < minimum || raw > maximum) {
+	float32 limit = z_axis ? 16384.0F : 4096.0F;
+	float32 raw = gauss * RAW_PER_GAUSS;
+	raw += raw < 0.0F ? -0.5F : 0.5F;
+	if (!(raw > -limit && raw < limit)) {	/* also what is not a number */
 		*overflow = TRUE;
 		return z_axis ? OVERFLOW_Z : OVERFLOW_XY;
 	}
@@ -262,8 +258,10 @@ static uint8 read_register(Bmm150 *chip)
 	    address != REG_POWER_CONTROL) {
 		return 0U;
 	}
-	if (address >= REG_DATAX_LSB && address <= REG_STATUS) {
+	/* [ADV-CHIP-BMM150-004] A new measurement waits until a read of data has ended (manual 4.3.1). */
+	if (address >= REG_DATAX_LSB && address <= REG_STATUS && !chip->data_read) {
 		update_measurement(chip);
+		chip->data_read = address != REG_STATUS;
 	}
 	return chip->registers[address];
 }
@@ -293,7 +291,11 @@ static uint8 read_byte(void *instance)
 
 static void stop(void *instance)
 {
-	(void)instance;
+	Bmm150 *chip = instance;
+	if (chip->data_read) {
+		chip->registers[REG_RHALL_LSB] &= (uint8)~DATA_READY;	/* manual 4.6.1 */
+		chip->data_read = FALSE;
+	}
 }
 
 static sint32 transfer(void *instance, AthrillDeviceI2cMessage *messages,
