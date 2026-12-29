@@ -4,6 +4,7 @@
 #include "test_check.h"
 
 #define athrill_device_exti_fabrics test_exti_fabrics
+#define athrill_device_gpio_follow_output test_follow_output
 #include "stm32_gpio.c"
 #include "stm32_exti.c"
 
@@ -21,6 +22,8 @@ typedef struct {
 
 typedef struct {
 	std_bool levels[LINES], watched[LINES];
+	uint32 active;	/* interrupts, a bit each */
+	unsigned requests;	/* of a tick */
 	uint32 calls[64][3];
 	unsigned count;
 } Lines;
@@ -30,12 +33,14 @@ struct Board {
 	Stm32ExtiFabric *fabrics;
 	AthrillDeviceGpioEdge edges[LINES][2];
 	void *pins[LINES][2];
+	AthrillDeviceGpioEdge followers[LINES];
+	void *followed[LINES];
 	std_bool checking;
 	Lines lines;
 };
 
 typedef struct {
-	enum { GPIO, EXTI, SYSCFG, DRIVE, READ_GPIO, READ_EXTI, READ_SYSCFG, CALLS } op;
+	enum { GPIO, EXTI, SYSCFG, DRIVE, READ_GPIO, READ_EXTI, READ_SYSCFG, HANDLED, TICK, CALLS } op;
 	uint32 offset, value;
 } Step;
 
@@ -63,8 +68,21 @@ static void record(Board *b, uint32 op, uint32 index, uint32 value)
 
 static sint32 irq(void *context, AthrillDeviceIrqLine line, std_bool high)
 {
-	record(board(context), 'I', (uint32)line.value, high);
+	Board *b = board(context);
+	uint32 bit = 1U << line.value;
+	record(b, 'I', (uint32)line.value, high);
+	b->lines.active = high ? b->lines.active | bit : b->lines.active & ~bit;
 	return 0;
+}
+
+static std_bool irq_active(void *context, AthrillDeviceIrqLine line)
+{
+	return (board(context)->lines.active >> line.value) & 1U;
+}
+
+static void request_tick(void *context)
+{
+	board(context)->lines.requests++;
 }
 
 static sint32 property(void *context, const char *name, uint32 index, uint32 *value)
@@ -108,6 +126,16 @@ static sint32 subscribe(void *context, AthrillDeviceGpioLine line, AthrillDevice
 	return 0;
 }
 
+sint32 test_follow_output(const AthrillDeviceNode *node, AthrillDeviceGpioLine line,
+	AthrillDeviceGpioEdge edge, void *pin)
+{
+	Board *b = board(node->context);
+	TEST_CHECK(!b->followers[line.value]);
+	b->followers[line.value] = edge;
+	b->followed[line.value] = pin;
+	return 0;
+}
+
 /* The next two do what the runtime does. */
 static void drive(Board *b, uint32 line, std_bool high)
 {
@@ -120,12 +148,17 @@ static void drive(Board *b, uint32 line, std_bool high)
 	}
 }
 
-static sint32 publish(void *context, const AthrillDeviceGpioLine *lines, uint32 count, uint32 levels)
+static sint32 publish_outputs(void *context, const AthrillDeviceGpioLine *lines, uint32 count, uint32 levels)
 {
 	Board *b = board(context);
 	for (uint32 i = 0; i < count; i++) {
 		std_bool high = (levels >> i) & 1U;
-		b->lines.levels[lines[i].value] = high;
+		if (b->lines.levels[lines[i].value] != high) {
+			b->lines.levels[lines[i].value] = high;
+			if (b->followers[lines[i].value]) {
+				b->followers[lines[i].value](b->followed[lines[i].value], high);
+			}
+		}
 		if (b->lines.watched[lines[i].value] != high) {
 			b->lines.watched[lines[i].value] = high;
 			record(b, 'W', (uint32)lines[i].value, high);
@@ -137,10 +170,11 @@ static sint32 publish(void *context, const AthrillDeviceGpioLine *lines, uint32 
 static void start(Board *b, Part *part, const AthrillDeviceModelOps *model, const char *name, uint32 base)
 {
 	static const AthrillDeviceNodeOps node_ops = { .struct_size = sizeof(node_ops), .get_u32 = property };
-	static const AthrillDeviceTargetOps ops = { .struct_size = sizeof(ops), .irq_set = irq };
+	static const AthrillDeviceTargetOps ops = { .struct_size = sizeof(ops), .irq_set = irq,
+		.irq_is_active = irq_active };
 	static const AthrillDeviceResourceOps resources = { .struct_size = sizeof(resources),
 		.get_interrupt = interrupt, .gpio_resolve = resolve, .gpio_subscribe = subscribe,
-		.publish_gpio_outputs = publish };
+		.publish_gpio_outputs = publish_outputs, .request_tick = request_tick };
 	part->board = b;
 	part->model = model;
 	part->base = base;
@@ -222,6 +256,15 @@ static void step(Board *b, const Step *s)
 	case SYSCFG:
 		write_at(part, s->offset, s->value);
 		break;
+	case HANDLED:
+		b->lines.active &= ~(1U << s->offset);
+		break;
+	case TICK: {
+		AthrillDeviceTickResult result = {0};
+		TEST_CHECK(!part->model->tick(part->instance, 0, &result));
+		TEST_CHECK(result.contract == s->value);
+		break;
+	}
 	case DRIVE:
 		drive(b, s->offset, s->value);
 		break;
@@ -267,37 +310,46 @@ static void run(const Step *steps, size_t count, std_bool h7, std_bool syscfg)
 /* The same steps on both chips, with the offsets of each EXTI. */
 #define GPIO_STEPS \
 	{READ_GPIO, 0, 0x280}, {DRIVE, B(8), 1}, {READ_GPIO, 0x10, 0x100}, \
-	{GPIO, 0, 0x00010280}, {READ_GPIO, 0x10, 0},	/* an output hides the driven pin */ \
+	{GPIO, 0, 0x00010280}, {CALLS, 0, 0}, {READ_GPIO, 0x10, 0},	/* an output hides the driven pin */ \
 	{GPIO, 0x18, 0x100}, {CALLS, 1, B(8)}, {READ_GPIO, 0x10, 0x100}, \
-	{GPIO, 0x18, 0x01000001}, {CALLS, 2, B(0)}, {READ_GPIO, 0x14, 1}, \
-	{GPIO, 0, 0x280}, {READ_GPIO, 0x10, 0x100}, \
+	{GPIO, 0x18, 0x01000001}, {CALLS, 1, B(8)}, {READ_GPIO, 0x14, 1}, \
+	{GPIO, 0, 0x00030280}, {CALLS, 1, B(8)}, {READ_GPIO, 0x10, 0},	/* analog */ \
+	{GPIO, 0, 0x280}, {CALLS, 0, 0}, {READ_GPIO, 0x10, 0x100}, \
 	{GPIO, 4, 0x11}, {GPIO, 8, 0x22}, {GPIO, 0xc, 0x33}, {GPIO, 0x1c, 0x44}, {GPIO, 0x20, 0x55}, {GPIO, 0x24, 0x66}, \
-	{READ_GPIO, 0x24, 0x66}, {GPIO, 0x14, 0xffff}, {CALLS, 15, B(1)}, {GPIO, 0x14, 0}, {CALLS, 16, B(0)}
+	{READ_GPIO, 0x24, 0x66}, {GPIO, 0x14, 0xffff}, {CALLS, 0, 0}, {GPIO, 0, 0x55555555}, {CALLS, 15, B(0)}, \
+	{GPIO, 0x14, 0}, {CALLS, 16, B(0)}, {GPIO, 0, 0x280}, {CALLS, 1, B(8)}
 
-#define EXTI_STEPS(IMR, EMR, RTSR, FTSR, SWIER, PR) \
-	{EXTI, RTSR, 0x204}, {EXTI, FTSR, 0x4}, {EXTI, IMR, 0x204}, {EXTI, EMR, 0x1000}, \
+#define EXTI_STEPS(HIGH, IMR, EMR, RTSR, FTSR, SWIER, PR) \
+	{EXTI, RTSR, 0x204}, {EXTI, FTSR, 0x4}, {EXTI, IMR, HIGH | 0x204}, {EXTI, EMR, HIGH | 0x1000}, \
+	{TICK, 0, ATHRILL_DEVICE_TICK_DEADLINE}, \
 	{DRIVE, B(2), 1}, {CALLS, 0, 0}, {READ_EXTI, PR, 0},	/* port A is selected */ \
-	{DRIVE, 2, 1}, {CALLS, 1, 2}, {READ_EXTI, PR, 4}
+	{DRIVE, 2, 1}, {CALLS, 1, 2}, {READ_EXTI, PR, 4}, {TICK, 0, 0}, {CALLS, 0, 0}, \
+	{HANDLED, 2, 0}, {TICK, 0, 0}, {CALLS, 1, 2}	/* still pending: it rises again */
 
-#define ROUTE_STEPS(IMR, SWIER, PR) \
-	{DRIVE, B(2), 0}, {CALLS, 1, 2}, {EXTI, PR, 4}, {READ_EXTI, PR, 0}, \
-	{EXTI, IMR, 0x200}, {DRIVE, B(2), 1}, {CALLS, 0, 0}, {READ_EXTI, PR, 4}, \
-	{EXTI, SWIER, 0x200}, {CALLS, 1, 5}, {READ_EXTI, PR, 0x204}, {READ_EXTI, SWIER, 0}, \
-	{EXTI, PR, 4}, {READ_EXTI, PR, 0x200}
+/* FORCED is what a read of SWIER gives after a line was pended with it. */
+#define ROUTE_STEPS(HIGH, IMR, SWIER, PR, FORCED) \
+	{DRIVE, B(2), 0}, {CALLS, 0, 0}, {EXTI, PR, 4}, {CALLS, 1, 2}, {READ_EXTI, PR, 0}, \
+	{EXTI, IMR, HIGH | 0x200}, {DRIVE, B(2), 1}, {CALLS, 0, 0}, {READ_EXTI, PR, 4}, \
+	{EXTI, SWIER, 0x200}, {CALLS, 1, 5}, {READ_EXTI, PR, 0x204}, {READ_EXTI, SWIER, FORCED}, \
+	{EXTI, PR, 4}, {READ_EXTI, PR, 0x200}, {EXTI, SWIER, 0x200}, {CALLS, 0, 0}, \
+	{EXTI, PR, 0x200}, {CALLS, 1, 5}, {READ_EXTI, SWIER, 0}, {EXTI, SWIER, 0x200}, {CALLS, 1, 5}
 
 static const Step f7[] = {
-	GPIO_STEPS, EXTI_STEPS(0, 4, 8, 0xc, 0x10, 0x14),
+	GPIO_STEPS, EXTI_STEPS(0U, 0, 4, 8, 0xc, 0x10, 0x14),
 	{SYSCFG, 8, 0xffff0100}, {READ_SYSCFG, 8, 0x100}, {SYSCFG, 0x14, 0x7}, {SYSCFG, 0, 0x3}, {SYSCFG, 4, 0x89abcdef},
-	{SYSCFG, 0x3fc, 0x12345678}, ROUTE_STEPS(0, 0x10, 0x14), {EXTI, 0xa8, 0x55}, {READ_SYSCFG, 0x3fc, 0x12345678}
+	{SYSCFG, 0x3fc, 0x12345678}, ROUTE_STEPS(0U, 0, 0x10, 0x14, 0x200), {EXTI, 0xa8, 0x55},
+	{READ_SYSCFG, 0x3fc, 0x12345678}
 };
 static const Step h7[] = {
-	GPIO_STEPS, EXTI_STEPS(0x80, 0x84, 0, 4, 8, 0x88),
-	{SYSCFG, 8, 0x100}, ROUTE_STEPS(0x80, 8, 0x88), {EXTI, 0x20, 0x77}, {READ_EXTI, 0x20, 0x77}
+	{READ_EXTI, 0x80, 0xffc00000}, GPIO_STEPS, EXTI_STEPS(0xffc00000U, 0x80, 0x84, 0, 4, 8, 0x88),
+	{SYSCFG, 8, 0x100}, ROUTE_STEPS(0xffc00000U, 0x80, 8, 0x88, 0), {EXTI, 0x20, 0x77}, {READ_EXTI, 0x20, 0x77},
+	{GPIO, 0, 0x290}, {READ_EXTI, 0x88, 0x204},	/* the edge of an output */
+	{EXTI, 0, 0}, {CALLS, 1, 5}, {READ_EXTI, 0x88, 0}	/* another edge clears */
 };
 /* No SYSCFG in the tree: the EXTI alone carries the routes, reached through its own window. */
 static const Step alone[] = {
-	EXTI_STEPS(0, 4, 8, 0xc, 0x10, 0x14),
-	{EXTI, F7_EXTICR_BASE - F7_EXTI_BASE, 0x100}, ROUTE_STEPS(0, 0x10, 0x14)
+	EXTI_STEPS(0U, 0, 4, 8, 0xc, 0x10, 0x14),
+	{EXTI, F7_EXTICR_BASE - F7_EXTI_BASE, 0x100}, ROUTE_STEPS(0U, 0, 0x10, 0x14, 0x200)
 };
 
 int main(void)

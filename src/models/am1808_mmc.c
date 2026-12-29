@@ -149,6 +149,11 @@ static unsigned smaller(unsigned a, unsigned b)
 	return a < b ? a : b;
 }
 
+static std_bool fifo_ready(const Mmc *m, unsigned bytes)
+{
+	return (m->writing ? m->used : FIFO_SIZE - m->used) >= bytes;
+}
+
 static void next_chunk(Mmc *m, uint64 time)
 {
 	if (!m->remaining || m->waiting || m->data.phase != IDLE ||
@@ -156,7 +161,7 @@ static void next_chunk(Mmc *m, uint64 time)
 		return;
 	}
 	unsigned bytes = smaller(level(m), m->remaining);
-	if (m->writing ? m->used < bytes : FIFO_SIZE - m->used < bytes) {
+	if (!fifo_ready(m, bytes)) {
 		return;
 	}
 	m->chunk = bytes;
@@ -197,8 +202,13 @@ static void start_data(Mmc *m, uint64 time)
 static void payload(Mmc *m, uint64 time)
 {
 	unsigned bytes = m->chunk;
-	m->remaining -= bytes;
 	m->data.phase = IDLE;
+	/* A program can turn FIFODIR and use the data port during a burst. The
+	 * card's clock then waits, as before a burst: next_chunk starts it again. */
+	if (!fifo_ready(m, bytes)) {
+		return;
+	}
+	m->remaining -= bytes;
 	if (m->writing) {
 		m->card->write(m->card_context, m->fifo, bytes);
 		m->used -= bytes;

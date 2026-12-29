@@ -343,7 +343,6 @@ static void step(Host *h, Step s)
 		break;
 	}
 	if (s.calls) {
-		TEST_CHECK(h->count == strlen(s.calls));
 		for (unsigned i = 0; i < h->count; i++) {
 			if (h->calls[i][0] != (uint64)s.calls[i]) {
 				fprintf(stderr, "clock %llu, expected %s, got %c at %u\n",
@@ -351,6 +350,7 @@ static void step(Host *h, Step s)
 			}
 			TEST_CHECK(h->calls[i][0] == (uint64)s.calls[i]);
 		}
+		TEST_CHECK(h->count == strlen(s.calls));
 	}
 }
 
@@ -453,8 +453,8 @@ static const Step chip[] = {
 
 static const Step nested[] = {
 	{WRITE, USART_BRR, 100}, {WRITE, USART_CR1, ENABLED}, {SEND, 'd'}, {TICK, 0},
-	{SERVICE}, {WRITE, USART_CR3, CR3_DMAR | CR3_DMAT, "TrBTtrWTOWTtWtW"},
-	{TICK, 1, 0, "tD"}, {TICK, 4000, 0, "OtD"}, {TICK, 8000}
+	{SERVICE}, {WRITE, USART_CR3, CR3_DMAR | CR3_DMAT, "TrBTtrWTOWTtWW"},
+	{TICK, 1, 0, "D"}, {TICK, 4000, 0, "OtD"}, {TICK, 8000}
 };
 
 static const Step ring[] = {
@@ -533,7 +533,7 @@ static void queue_limits(void)
 	model->state->fields(a.uart, &io);
 	/* The four bytes before the queue give its length, little endian. */
 	size_t pos = 6 * 4 + 3 + 8 + 4;
-	TEST_CHECK(buffer.size == pos + 4 + INPUT_QUEUE_SIZE + 5 * 8 + 4 + 3);
+	TEST_CHECK(buffer.size == pos + 4 + INPUT_QUEUE_SIZE + 5 * 8 + 4 + 2);
 	TEST_CHECK(buffer.data[pos] == 0 && buffer.data[pos + 1] == 4);
 	buffer.data[pos] = 1;
 	buffer.expect_refusal = 1;

@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 #include "models.h"
+#include "tick_request.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -63,6 +64,12 @@ struct Stm32Exti {
 	uint32 ftsr;
 	uint32 swier;
 	uint32 pr;
+	uint32 mask_bits;		/* of IMR and EMR */
+	uint32 imr_reset;
+	uint32 asserted;		/* the interrupts whose line is high, a bit each */
+	const AthrillDeviceNode *node;
+	const AthrillDeviceResourceOps *resources;
+	void *context;
 };
 
 static Stm32ExtiFabric *fabric_acquire(const AthrillDeviceNode *node, uint32 exticr_base)
@@ -129,6 +136,7 @@ static sint32 exti_create(const AthrillDeviceCreateArgs *args, void **instance)
 	}
 	exti->target_ops = args->target_ops;
 	exti->target = args->target;
+	exti->node = args->node;
 	exti->exti_base = base;
 	if (base == F7_EXTI_BASE) {
 		exti->exticr_base = F7_EXTICR_BASE;
@@ -139,6 +147,7 @@ static sint32 exti_create(const AthrillDeviceCreateArgs *args, void **instance)
 		exti->ftsr = 0x0cU;
 		exti->swier = 0x10U;
 		exti->pr = 0x14U;
+		exti->mask_bits = LINES_MASK;
 	} else {
 		exti->exticr_base = H7_EXTICR_BASE;
 		exti->gpio_base = H7_GPIO_BASE;
@@ -148,6 +157,8 @@ static sint32 exti_create(const AthrillDeviceCreateArgs *args, void **instance)
 		exti->imr = 0x80U;
 		exti->emr = 0x84U;
 		exti->pr = 0x88U;
+		exti->mask_bits = UINT32_MAX;
+		exti->imr_reset = 0xffc00000U;	/* the direct inputs */
 	}
 	exti->fabric = fabric_acquire(args->node, exti->exticr_base);
 	if (exti->fabric == NULL) {
@@ -165,24 +176,61 @@ static sint32 exti_create(const AthrillDeviceCreateArgs *args, void **instance)
 	return 0;
 }
 
-static uint32 irq_index(uint32 line)
+/* An interrupt is high while an open line of its group is pending. */
+static uint32 raised(const Stm32Exti *exti)
 {
-	if (line <= 4U) {
-		return line;
+	static const uint32 groups[EXTI_IRQS] = {0x1U, 0x2U, 0x4U, 0x8U, 0x10U, 0x3e0U, 0xfc00U};
+	uint32 live = exti->regs[exti->pr / 4U] & exti->regs[exti->imr / 4U];
+	uint32 high = 0U;
+	uint32 i;
+	for (i = 0U; i < EXTI_IRQS; i++) {
+		if ((live & groups[i]) != 0U) {
+			high |= 1U << i;
+		}
 	}
-	return line <= 9U ? 5U : 6U;
+	return high;
+}
+
+/* A target may take only the rise, so one that stays high after its handler rises again. */
+static void update_irqs(Stm32Exti *exti)
+{
+	uint32 high = raised(exti);
+	uint32 i;
+	for (i = 0U; i < EXTI_IRQS; i++) {
+		uint32 bit = 1U << i;
+		if ((high & bit) != 0U) {
+			if ((exti->asserted & bit) == 0U ||
+			    !exti->target_ops->irq_is_active(exti->target, exti->irqs[i])) {
+				(void)exti->target_ops->irq_set(exti->target, exti->irqs[i], TRUE);
+			}
+			exti->asserted |= bit;
+		} else if ((exti->asserted & bit) != 0U) {
+			(void)exti->target_ops->irq_set(exti->target, exti->irqs[i], FALSE);
+			exti->asserted &= ~bit;
+		}
+	}
+	if (exti->asserted != 0U) {
+		athrill_model_request_tick(exti->resources, exti->context);
+	}
 }
 
 static void pend(Stm32Exti *exti, uint32 lines)
 {
-	uint32 line;
 	exti->regs[exti->pr / 4U] |= lines;
-	for (line = 0U; line < GPIO_PINS; line++) {
-		if ((lines & exti->regs[exti->imr / 4U] & (1U << line)) != 0U) {
-			(void)exti->target_ops->irq_set(exti->target,
-				exti->irqs[irq_index(line)], TRUE);
-		}
+	update_irqs(exti);
+}
+
+/* The APB bridge of the F7 repeats a byte or a halfword over the word (RM0410 2.1.2). */
+static uint32 apb_word(std_bool f7, uint32 size, uint64 input, uint32 shift, uint32 *mask)
+{
+	uint32 value = (uint32)input;
+	if (size == 4U || f7) {
+		*mask = 0xffffffffU;
+		return size == 1U ? (value & 0xffU) * 0x01010101U :
+			size == 2U ? (value & 0xffffU) * 0x00010001U : value;
 	}
+	*mask = ((1U << (8U * size)) - 1U) << shift;
+	return (value << shift) & *mask;
 }
 
 static sint32 exti_read(void *instance, uint64 address, uint32 size,
@@ -217,6 +265,7 @@ static sint32 exti_write(void *instance, uint64 address, uint32 size,
 {
 	Stm32Exti *exti = instance;
 	uint32 offset, shift, mask, value;
+	std_bool f7 = exti->exti_base == F7_EXTI_BASE;
 	if ((size != 1U && size != 2U && size != 4U) ||
 	    address > 0xffffffffULL) {
 		return -1;
@@ -225,9 +274,7 @@ static sint32 exti_write(void *instance, uint64 address, uint32 size,
 	    address < (uint64)exti->exticr_base + EXTICR_SIZE) {
 		offset = (uint32)address - exti->exticr_base;
 		shift = 8U * (offset & 3U);
-		mask = ((size == 4U) ? 0xffffffffU :
-			((1U << (8U * size)) - 1U)) << shift;
-		value = ((uint32)input << shift) & mask;
+		value = apb_word(f7, size, input, shift, &mask);
 		offset &= ~3U;
 		offset += 8U;
 		exti->fabric->syscfg[offset / 4U] =
@@ -240,17 +287,31 @@ static sint32 exti_write(void *instance, uint64 address, uint32 size,
 	}
 	offset = (uint32)address - exti->exti_base;
 	shift = 8U * (offset & 3U);
-	mask = ((size == 4U) ? 0xffffffffU :
-		((1U << (8U * size)) - 1U)) << shift;
-	value = ((uint32)input << shift) & mask;
+	value = apb_word(f7, size, input, shift, &mask);
 	offset &= ~3U;
 	if (offset == exti->pr) {
 		exti->regs[offset / 4U] &= ~value;
+		exti->regs[exti->swier / 4U] &= ~value;
+		update_irqs(exti);
 	} else if (offset == exti->swier) {
-		pend(exti, value & LINES_MASK);
+		value &= LINES_MASK & ~exti->regs[offset / 4U];
+		if (f7) {	/* that of the H7 clears itself */
+			exti->regs[offset / 4U] |= value;
+		}
+		pend(exti, value);
+	} else if (offset == exti->imr || offset == exti->emr) {
+		exti->regs[offset / 4U] =
+			((exti->regs[offset / 4U] & ~mask) | value) & exti->mask_bits;
+		update_irqs(exti);
 	} else {
+		uint32 old = exti->regs[offset / 4U];
 		exti->regs[offset / 4U] =
 			((exti->regs[offset / 4U] & ~mask) | value) & LINES_MASK;
+		if (!f7 && (offset == exti->rtsr || offset == exti->ftsr)) {
+			/* another choice of the edge clears the line (RM0433 20.6.21) */
+			exti->regs[exti->pr / 4U] &= ~(old ^ exti->regs[offset / 4U]);
+			update_irqs(exti);
+		}
 	}
 	return 0;
 }
@@ -265,11 +326,12 @@ static void gpio_edge(void *context, std_bool level)
 {
 	Stm32ExtiInput *input = context;
 	Stm32Exti *exti = input->exti;
+	uint32 bit = 1U << input->pin;
 	uint32 selected = (exti->fabric->syscfg[2U + input->pin / 4U] >>
 		(4U * (input->pin % 4U))) & 0xfU;
 	uint32 edges = exti->regs[(level ? exti->rtsr : exti->ftsr) / 4U];
-	if (selected == input->port && (edges & (1U << input->pin)) != 0U) {
-		pend(exti, 1U << input->pin);
+	if (selected == input->port && (edges & bit) != 0U) {
+		pend(exti, bit);
 	}
 }
 
@@ -281,9 +343,11 @@ static sint32 exti_connect(void *instance,
 	};
 	Stm32Exti *exti = instance;
 	uint32 port, pin;
-	if (exti->target_ops->irq_set == NULL) {
+	if (exti->target_ops->irq_set == NULL || exti->target_ops->irq_is_active == NULL) {
 		return -1;
 	}
+	exti->resources = args->resources;
+	exti->context = args->context;
 	for (pin = 0U; pin < EXTI_IRQS; pin++) {
 		if (args->resources->get_interrupt(args->context, names[pin], 0U,
 			&exti->irqs[pin]) != 0) {
@@ -307,6 +371,11 @@ static sint32 exti_connect(void *instance,
 				&exti->inputs[port][pin]) != 0) {
 				return -1;
 			}
+			/* The F7 needs an input pin (RM0410 6.3.8), the H7 any but an analog one (RM0433 11.3.8). */
+			if (exti->exti_base == H7_EXTI_BASE && athrill_device_gpio_follow_output(exti->node,
+				line, gpio_edge, &exti->inputs[port][pin]) != 0) {
+				return -1;
+			}
 		}
 	}
 	return 0;
@@ -316,10 +385,24 @@ static sint32 exti_reset(void *instance)
 {
 	Stm32Exti *exti = instance;
 	memset(exti->regs, 0, sizeof(exti->regs));
+	exti->regs[exti->imr / 4U] = exti->imr_reset;
+	update_irqs(exti);
 	return 0;
 }
 
-static sint32 exti_tick(void *instance, uint64 now,
+static sint32 exti_tick(void *instance, uint64 now, AthrillDeviceTickResult *result)
+{
+	Stm32Exti *exti = instance;
+	(void)now;
+	if (exti->asserted != 0U) {
+		update_irqs(exti);
+	} else {
+		result->contract = ATHRILL_DEVICE_TICK_DEADLINE;
+	}
+	return 0;
+}
+
+static sint32 syscfg_tick(void *instance, uint64 now,
 	AthrillDeviceTickResult *result)
 {
 	(void)instance;
@@ -394,9 +477,7 @@ static sint32 syscfg_write(void *instance, uint64 address, uint32 size,
 	}
 	offset = (uint32)address - syscfg->base;
 	shift = 8U * (offset & 3U);
-	mask = ((size == 4U) ? 0xffffffffU :
-		((1U << (8U * size)) - 1U)) << shift;
-	value = ((uint32)input << shift) & mask;
+	value = apb_word(syscfg->base == F7_SYSCFG_BASE, size, input, shift, &mask);
 	offset &= ~3U;
 	if (offset >= 8U && offset < 8U + EXTICR_SIZE) {
 		value &= 0xffffU;
@@ -439,11 +520,16 @@ static void exti_fields(void *instance, const AthrillStateIo *io)
 {
 	Stm32Exti *exti = instance;
 	for (uint32 i = 0U; i < EXTI_REGS / 4U; i++) {
-		if (i != exti->swier / 4U) {
-			ATHRILL_STATE_U32(io, exti, regs[i], LINES_MASK);
-		}
+		ATHRILL_STATE_U32(io, exti, regs[i],
+			i == exti->imr / 4U || i == exti->emr / 4U ? exti->mask_bits : LINES_MASK);
 	}
 	syscfg_words(exti->fabric, io, 2U, 2U + EXTICR_SIZE / 4U);
+}
+
+static void exti_loaded(void *instance)
+{
+	Stm32Exti *exti = instance;
+	exti->asserted = raised(exti);
 }
 
 static void syscfg_fields(void *instance, const AthrillStateIo *io)
@@ -452,7 +538,7 @@ static void syscfg_fields(void *instance, const AthrillStateIo *io)
 }
 
 static const AthrillDeviceStateOps exti_state = {
-	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "st,stm32-exti", 1, NULL, exti_fields, NULL, NULL
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "st,stm32-exti", 1, NULL, exti_fields, exti_loaded, NULL
 };
 
 static const AthrillDeviceStateOps syscfg_state = {
@@ -470,5 +556,5 @@ const AthrillDeviceModelOps athrill_device_stm32_syscfg_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "stm32-syscfg", "1", syscfg_validate,
 	syscfg_create, syscfg_destroy, &syscfg_mmio, NULL, NULL, NULL, NULL,
-	syscfg_reset, exti_tick, NULL, NULL, &syscfg_state
+	syscfg_reset, syscfg_tick, NULL, NULL, &syscfg_state
 };

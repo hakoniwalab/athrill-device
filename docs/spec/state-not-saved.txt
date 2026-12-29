@@ -19,6 +19,8 @@ athrill_device.c AthrillDeviceRuntime.gpio_line_count set up by GPIO registratio
 athrill_device.c AthrillDeviceRuntime.gpio_watch_count set up by GPIO registration
 athrill_device.c AthrillDeviceRuntime.gpio_subscriber_count set up by GPIO registration
 athrill_device.c AthrillDeviceRuntime.gpio_lines[].handle set up from the provider and pin
+athrill_device.c AthrillDeviceRuntime.gpio_lines[].follower link made by gpio_follow_output
+athrill_device.c AthrillDeviceRuntime.gpio_lines[].follower_instance link made by gpio_follow_output
 athrill_device.c AthrillDeviceRuntime.gpio_watches[].line.value set up by the watch registration
 athrill_device.c AthrillDeviceRuntime.gpio_watches[].owner set up by the watch registration
 athrill_device.c AthrillDeviceRuntime.gpio_watches[].callback link made by watch_gpio
@@ -802,6 +804,8 @@ stm32_dma.c DmaType.endpoint[].controller link to the owning controller
 stm32_dma.c DmaType.endpoint[].stream set up from the stream index
 stm32_dma.c DmaType.servicing clear between service calls
 stm32_dma.c DmaType.bus_error cleared before each move
+stm32_dma.c DmaType.moving clear between moves
+stm32_dma.c DmaType.stopped clear between moves
 # The DMA helpers are opaque to the model checker. AthrillDmaState carries
 # the opening widths, selection, directions, circular mode, increment and packing.
 # AthrillDmaProtocol.channel, ops, context are linked by stream allocation.
@@ -859,6 +863,12 @@ stm32_exti.c Stm32Exti.rtsr set up from reg
 stm32_exti.c Stm32Exti.ftsr set up from reg
 stm32_exti.c Stm32Exti.swier set up from reg
 stm32_exti.c Stm32Exti.pr set up from reg
+stm32_exti.c Stm32Exti.mask_bits set up from reg
+stm32_exti.c Stm32Exti.imr_reset set up from reg
+stm32_exti.c Stm32Exti.asserted derived by loaded from PR and IMR
+stm32_exti.c Stm32Exti.node link made by create or connect
+stm32_exti.c Stm32Exti.resources link made by create or connect
+stm32_exti.c Stm32Exti.context link made by create or connect
 stm32_exti.c Stm32ExtiFabric.owner link between the parts that share the words
 stm32_exti.c Stm32ExtiFabric.references link between the parts that share the words
 stm32_exti.c Stm32ExtiFabric.next link between the parts that share the words
@@ -895,6 +905,7 @@ stm32_uart.c Uart.tx_dma_enabled set up from the host settings
 stm32_uart.c Uart.resources link made by connect
 stm32_uart.c Uart.context link made by connect
 stm32_uart.c Uart.rx_request derived by loaded from the DMA callback, DMAR and RXNE
+stm32_uart.c Uart.tx_request derived by loaded from TE, DMAT and TDR
 stm32_uart.c Uart.advancing clear between calls
 stm32_uart.c Uart.peer_line set up from the node
 stm32_uart.c Uart.peer_baud set up from the node

@@ -504,12 +504,15 @@ static std_bool next_input(Uart *u, uint8 *data)
 	return FALSE;
 }
 
+static std_bool wants_byte(const Uart *u)
+{
+	return u->tx_dma_enabled && enabled(u, CR1_TE) && (reg(u, USART_CR3) & CR3_DMAT) != 0U && !u->tdr_full;
+}
+
 /* The DMA requests follow DMAT/TE/TXE and DMAR/RXNE; the DMA is told each
  * change (it may move a character at once, and so come back here). */
 static void update_requests(Uart *u)
 {
-	std_bool tx = u->tx_dma_enabled && enabled(u, CR1_TE) &&
-		((reg(u, USART_CR3) & CR3_DMAT) != 0U) && !u->tdr_full;
 	std_bool rx = u->rxne && ((reg(u, USART_CR3) & CR3_DMAR) != 0U);
 
 	if (u->resources == NULL || u->resources->dma_request == NULL) {
@@ -519,6 +522,8 @@ static void update_requests(Uart *u)
 		u->rx_request = rx;
 		(void)u->resources->dma_request(u->context, "rx", rx);
 	}
+	/* Not before: the DMA may have written TDR within the request above. */
+	std_bool tx = wants_byte(u);
 	if (tx != u->tx_request) {
 		u->tx_request = tx;
 		(void)u->resources->dma_request(u->context, "tx", tx);
@@ -1252,7 +1257,6 @@ static void uart_fields(void *instance, const AthrillStateIo *io)
 	ATHRILL_STATE_U64(io, u->rx_file ? u : &zero, rx_file_poll);
 	ATHRILL_STATE_U64(io, &latches, position);
 	ATHRILL_STATE_U32(io, u, asserted, UINT32_MAX);
-	ATHRILL_STATE_BOOL(io, u, tx_request);
 	ATHRILL_STATE_BOOL(io, u->on_bus ? u : &zero, bus_warned);
 	ATHRILL_STATE_BOOL(io, u->on_bus ? u : &zero, overrun_warned);
 	if (io->mode == ATHRILL_STATE_LOAD) {
@@ -1270,6 +1274,7 @@ static void uart_loaded(void *instance)
 	u->tdr = u->tdr_full ? (uint8)reg(u, USART_TDR) : 0U;
 	u->input_head = 0U;
 	u->rx_request = u->resources->dma_request && u->rxne && (reg(u, USART_CR3) & CR3_DMAR);
+	u->tx_request = u->resources->dma_request && wants_byte(u);
 	u->bus_receiving = u->on_bus && listening(u);
 	open_output(u);
 }

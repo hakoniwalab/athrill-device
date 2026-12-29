@@ -26,10 +26,10 @@ features:
 behaviour:
   - id: ADV-GPIO-B001
     feature: base
-    rule: A pin in output mode drives output_level; set_reset changes only the pins it names, set winning over reset for the same pin; input_level of an output pin reads the driven level.
+    rule: A pin in output mode drives output_level; set_reset changes only the pins it names, set winning over reset for the same pin; input_level of an output pin reads the driven level. The lines of pins in another mode are left alone, and a pin that leaves output mode, also by a reset, gives its line back to what drives it.
   - id: ADV-GPIO-B002
     feature: base
-    rule: A pin in input mode reads the level given by the connected model (chip interrupt line, cs-gpios consumer) or host input; unconnected inputs read their reset level.
+    rule: A pin in input mode reads the level given by the connected model (chip interrupt line, cs-gpios consumer) or host input; unconnected inputs read their reset level. In analog mode it reads 0.
   - id: ADV-GPIO-B003
     feature: base
     rule: A change of a pin's level is delivered to the models connected to that pin (chip select to the SPI child, ADV-GPIO-002) at the clock of the write.
@@ -38,10 +38,10 @@ behaviour:
     rule: An athrill,gpio-high node drives the 1 to 16 lines in its gpios property high at every reset, whatever the active flags say (ADV-GPIO-003). A missing, incomplete or longer list, or an entry that is not a GPIO line, fails the start-up with the node on stderr.
   - id: ADV-GPIO-B004
     feature: exti
-    rule: An edge on pin n of the port selected by line_source for line n sets pending of line n when the matching trigger is enabled (ADV-GPIO-001); edges on other ports' pin n do not.
+    rule: An edge on pin n of the port selected by line_source for line n sets pending of line n when the matching trigger is enabled (ADV-GPIO-001); edges on other ports' pin n do not. Where the chip senses its outputs (STM32H7), a change of an output is an edge too.
   - id: ADV-GPIO-B005
     feature: exti
-    rule: line_irq is raised while pending and line_irq_enable for any line of its group; pending_ack clears pending.
+    rule: line_irq is high while pending and line_irq_enable for any line of its group, and low otherwise; pending_ack clears pending. An interrupt that is still high after its handler is raised again.
   - id: ADV-GPIO-B006
     feature: exti
     rule: software_trigger sets pending as an edge would.
