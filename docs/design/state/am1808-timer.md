@@ -362,7 +362,7 @@ tick schedules in F30. A restored machine has to go on as the saved one, also wh
 | S12 | F25 after setting both reload words | At 2 the new limit is 2:3 |
 | S13 | F16 at 1 | Only the pulses at 2 follow |
 | S14 | F20 after the three full writes | Read all three words, then make the partial write |
-| S15 | F21 after the first key, then after the key at 6. Also run with both first keys at 4, one after the other | In F the count holds before activation. In service the count runs. With both first keys at 4 the next DA7E clears the count in both paths |
+| S15 | F21 after the first key, then after the key at 6. Also run with both first keys at 4, one after the other | In F the count holds before activation. In service the count runs. With both first keys at 4 the next DA7E clears the count in both paths. If only the first key is given at 4, the code counts from there (N11) and resets at 7 |
 | S16 | F22 before reset, then F23 after clearing the flag | Read 28, then try to arm again before reset |
 | S17 | F30 at 2 before the read, with tick skip | The read catches up two edges |
 | S18 | F06 with each CMP word in turn set to 2, before 2. Repeat with no CMP lines | Read that word. With all eight lines wired its pulse comes at 2 |
@@ -451,14 +451,17 @@ result when a span is split, as in F18 and F31.
 
 ### Checked by running
 
-A program with the lines of F, and the model itself, got the same events: 200 random runs with 12,369 calls, and 53 directed
-ones.
+`tests/state/am1808_timer.c`: F01 to F35 and further moments with their expected values, 51 in all, and 60 random runs. The clock products do
+not wrap (N28).
 
 | Test | Result |
 |---|---|
-| 1. next X, outputs, values read | with the code's way in N1 to N14, 173 of 200 runs are equal. The other 27 are N33 (9), N28 (15) and the late calls of N10 (3). Each of N1 to N14 alone makes runs differ: from 2 of 200 (N1, N14) to all (N8) |
-| 2. saved and put into a new model | equal in all 2,412 restores |
-| 3. one member left out | each of the 22 members of the code's X changes a later value or output |
+| 1. next X, outputs, values read | equal in all, with the code's way in N1 to N14 and N33. Each of the 15 alone makes runs differ |
+| 2. saved and put into a new model | equal in all. S01 to S20 were all met |
+| 3. one member left out | each of the 22 members of the code's X makes runs differ, the words of `reg` one by one |
+| 4. refuses | nothing yet: a wrong REVID, reserved bits, a key without the watchdog and a `last` after now are taken |
+
+An earlier program with 200 other random runs found N33, the wrap of N28 and the late calls of N10.
 
 ### Existing bugs: the code differs from F
 

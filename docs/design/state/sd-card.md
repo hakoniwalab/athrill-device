@@ -187,14 +187,24 @@ change described in 4. Until then the image already has what was written.
 
 ### Checked by running
 
-Tests 2 and 3 with the real card, below the BCM2711's host as described in [its specification](bcm2711-emmc2.md), and alone
-with reads of 2, 32 and 64 bytes. A restored card went on as the other one. Each member left out made a difference:
-`payload` only with the card alone, as this host reads the whole register at once. For `written` the image itself was copied,
-as the mark of section 4 does not exist. F was not run line by line. N1, N2 and N7 below were seen in a run.
+`tests/state/sd_card.c`: F01 to F08 with their expected values, and 12 random runs of 120 events, with two sizes of image and without
+one. The runs are below no host: the test gives commands, reads and writes itself.
+
+| Test | Result |
+|---|---|
+| 1. next X, answers, data | equal in all, with the code's way in N8 |
+| 2. saved and put into a new model | equal in all, the contents of the image too. The image was copied. S01 to S09 were all met |
+| 3. one member left out | each of the 9 members of the code makes runs differ, `high_speed` in the fewest: 3 of 22 |
+| 4. refuses | an image of another size, and `reg_pos + reg_len` over 64. Not yet: C01, `state` over its range, an `rca` that no card has |
+
+Earlier runs had the card below the BCM2711's host as described in [its specification](bcm2711-emmc2.md). N1, N2 and N7 below were
+seen in them.
 
 ### Existing bugs: the code differs from F
 
-None that a source at hand proves.
+| | Code | F and its source | Seen by the program |
+|---|---|---|---|
+| N8 | `read`, `write` and `transfer_done` without a card change `offset` and `state` (`sdcard.c`, `sdcard_card.c:318-350`) | C01: without a card X stays as after power-on | nothing: a host gives data only after a command was answered. It breaks a condition of X only |
 
 ### Open: the source is missing or says nothing
 
@@ -220,4 +230,5 @@ What was considered where F could have been written in another way. A line chang
 | N1* to N5* | F as cards are known to behave, or as the code | as the code, until the specification has been read. Memory is not a source | #274 |
 | N6 | the program sees an error if the host cannot write, or not | not, for now. No source says what the card should answer | #274 |
 | N7 | `offset` in X only during a transfer, or always | always. The code uses the old value, and a restored machine has to go on as the saved one. Without N7 it can become smaller | #274 |
+| N8 | X without a card: always as after power-on, or whatever the calls left | as after power-on | #274 |
 | 4 | ways a, b and c of section 4, and what `base` is: the image that the run writes into, or one that does not change | **a**: one that does not change, if a snapshot is used. Else there is no difference to save. It needs no file system with clones, and a restore copies no image. The code cannot do it yet | #271 |
