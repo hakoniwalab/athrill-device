@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT
- * EV3 kit §§4.4, 12, 14, 15. Message layout and mode names in ev3-board.md.
+ * EV3 kit §§4.4, 12, 14, 15. Message layout and mode names in docs/design/state/ev3-uart-sensor.md.
  */
 #include "ev3_ports.h"
 #include "athrill_clock_rate.h"
