@@ -46,6 +46,9 @@ st,stm32-dma-v1 1 DmaType.isr DmaType.stream DmaType.stream DmaType.requested Dm
 	AthrillDmaState.peripheral_width AthrillDmaState.memory_width AthrillDmaState.selection
 	AthrillDmaState.directions AthrillDmaState.circular AthrillDmaState.memory_increment
 	AthrillDmaState.packed_bytes AthrillDmaState.packed
+st,stm32-gpio 1 Stm32GpioInstance.gpio.regs Stm32GpioInstance.gpio.inputs
+st,stm32-exti 1 Stm32Exti.regs Stm32ExtiFabric.syscfg
+st,stm32-syscfg 1 Stm32ExtiFabric.syscfg
 st,stm32-dmamux 1 Stm32Dmamux.regs Stm32Dmamux.requested
 hakoniwa,sensor-device 1
 	HakoSensorModel.sample.acceleration HakoSensorModel.sample.angular_velocity HakoSensorModel.sample.magnetic_field

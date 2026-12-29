@@ -834,6 +834,37 @@ stm32_dmamux.c Stm32Dmamux.masters[].instance link looked up on demand
 stm32_dmamux.c Stm32Dmamux.masters[].count cached dma-requests from the device tree
 stm32_dmamux.c Stm32Dmamux.master_count cached number of masters found
 stm32_dmamux.c Stm32Dmamux.masters_complete cached coverage of the channels
+stm32_gpio.c Stm32GpioInstance.gpio.target_ops link made by create or connect
+stm32_gpio.c Stm32GpioInstance.gpio.target link made by create or connect
+stm32_gpio.c Stm32GpioInstance.gpio.node link made by create or connect
+stm32_gpio.c Stm32GpioInstance.gpio.lines[].value link made by create or connect
+stm32_gpio.c Stm32GpioInstance.gpio.resources link made by create or connect
+stm32_gpio.c Stm32GpioInstance.gpio.resource_context link made by create or connect
+stm32_gpio.c Stm32GpioInstance.inputs[].gpio link made by create or connect
+stm32_gpio.c Stm32GpioInstance.gpio.base set up from reg
+stm32_gpio.c Stm32GpioInstance.inputs[].pin set up from the pin number
+stm32_exti.c Stm32Exti.target_ops link made by create or connect
+stm32_exti.c Stm32Exti.target link made by create or connect
+stm32_exti.c Stm32Exti.fabric link made by create or connect
+stm32_exti.c Stm32Exti.irqs[].value link made by create or connect
+stm32_exti.c Stm32Exti.inputs[].exti link made by create or connect
+stm32_exti.c Stm32Exti.inputs[].port set up from the port and pin
+stm32_exti.c Stm32Exti.inputs[].pin set up from the port and pin
+stm32_exti.c Stm32Exti.exti_base set up from reg
+stm32_exti.c Stm32Exti.exticr_base set up from reg
+stm32_exti.c Stm32Exti.gpio_base set up from reg
+stm32_exti.c Stm32Exti.imr set up from reg
+stm32_exti.c Stm32Exti.emr set up from reg
+stm32_exti.c Stm32Exti.rtsr set up from reg
+stm32_exti.c Stm32Exti.ftsr set up from reg
+stm32_exti.c Stm32Exti.swier set up from reg
+stm32_exti.c Stm32Exti.pr set up from reg
+stm32_exti.c Stm32ExtiFabric.owner link between the parts that share the words
+stm32_exti.c Stm32ExtiFabric.references link between the parts that share the words
+stm32_exti.c Stm32ExtiFabric.next link between the parts that share the words
+stm32_exti.c Stm32ExtiFabric.exticr_base set up from reg
+stm32_exti.c Stm32Syscfg.base set up from reg
+stm32_exti.c Stm32Syscfg.fabric link made by create
 # The sensor device shares the same base fields in all builds.
 hako_sensor_device_model.c HakoSensorModel.next link in the list of devices
 hako_sensor_device_model.c HakoSensorModel.target_ops link made by create
