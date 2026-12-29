@@ -277,6 +277,9 @@ am1808_mmc.c       Mmc.tx_event.active            derived   clear after a synchr
 am1808_mmc.c       Mmc.tx_event.repeat            derived   clear after a synchronous DMA call
 sdcard.c           SdCardModel.target_ops         link      made at start
 sdcard.c           SdCardModel.target             link      made at start
+sdcard.c           SdCardModel.setting            set up    configuration key at reset
+sdcard.c           SdCardModel.image              set up    configured path at reset
+sdcard.c           SdCardModel.card.changes       saved as count unit data
 sdcard.c           SdCardModel.card.fd            outside   opened at reset from the image setting
 sdcard.c           SdCardModel.card.size          saved by sdcard_state as SdcardType.size
 sdcard.c           SdCardModel.card.state         saved by sdcard_state as SdcardType.state
@@ -288,6 +291,7 @@ sdcard.c           SdCardModel.card.reg           saved by sdcard_state as Sdcar
 sdcard.c           SdCardModel.card.reg_len       saved by sdcard_state as SdcardType.reg_len
 sdcard.c           SdCardModel.card.reg_pos       saved by sdcard_state as SdcardType.reg_pos
 sdcard.c           SdCardModel.card.multi         saved by sdcard_state as SdcardType.multi
+sdcard.c           SdcardType.changes             saved as count unit data
 sdcard.c           SdcardType.fd                  outside   opened at reset from the image setting
 am1808_uart.c Uart.device.node link made at start
 am1808_uart.c Uart.device.target_ops link made at start
@@ -450,17 +454,14 @@ st7586s.c Lcd.columns set up from the device tree and clocks
 st7586s.c Lcd.command_line.value link made at start
 st7586s.c Lcd.context link made at start
 st7586s.c Lcd.height set up from the device tree and clocks
-st7586s.c ScreenInputQueue.buttons outside new viewer session
 st7586s.c ScreenInputQueue.ends outside new viewer session
 st7586s.c ScreenInputQueue.height set up from the scaled view
-st7586s.c ScreenInputQueue.held outside new viewer session
 st7586s.c ScreenInputQueue.instance link made by screen_input_connect
 st7586s.c ScreenInputQueue.mutex outside new viewer session
 st7586s.c ScreenInputQueue.ops link made by screen_input_connect
 st7586s.c ScreenInputQueue.pending derived from count by loaded
+st7586s.c ScreenInputQueue.restored derived set by loaded until the first tick
 st7586s.c ScreenInputQueue.width set up from the scaled view
-st7586s.c ScreenInputQueue.x outside new viewer session
-st7586s.c ScreenInputQueue.y outside new viewer session
 st7586s.c Lcd.node link made at start
 st7586s.c Lcd.offset set up from the device tree and clocks
 st7586s.c Lcd.path outside opened for the new run
@@ -718,3 +719,74 @@ gpio_keys.c GpioKeys.event_count set up from the board and DEVICE_CONFIG_BUTTON_
 pwm_beeper.c Beeper.restore_speaker set up from DEVICE_CONFIG_BUZZER_SPEAKER on restore
 pwm_beeper.c Beeper.restore_record set up from DEVICE_CONFIG_BUZZER_FILE on restore
 pwm_beeper.c Beeper.restore_wav set up from DEVICE_CONFIG_BUZZER_WAV on restore
+# The sensor device shares the same base fields in all builds.
+hako_sensor_device_model.c HakoSensorModel.next link in the list of devices
+hako_sensor_device_model.c HakoSensorModel.target_ops link made by create
+hako_sensor_device_model.c HakoSensorModel.target link made by create
+hako_sensor_device_model.c HakoSensorModel.trace outside opened anew on loaded
+hako_sensor_device_model.c HakoSensorModel.output_failed outside a failed output prevents a save
+hako_sensor_device_model.c HakoSensorModel.bench set up from the bench setting
+hako_sensor_device_model.c HakoSensorModel.rate.hz set up from the target clock
+hako_sensor_device_model.c HakoSensorModel.linked saved as linked (linked)
+hako_sensor_device_model.c HakoSensorModel.link link made by create (linked)
+hako_sensor_device_model.c HakoSensorModel.ahead_room derived from the allocated space (linked)
+hako_sensor_device_model.c HakoSensorModel.publish outside shared memory prevents a save (motor)
+hako_sensor_device_model.c HakoSensorModel.visual.asset_name set up from the output settings (motor)
+hako_sensor_device_model.c HakoSensorModel.visual.robot_name set up from the output settings (motor)
+hako_sensor_device_model.c HakoSensorModel.visual.channel_id set up from the output settings (motor)
+hako_sensor_device_model.c HakoSensorModel.visual.pdu_size set up from the output settings (motor)
+hako_sensor_device_model.c HakoSensorModel.fault_input.asset_name set up from the fault settings (motor)
+hako_sensor_device_model.c HakoSensorModel.fault_input.robot_name set up from the fault settings (motor)
+hako_sensor_device_model.c HakoSensorModel.fault_input.channel_id set up from the fault settings (motor)
+hako_sensor_device_model.c HakoSensorModel.fault_input.pdu_size set up from the fault settings (motor)
+hako_sensor_device_model.c HakoSensorModel.fault_file outside the host supplies the file (motor)
+hako_sensor_device_model.c HakoSensorModel.flight outside opened anew on loaded (motor)
+hako_sensor_device_model.c HakoSensorModel.flight_period_usec set up from the flight trace settings (motor)
+# The in-process link and the service it supplies.
+hako_sensor_device_link_inproc.cpp AircraftWorld.config_manager set up from the aircraft configuration
+hako_sensor_device_link_inproc.cpp AircraftWorld.path set up from the aircraft configuration
+hako_sensor_device_link_inproc.cpp AircraftWorld.aircraft_container link made by createWorld
+hako_sensor_device_link_inproc.cpp AircraftWorld.mavlink_container link made by createWorld
+hako_sensor_device_link_inproc.cpp AircraftWorld.aircraft_service link to the vehicle with its own parts
+hako_sensor_device_link_inproc.cpp AircraftWorld.pdu_syncher link made by createWorld
+hako_sensor_device_link_inproc.cpp AircraftWorld.round derived from one attached aircraft with a complete round
+hako_sensor_device_link_inproc.cpp AircraftWorld.aircraft link to the one aircraft
+hako_sensor_device_link_inproc.cpp AircraftWorld.mutex outside host synchronization
+hako_sensor_device_link_inproc.cpp AircraftWorld.condition outside host synchronization
+hako_sensor_device_link_inproc.cpp AircraftWorld.worker outside started by initialize
+hako_sensor_device_link_inproc.cpp AircraftWorld.pending derived from the complete round
+hako_sensor_device_link_inproc.cpp AircraftWorld.stopping outside set only on destruction
+hako_sensor_device_link_inproc.cpp AircraftWorld.restoring derived from the restore phase
+hako_sensor_device_link_inproc.cpp AircraftWorld.warned unused with a single aircraft
+hako_sensor_device_link_inproc.cpp AircraftWorld.users derived from the attached aircraft
+hako_sensor_device_link_inproc.cpp AircraftWorld.spin_usec set up from the worker settings
+hako_sensor_device_link_inproc.cpp InProcessLink.world link to the world
+hako_sensor_device_link_inproc.cpp InProcessLink.index set up from the aircraft index used as part name
+hako_sensor_device_link_inproc.cpp InProcessLink.stop_requested link to the host
+hako_sensor_device_link_inproc.cpp InProcessLink.stop_context link to the host
+hako_sensor_device_link_inproc.cpp InProcessLink.aircraft_container link made by createWorld
+hako_sensor_device_link_inproc.cpp InProcessLink.mavlink_service link to the service with its own fields
+hako_sensor_device_link_inproc.cpp InProcessLink.aircraft_service link to the vehicle with its own parts
+hako_sensor_device_link_inproc.cpp InProcessLink.pdu_syncher link made by createWorld
+hako_sensor_device_link_inproc.cpp InProcessLink.configured_step_usec set up from the aircraft configuration
+hako_sensor_device_link_inproc.cpp InProcessLink.physics_step_usec saved as physics_step_usec
+hako_sensor_device_link_inproc.cpp InProcessLink.sensor_period_usec saved as sensor_period_usec
+hako_sensor_device_link_inproc.cpp InProcessLink.worker_enabled saved as worker_enabled
+hako_sensor_device_link_inproc.cpp InProcessLink.finished outside an ended aircraft prevents a save
+hako_sensor_device_link_inproc.cpp InProcessLink.failure outside a failed step prevents a save
+hako_sensor_device_link_inproc.cpp InProcessLink.spin_ready derived from worker_sample_ready
+hako_sensor_device_link_inproc.cpp InProcessLink.spin_usec set up from the worker settings
+hako_sensor_device_link_inproc.cpp InProcessLink.extension outside an extension prevents a save (extension)
+hako_sensor_device_link_inproc.cpp InProcessLink.extension_failure outside an extension prevents a save (extension)
+hako_sensor_device_link_inproc.cpp InProcessLink.sensor_host outside sensor instances prevent a save (host)
+hako_sensor_device_link_inproc.cpp InProcessLink.sensor_host_step_count unused with an empty host (host)
+hako_sensor_device_link_inproc.cpp InProcessLink.motion derived from the vehicle on each step (host)
+hako_sensor_device_link_inproc.cpp InProcessLink.vibration unused with an empty host (host)
+hako_sensor_device_link_inproc.cpp InProcessLink.has_motion unused without a truth log (host)
+hako_sensor_device_link_inproc.cpp InProcessLink.truth_requested outside a truth log prevents a save (host)
+hako_sensor_device_link_inproc.cpp InProcessLink.truth_log outside a truth log prevents a save (host)
+hako_sensor_device_link_inproc.cpp InProcessLink.worker_motors saved as worker_motors and its entries
+hako_sensor_device_link_inproc.cpp InProcessLink.read_motors saved as read_motors and its entries
+hako_sensor_device_link_inproc.cpp InProcessMavLinkService.index_ set up from the aircraft index
+hako_sensor_device_link_inproc.cpp InProcessMavLinkService.callback_ link made by the aircraft service
+hako_sensor_device_link_inproc.cpp InProcessMavLinkService.started_ set up by the running service

@@ -6,6 +6,8 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS ON)
 include(CTest)
 include(GNUInstallDirs)
+set(HAKO_ROBOT_RUNTIME_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../hakoniwa-robot-runtime/include"
+  CACHE PATH "Robot Runtime headers")
 
 add_library(athrill_device STATIC
   src/channel.c
@@ -61,6 +63,7 @@ add_library(athrill_device STATIC
   src/models/stm32_dma.c
   src/models/stm32_sdmmc.c
   src/models/stm32h7_sdmmc.c
+  src/models/disk_changes.c
   src/models/sdcard.c
   src/models/sdcard_card.c
   src/models/register_block.c
@@ -792,6 +795,11 @@ if(BUILD_TESTING)
   target_link_libraries(test_virtio_block PRIVATE athrill_device)
   add_test(NAME virtio-block COMMAND test_virtio_block)
 
+  add_executable(test_disk_changes tests/test_disk_changes.c tests/state_check.c)
+  target_compile_definitions(test_disk_changes PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_include_directories(test_disk_changes PRIVATE src/models)
+  target_link_libraries(test_disk_changes PRIVATE athrill_device)
+  add_test(NAME disk-changes COMMAND test_disk_changes)
   add_executable(test_sdcard_large tests/test_sdcard_large.c)
   target_compile_definitions(test_sdcard_large PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
   target_include_directories(test_sdcard_large PRIVATE src/models)
@@ -949,6 +957,28 @@ if(BUILD_TESTING)
       include board/common/src board/common/include tests)
     add_test(NAME hako-sensor-physics COMMAND test_hako_sensor_physics)
     set_tests_properties(hako-sensor-physics PROPERTIES TIMEOUT 30)
+    add_executable(test_hako_sensor_state tests/test_hako_sensor_state.c tests/state_check.c
+      board/common/src/hako_sensor_device_model.c
+      board/common/src/hako_sensor_physics_module.c
+      board/common/src/hako_sensor_physics_state.c
+      board/common/src/hako_sensor_rotor_fault.c
+      board/common/src/hako_sensor_history.c
+      board/common/src/hako_sensor_registers_model.c
+      board/common/src/hako_sensor_instance_model.c
+      board/common/src/hako_sensor_device.c)
+    target_link_libraries(test_hako_sensor_state PRIVATE Threads::Threads)
+    target_compile_definitions(test_hako_sensor_state PRIVATE
+      ATHRILL_DEVICE_STANDALONE_TYPES HAKO_SENSOR_DEVICE_INPROC HAKO_SENSOR_DEVICE_SNAPSHOT
+      HAKO_SENSOR_DEVICE_MOTOR_STATUS)
+    target_include_directories(test_hako_sensor_state PRIVATE include board/common/src board/common/include tests)
+    add_test(NAME hako-sensor-state COMMAND test_hako_sensor_state)
+    set_tests_properties(hako-sensor-state PROPERTIES TIMEOUT 30)
+  endif()
+  if(EXISTS "${HAKO_ROBOT_RUNTIME_INCLUDE_DIR}/hakoniwa/robot_runtime/embedded/state.h")
+    add_executable(test_hako_runtime_state tests/test_hako_runtime_state.c board/common/src/hako_runtime_state.c)
+    target_include_directories(test_hako_runtime_state PRIVATE include board/common/src tests
+      "${HAKO_ROBOT_RUNTIME_INCLUDE_DIR}")
+    add_test(NAME hako-runtime-state COMMAND test_hako_runtime_state)
   endif()
   add_executable(test_hako_sensor_history tests/test_hako_sensor_history.c
     board/common/src/hako_sensor_history.c)

@@ -115,28 +115,23 @@ static const char *image_setting(SdCardModel *m, const char **image)
 static sint32 card_reset(void *instance)
 {
 	SdCardModel *m = instance;
-	const char *image = NULL;
+	const AthrillDeviceTargetOps *ops = m->target_ops;
+	const char *directory = NULL;
 
-	/* On restore the target gives us the private copy. Opening reads only its size. */
-	image_setting(m, &image);
-	sdcard_open(&m->card, image);
+	if (m->card.changes) {
+		sdcard_reset(&m->card);
+		return 0;
+	}
+	if (ops->abi_minor >= 36U && ops->struct_size >= sizeof(*ops) && ops->changes_directory) {
+		directory = ops->changes_directory(m->target);
+	}
+	m->setting = image_setting(m, &m->image);
+	if (directory) {
+		sdcard_open_changes(&m->card, m->image, directory, m->setting);
+	} else {
+		sdcard_open(&m->card, m->image);
+	}
 	return 0;
-}
-
-static void card_ask(void *instance, const AthrillStateIo *io)
-{
-	SdCardModel *m = instance;
-	const char *image = NULL;
-
-	if (!sdcard_present(&m->card)) {
-		return;
-	}
-	const char *key = image_setting(m, &image);
-	if (image == NULL || sdcard_flush(&m->card, image) != 0) {
-		io->refuse(io->context, "cannot flush or verify SD card image");
-		return;
-	}
-	io->disk(io->context, key, image);
 }
 
 static void card_fields(void *instance, const AthrillStateIo *io)
@@ -144,10 +139,11 @@ static void card_fields(void *instance, const AthrillStateIo *io)
 	SdCardModel *m = instance;
 
 	sdcard_state(&m->card, io);
+	disk_changes_state(m->card.changes, io, m->setting, m->image);
 }
 
 static const AthrillDeviceStateOps card_state = {
-	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "zephyr,sdmmc-disk", 1, card_ask, card_fields, NULL, NULL
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "zephyr,sdmmc-disk", 1, NULL, card_fields, NULL, NULL
 };
 
 const AthrillDeviceModelOps athrill_device_sdcard_model = {

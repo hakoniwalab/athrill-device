@@ -54,64 +54,66 @@ static int64_t image_size(int fd)
 #endif
 }
 
-void sdcard_open(SdcardType *card, const char *path)
+void sdcard_reset(SdcardType *card)
 {
-	int64_t size;
+	int fd = card->fd;
+	DiskChanges *changes = card->changes;
+	uint64 size = card->size;
 
+	memset(card, 0, sizeof(*card));
+	card->fd = fd;
+	card->changes = changes;
+	card->size = size;
+	card->state = STATE_IDLE;
+}
+
+static void open_card(SdcardType *card, const char *path, const char *directory, const char *setting)
+{
 	if (card->fd >= 0) {
 		close(card->fd);
 	}
+	disk_changes_close(card->changes);
 	memset(card, 0, sizeof(*card));
 	card->fd = -1;
 	card->state = STATE_IDLE;
 	if (path == NULL) {
 		return;
 	}
-	card->fd = open(path, O_RDWR | O_BINARY);
-	size = (card->fd >= 0) ? image_size(card->fd) : -1;
-	if (size < (int64_t)MIB_HALF) {
-		printf("WARNING: can not use SD card image %s (missing, or under 512 KiB)\n", path);
-		if (card->fd >= 0) {
-			close(card->fd);
+	uint64_t size = 0;
+	if (directory) {
+		card->changes = disk_changes_open(path, directory, setting, &size);
+	} else {
+		card->fd = open(path, O_RDWR | O_BINARY);
+		int64_t length = card->fd >= 0 ? image_size(card->fd) : -1;
+		if (length > 0) {
+			size = (uint64_t)length;
 		}
-		card->fd = -1;
+	}
+	if (!sdcard_present(card) || size < MIB_HALF) {
+		if (directory) {
+			printf("WARNING: cannot open SD card image %s or its changes file\n", path);
+		} else {
+			printf("WARNING: can not use SD card image %s (missing, or under 512 KiB)\n", path);
+		}
+		sdcard_open(card, NULL);
 		return;
 	}
-	card->size = ((uint64)size / MIB_HALF) * MIB_HALF;
+	card->size = (size / MIB_HALF) * MIB_HALF;
+}
+
+void sdcard_open(SdcardType *card, const char *path)
+{
+	open_card(card, path, NULL, NULL);
+}
+
+void sdcard_open_changes(SdcardType *card, const char *image, const char *directory, const char *setting)
+{
+	open_card(card, image, directory, setting);
 }
 
 std_bool sdcard_present(const SdcardType *card)
 {
-	return card->fd >= 0;
-}
-
-int sdcard_flush(const SdcardType *card, const char *path)
-{
-	/* The store opens the path again. It must still name this file. */
-#ifdef _WIN32
-	BY_HANDLE_FILE_INFORMATION image, named;
-	if (_commit(card->fd) != 0 ||
-	    !GetFileInformationByHandle((HANDLE)_get_osfhandle(card->fd), &image)) {
-		return -1;
-	}
-	int fd = open(path, O_RDONLY | O_BINARY);
-	if (fd < 0) {
-		return -1;
-	}
-	int ok = GetFileInformationByHandle((HANDLE)_get_osfhandle(fd), &named);
-	if (close(fd) != 0 || !ok || image.dwVolumeSerialNumber != named.dwVolumeSerialNumber ||
-	    image.nFileIndexHigh != named.nFileIndexHigh || image.nFileIndexLow != named.nFileIndexLow) {
-		return -1;
-	}
-#else
-	struct stat image, named;
-	if (fsync(card->fd) != 0 || fstat(card->fd, &image) != 0 || stat(path, &named) != 0 ||
-	    image.st_dev != named.st_dev || image.st_ino != named.st_ino) {
-		return -1;
-	}
-#endif
-	int64_t size = image_size(card->fd);
-	return size >= 0 && (uint64)size / MIB_HALF * MIB_HALF == card->size ? 0 : -1;
+	return card->fd >= 0 || card->changes != NULL;
 }
 
 /* Sets bits [hi:lo] of a 128-bit register, r[0] = bits 127..96. */
@@ -354,9 +356,11 @@ void sdcard_read(SdcardType *card, uint8 *data, uint32 len)
 		return;
 	}
 	memset(data, 0, len);
-	if ((card->fd >= 0) && (card->offset < card->size)) {
+	if (card->offset < card->size) {
 		n = ((card->size - card->offset) < len) ? (uint32)(card->size - card->offset) : len;
-		if (pread(card->fd, data, n, (int64_t)card->offset) != (ssize_t)n) {
+		if (card->changes) {
+			disk_changes_read(card->changes, card->offset, data, n);
+		} else if (disk_read(card->fd, data, n, (int64_t)card->offset) != (int64_t)n) {
 			printf("WARNING: SD card image read failed at %llu\n", (unsigned long long)card->offset);
 		}
 	}
@@ -367,9 +371,11 @@ void sdcard_write(SdcardType *card, const uint8 *data, uint32 len)
 {
 	uint32 n;
 
-	if ((card->fd >= 0) && (card->offset < card->size)) {
+	if (card->offset < card->size) {
 		n = ((card->size - card->offset) < len) ? (uint32)(card->size - card->offset) : len;
-		if (pwrite(card->fd, data, n, (int64_t)card->offset) != (ssize_t)n) {
+		if (card->changes) {
+			disk_changes_write(card->changes, card->offset, data, n);
+		} else if (disk_write(card->fd, data, n, (int64_t)card->offset) != (int64_t)n) {
 			printf("WARNING: SD card image write failed at %llu\n", (unsigned long long)card->offset);
 		}
 	}

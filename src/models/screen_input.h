@@ -8,6 +8,9 @@
 #include <stdatomic.h>
 
 #define SCREEN_INPUT_EVENTS 64U
+#define SCREEN_INPUT_USAGES 0xE8U
+/* A restore releases all keys and buttons, also behind a full queue. */
+#define SCREEN_INPUT_ROOM (SCREEN_INPUT_EVENTS + SCREEN_INPUT_USAGES + 1U)
 
 typedef struct {
 	uint8 usage;
@@ -28,12 +31,13 @@ typedef struct {
 	atomic_int pending;
 	pthread_mutex_t mutex;
 	uint32 count;
-	ScreenInputEvent events[SCREEN_INPUT_EVENTS];
-	/* Only the server thread tracks the viewer's held keys and buttons. */
-	std_bool held[0xE8];
+	ScreenInputEvent events[SCREEN_INPUT_ROOM];
+	/* What the viewer holds. The server's thread changes it, with the mutex held. */
+	std_bool held[SCREEN_INPUT_USAGES];
 	uint32 buttons;
 	uint16 x;
 	uint16 y;
+	std_bool restored;	/* and what is held was not released yet */
 } ScreenInputQueue;
 
 sint32 screen_input_init(ScreenInputQueue *input);

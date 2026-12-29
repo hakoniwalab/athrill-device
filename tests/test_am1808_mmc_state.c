@@ -5,7 +5,11 @@
 #include "test_check.h"
 
 #include <string.h>
-#ifndef _WIN32
+#include <sys/stat.h>
+#ifdef _WIN32
+#include <direct.h>
+#define rmdir _rmdir
+#else
 #include <unistd.h>
 #endif
 
@@ -33,6 +37,7 @@ typedef struct {
 	SdCardModel *card;
 	const AthrillSdCardOps *ops;
 	const char *key, *path;
+	char directory[32];
 	std_bool loading, restoring;
 	Bus bus;
 } Target;
@@ -64,6 +69,11 @@ static uint64 rate(void *context)
 static std_bool restoring(void *context)
 {
 	return target(context)->restoring;
+}
+
+static const char *changes_directory(void *context)
+{
+	return target(context)->directory;
 }
 
 static sint32 config(void *context, const char *key, const char **value)
@@ -170,7 +180,8 @@ static void start(Target *t, const char *key, const char *path, std_bool restore
 	static const AthrillDeviceTargetOps ops = {
 		.abi_major = ATHRILL_DEVICE_ABI_MAJOR, .abi_minor = ATHRILL_DEVICE_ABI_MINOR,
 		.struct_size = sizeof(ops), .time_now = now, .time_frequency_hz = rate,
-		.irq_set = irq, .host_value = config, .restoring = restoring
+		.irq_set = irq, .host_value = config, .restoring = restoring,
+		.changes_directory = changes_directory
 	};
 	static const AthrillDeviceResourceOps resources = {
 		.get_interrupt = get_irq, .get_fixed_clock = frequency, .request_tick = wake,
@@ -179,6 +190,12 @@ static void start(Target *t, const char *key, const char *path, std_bool restore
 	AthrillDeviceCreateArgs create = { &ops, t, &node };
 	AthrillDeviceConnectArgs connect = { &resources, t };
 	void *instance;
+	strcpy(t->directory, "mmc-changes-XXXXXX");
+#ifdef _WIN32
+	TEST_CHECK(!_mktemp_s(t->directory, sizeof(t->directory)) && !_mkdir(t->directory));
+#else
+	TEST_CHECK(mkdtemp(t->directory));
+#endif
 	t->key = key;
 	t->path = path;
 	t->restoring = restore;
@@ -196,6 +213,12 @@ static void stop(Target *t)
 {
 	host->destroy(t->mmc);
 	disk->destroy(t->card);
+	if (t->key) {
+		char file[128];
+		snprintf(file, sizeof(file), "%s/%s", t->directory, t->key);
+		TEST_CHECK(!remove(file));
+	}
+	TEST_CHECK(!rmdir(t->directory));
 }
 
 static void compare(Target *a, Target *b)
@@ -222,39 +245,6 @@ static void compare(Target *a, Target *b)
 	TEST_CHECK(p->offset == q->offset && p->multi == q->multi);
 	TEST_CHECK(p->reg_pos == q->reg_pos && p->reg_len == q->reg_len);
 	TEST_CHECK(!memcmp(p->reg, q->reg, sizeof(p->reg)));
-}
-
-typedef struct {
-	const Target *t;
-	const char *copy;
-	unsigned calls;
-} Image;
-
-static void copy_disk(void *context, const char *key, const char *path)
-{
-	Image *image = context;
-	TEST_CHECK(image->t->key && !strcmp(key, image->t->key));
-	TEST_CHECK(!strcmp(path, image->t->path));
-	image->calls++;
-	if (!image->copy) {
-		return;
-	}
-	FILE *src = fopen(path, "rb"), *dst = fopen(image->copy, "wb");
-	uint8 data[4096];
-	TEST_CHECK(src && dst);
-	for (unsigned i = 0; i < SIZE; i += sizeof(data)) {
-		TEST_CHECK(fread(data, 1, sizeof(data), src) == sizeof(data));
-		TEST_CHECK(fwrite(data, 1, sizeof(data), dst) == sizeof(data));
-	}
-	TEST_CHECK(!fclose(src) && !fclose(dst));
-}
-
-static void ask(Target *t, const char *copy)
-{
-	Image image = {t, copy, 0};
-	AthrillStateIo io = { .mode = ATHRILL_STATE_ASK, .context = &image, .disk = copy_disk };
-	disk->state->ask(t->card, &io);
-	TEST_CHECK(image.calls == (t->path != NULL));
 }
 
 static void refuse(void *context, const char *reason)
@@ -306,20 +296,15 @@ static void invalid_states(void)
 	stop(&t);
 }
 
-static void restore(Target *a, Target *b, const char *copy)
+static void restore(Target *a, Target *b)
 {
-	ask(a, copy);
-	start(b, a->key, copy, TRUE);
+	start(b, a->key, a->path, TRUE);
 	b->bus = a->bus;
 	a->loading = b->loading = TRUE;
-	/* The store has already asked for the image and made its private copy. */
-	AthrillDeviceStateOps state = *disk->state;
-	state.ask = NULL;
-	state_check(&state, a->card, b->card);
+	state_check(disk->state, a->card, b->card);
 	state_check(host->state, a->mmc, b->mmc);
 	a->loading = b->loading = b->restoring = FALSE;
 	compare(a, b);
-	ask(b, NULL);
 }
 
 typedef struct {
@@ -417,68 +402,110 @@ static uint64 step(Target *t, const Step *s)
 	return tick(t);
 }
 
-static void check_image(const char *path, const char *copy, std_bool written)
+static void check_image(Target *a, Target *b, std_bool written)
 {
-	FILE *a = fopen(path, "rb"), *b = fopen(copy, "rb");
 	uint8 x[4096], y[4096];
-	TEST_CHECK(a && b);
 	for (unsigned i = 0; i < SIZE; i += sizeof(x)) {
-		TEST_CHECK(fread(x, 1, sizeof(x), a) == sizeof(x));
-		TEST_CHECK(fread(y, 1, sizeof(y), b) == sizeof(y));
+		a->card->card.offset = b->card->card.offset = i;
+		sdcard_read(&a->card->card, x, sizeof(x));
+		sdcard_read(&b->card->card, y, sizeof(y));
 		TEST_CHECK(!memcmp(x, y, sizeof(x)));
 		if (!i && written) {
 			TEST_CHECK(x[512] == 1 && x[512 + 60] == 16 && x[1020] == 8);
 			TEST_CHECK(!memcmp(x + 1024, (uint8[]){0x78, 0x56, 0x34, 0x12}, 4));
 		}
 	}
-	TEST_CHECK(!fclose(a) && !fclose(b));
 }
 
 static void run(const Step *steps, unsigned count, const char *key)
 {
 	for (unsigned cut = 0; cut <= count; cut++) {
 		Target a = {0}, b = {0};
-		char path[] = "mmc-image-XXXXXX", copy[] = "mmc-copy-XXXXXX";
+		char path[] = "mmc-image-XXXXXX";
+		struct stat before, after;
 		if (key) {
 			int fd = mkstemp(path);
 			TEST_CHECK(fd >= 0 && !close(fd));
 			FILE *file = fopen(path, "wb");
 			TEST_CHECK(file && !fseek(file, SIZE - 1, SEEK_SET));
 			TEST_CHECK(fputc(0, file) == 0 && !fclose(file));
-			fd = mkstemp(copy);
-			TEST_CHECK(fd >= 0 && !close(fd));
+			TEST_CHECK(!stat(path, &before));
 		}
 		start(&a, key, key ? path : NULL, FALSE);
-		if (key && !cut) {
-			/* The configured path now names a different file. */
-			std_bool refused = FALSE;
-			AthrillStateIo io = { .mode = ATHRILL_STATE_ASK, .context = &refused, .refuse = refuse };
-			a.path = copy;
-			disk->state->ask(a.card, &io);
-			TEST_CHECK(refused);
-			a.path = path;
-		}
 		for (unsigned i = 0; i < cut; i++) {
 			step(&a, &steps[i]);
 		}
-		restore(&a, &b, key ? copy : NULL);
+		restore(&a, &b);
 		for (unsigned i = cut; i < count; i++) {
 			uint64 interval = step(&a, &steps[i]);
 			TEST_CHECK(step(&b, &steps[i]) == interval);
 			compare(&a, &b);
 		}
+		if (key) {
+			check_image(&a, &b, steps == blocks);
+			TEST_CHECK(!stat(path, &after) && before.st_mtime == after.st_mtime);
+			FILE *file = fopen(path, "rb");
+			TEST_CHECK(file);
+			uint8 data[4096], zeros[4096] = {0};
+			for (unsigned i = 0; i < SIZE; i += sizeof(data)) {
+				TEST_CHECK(fread(data, 1, sizeof(data), file) == sizeof(data));
+				TEST_CHECK(!memcmp(data, zeros, sizeof(data)));
+			}
+			TEST_CHECK(!fclose(file));
+		}
 		stop(&a);
 		stop(&b);
 		if (key) {
-			check_image(path, copy, steps == blocks);
-			TEST_CHECK(!remove(path) && !remove(copy));
+			TEST_CHECK(!remove(path));
 		}
 	}
+}
+
+static void changes(void)
+{
+	char path[] = "mmc-image-XXXXXX";
+	int fd = mkstemp(path);
+	TEST_CHECK(fd >= 0);
+#ifdef _WIN32
+	TEST_CHECK(!_chsize_s(fd, SIZE));
+#else
+	TEST_CHECK(!ftruncate(fd, SIZE));
+#endif
+	TEST_CHECK(!close(fd));
+	Target a = {0}, b = {0}, c = {0};
+	start(&a, modern, path, FALSE);
+	SdcardType *card = &a.card->card;
+	SdcardResponse response;
+	uint8 data[512];
+	memset(data, 0xa5, sizeof(data));
+	sdcard_command(card, 24, 7, &response);
+	sdcard_write(card, data, 256);
+	restore(&a, &b);
+	card = &b.card->card;
+	sdcard_write(card, data + 256, 256);
+	sdcard_command(card, 24, SIZE / 512 - 1, &response);
+	sdcard_write(card, data, sizeof(data));
+	TEST_CHECK(!disk->reset(b.card) && card->state == 0 && card->offset == 0);
+	restore(&b, &c);
+	check_image(&b, &c, FALSE);
+	card = &c.card->card;
+	sdcard_command(card, 17, 7, &response);
+	uint8 readback[1024];
+	sdcard_read(card, readback, sizeof(readback));
+	TEST_CHECK(!memcmp(readback, data, 512) && !memcmp(readback + 512, (uint8[512]){0}, 512));
+	sdcard_command(card, 17, SIZE / 512 - 1, &response);
+	sdcard_read(card, readback, 512);
+	TEST_CHECK(!memcmp(readback, data, 512));
+	stop(&a);
+	stop(&b);
+	stop(&c);
+	TEST_CHECK(!remove(path));
 }
 
 int main(void)
 {
 	invalid_states();
+	changes();
 	run(absent, sizeof(absent) / sizeof(absent[0]), NULL);
 	run(commands, sizeof(commands) / sizeof(commands[0]), legacy);
 	run(blocks, sizeof(blocks) / sizeof(blocks[0]), modern);

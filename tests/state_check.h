@@ -9,6 +9,7 @@ typedef struct {
 	size_t size;
 	size_t position;
 	AthrillStateMode mode;
+	int expect_refusal, refused;
 } StateBuffer;
 
 /* Start with a zeroed buffer. Free its data when done. */

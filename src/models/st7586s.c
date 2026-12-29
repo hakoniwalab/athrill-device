@@ -125,8 +125,8 @@ static sint32 tick(void *instance, uint64 now, AthrillDeviceTickResult *result)
 		write_frame(lcd, now);
 	}
 	/* Viewer requests never set a deadline or change the PGM write schedule. */
+	screen_input_tick(&lcd->input);	/* without a screen: what a restore left */
 	if (lcd->screen) {
-		screen_input_tick(&lcd->input);
 		screen_vnc_tick(lcd->screen, &lcd->view, NULL, NULL);
 	}
 	result->contract = lcd->screen ? ATHRILL_DEVICE_TICK_EVERY : ATHRILL_DEVICE_TICK_DEADLINE;

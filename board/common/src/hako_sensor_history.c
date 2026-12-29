@@ -3,6 +3,29 @@
 
 #include <stddef.h>
 
+void hako_sensor_sample_fields(const AthrillStateIo *io, AthrillDeviceSensorSample *sample)
+{
+	for (uint32 i = 0U; i < 3U; ++i) {
+		ATHRILL_STATE_F32(io, sample, acceleration[i]);
+		ATHRILL_STATE_F32(io, sample, angular_velocity[i]);
+		ATHRILL_STATE_F32(io, sample, magnetic_field[i]);
+	}
+	ATHRILL_STATE_F32(io, sample, pressure_hpa);
+	ATHRILL_STATE_F32(io, sample, temperature_c);
+}
+
+void hako_sensor_history_fields(const AthrillStateIo *io, HakoSensorHistory *history)
+{
+	uint64 count = ATHRILL_STATE_U64(io, history, count);
+	ATHRILL_STATE_U64(io, history, period);
+	ATHRILL_STATE_BOOL(io, history, periodic);
+	uint64 available = count < HAKO_SENSOR_HISTORY_SIZE ? count : HAKO_SENSOR_HISTORY_SIZE;
+	for (uint64 i = count - available; i < count; ++i) {
+		ATHRILL_STATE_U64(io, history, entries[i % HAKO_SENSOR_HISTORY_SIZE].time);
+		hako_sensor_sample_fields(io, &history->entries[i % HAKO_SENSOR_HISTORY_SIZE].sample);
+	}
+}
+
 /* [ADV-FIFO-005] [ADV-FIFO-006] one fixed-size copy per physics latch. */
 void hako_sensor_history_latch(HakoSensorHistory *history, uint64 time,
 	const AthrillDeviceSensorSample *sample)
