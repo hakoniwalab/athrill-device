@@ -26,12 +26,14 @@ typedef struct {
 	uint8 out[3];
 	uint32 out_len;
 	uint32 out_pos;
-	uint32 adc;
 	uint32 d1;
 	uint32 d2;
 	std_bool has_d2;
 	std_bool noise;
 	uint64 noise_state;
+	std_bool converting;
+	uint64 ready_at;
+	uint32 result;	/* shown from ready_at on */
 } Ms5611;
 
 static const uint16 calibration[6] = {
@@ -43,6 +45,10 @@ static const float32 pressure_noise_mbar[5] = {
 static const float32 temperature_noise_c[5] = {
 	0.012F, 0.008F, 0.005F, 0.003F, 0.002F
 };
+
+/* [ADV-CHIP-MS5611-002] The longest conversion for each oversampling, 256 to 4096: a driver has to wait for it.
+ * The numbers, and the 0 of an early and of a second read, are not compared with the text of the manual. */
+static const uint32 conversion_us[5] = { 600U, 1170U, 2280U, 4540U, 9040U };
 
 /* [ADV-CHIP-MS5611-001] generate PROM coefficients with a valid CRC-4 */
 static uint16 prom_crc4(const uint16 *prom)
@@ -74,7 +80,7 @@ static sint32 reset(void *instance)
 	chip->command = 0xffU;
 	chip->out_len = 0U;
 	chip->out_pos = 0U;
-	chip->adc = 0U;
+	chip->converting = FALSE;
 	chip->noise = TRUE;
 	chip->has_d2 = FALSE;
 	chip->noise_state = 0x9e3779b97f4a7c15ULL;
@@ -163,7 +169,7 @@ static void command(Ms5611 *chip, uint8 value)
 	};
 	chip->command = value;
 	if (value == CMD_RESET) {
-		chip->adc = 0U;
+		chip->converting = FALSE;
 	} else if ((value & 0xf0U) == CMD_CONVERT_D1 ||
 	           (value & 0xf0U) == CMD_CONVERT_D2) {
 		uint32 osr = ((uint32)value >> 1) & 7U;
@@ -187,11 +193,20 @@ static void command(Ms5611 *chip, uint8 value)
 				&chip->d1, &chip->d2);
 			chip->has_d2 = chip->has_d2 || !d1;
 		}
-		chip->adc = d1 ? chip->d1 : chip->d2;
+		chip->result = d1 ? chip->d1 : chip->d2;
+		chip->ready_at = chip->target_ops->time_now(chip->target) +
+			chip->target_ops->time_frequency_hz(chip->target) *
+			conversion_us[osr < 5U ? osr : 4U] / 1000000U;
+		chip->converting = TRUE;
 	} else if (value == CMD_ADC_READ) {
-		chip->out[0] = (uint8)(chip->adc >> 16);
-		chip->out[1] = (uint8)(chip->adc >> 8);
-		chip->out[2] = (uint8)chip->adc;
+		uint32 adc = 0U;
+		if (chip->converting && chip->target_ops->time_now(chip->target) >= chip->ready_at) {
+			adc = chip->result;
+			chip->converting = FALSE;	/* a second read gives 0 */
+		}
+		chip->out[0] = (uint8)(adc >> 16);
+		chip->out[1] = (uint8)(adc >> 8);
+		chip->out[2] = (uint8)adc;
 		chip->out_len = 3U;
 	} else if ((value & 0xf0U) == CMD_PROM_READ) {
 		uint16 word = chip->prom[(value >> 1) & 7U];
@@ -287,7 +302,12 @@ static sint32 i2c_transfer(void *instance,
 
 static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 {
-	Ms5611 *chip = calloc(1U, sizeof(*chip));
+	Ms5611 *chip;
+	if (args->target_ops == NULL || args->target_ops->time_now == NULL ||
+	    args->target_ops->time_frequency_hz == NULL) {
+		return -1;
+	}
+	chip = calloc(1U, sizeof(*chip));
 	if (chip == NULL) {
 		return -1;
 	}

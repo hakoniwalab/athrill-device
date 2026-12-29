@@ -58,6 +58,21 @@
   - id: ADV-CHIP-IST8310-001.T1
     stimulus: Read register 0x00 at the node's I2C address.
     expect: 0x10.
+- id: ADV-CHIP-IST8310-002
+  statement: A command of CNTL1 (0x0A) for a single measurement takes the field at once and shows it 5 ms later, 6 ms later with AVGCNTL (0x41) 0x24. Until then STAT1 DRDY stays as it is, CNTL1 reads the command and the data registers keep the measurement before. Then DRDY is 1 and CNTL1 reads 0x00. A read of a data register (0x03..0x08) or of STAT2 (0x09) clears DRDY. A second command takes the place of a measurement under way, and a soft reset ends it.
+  source:
+    devicetree: isentek,ist8310
+    manual: IST8310 datasheet version 1.5 section 3.1.2 (shortest interval between measurements, DRDY, CNTL1)
+  scope: The manual's shortest interval is taken as the longest time of a measurement. The manual has no time for the measurement itself or for other averages, which take 5 ms here, and does not say when the field is taken or what a second command does.
+  verification: unit
+  applies_to: chip:isentek,ist8310
+  tests:
+  - id: ADV-CHIP-IST8310-002.T1
+    stimulus: At 1 MHz, command a measurement with AVGCNTL 0x00 and 0x24, change the field, and read one clock before and at the end of the time, and 100 ms later.
+    expect: The measurement before with DRDY 0 and CNTL1 0x01, then the field of the command with DRDY 1 and CNTL1 0x00. No further measurement.
+  - id: ADV-CHIP-IST8310-002.T2
+    stimulus: Read each of 0x03..0x09 after a measurement of its own. Then command again after 4 ms, and in another run make a soft reset during a measurement.
+    expect: Each read clears DRDY. The second command gives its own field, 5 ms after it. The reset leaves DRDY 0 and data 0.
 - id: ADV-CHIP-MS5611-001
   statement: After reset the PROM reads back coefficients whose CRC-4 is valid.
   source:
@@ -70,6 +85,30 @@
   - id: ADV-CHIP-MS5611-001.T1
     stimulus: Send reset, read PROM words 0-7.
     expect: CRC-4 computed per AN520 equals the stored CRC nibble.
+- id: ADV-CHIP-MS5611-002
+  statement: A D1 or D2 conversion takes the value at the command and is over after 0.60, 1.17, 2.28, 4.54 or 9.04 ms for an oversampling of 256, 512, 1024, 2048 or 4096. ADC read gives 0 before that, without a conversion, and when the result has been read once. A second command takes the place of a conversion under way, and a reset ends it.
+  source:
+    devicetree: meas,ms5611
+    manual: MS5611-01BA03 datasheet edition 2017/06 (ADC conversion times, longest values)
+  scope: The longest values, because a driver has to wait for them. The numbers, and the 0 of an early and of a second read, are not compared with the text of the manual.
+  verification: unit
+  applies_to: chip:meas,ms5611
+  tests:
+  - id: ADV-CHIP-MS5611-002.T1
+    stimulus: At 1 MHz, convert D1 and D2 with each oversampling. Read at once, one clock before the end, at the end and again. Then command again during a conversion, and reset during one.
+    expect: 0, 0, the result, 0. The second conversion has its own time. After the reset 0.
+- id: ADV-CHIP-MS5611-003
+  statement: The compensation of the manual, with the second order below 20 degrees Celsius and the further one below -15, turns D1, D2 and the PROM words back into the pressure and the temperature of the source.
+  source:
+    devicetree: meas,ms5611
+    manual: MS5611-01BA03 datasheet (pressure and temperature calculation, second order temperature compensation)
+  scope: Conversions without the model's own noise. The formulas are not compared with the text of the manual.
+  verification: unit
+  applies_to: chip:meas,ms5611
+  tests:
+  - id: ADV-CHIP-MS5611-003.T1
+    stimulus: Convert 45, 20, 19.9, 0, -14, -16, -20 and -40 degrees with 300 to 1013.25 hPa, and work out both values from the words as a driver does.
+    expect: Each within 0.015 degrees and 0.015 hPa of the source.
 - id: ADV-CHIP-BMI055A-002
   statement: The accelerometer produces samples at the output data rate its registers set; with data_high_bw (ACCD_HBW bit 7)
     at 2 kHz, otherwise at twice the bandwidth of PMU_BW bits 4:0 (0x08..0x0F; codes below as 0x08, above as 0x0F).

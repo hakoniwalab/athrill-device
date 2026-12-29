@@ -19,6 +19,9 @@
 #define WAI_VALUE      0x10U
 #define STAT1_DRDY     (1U << 0)
 #define CNTL1_SINGLE   0x01U
+#define REG_STAT2      0x09U
+#define REG_AVGCNTL    0x41U
+#define AVG_16         0x24U
 #define CNTL2_SRST     (1U << 0)
 #define CNTL3_16BIT_X  (1U << 4)
 #define CNTL3_16BIT_MASK (7U << 4)
@@ -34,6 +37,9 @@ typedef struct {
 	uint8 pointer;
 	std_bool address_next;
 	AthrillMountRotation mount_rotation;
+	std_bool measuring;
+	uint64 ready_at;
+	int16_t measured[3];	/* taken at the command, shown at ready_at */
 } Ist8310;
 
 static int16_t saturate(float32 value)
@@ -51,6 +57,7 @@ static void reset_registers(Ist8310 *chip)
 {
 	memset(chip->registers, 0, sizeof(chip->registers));
 	chip->registers[REG_WAI] = WAI_VALUE;
+	chip->measuring = FALSE;
 }
 
 static sint32 reset(void *instance)
@@ -80,18 +87,37 @@ static void measure(Ist8310 *chip)
 		float32 scale =
 			(chip->registers[REG_CNTL3] & (CNTL3_16BIT_X << i)) != 0U ?
 			LSB_PER_GAUSS_16BIT : LSB_PER_GAUSS_DEFAULT;
-		int16_t value = saturate(raw[i] * scale);
-		chip->registers[REG_DATAXL + 2U * i] = (uint8)value;
-		chip->registers[REG_DATAXL + 2U * i + 1U] =
-			(uint8)((uint16)value >> 8);
+		chip->measured[i] = saturate(raw[i] * scale);
 	}
-	chip->registers[REG_STAT1] |= STAT1_DRDY;
+	/* [ADV-CHIP-IST8310-002] The manual (1.5, 3.1.2) gives the shortest interval between two measurements,
+	 * 5 ms, and 6 ms with 16 averages. That is the longest a measurement can take. It gives neither the
+	 * time of the measurement itself nor the interval for other averages, which take 5 ms here. */
+	chip->ready_at = chip->target_ops->time_now(chip->target) +
+		chip->target_ops->time_frequency_hz(chip->target) *
+		(chip->registers[REG_AVGCNTL] == AVG_16 ? 6U : 5U) / 1000U;
+	chip->measuring = TRUE;
+}
+
+/* Without a tick: what a finished measurement gives is put in place before the next access. */
+static void finish(Ist8310 *chip)
+{
+	uint32 i;
+	if (!chip->measuring || chip->target_ops->time_now(chip->target) < chip->ready_at) {
+		return;
+	}
+	for (i = 0U; i < 3U; i++) {
+		chip->registers[REG_DATAXL + 2U * i] = (uint8)chip->measured[i];
+		chip->registers[REG_DATAXL + 2U * i + 1U] = (uint8)((uint16)chip->measured[i] >> 8);
+	}
+	chip->registers[REG_STAT1] = STAT1_DRDY;
 	chip->registers[REG_CNTL1] = 0U;
+	chip->measuring = FALSE;
 }
 
 static void write_register(Ist8310 *chip, uint8 value)
 {
 	uint8 address = chip->pointer++;
+	finish(chip);
 	switch (address) {
 	case REG_CNTL1:
 		chip->registers[address] = value;
@@ -122,8 +148,10 @@ static void write_register(Ist8310 *chip, uint8 value)
 static uint8 read_register(Ist8310 *chip)
 {
 	uint8 address = chip->pointer++;
-	uint8 value = chip->registers[address];
-	if (address >= REG_DATAXL && address <= REG_DATAXL + 5U) {
+	uint8 value;
+	finish(chip);
+	value = chip->registers[address];
+	if (address >= REG_DATAXL && address <= REG_STAT2) {	/* manual 3.1.2 */
 		chip->registers[REG_STAT1] &= (uint8)~STAT1_DRDY;
 	}
 	return value;
@@ -191,7 +219,12 @@ static sint32 transfer(void *instance, AthrillDeviceI2cMessage *messages,
 
 static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 {
-	Ist8310 *chip = calloc(1U, sizeof(*chip));
+	Ist8310 *chip;
+	if (args->target_ops == NULL || args->target_ops->time_now == NULL ||
+	    args->target_ops->time_frequency_hz == NULL) {
+		return -1;
+	}
+	chip = calloc(1U, sizeof(*chip));
 	if (chip == NULL) {
 		return -1;
 	}
