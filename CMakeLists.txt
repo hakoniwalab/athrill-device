@@ -639,6 +639,11 @@ if(BUILD_TESTING)
     target_link_libraries(test_${model}_state PRIVATE athrill_device)
     add_test(NAME ${model}-state COMMAND test_${model}_state)
   endforeach()
+  add_executable(test_am1808_pruss_state tests/test_am1808_pruss_state.c tests/state_check.c)
+  target_compile_definitions(test_am1808_pruss_state PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_include_directories(test_am1808_pruss_state PRIVATE src/models)
+  target_link_libraries(test_am1808_pruss_state PRIVATE athrill_device)
+  add_test(NAME am1808-pruss-state COMMAND test_am1808_pruss_state)
 
   add_executable(test_pwm_beeper tests/test_pwm_beeper.c)
   target_compile_definitions(test_pwm_beeper PRIVATE

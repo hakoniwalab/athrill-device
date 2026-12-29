@@ -374,3 +374,30 @@ am1808_mcasp.c Mcasp.peers[].head derived from the order of the live items
 am1808_mcasp.c Mcasp.peers[].rx set up by peer attachment
 am1808_mcasp.c Mcasp.peers[].tx set up by peer attachment
 am1808_mcasp.c Mcasp.count set up by peer attachment
+am1808_pruss.c Pruss.device.base set up from reg
+am1808_pruss.c Pruss.device.node link made by create
+am1808_pruss.c Pruss.device.target link made by create
+am1808_pruss.c Pruss.device.target_ops link made by create
+am1808_pruss.c Pruss.device.context link made by connect
+am1808_pruss.c Pruss.device.resources link made by connect
+am1808_pruss.c Pruss.lines[].value link made by connect
+am1808_pruss.c Pruss.mcasp link made by am1808_link_serial
+am1808_pruss.c Pruss.running null outside pruss_sync
+am1808_pruss.c Pruss.syncing false outside pruss_sync
+am1808_pruss.c Pruss.cores[].id set up by create
+am1808_pruss.c Pruss.cores[].context link to parent made by create
+am1808_pruss.c Pruss.cores[].ram link to local bank made by create
+am1808_pruss.c Pruss.cores[].event callback set by create
+am1808_pruss.c Pruss.cores[].transfer callback set by create
+am1808_pruss.c Pruss.cores[].shared_access cleared on entry to pru_run
+am1808_pruss.c Pruss.cores[].decoded[].op derived by loaded from code
+am1808_pruss.c Pruss.cores[].decoded[].destination derived by loaded from code
+am1808_pruss.c Pruss.cores[].decoded[].source derived by loaded from code
+am1808_pruss.c Pruss.cores[].decoded[].operand derived by loaded from code
+am1808_pruss.c Pruss.cores[].decoded[].length derived by loaded from code
+am1808_pruss.c Pruss.cores[].decoded[].conditions derived by loaded from code
+am1808_pruss.c Pruss.cores[].decoded[].immediate derived by loaded from code
+am1808_pruss.c Pruss.cores[].decoded[].offset derived by loaded from code
+am1808_pruss.c Pruss.cores[].decoded[].literal derived by loaded from code
+am1808_pruss.c Pruss.cores[].decoded[].load derived by loaded from code
+am1808_pruss.c Pruss.cores[].decoded[].constant derived by loaded from code
