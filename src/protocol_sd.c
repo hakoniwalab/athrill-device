@@ -101,3 +101,18 @@ AthrillSdDataDirection athrill_sd_pending(const AthrillSdProtocol *protocol)
 {
 	return protocol == NULL ? ATHRILL_SD_DATA_NONE : protocol->pending;
 }
+
+/* SDMMC moves the data and calls transfer_done within one call. Between calls
+ * only permission for the host's pending direction can still matter. */
+void athrill_sd_protocol_state(AthrillSdProtocol *protocol, const AthrillStateIo *io,
+	AthrillSdDataDirection pending)
+{
+	std_bool permit = protocol && pending != ATHRILL_SD_DATA_NONE &&
+		protocol->pending == pending && !protocol->data_moved;
+
+	permit = athrill_state_bool(io->value(io->context, "permit", ATHRILL_STATE_TYPE_BOOL, &permit, 1U));
+	if (io->mode == ATHRILL_STATE_LOAD && protocol) {
+		protocol->pending = permit ? pending : ATHRILL_SD_DATA_NONE;
+		protocol->data_moved = FALSE;
+	}
+}

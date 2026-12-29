@@ -50,6 +50,10 @@ st,stm32-gpio 1 Stm32GpioInstance.gpio.regs Stm32GpioInstance.gpio.inputs
 st,stm32-exti 1 Stm32Exti.regs Stm32ExtiFabric.syscfg
 st,stm32-syscfg 1 Stm32ExtiFabric.syscfg
 st,stm32-dmamux 1 Stm32Dmamux.regs Stm32Dmamux.requested
+# H7 adds seen and permit after started. F7 adds permit and present after tx_request,
+# then for a present FIFO the write size if pending a write, the unread length and bytes.
+st,stm32-sdmmc 1 H7Sdmmc.regs Sdmmc.f7.regs H7Sdmmc.sta H7Sdmmc.pending H7Sdmmc.done_at H7Sdmmc.started
+	Sdmmc.f7.sta Sdmmc.f7.pending Sdmmc.f7.done_at Sdmmc.f7.tx_request Sdmmc.f7.fifo_size
 st,stm32-spi 1 SpiType.regs SpiType.rx_count SpiType.rx SpiType.tx_request
 	SpiBus.chip_count SpiBus.chips[].selected AthrillSpiProtocol.selected AthrillSpiProtocol.frame_items AthrillChannel.open AthrillChannel.config.count_kind AthrillChannel.config.count AthrillChannel.config.circular AthrillChannel.remaining AthrillChannel.completed AthrillChannel.cycles AthrillChannel.completion_time AthrillChannel.half_reported AthrillChannel.fifo[].fill AthrillChannel.fifo[].overflow AthrillChannel.fifo[].underflow AthrillChannel.fifo[].items
 st,stm32h7-spi 1 H7SpiType.regs H7SpiType.count H7SpiType.rx H7SpiType.remaining H7SpiType.eot H7SpiType.txtf H7SpiType.susp H7SpiType.tx_request

@@ -915,6 +915,31 @@ stm32_uart.c Uart.peer_stop_bits set up from the node
 stm32_uart.c Uart.peer_inverted set up from the node
 stm32_uart.c Uart.on_bus set up by connect
 stm32_uart.c Uart.bus_receiving derived by loaded from the bus connection, UE and RE
+stm32_sdmmc.c Sdmmc.base set up from reg
+stm32_sdmmc.c Sdmmc.h7 set up from the node marker
+stm32_sdmmc.c Sdmmc.h7_half allocated at create for H7 only
+stm32_sdmmc.c Sdmmc.d0.value link made by connect
+stm32_sdmmc.c Sdmmc.has_d0 set up by connect from the GPIO property
+stm32_sdmmc.c Sdmmc.f7.host.target_ops link made by create
+stm32_sdmmc.c Sdmmc.f7.host.target link made by create
+stm32_sdmmc.c Sdmmc.f7.host.irq.value link made by connect
+stm32_sdmmc.c Sdmmc.f7.rate.hz set up from the target at reset
+stm32_sdmmc.c Sdmmc.f7.now derived from the next access or tick time after reset
+stm32_sdmmc.c Sdmmc.f7.protocol link made at reset, permission saved by athrill_sd_protocol_state
+stm32_sdmmc.c Sdmmc.f7.fifo allocated on load from presence and size, live bytes saved by fifo_fields
+stm32_sdmmc.c Sdmmc.f7.fifo_len derived from the saved length of the unread run
+stm32_sdmmc.c Sdmmc.f7.fifo_pos derived from the unread run starting at zero
+stm32_sdmmc.c Sdmmc.f7.asserted derived by loaded from STA and MASK
+stm32_sdmmc.c Sdmmc.f7.resources link made by connect
+stm32_sdmmc.c Sdmmc.f7.context link made by connect
+stm32_sdmmc.c Sdmmc.f7.rx_request derived by loaded from the DMA callback, DMAEN and the receive FIFO
+stm32_sdmmc.c H7Sdmmc.host.target_ops link made by create
+stm32_sdmmc.c H7Sdmmc.host.target link made by create
+stm32_sdmmc.c H7Sdmmc.host.irq.value link made by connect
+stm32_sdmmc.c H7Sdmmc.rate.hz set up from the target at reset
+stm32_sdmmc.c H7Sdmmc.now derived from the next access or tick time after reset
+stm32_sdmmc.c H7Sdmmc.protocol link made at reset, permission saved by athrill_sd_protocol_state
+stm32_sdmmc.c H7Sdmmc.asserted bit 12 saved as seen, remaining bits derived by loaded from STA and MASK
 stm32_spi.c AthrillChannel.config.burst set up by chip attachment
 stm32_spi.c AthrillChannel.config.capacity set up by chip attachment
 stm32_spi.c AthrillChannel.config.directions set up by chip attachment

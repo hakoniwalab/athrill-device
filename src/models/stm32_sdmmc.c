@@ -58,7 +58,6 @@
 #define R_MASK		0x3CU
 #define R_FIFOCNT	0x48U
 #define R_FIFO		0x80U
-#define REGS		(0x84U / 4U)
 
 #define CLKCR_BYPASS		(1U << 10)
 #define CLKCR_WIDBUS_SHIFT	11U
@@ -89,7 +88,7 @@
 
 typedef struct {
 	Stm32SdmmcHost host;
-	uint32 regs[REGS];
+	uint32 regs[STM32_SDMMC_REGS];
 	uint32 sta;		/* the static flags (the FIFO flags are worked out) */
 	AthrillClockRate rate;
 	uint64 now;
@@ -355,7 +354,7 @@ static uint32 f7_read(SdmmcType *sd, uint32 offset)
 		update_interrupt(sd);
 		return value;
 	}
-	return (offset < (REGS * 4U)) ? reg(sd, offset) : 0U;
+	return (offset < (STM32_SDMMC_REGS * 4U)) ? reg(sd, offset) : 0U;
 }
 
 static void f7_write(SdmmcType *sd, uint32 offset, uint32 value, uint32 mask)
@@ -399,7 +398,7 @@ static void f7_write(SdmmcType *sd, uint32 offset, uint32 value, uint32 mask)
 	default:
 		break;
 	}
-	if (offset < (REGS * 4U)) {
+	if (offset < (STM32_SDMMC_REGS * 4U)) {
 		set_reg(sd, offset, (reg(sd, offset) & ~mask) | value);
 	}
 	if (offset == R_DLEN) {
@@ -644,9 +643,97 @@ static const AthrillDeviceMmioOps sdmmc_mmio = {
 	sizeof(AthrillDeviceMmioOps), sdmmc_read, sdmmc_write
 };
 
+static void fifo_fields(Sdmmc *m, const AthrillStateIo *io, AthrillSdDataDirection pending)
+{
+	SdmmcType *sd = &m->f7;
+	std_bool present = sd->fifo != NULL;
+	uint32 length = sd->fifo_len - sd->fifo_pos;
+
+	present = athrill_state_bool(io->value(io->context, "present", ATHRILL_STATE_TYPE_BOOL, &present, 1U));
+	if (io->mode == ATHRILL_STATE_LOAD) {
+		drop_fifo(sd);
+	}
+	if (!present) {
+		return;
+	}
+	uint32 size = STM32_SDMMC_DLEN_MASK;
+	if (pending == ATHRILL_SD_DATA_WRITE) {
+		size = ATHRILL_STATE_U32(io, m, f7.fifo_size, STM32_SDMMC_DLEN_MASK);
+	}
+	length = athrill_state_u32(io->value(io->context, "length", ATHRILL_STATE_TYPE_U32, &length, size));
+	if (pending != ATHRILL_SD_DATA_WRITE) {
+		size = length;
+	}
+	if (io->mode == ATHRILL_STATE_LOAD) {
+		sd->fifo = calloc(size + 4U, 1U);
+		if (!sd->fifo) {
+			io->refuse(io->context, "no memory");
+			return;
+		}
+		sd->fifo_len = length;
+	}
+	uint8 *data = io->mode == ATHRILL_STATE_CHECK ? NULL : sd->fifo + sd->fifo_pos;
+	io->bytes(io->context, "fifo", data, length);
+}
+
+static void sdmmc_fields(void *instance, const AthrillStateIo *io)
+{
+	Sdmmc *m = instance;
+	H7Sdmmc *h = m->h7_half;
+
+	for (uint32 offset = 0U; offset < STM32_SDMMC_REGS * 4U; offset += 4U) {
+		if (offset == R_STA || offset == R_ICR) {
+			continue;
+		}
+		uint32 most = offset == R_DLEN ? STM32_SDMMC_DLEN_MASK : UINT32_MAX;
+		if (h) {
+			ATHRILL_STATE_U32(io, h, regs[offset / 4U], most);
+		}
+		else if (offset != R_FIFOCNT && offset != R_FIFO) {
+			ATHRILL_STATE_U32(io, m, f7.regs[offset / 4U], most);
+		}
+	}
+	if (h) {
+		ATHRILL_STATE_U32(io, h, sta, UINT32_MAX);
+		AthrillSdDataDirection pending = ATHRILL_STATE_U32(io, h, pending, UINT32_MAX);
+		ATHRILL_STATE_U64(io, h, done_at);
+		ATHRILL_STATE_BOOL(io, h, started);
+		std_bool seen = (h->asserted & STA_DPSMACT) != 0U;
+		seen = athrill_state_bool(io->value(io->context, "seen", ATHRILL_STATE_TYPE_BOOL, &seen, 1U));
+		if (io->mode == ATHRILL_STATE_LOAD) {
+			h->asserted = seen ? STA_DPSMACT : 0U;
+		}
+		athrill_sd_protocol_state(h->protocol, io, pending);
+	}
+	else {
+		ATHRILL_STATE_U32(io, m, f7.sta, UINT32_MAX);
+		AthrillSdDataDirection pending = ATHRILL_STATE_U32(io, m, f7.pending, UINT32_MAX);
+		ATHRILL_STATE_U64(io, m, f7.done_at);
+		ATHRILL_STATE_BOOL(io, m, f7.tx_request);
+		athrill_sd_protocol_state(m->f7.protocol, io, pending);
+		fifo_fields(m, io, pending);
+	}
+}
+
+static void sdmmc_loaded(void *instance)
+{
+	Sdmmc *m = instance;
+	if (m->h7_half) {
+		stm32h7_sdmmc_loaded(m->h7_half);
+		return;
+	}
+	SdmmcType *sd = &m->f7;
+	sd->asserted = status(sd) & reg(sd, R_MASK);
+	sd->rx_request = sd->resources->dma_request && (reg(sd, R_DCTRL) & DCTRL_DMAEN) && rx_waiting(sd);
+}
+
+static const AthrillDeviceStateOps sdmmc_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "st,stm32-sdmmc", 1, NULL, sdmmc_fields, sdmmc_loaded, NULL
+};
+
 const AthrillDeviceModelOps athrill_device_stm32_sdmmc_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "stm32-sdmmc", "1", sdmmc_validate,
 	sdmmc_create, sdmmc_destroy, &sdmmc_mmio, NULL, NULL, NULL,
-	sdmmc_connect, sdmmc_reset, sdmmc_tick
+	sdmmc_connect, sdmmc_reset, sdmmc_tick, NULL, NULL, &sdmmc_state
 };

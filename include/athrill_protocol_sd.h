@@ -50,6 +50,9 @@ sint32 athrill_sd_write(AthrillSdProtocol *protocol, const uint8 *data,
 sint32 athrill_sd_transfer_done(AthrillSdProtocol *protocol);
 AthrillSdDataDirection athrill_sd_pending(const AthrillSdProtocol *protocol);
 
+void athrill_sd_protocol_state(AthrillSdProtocol *protocol, const AthrillStateIo *io,
+	AthrillSdDataDirection pending);
+
 #ifdef __cplusplus
 }
 #endif
