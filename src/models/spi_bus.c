@@ -157,6 +157,30 @@ void spi_bus_destroy(SpiBus *bus)
 	bus->chip_count = 0U;
 }
 
+void spi_bus_state(SpiBus *bus, const AthrillStateIo *io)
+{
+	uint32 attached = bus->chip_count;
+	uint32 count = ATHRILL_STATE_U32(io, bus, chip_count, SPI_BUS_CHIPS);
+	if (count != attached) {
+		if (io->mode == ATHRILL_STATE_LOAD) {
+			bus->chip_count = attached;
+		}
+		io->refuse(io->context, "SPI chip count differs from the connected bus");
+		return;
+	}
+	for (uint32 i = 0; i < count; i++) {
+		ATHRILL_STATE_BOOL(io, bus, chips[i].selected);
+		athrill_spi_protocol_state(bus->chips[i].protocol, io);
+	}
+}
+
+void spi_bus_loaded(SpiBus *bus)
+{
+	for (uint32 i = 0; i < bus->chip_count; i++) {
+		athrill_spi_protocol_loaded(bus->chips[i].protocol);
+	}
+}
+
 void spi_bus_reset(SpiBus *bus)
 {
 	uint32 i;

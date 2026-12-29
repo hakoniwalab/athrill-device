@@ -871,6 +871,11 @@ static sint32 open_file(Pl011 *u)
 		fprintf(stderr, "PL011: DEVICE_CONFIG_PL011_RX_PROMPT needs 1 to %u characters, with %%XX for others\n", PROMPT_MAX);
 		return -1;
 	}
+	const AthrillDeviceTargetOps *ops = u->target_ops;
+	if (ops->abi_minor >= 36U && ops->struct_size >= sizeof(*ops) &&
+	    ops->restoring != NULL && ops->restoring(u->target)) {
+		return 0;
+	}
 	u->file = fopen(path, "rb");
 	if (u->file == NULL) {
 		fprintf(stderr, "PL011: cannot open DEVICE_CONFIG_PL011_RX_FILE %s\n", path);
@@ -918,9 +923,79 @@ static sint32 pl011_reset(void *instance)
 	return 0;
 }
 
+static void pl011_ask(void *instance, const AthrillStateIo *io)
+{
+	Pl011 *u = instance;
+
+	if (u->file != NULL) {
+		io->refuse(io->context, "DEVICE_CONFIG_PL011_RX_FILE is still open");
+	}
+}
+
+static void pl011_fields(void *instance, const AthrillStateIo *io)
+{
+	Pl011 *u = instance;
+
+	ATHRILL_STATE_BOOL(io, u, irq_level);
+	ATHRILL_STATE_U32(io, u, ilpr, 0xFFU);
+	ATHRILL_STATE_U32(io, u, ibrd, 0xFFFFU);
+	ATHRILL_STATE_U32(io, u, fbrd, 0x3FU);
+	ATHRILL_STATE_U32(io, u, lcr_h, 0xFFU);
+	uint32 cr = ATHRILL_STATE_U32(io, u, cr, 0xFF87U);
+	if (cr & ~0xFF87U) {
+		io->refuse(io->context, "invalid control register");
+	}
+	ATHRILL_STATE_U32(io, u, ifls, 0x3FU);
+	ATHRILL_STATE_U32(io, u, imsc, INT_ALL);
+	ATHRILL_STATE_U32(io, u, ris, INT_ALL);
+	ATHRILL_STATE_U32(io, u, dmacr, 7U);
+	ATHRILL_STATE_U32(io, u, rsr, RSR_OE);
+	uint32 head = ATHRILL_STATE_U32(io, u, head, FIFO_MAX - 1U);
+	uint32 count = ATHRILL_STATE_U32(io, u, count, u->fifo_size);
+	for (uint32 i = 0U; i < count; i++) {
+		uint16 data = ATHRILL_STATE_U16(io, u, fifo[(head + i) % FIFO_MAX], DR_OE | 0xFFU);
+		if (data & ~(DR_OE | 0xFFU)) {
+			io->refuse(io->context, "invalid receive character");
+		}
+	}
+	ATHRILL_STATE_BOOL(io, u, overrun);
+	ATHRILL_STATE_BOOL(io, u, timeout_armed);
+	ATHRILL_STATE_U64(io, u, timeout_clock);
+	ATHRILL_STATE_BOOL(io, u, receiver_started);
+	ATHRILL_STATE_U64(io, u, since);
+	ATHRILL_STATE_U64(io, u, next_terminal);
+	ATHRILL_STATE_BOOL(io, u, terminal_pending);
+	ATHRILL_STATE_U8(io, u, terminal_byte, UINT8_MAX);
+	if (ATHRILL_STATE_BOOL(io, u, typing) && io->mode == ATHRILL_STATE_CHECK) {
+		io->refuse(io->context, "input file still in use");
+	}
+	ATHRILL_STATE_U64(io, u, next_character);
+	ATHRILL_STATE_BYTES(io, u, prompt);
+	ATHRILL_STATE_BYTES(io, u, sent);
+	ATHRILL_STATE_U32(io, u, prompt_length, PROMPT_MAX);
+	ATHRILL_STATE_U32(io, u, flow.baud, UINT32_MAX);
+	ATHRILL_STATE_BOOL(io, u, flow.rts);
+	ATHRILL_STATE_BOOL(io, u, cts);
+	head = ATHRILL_STATE_U32(io, u, tx_head, FIFO_MAX - 1U);
+	count = ATHRILL_STATE_U32(io, u, tx_count, u->fifo_size);
+	for (uint32 i = 0U; i < count; i++) {
+		ATHRILL_STATE_U8(io, u, tx[(head + i) % FIFO_MAX], UINT8_MAX);
+	}
+	uint64 due = ATHRILL_STATE_U64(io, u, tx_due);
+	if ((due && !count) || (count && !u->child)) {
+		io->refuse(io->context, "invalid transmit queue");
+	}
+	ATHRILL_STATE_BOOL(io, u, bus_receiving);
+	ATHRILL_STATE_BOOL(io, u, bus_warned);
+}
+
+static const AthrillDeviceStateOps pl011_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "arm,pl011", 1, pl011_ask, pl011_fields, NULL, NULL
+};
+
 const AthrillDeviceModelOps athrill_device_pl011_uart_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "pl011-uart", "1", NULL,
 	pl011_create, pl011_destroy, &pl011_mmio, NULL, NULL, NULL,
-	pl011_connect, pl011_reset, pl011_tick, NULL, NULL
+	pl011_connect, pl011_reset, pl011_tick, NULL, NULL, &pl011_state
 };

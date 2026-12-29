@@ -94,6 +94,8 @@ typedef struct {
 sint32 athrill_channel_create(const AthrillChannelConfig *config,
 	AthrillChannel **channel);
 void athrill_channel_destroy(AthrillChannel *channel);
+void athrill_channel_state(AthrillChannel *channel, const AthrillStateIo *io);
+void athrill_channel_loaded(AthrillChannel *channel);
 
 std_bool athrill_channel_matches(const AthrillChannel *channel,
 	const AthrillChannelSelection *selection);

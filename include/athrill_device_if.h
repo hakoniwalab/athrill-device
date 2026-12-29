@@ -31,9 +31,10 @@ typedef int std_bool; /* same size as Athrill std_types.h */
 #endif
 
 #include "athrill_device_bus.h"
+#include "athrill_state.h"
 
 #define ATHRILL_DEVICE_ABI_MAJOR       1U
-#define ATHRILL_DEVICE_ABI_MINOR       35U
+#define ATHRILL_DEVICE_ABI_MINOR       36U
 #define ATHRILL_DEVICE_NO_EVENT        ((uint64)-1)
 #define ATHRILL_DEVICE_MAX_SPEC_CELLS  8U
 #define ATHRILL_DEVICE_PLUGIN_MAGIC    0x41544450U /* "ATDP" */
@@ -642,6 +643,10 @@ typedef struct AthrillDeviceTargetOps {
 	/* ABI 1.35. This MMIO read has no side effects and its value stays
 	 * fixed until the next event or a write. Check minor, size and hook. */
 	void (*stable_read)(void *target);
+	/* ABI 1.36. The machine is being restored. */
+	std_bool (*restoring)(void *target);
+	/* ABI 1.36. Private directory for changes to disks, or NULL without snapshots. */
+	const char *(*changes_directory)(void *target);
 } AthrillDeviceTargetOps;
 
 /*
@@ -914,6 +919,22 @@ typedef struct {
 	uint32 contract;
 } AthrillDeviceTickResult;
 
+typedef struct AthrillDeviceStateOps {
+	uint32 abi;
+	uint32 struct_size;
+	const char *type;
+	uint32 version;		/* 0: the model has no state. fields is NULL then */
+	/* On asking only, before fields. NULL: it can always be saved. It may finish work that a thread of its own
+	 * has begun, but uses no result of it. */
+	void (*ask)(void *instance, const AthrillStateIo *io);
+	void (*fields)(void *instance, const AthrillStateIo *io);
+	/* All parts have their values. Makes what follows from the model's own, and opens its outputs. Calls no
+	 * other model. */
+	void (*loaded)(void *instance);
+	/* For a model that has more than itself, as a world or noise: gives further parts. */
+	void (*parts)(void *instance, const AthrillStateParts *parts);
+} AthrillDeviceStateOps;
+
 typedef struct AthrillDeviceModelOps {
 	uint32 abi_major;
 	uint32 abi_minor;
@@ -936,6 +957,8 @@ typedef struct AthrillDeviceModelOps {
 	const AthrillDevicePwmProviderOps *pwm;
 	/* Added in ABI 1.8; optional sensor/GPS source and actuator sink. */
 	const AthrillDeviceValueProviderOps *values;
+	/* ABI 1.36. NULL or a smaller struct_size: snapshots are not supported. */
+	const AthrillDeviceStateOps *state;
 } AthrillDeviceModelOps;
 
 typedef struct {
@@ -999,6 +1022,7 @@ sint32 athrill_device_rebuild(AthrillDeviceRuntime *old_runtime,
                             const AthrillDeviceTargetOps *target_ops, void *target,
                             AthrillDeviceRuntime **runtime);
 sint32 athrill_device_reset(AthrillDeviceRuntime *runtime);
+void athrill_device_state(AthrillDeviceRuntime *runtime, const AthrillStateParts *parts);
 sint32 athrill_device_tick(AthrillDeviceRuntime *runtime, uint64 now,
                            AthrillDeviceTickResult *result);
 /* Optional plugin exports: a uint32 value of 1 declares independent machine

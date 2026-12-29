@@ -160,3 +160,21 @@ uint64 athrill_uart_frame_ticks(const AthrillUartProtocol *protocol)
 {
 	return protocol == NULL ? 0U : protocol->frame_ticks;
 }
+
+uint32 athrill_uart_protocol_state(AthrillUartProtocol *protocol, const AthrillStateIo *io)
+{
+	ATHRILL_STATE_BOOL(io, protocol, open);
+	uint32 baud = ATHRILL_STATE_U32(io, protocol, timing.baud, UINT32_MAX);
+	if (!baud) {
+		io->refuse(io->context, "zero UART baud");
+	}
+	for (unsigned d = 0; d < 2; d++) {
+		ATHRILL_STATE_U64(io, protocol, ready_time[d]);
+	}
+	return baud;
+}
+
+void athrill_uart_protocol_loaded(AthrillUartProtocol *protocol)
+{
+	(void)calculate_frame_ticks(&protocol->timing, &protocol->frame_ticks);
+}

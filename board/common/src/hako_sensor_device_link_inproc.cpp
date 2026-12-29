@@ -2,6 +2,15 @@
 #include "hako_aircraft_round.hpp"
 #include "hako_sensor_device_link_mavlink.h"
 
+#ifdef HAKO_SENSOR_DEVICE_SNAPSHOT
+#include "hako_runtime_state.h"
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <dlfcn.h>
+#endif
+#endif
+
 #include "service.hpp"
 #ifdef HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION_NAME
 #include "hako_sensor_device_aircraft_extension.hpp"
@@ -51,9 +60,26 @@ using hako::service::IAircraftServiceContainer;
 using hako::service::IServicePduSyncher;
 using hako::service::ServicePduDataType;
 
+#ifdef HAKO_SENSOR_DEVICE_SNAPSHOT
+static bool state_bool(const AthrillStateIo *io, const char *name, bool *field)
+{
+	int flag = io->mode == ATHRILL_STATE_ASK || io->mode == ATHRILL_STATE_SAVE ? *field : 0;
+	uint64_t bits = io->value(io->context, name, ATHRILL_STATE_TYPE_BOOL, &flag, 1U);
+	if (io->mode == ATHRILL_STATE_LOAD) {
+		*field = flag != 0;
+	}
+	return bits != 0U;
+}
+
+#define LINK_BOOL(io, object, member) state_bool(io, #member, &(object)->member)
+#endif
+
 class InProcessMavLinkService final : public IMavLinkService {
 public:
 	explicit InProcessMavLinkService(uint32_t index) : index_(index) {}
+#ifdef HAKO_SENSOR_DEVICE_SNAPSHOT
+	void fields(const AthrillStateIo *io);
+#endif
 	bool addMavProxyClient(MavlinkServiceIoType, const IMavlinkCommEndpointType&) override
 	{
 		return false;
@@ -220,6 +246,7 @@ struct InProcessLink {
 	hakoniwa::sensor_adapter::host::RigidBodyMotion motion{};
 	hakoniwa::sensor_adapter::host::ImuVibration vibration{};
 	bool has_motion{false};
+	bool truth_requested{false};
 	FILE *truth_log{nullptr};
 #endif
 };
@@ -242,6 +269,7 @@ struct AircraftWorld {
 	std::thread worker;
 	std::atomic<bool> pending{false};
 	std::atomic<bool> stopping{false};
+	bool restoring{false};
 	bool warned{false};
 	std::size_t users{0};
 	uint32_t spin_usec{0};
@@ -523,6 +551,10 @@ void prepareRound(AircraftWorld& world)
 void runAircraftWorker(AircraftWorld *world)
 {
 	std::unique_lock<std::mutex> lock(world->mutex);
+	/* The first round is ready on attachment. A restore supplies its result. */
+	if (world->restoring) {
+		world->condition.wait(lock, [world] { return world->stopping || !world->restoring; });
+	}
 	for (;;) {
 		if (!world->stopping && !world->round.ready()) {
 			lock.unlock();
@@ -669,6 +701,7 @@ bool createWorld(const HakoSensorLinkConfig *config, std::unique_ptr<AircraftWor
 		return false;
 	}
 	world = std::make_unique<AircraftWorld>(count);
+	world->restoring = config->restoring;
 	world->path = config->aircraft_config_path;
 	world->spin_usec = config->worker_spin_usec;
 	world->config_manager = std::move(manager);
@@ -696,10 +729,9 @@ bool createWorld(const HakoSensorLinkConfig *config, std::unique_ptr<AircraftWor
 			return false;
 		}
 #ifdef HAKO_SENSOR_DEVICE_SENSOR_HOST
-		if (config->truth_log_path != nullptr) {
+		state->truth_requested = config->truth_log_path != nullptr;
+		if (state->truth_requested && !config->restoring) {
 			std::cout << "INFO: hako_sensor_device: truth check written to " << config->truth_log_path << std::endl;
-		}
-		if (config->truth_log_path != nullptr) {
 			state->truth_log = std::fopen(config->truth_log_path, "w");
 			if (state->truth_log == nullptr) {
 				std::cerr << "ERROR: hako_sensor_device: can not write " << config->truth_log_path << std::endl;
@@ -801,7 +833,228 @@ bool createWorld(const HakoSensorLinkConfig *config, std::unique_ptr<AircraftWor
 	return world->aircraft_service->startService(true, world->aircraft[0]->physics_step_usec);
 }
 
+#ifdef HAKO_SENSOR_DEVICE_SNAPSHOT
+void InProcessMavLinkService::fields(const AthrillStateIo *io)
+{
+	if (LINK_BOOL(io, this, has_actuator_)) {
+		if (io->mode == ATHRILL_STATE_LOAD) {
+			actuator_.type = MavlinkMsgType::HIL_ACTUATOR_CONTROLS;
+		}
+		ATHRILL_STATE_U64(io, this, actuator_.data.hil_actuator_controls.time_usec);
+		for (uint32_t i = 0; i < HAKO_ACTUATOR_CHANNELS; ++i) {
+			ATHRILL_STATE_F32(io, this, actuator_.data.hil_actuator_controls.controls[i]);
+		}
+		ATHRILL_STATE_U8(io, this, actuator_.data.hil_actuator_controls.mode, UINT8_MAX);
+		ATHRILL_STATE_U64(io, this, actuator_.data.hil_actuator_controls.flags);
+	}
+	LINK_BOOL(io, this, actuator_dirty_);
+	if (LINK_BOOL(io, this, has_sensor_)) {
+		ATHRILL_STATE_U64(io, this, sensor_.time_usec);
+		ATHRILL_STATE_F32(io, this, sensor_.xacc);
+		ATHRILL_STATE_F32(io, this, sensor_.yacc);
+		ATHRILL_STATE_F32(io, this, sensor_.zacc);
+		ATHRILL_STATE_F32(io, this, sensor_.xgyro);
+		ATHRILL_STATE_F32(io, this, sensor_.ygyro);
+		ATHRILL_STATE_F32(io, this, sensor_.zgyro);
+		ATHRILL_STATE_F32(io, this, sensor_.xmag);
+		ATHRILL_STATE_F32(io, this, sensor_.ymag);
+		ATHRILL_STATE_F32(io, this, sensor_.zmag);
+		ATHRILL_STATE_F32(io, this, sensor_.abs_pressure);
+		ATHRILL_STATE_F32(io, this, sensor_.diff_pressure);
+		ATHRILL_STATE_F32(io, this, sensor_.pressure_alt);
+		ATHRILL_STATE_F32(io, this, sensor_.temperature);
+		ATHRILL_STATE_U32(io, this, sensor_.fields_updated, UINT32_MAX);
+		ATHRILL_STATE_U8(io, this, sensor_.id, UINT8_MAX);
+	}
+	if (LINK_BOOL(io, this, has_gps_)) {
+		ATHRILL_STATE_U64(io, this, gps_.time_usec);
+		ATHRILL_STATE_S32(io, this, gps_.lat);
+		ATHRILL_STATE_S32(io, this, gps_.lon);
+		ATHRILL_STATE_S32(io, this, gps_.alt);
+		ATHRILL_STATE_U16(io, this, gps_.eph, UINT16_MAX);
+		ATHRILL_STATE_U16(io, this, gps_.epv, UINT16_MAX);
+		ATHRILL_STATE_U16(io, this, gps_.vel, UINT16_MAX);
+		ATHRILL_STATE_U16(io, this, gps_.vn, UINT16_MAX);
+		ATHRILL_STATE_U16(io, this, gps_.ve, UINT16_MAX);
+		ATHRILL_STATE_U16(io, this, gps_.vd, UINT16_MAX);
+		ATHRILL_STATE_U16(io, this, gps_.cog, UINT16_MAX);
+		ATHRILL_STATE_U8(io, this, gps_.satellites_visible, UINT8_MAX);
+		ATHRILL_STATE_U8(io, this, gps_.id, UINT8_MAX);
+		ATHRILL_STATE_U8(io, this, gps_.yaw, UINT8_MAX);
+		ATHRILL_STATE_U8(io, this, gps_.fix_type, UINT8_MAX);
+	}
+}
+
+void motor_list(const AthrillStateIo *io, uint32_t count, std::vector<HakoMotorStatusSample>& motors)
+{
+	if (io->mode == ATHRILL_STATE_LOAD) {
+		motors.resize(count);
+	}
+	HakoMotorStatusSample scratch{};
+	for (uint32_t i = 0; i < count; ++i) {
+		auto *motor = io->mode == ATHRILL_STATE_CHECK ? &scratch : &motors[i];
+		ATHRILL_STATE_F32(io, motor, rpm);
+		ATHRILL_STATE_F32(io, motor, current_a);
+		ATHRILL_STATE_F32(io, motor, voltage_v);
+		ATHRILL_STATE_F32(io, motor, duty);
+		LINK_BOOL(io, motor, has_current);
+	}
+}
+
+#define LINK_POSE(io, link, pose) \
+	ATHRILL_STATE_F64(io, link, pose.x); \
+	ATHRILL_STATE_F64(io, link, pose.y); \
+	ATHRILL_STATE_F64(io, link, pose.z); \
+	ATHRILL_STATE_F64(io, link, pose.roll); \
+	ATHRILL_STATE_F64(io, link, pose.pitch); \
+	ATHRILL_STATE_F64(io, link, pose.yaw)
+
+void link_fields(const AthrillStateIo *io, InProcessLink *link)
+{
+	int worker = link->worker_enabled;
+	uint64_t step = link->physics_step_usec;
+	uint64_t period = link->sensor_period_usec;
+	if (io->value(io->context, "worker_enabled", ATHRILL_STATE_TYPE_BOOL, &worker, 1U) != link->worker_enabled) {
+		io->refuse(io->context, "the aircraft worker setting differs");
+	}
+	if (io->value(io->context, "physics_step_usec", ATHRILL_STATE_TYPE_U64, &step, UINT64_MAX)
+		!= link->physics_step_usec) {
+		io->refuse(io->context, "the physics step differs");
+	}
+	if (io->value(io->context, "sensor_period_usec", ATHRILL_STATE_TYPE_U64, &period, UINT64_MAX)
+		!= link->sensor_period_usec) {
+		io->refuse(io->context, "the sensor period differs");
+	}
+	ATHRILL_STATE_U64(io, link, actuator.time_usec);
+	for (uint32_t i = 0; i < HAKO_ACTUATOR_CHANNELS; ++i) {
+		ATHRILL_STATE_F32(io, link, actuator.controls[i]);
+	}
+	ATHRILL_STATE_U8(io, link, actuator.mode, UINT8_MAX);
+	ATHRILL_STATE_U64(io, link, actuator.flags);
+	LINK_BOOL(io, link, has_actuator);
+	ATHRILL_STATE_U64(io, link, gps_time_usec);
+	ATHRILL_STATE_U64(io, link, worker_after_usec);
+	bool ready = LINK_BOOL(io, link, worker_sample_ready);
+	uint32_t count = static_cast<uint32_t>(link->worker_motors.size());
+	count = athrill_state_u32(io->value(io->context, "worker_motors", ATHRILL_STATE_TYPE_U32, &count, 64U));
+	motor_list(io, count, link->worker_motors);
+	count = static_cast<uint32_t>(link->read_motors.size());
+	count = athrill_state_u32(io->value(io->context, "read_motors", ATHRILL_STATE_TYPE_U32, &count, 64U));
+	motor_list(io, count, link->read_motors);
+	bool has_pose = LINK_BOOL(io, link, has_pose);
+	/* Before the first read only the worker's pose can be ready. */
+	if (ready || (has_pose && link->worker_enabled)) {
+		LINK_POSE(io, link, worker_pose);
+	}
+	if (has_pose) {
+		LINK_POSE(io, link, read_pose);
+	}
+	InProcessMavLinkService *service = link->mavlink_service.get();
+	service->fields(io);
+	if (io->mode == ATHRILL_STATE_LOAD) {
+		/* The saved round has ended, even if its sample is still unread. */
+		link->world->round.complete();
+		link->world->pending.store(false, std::memory_order_release);
+		link->spin_ready.store(ready, std::memory_order_release);
+	}
+}
+
+extern "C" typedef int32_t (*AircraftState)(IAircraftServiceContainer *, const HakoRobotRuntimeStateParts *);
+
+AircraftState aircraft_state()
+{
+#ifdef _WIN32
+	auto library = GetModuleHandleW(L"hako_service_c.dll");
+	return library ? reinterpret_cast<AircraftState>(GetProcAddress(library, "hako_aircraft_service_state"))
+		: nullptr;
+#else
+	Dl_info info{};
+	if (!dladdr(reinterpret_cast<const void *>(&IAircraftServiceContainer::create), &info)) {
+		return nullptr;
+	}
+	auto library = dlopen(info.dli_fname, RTLD_NOLOAD | RTLD_LAZY);
+	if (!library) {
+		return nullptr;
+	}
+	auto state = reinterpret_cast<AircraftState>(dlsym(library, "hako_aircraft_service_state"));
+	dlclose(library);
+	return state;
+#endif
+}
+
+const char *state_error(const InProcessLink& link)
+{
+	if (link.world->aircraft.size() != 1) {
+		return "more than one aircraft in the world";
+	}
+	if (link.finished) {
+		return "the vehicle has ended";
+	}
+	if (link.failure) {
+		return link.failure;
+	}
+#ifdef HAKO_SENSOR_DEVICE_SENSOR_HOST
+	if (!link.sensor_host.empty()) {
+		return "the sensor host has instances";
+	}
+	if (link.truth_requested) {
+		return "a truth log is in use";
+	}
+#endif
+#ifdef HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION_NAME
+	if (link.extension) {
+		return "an aircraft extension is in use";
+	}
+#endif
+	return nullptr;
+}
+#endif
+
 }  // namespace
+
+#ifdef HAKO_SENSOR_DEVICE_SNAPSHOT
+extern "C" void hako_sensor_link_state_parts(HakoSensorLink *handle, const AthrillStateParts *parts)
+{
+	auto *link = static_cast<InProcessLink *>(handle);
+	char name[16];
+	std::snprintf(name, sizeof(name), "%u", link->index);
+	try {
+		auto& world = *link->world;
+		std::unique_lock<std::mutex> lock(world.mutex);
+		if (world.aircraft.size() == 1 && world.worker.joinable() &&
+			(parts->mode == ATHRILL_STATE_ASK || parts->mode == ATHRILL_STATE_SAVE)) {
+			world.condition.wait(lock, [&world] { return !world.round.ready(); });
+		}
+		if (const char *reason = state_error(*link)) {
+			parts->refuse(parts->context, "link", name, reason);
+			return;
+		}
+		auto state = aircraft_state();
+		if (!state) {
+			parts->refuse(parts->context, "link", name, "the vehicle library lacks hako_aircraft_service_state");
+			return;
+		}
+		const auto *io = parts->begin(parts->context, "link", name, "hakoniwa,in-process-link", 1);
+		if (io) {
+			link_fields(io, link);
+			parts->end(parts->context);
+		}
+		HakoRuntimeState bridge;
+		hako_runtime_state_begin(&bridge, parts);
+		if (state(link->aircraft_service.get(), &bridge.parts) != 0) {
+			parts->refuse(parts->context, "link", name, "the vehicle's state function failed");
+			return;
+		}
+		if (parts->mode == ATHRILL_STATE_LOADED) {
+			world.restoring = false;
+			world.condition.notify_all();
+		}
+	}
+	catch (...) {
+		parts->refuse(parts->context, "link", name, "exception saving or restoring the link");
+	}
+}
+#endif
 
 extern "C" bool hako_sensor_link_parse_index(const char *text, uint32_t *index)
 {

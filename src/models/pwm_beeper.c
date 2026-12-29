@@ -3,6 +3,7 @@
 #include "athrill_clock_rate.h"
 #include "pwm_beeper_speaker.h"
 
+#include <errno.h>
 #include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -23,7 +24,9 @@ typedef struct {
 	AthrillDeviceGpioLine enable;
 	std_bool has_enable, active_low, enabled, watched;
 	std_bool running, speaker, warned, audible;
+	std_bool restore_speaker, restore_record, restore_wav;
 	uint64 start, since, period, high;
+	uint64 first_tone;
 	FILE *record, *wav;
 	uint32 samples;
 	int64_t area;
@@ -227,6 +230,16 @@ static void write_wav(Beeper *b, uint64 now)
 	header(b);
 }
 
+static inline void set_tone(Beeper *b)
+{
+	if (!b->audible) {
+		pwm_beeper_speaker_set(0, 0);
+	} else {
+		pwm_beeper_speaker_set(athrill_clock_to_time(b->rate, b->period).ns,
+			athrill_clock_to_time(b->rate, b->high).ns);
+	}
+}
+
 static void change(Beeper *b, uint64 now, const AthrillDevicePwmSample *sample)
 {
 	uint64 period = sample->period_clocks;
@@ -263,12 +276,7 @@ static void change(Beeper *b, uint64 now, const AthrillDevicePwmSample *sample)
 		b->warned = TRUE;
 	}
 	if (b->speaker) {
-		if (!b->audible) {
-			pwm_beeper_speaker_set(0, 0);
-		} else {
-			pwm_beeper_speaker_set(athrill_clock_to_time(b->rate, period).ns,
-				athrill_clock_to_time(b->rate, high).ns);
-		}
+		set_tone(b);
 	}
 }
 
@@ -329,17 +337,56 @@ static sint32 tick(void *instance, uint64 now, AthrillDeviceTickResult *result)
 	return 0;
 }
 
-static sint32 open_file(Beeper *b, const char *key, FILE **file)
+static std_bool restoring(const Beeper *b)
+{
+	const AthrillDeviceTargetOps *ops = b->target_ops;
+	return ops->abi_minor >= 36U && ops->struct_size >= sizeof(*ops) &&
+		ops->restoring && ops->restoring(b->target);
+}
+
+/* A restore can run alongside the original, or be repeated. */
+static FILE *new_file(const char *path)
+{
+	FILE *file = fopen(path, "wbx");
+	if (file || errno != EEXIST) {
+		return file;
+	}
+	size_t size = strlen(path) + sizeof(".restore-4294967295");
+	char *name = malloc(size);
+	if (!name) {
+		return NULL;
+	}
+	for (uint32 i = 1; i != 0; i++) {
+		snprintf(name, size, "%s.restore-%" PRIu32, path, i);
+		file = fopen(name, "wbx");
+		if (file || errno != EEXIST) {
+			break;
+		}
+	}
+	free(name);
+	return file;
+}
+
+static const char *path_for(Beeper *b, const char *key)
 {
 	const char *path;
+	if (!b->target_ops->host_value || b->target_ops->host_value(b->target, key, &path)) {
+		return NULL;
+	}
+	return path;
+}
+
+static sint32 open_file(Beeper *b, const char *key, FILE **file, std_bool fresh)
+{
 	if (*file) {
 		fclose(*file);
 		*file = NULL;
 	}
-	if (!b->target_ops->host_value || b->target_ops->host_value(b->target, key, &path) || !path) {
+	const char *path = path_for(b, key);
+	if (!path) {
 		return 0;
 	}
-	*file = fopen(path, "wb");
+	*file = fresh ? new_file(path) : fopen(path, "wb");
 	if (!*file) {
 		fprintf(stderr, "pwm-beeper: cannot open %s %s\n", key, path);
 		return -1;
@@ -353,16 +400,22 @@ static sint32 reset(void *instance)
 	AthrillDevicePwmSample sample;
 	std_bool high = FALSE;
 	b->running = FALSE;
+	if (restoring(b)) {
+		b->restore_record = path_for(b, RECORD_KEY) != NULL;
+		b->restore_wav = path_for(b, WAV_KEY) != NULL;
+		return 0;
+	}
 	if ((b->has_enable && b->resources->gpio_read(b->context, b->enable, &high) != 0) ||
 	    b->pwm.ops->sample(b->pwm.instance, b->pwm.channel, &sample) != 0) {
 		return -1;
 	}
 	b->enabled = !b->has_enable || high != b->active_low;
-	if (open_file(b, RECORD_KEY, &b->record) || open_file(b, WAV_KEY, &b->wav)) {
+	if (open_file(b, RECORD_KEY, &b->record, FALSE) || open_file(b, WAV_KEY, &b->wav, FALSE)) {
 		return -1;
 	}
 	b->start = b->target_ops->time_now(b->target);
 	b->since = b->start;
+	b->first_tone = b->since;
 	b->samples = 0;
 	b->area = 0;
 	b->denominator = 1;
@@ -435,10 +488,81 @@ static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 		return -1;
 	}
 	b->active_low = b->has_enable && (flags & 1);
-	b->speaker = speaker && *speaker == '1' && !pwm_beeper_speaker_open();
+	if (speaker && *speaker == '1') {
+		b->restore_speaker = restoring(b);
+		b->speaker = !b->restore_speaker && !pwm_beeper_speaker_open();
+	}
 	*instance = b;
 	return 0;
 }
+
+static void ask(void *instance, const AthrillStateIo *io)
+{
+	Beeper *b = instance;
+	if (b->speaker) {
+		io->outside(io->context, "sound", SPEAKER_KEY);
+	}
+}
+
+static void fields(void *instance, const AthrillStateIo *io)
+{
+	Beeper *b = instance;
+	ATHRILL_STATE_BOOL(io, b, enabled);
+	ATHRILL_STATE_BOOL(io, b, running);
+	ATHRILL_STATE_BOOL(io, b, warned);
+	/* The first tone of a new WAV can have begun before the recording. */
+	Beeper tone = {0};
+	if (io->mode == ATHRILL_STATE_ASK || io->mode == ATHRILL_STATE_SAVE) {
+		tone.since = b->wav && b->since == b->start ? b->first_tone : b->since;
+	}
+	uint64 since = ATHRILL_STATE_U64(io, &tone, since);
+	if (io->mode == ATHRILL_STATE_LOAD) {
+		b->since = since;
+	}
+	ATHRILL_STATE_U64(io, b, period);
+	ATHRILL_STATE_U64(io, b, high);
+}
+
+static void loaded(void *instance)
+{
+	Beeper *b = instance;
+	b->audible = b->period > (b->rate.hz - 1) / (BEEPER_RATE / 2) && b->period <= b->rate.hz;
+	if (b->restore_speaker) {
+		b->speaker = !pwm_beeper_speaker_open();
+		if (b->speaker && b->running) {
+			set_tone(b);
+		}
+	}
+	if (!b->running || (!b->restore_record && !b->restore_wav)) {
+		return;
+	}
+	uint64 now = b->target_ops->time_now(b->target);
+	if (b->restore_record && !open_file(b, RECORD_KEY, &b->record, TRUE) && b->record) {
+		if (fputs("time_ns,frequency_hz,duty,on\n", b->record) < 0) {
+			failed(&b->record, RECORD_KEY);
+		} else {
+			record(b, now);
+		}
+	}
+	if (b->restore_wav && !open_file(b, WAV_KEY, &b->wav, TRUE) && b->wav) {
+		/* Start a new sample at the restore clock, with the held tone. */
+		b->first_tone = b->since;
+		b->start = b->since = now;
+		b->samples = 0;
+		b->area = 0;
+		b->denominator = 1;
+		if (b->audible) {
+			uint64 common = gcd(b->period, b->high);
+			b->duty_num = b->high / common;
+			b->duty_den = b->period / common;
+		}
+		header(b);
+	}
+}
+
+static const AthrillDeviceStateOps state = {
+	ATHRILL_STATE_ABI, sizeof(state), "pwm-beeper", 1, ask, fields, loaded, NULL
+};
 
 const AthrillDeviceModelOps athrill_device_pwm_beeper_model = {
 	.abi_major = ATHRILL_DEVICE_ABI_MAJOR,
@@ -450,5 +574,6 @@ const AthrillDeviceModelOps athrill_device_pwm_beeper_model = {
 	.destroy = destroy,
 	.connect = connect,
 	.reset = reset,
-	.tick = tick
+	.tick = tick,
+	.state = &state
 };

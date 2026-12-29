@@ -77,6 +77,10 @@ static sint32 bypass_reset(void *instance)
 	return 0;
 }
 
+static const AthrillDeviceStateOps bypass_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "athrill,esc-fault-bypass", 0
+};
+
 const AthrillDeviceModelOps athrill_device_esc_fault_bypass_model = {
 	.abi_major = ATHRILL_DEVICE_ABI_MAJOR,
 	.abi_minor = ATHRILL_DEVICE_ABI_MINOR,
@@ -87,4 +91,5 @@ const AthrillDeviceModelOps athrill_device_esc_fault_bypass_model = {
 	.destroy = free,
 	.connect = bypass_connect,
 	.reset = bypass_reset,
+	.state = &bypass_state
 };

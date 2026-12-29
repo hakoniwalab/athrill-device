@@ -117,3 +117,15 @@ uint64 athrill_spi_frame_items(const AthrillSpiProtocol *protocol)
 {
 	return protocol == NULL ? 0U : protocol->frame_items;
 }
+
+void athrill_spi_protocol_state(AthrillSpiProtocol *protocol, const AthrillStateIo *io)
+{
+	ATHRILL_STATE_BOOL(io, protocol, selected);
+	ATHRILL_STATE_U64(io, protocol, frame_items);
+	athrill_channel_state(protocol->channel, io);
+}
+
+void athrill_spi_protocol_loaded(AthrillSpiProtocol *protocol)
+{
+	athrill_channel_loaded(protocol->channel);
+}

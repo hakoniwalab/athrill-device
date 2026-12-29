@@ -42,6 +42,8 @@ sint32 spi_bus_connect_master(SpiBus *bus, const AthrillDeviceConnectArgs *args)
 void spi_bus_select(SpiBus *bus, uint32 levels, uint64 now);
 uint8 spi_bus_exchange_at(SpiBus *bus, uint8 mosi, uint64 now);
 void spi_bus_destroy(SpiBus *bus);
+void spi_bus_state(SpiBus *bus, const AthrillStateIo *io);
+void spi_bus_loaded(SpiBus *bus);
 /* No chip selected (reset). */
 void spi_bus_reset(SpiBus *bus);
 /* One byte with the selected chip; 0xFF when none is selected. */

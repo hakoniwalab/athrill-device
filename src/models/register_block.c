@@ -461,6 +461,23 @@ static sint32 block_connect(void *instance, const AthrillDeviceConnectArgs *args
 	return 0;
 }
 
+static void block_fields(void *instance, const AthrillStateIo *io)
+{
+	RegisterBlock *b = instance;
+
+	/* The node fixes the number and size of the windows at creation. */
+	for (uint32 i = 0U; i < b->window_count; i++) {
+		for (uint32 j = 0U; j < b->windows[i].size; j++) {
+			ATHRILL_STATE_U8(io, b, windows[i].data[j], UINT8_MAX);
+		}
+	}
+	ATHRILL_STATE_U32(io, b, random, UINT32_MAX);
+}
+
+static const AthrillDeviceStateOps block_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "athrill,register-block", 1, NULL, block_fields, NULL, NULL
+};
+
 static const AthrillDeviceMmioOps block_mmio = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceMmioOps), block_read, block_write
@@ -470,5 +487,5 @@ const AthrillDeviceModelOps athrill_device_register_block_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "register-block", "1", NULL,
 	block_create, block_destroy, &block_mmio, NULL, NULL, NULL,
-	block_connect, block_reset, NULL, NULL, NULL
+	block_connect, block_reset, NULL, NULL, NULL, &block_state
 };

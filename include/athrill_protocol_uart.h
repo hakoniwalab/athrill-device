@@ -26,6 +26,8 @@ sint32 athrill_uart_protocol_create(AthrillChannel *channel,
 	void *child_context, AthrillUartReceive owner_receive,
 	void *owner_context, AthrillUartProtocol **protocol);
 void athrill_uart_protocol_destroy(AthrillUartProtocol *protocol);
+uint32 athrill_uart_protocol_state(AthrillUartProtocol *protocol, const AthrillStateIo *io);
+void athrill_uart_protocol_loaded(AthrillUartProtocol *protocol);
 
 sint32 athrill_uart_open(AthrillUartProtocol *protocol, uint64 time);
 sint32 athrill_uart_close(AthrillUartProtocol *protocol, uint64 time);

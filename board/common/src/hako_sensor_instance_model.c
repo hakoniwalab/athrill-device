@@ -182,9 +182,13 @@ static const AthrillDeviceValueProviderOps value_ops = {
 	actuator_output, sensor_sample_at
 };
 
+static const AthrillDeviceStateOps instance_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "hakoniwa,sensor-instance", 0
+};
+
 const AthrillDeviceModelOps hako_sensor_instance_model_ops = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "hakoniwa-sensor-instance", "1", NULL,
 	create, destroy, NULL, NULL, NULL, NULL, connect_model, NULL, NULL, NULL,
-	&value_ops
+	&value_ops, &instance_state
 };

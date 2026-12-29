@@ -1,34 +1,13 @@
 /* SPDX-License-Identifier: MIT */
-#include "am1808_serial.h"
-#include "pru_core.h"
+#include "am1808_pruss.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-typedef struct {
-	uint64 pending, enabled, polarity, type;
-	uint32 hosts, outputs, control, global;
-	uint32 channel[16], host[3], level[10], global_level;
-	uint64 servicing;
-	std_bool mcasp;
-} Interrupts;
-
 /* Everything inside keeps its own exact time. Only the Arm's interrupt can
  * come late, by at most this many clocks (1 us at 300 MHz). An access is never late. */
 enum { LATENCY = 300 };
-
-struct Pruss {
-	Am1808Device device;
-	PruCore cores[2];
-	uint8 ram[2][512];
-	Interrupts intc;
-	AthrillDeviceIrqLine lines[8];
-	Mcasp *mcasp;
-	PruCore *running;
-	uint64 now, next_tick;
-	std_bool syncing, bus_error;
-};
 
 sint32 am1808_link_serial(Pruss *pruss, Mcasp *mcasp)
 {
@@ -617,6 +596,76 @@ static sint32 reset(void *instance)
 	return 0;
 }
 
+static void pruss_fields(void *instance, const AthrillStateIo *io)
+{
+	Pruss *pruss = instance;
+
+	ATHRILL_STATE_U64(io, pruss, now);
+	ATHRILL_STATE_U64(io, pruss, next_tick);
+	ATHRILL_STATE_BOOL(io, pruss, bus_error);
+	ATHRILL_STATE_BYTES(io, pruss, ram);
+	ATHRILL_STATE_U64(io, pruss, intc.pending);
+	ATHRILL_STATE_U64(io, pruss, intc.enabled);
+	ATHRILL_STATE_U64(io, pruss, intc.polarity);
+	ATHRILL_STATE_U64(io, pruss, intc.type);
+	ATHRILL_STATE_U32(io, pruss, intc.hosts, 1023);
+	ATHRILL_STATE_U32(io, pruss, intc.outputs, 1023);
+	ATHRILL_STATE_U32(io, pruss, intc.control, 12);
+	ATHRILL_STATE_U32(io, pruss, intc.global, 1);
+	for (unsigned i = 0; i < 16; i++) {
+		ATHRILL_STATE_U32(io, pruss, intc.channel[i], UINT32_MAX);
+	}
+	for (unsigned i = 0; i < 3; i++) {
+		ATHRILL_STATE_U32(io, pruss, intc.host[i], UINT32_MAX);
+	}
+	for (unsigned i = 0; i < 10; i++) {
+		ATHRILL_STATE_U32(io, pruss, intc.level[i], 0x800001ff);
+	}
+	ATHRILL_STATE_U32(io, pruss, intc.global_level, 0x800001ff);
+	ATHRILL_STATE_U64(io, pruss, intc.servicing);
+	ATHRILL_STATE_BOOL(io, pruss, intc.mcasp);
+
+	for (unsigned i = 0; i < 2; i++) {
+		for (unsigned j = 0; j < 32; j++) {
+			ATHRILL_STATE_U32(io, pruss, cores[i].registers[j], UINT32_MAX);
+			ATHRILL_STATE_U32(io, pruss, cores[i].constants[j], UINT32_MAX);
+		}
+		ATHRILL_STATE_U32(io, pruss, cores[i].control, UINT32_MAX);
+		ATHRILL_STATE_U32(io, pruss, cores[i].wakeup, UINT32_MAX);
+		ATHRILL_STATE_U32(io, pruss, cores[i].cycles, UINT32_MAX);
+		ATHRILL_STATE_U32(io, pruss, cores[i].stalls, UINT32_MAX);
+		/* A jump outside code stops the core on the next fetch. */
+		ATHRILL_STATE_U16(io, pruss, cores[i].pc, UINT16_MAX);
+		ATHRILL_STATE_U16(io, pruss, cores[i].status, UINT16_MAX);
+		/* SCAN can test 127 overlapping pairs, plus one stall. */
+		ATHRILL_STATE_U32(io, pruss, cores[i].pending_stalls, 128);
+		ATHRILL_STATE_BOOL(io, pruss, cores[i].carry);
+		ATHRILL_STATE_BOOL(io, pruss, cores[i].wake_on_status);
+		ATHRILL_STATE_BOOL(io, pruss, cores[i].waiting);
+		ATHRILL_STATE_U32(io, pruss, cores[i].wait_mask, UINT32_MAX);
+		ATHRILL_STATE_U64(io, pruss, cores[i].next);
+		for (unsigned j = 0; j < PRU_WORDS; j++) {
+			ATHRILL_STATE_U32(io, pruss, cores[i].code[j], UINT32_MAX);
+		}
+	}
+}
+
+static void pruss_loaded(void *instance)
+{
+	Pruss *pruss = instance;
+
+	for (unsigned i = 0; i < 2; i++) {
+		PruCore *core = &pruss->cores[i];
+		for (unsigned j = 0; j < PRU_WORDS; j++) {
+			core->decoded[j] = pru_decode(core->code[j]);
+		}
+	}
+}
+
+static const AthrillDeviceStateOps pruss_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "ti,am1808-pruss", 1, NULL, pruss_fields, pruss_loaded, NULL
+};
+
 static const AthrillDeviceMmioOps mmio = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceMmioOps), read_mmio, write_mmio
@@ -625,5 +674,5 @@ static const AthrillDeviceMmioOps mmio = {
 const AthrillDeviceModelOps athrill_device_am1808_pruss_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "am1808-pruss", "1", NULL,
-	create, free, &mmio, NULL, NULL, NULL, connect, reset, tick, NULL, NULL
+	create, free, &mmio, NULL, NULL, NULL, connect, reset, tick, NULL, NULL, &pruss_state
 };

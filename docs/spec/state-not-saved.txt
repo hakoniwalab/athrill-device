@@ -1,0 +1,869 @@
+# File, member, reason. [] denotes a table of records.
+athrill_device.c AthrillDeviceRuntime.uart_links link shared model objects
+athrill_device.c AthrillDeviceRuntime.exti_fabrics link shared model objects
+athrill_device.c AthrillDeviceRuntime.dtb set up from the device tree
+athrill_device.c AthrillDeviceRuntime.dtb_size set up from the device tree
+athrill_device.c AthrillDeviceRuntime.hash set up from the device tree
+athrill_device.c AthrillDeviceRuntime.target_ops link to the target
+athrill_device.c AthrillDeviceRuntime.target link to the target
+athrill_device.c AthrillDeviceRuntime.node_count derived from the graph
+athrill_device.c AthrillDeviceRuntime.order derived from the graph
+athrill_device.c AthrillDeviceRuntime.order_count derived from the graph
+athrill_device.c AthrillDeviceRuntime.tick_order derived from the graph
+athrill_device.c AthrillDeviceRuntime.tick_order_count derived from the graph
+athrill_device.c AthrillDeviceRuntime.plugin_count set up by the plugin list
+athrill_device.c AthrillDeviceRuntime.plugins[].handle link made by loading the plugin
+athrill_device.c AthrillDeviceRuntime.plugins[].plugin link made by loading the plugin
+athrill_device.c AthrillDeviceRuntime.plugins[].configured_compatible link made by loading the plugin
+athrill_device.c AthrillDeviceRuntime.gpio_line_count set up by GPIO registration
+athrill_device.c AthrillDeviceRuntime.gpio_watch_count set up by GPIO registration
+athrill_device.c AthrillDeviceRuntime.gpio_subscriber_count set up by GPIO registration
+athrill_device.c AthrillDeviceRuntime.gpio_lines[].handle set up from the provider and pin
+athrill_device.c AthrillDeviceRuntime.gpio_lines[].follower link made by connect
+athrill_device.c AthrillDeviceRuntime.gpio_lines[].follower_instance link made by connect
+athrill_device.c AthrillDeviceRuntime.gpio_watches[].line.value set up by the watch registration
+athrill_device.c AthrillDeviceRuntime.gpio_watches[].owner set up by the watch registration
+athrill_device.c AthrillDeviceRuntime.gpio_watches[].callback link made by watch_gpio
+athrill_device.c AthrillDeviceRuntime.gpio_watches[].instance link made by watch_gpio
+athrill_device.c AthrillDeviceRuntime.gpio_subscribers[].handle link made by gpio_subscribe
+athrill_device.c AthrillDeviceRuntime.gpio_subscribers[].callback link made by gpio_subscribe
+athrill_device.c AthrillDeviceRuntime.gpio_subscribers[].instance link made by gpio_subscribe
+athrill_device.c AthrillDeviceRuntime.tick_quiet found again at the next tick
+athrill_device.c AthrillDeviceRuntime.tick_quiet_due found again at the next tick
+athrill_device.c AthrillDeviceRuntime.gpio_line_cache[].handle derived from the line table
+athrill_device.c AthrillDeviceRuntime.gpio_line_cache[].index derived from the line table
+athrill_device.c AthrillDeviceRuntime.console_receive link made by console_listen
+athrill_device.c AthrillDeviceRuntime.console_instance link made by console_listen
+athrill_device.c AthrillDeviceRuntime.console_listener link made by console_listen
+athrill_device.c AthrillDeviceRuntime.tick_skip set up from the host option
+athrill_device.c AthrillDeviceRuntime.tick_active derived from tick order and contracts
+athrill_device.c AthrillDeviceRuntime.tick_active_count derived from tick order and contracts
+athrill_device.c AthrillDeviceRuntime.tick_active_valid derived from tick order and contracts
+athrill_device.c AthrillDeviceRuntime.bus_ports.bus.ops link to the machine bus
+athrill_device.c AthrillDeviceRuntime.bus_ports.bus.bus link to the machine bus
+athrill_device.c AthrillDeviceRuntime.bus_ports.bus.machine set up by the machine and its graph
+athrill_device.c AthrillDeviceRuntime.bus_ports.rate.hz set up by the machine and its graph
+athrill_device.c AthrillDeviceRuntime.bus_ports.count set up by the machine and its graph
+athrill_device.c AthrillDeviceRuntime.bus_ports.ports[].port link made by bus_connect
+athrill_device.c AthrillDeviceRuntime.bus_ports.ports[].listener link made by bus_connect
+athrill_device.c AthrillDeviceRuntime.bus_ports.ports[].instance link made by bus_connect
+athrill_device.c AthrillDeviceRuntime.bus_ports.ports[].frame_start derived during delivery only
+athrill_device.c AthrillDeviceRuntime.nodes[].runtime link to the runtime and model
+athrill_device.c AthrillDeviceRuntime.nodes[].model link to the runtime and model
+athrill_device.c AthrillDeviceRuntime.nodes[].instance link to the runtime and model
+athrill_device.c AthrillDeviceRuntime.nodes[].tick_dependents derived from PWM connections
+athrill_device.c AthrillDeviceRuntime.nodes[].tick_dependent_count derived from PWM connections
+athrill_device.c AthrillDeviceRuntime.nodes[].offset set up from the device tree and model selection
+athrill_device.c AthrillDeviceRuntime.nodes[].parent_index set up from the device tree and model selection
+athrill_device.c AthrillDeviceRuntime.nodes[].preorder set up from the device tree and model selection
+athrill_device.c AthrillDeviceRuntime.nodes[].phandle set up from the device tree and model selection
+athrill_device.c AthrillDeviceRuntime.nodes[].path set up from the device tree and model selection
+athrill_device.c AthrillDeviceRuntime.nodes[].matched set up from the device tree and model selection
+athrill_device.c AthrillDeviceRuntime.nodes[].provider_name set up from the device tree and model selection
+athrill_device.c AthrillDeviceRuntime.nodes[].enabled set up from the device tree and model selection
+athrill_device.c AthrillDeviceRuntime.nodes[].structural set up from the device tree and model selection
+athrill_device.c AthrillDeviceRuntime.nodes[].public_node.id set up by node registration
+athrill_device.c AthrillDeviceRuntime.nodes[].public_node.path set up by node registration
+athrill_device.c AthrillDeviceRuntime.nodes[].public_node.matched_compatible set up by node registration
+athrill_device.c AthrillDeviceRuntime.nodes[].public_node.ops set up by node registration
+athrill_device.c AthrillDeviceRuntime.nodes[].public_node.context set up by node registration
+athrill_device.c AthrillDeviceRuntime.nodes[].dependencies derived from the graph
+athrill_device.c AthrillDeviceRuntime.nodes[].dependency_count derived from the graph
+athrill_device.c AthrillDeviceRuntime.nodes[].windows[].address set up from reg and ranges
+athrill_device.c AthrillDeviceRuntime.nodes[].windows[].size set up from reg and ranges
+athrill_device.c AthrillDeviceRuntime.nodes[].window_count set up from reg and ranges
+athrill_device.c AthrillDeviceRuntime.nodes[].windows[].token.value link made by MMIO registration
+athrill_device.c AthrillDeviceRuntime.nodes[].windows[].registered link made by MMIO registration
+athrill_device.c AthrillDeviceRuntime.nodes[].spi_endpoint.value link made by resource binding
+athrill_device.c AthrillDeviceRuntime.nodes[].i2c_endpoint.value link made by resource binding
+athrill_device.c AthrillDeviceRuntime.nodes[].uart_endpoint.value link made by resource binding
+athrill_device.c AthrillDeviceRuntime.nodes[].dma_channels link made by resource binding
+athrill_device.c AthrillDeviceRuntime.nodes[].dma_channel_count link made by resource binding
+athrill_device.c AthrillDeviceRuntime.nodes[].created set up by creation and connection
+athrill_device.c AthrillDeviceRuntime.nodes[].spi_bound set up by creation and connection
+athrill_device.c AthrillDeviceRuntime.nodes[].i2c_bound set up by creation and connection
+athrill_device.c AthrillDeviceRuntime.nodes[].i2c_native set up by creation and connection
+athrill_device.c AthrillDeviceRuntime.nodes[].spi_native set up by creation and connection
+athrill_device.c AthrillDeviceRuntime.nodes[].uart_native set up by creation and connection
+athrill_device.c AthrillDeviceRuntime.nodes[].uart_bound set up by creation and connection
+athrill_device.c AthrillDeviceRuntime.nodes[].uart_receive link made by uart_listen
+athrill_device.c AthrillDeviceRuntime.nodes[].uart_receive_instance link made by uart_listen
+athrill_device.c AthrillDeviceRuntime.nodes[].dma_provider link made by dma_provide
+athrill_device.c AthrillDeviceRuntime.nodes[].dma_provider_instance link made by dma_provide
+athrill_device.c AthrillDeviceRuntime.nodes[].dma_tuples[].name derived from dmas on demand
+athrill_device.c AthrillDeviceRuntime.nodes[].dma_tuples[].provider derived from dmas on demand
+athrill_device.c AthrillDeviceRuntime.nodes[].dma_tuples[].line.requester derived from dmas on demand
+athrill_device.c AthrillDeviceRuntime.nodes[].dma_tuples[].line.index derived from dmas on demand
+athrill_device.c AthrillDeviceRuntime.nodes[].dma_tuples[].line.cell_count derived from dmas on demand
+athrill_device.c AthrillDeviceRuntime.nodes[].dma_tuples[].line.cells derived from dmas on demand
+athrill_device.c AthrillDeviceRuntime.nodes[].dma_tuple_count derived from dmas on demand
+athrill_device.c AthrillDeviceRuntime.nodes[].dma_tuples_decoded derived from dmas on demand
+athrill_device.c AthrillDeviceRuntime.nodes[].sd_card_ops link made by provider registration
+athrill_device.c AthrillDeviceRuntime.nodes[].sd_card_instance link made by provider registration
+athrill_device.c AthrillDeviceRuntime.nodes[].esc_fault_ops link made by provider registration
+athrill_device.c AthrillDeviceRuntime.nodes[].esc_fault_instance link made by provider registration
+athrill_device.c AthrillDeviceRuntime.nodes[].motor_status_ops link made by provider registration
+athrill_device.c AthrillDeviceRuntime.nodes[].motor_status_instance link made by provider registration
+athrill_device.c AthrillDeviceRuntime.nodes[].sample_period_ops link made by provider registration
+athrill_device.c AthrillDeviceRuntime.nodes[].sample_period_instance link made by provider registration
+athrill_device.c AthrillDeviceRuntime.nodes[].analog_input_ops link made by provider registration
+athrill_device.c AthrillDeviceRuntime.nodes[].ev3_input_ops link made by provider registration
+athrill_device.c AthrillDeviceRuntime.nodes[].ev3_input_instance link made by provider registration
+athrill_device.c AthrillDeviceRuntime.nodes[].analog_input_instance link made by provider registration
+athrill_device.c AthrillDeviceRuntime.nodes[].input_ops link made by provider registration
+athrill_device.c AthrillDeviceRuntime.nodes[].input_instance link made by provider registration
+athrill_device.c AthrillDeviceRuntime.nodes[].range_scan_ops link made by provider registration
+athrill_device.c AthrillDeviceRuntime.nodes[].range_scan_instance link made by provider registration
+athrill_device.c AthrillDeviceRuntime.nodes[].bus_connected link made by bus_connect
+athrill_device.c AthrillDeviceRuntime.nodes[].bus_port link made by bus_connect
+pl011_uart.c Pl011.target_ops link made by create or connect
+pl011_uart.c Pl011.target link made by create or connect
+pl011_uart.c Pl011.node link made by create or connect
+pl011_uart.c Pl011.irq.value link made by create or connect
+pl011_uart.c Pl011.console_read link made by create or connect
+pl011_uart.c Pl011.resources link made by create or connect
+pl011_uart.c Pl011.context link made by create or connect
+pl011_uart.c Pl011.child_ops link made by create or connect
+pl011_uart.c Pl011.child link made by create or connect
+pl011_uart.c Pl011.flow.controller link made by create or connect
+pl011_uart.c Pl011.flow.set_cts link made by create or connect
+pl011_uart.c Pl011.base set up from the device tree and connections
+pl011_uart.c Pl011.periph_id set up from the device tree and connections
+pl011_uart.c Pl011.fifo_size set up from the device tree and connections
+pl011_uart.c Pl011.private_uart set up from the device tree and connections
+pl011_uart.c Pl011.on_bus set up from the device tree and connections
+pl011_uart.c Pl011.uart_clock_hz set up from the device tree and connections
+pl011_uart.c Pl011.file outside an open input file prevents a save
+gpio_high.c GpioHigh.node link made by create or connect
+gpio_high.c GpioHigh.resources link made by create or connect
+gpio_high.c GpioHigh.context link made by create or connect
+gpio_high.c GpioHigh.lines[].value link made by create or connect
+gpio_high.c GpioHigh.count set up from gpios
+esc_fault_bypass.c EscFaultBypass.unused unused placeholder for the instance
+esc_fault_schedule.c EscFaultSchedule.stops[].motor set up from the fixed schedule
+esc_fault_schedule.c EscFaultSchedule.stops[].time set up from the fixed schedule
+esc_fault_schedule.c EscFaultSchedule.count set up from the fixed schedule
+ev3_body.c Body.next linked at start
+ev3_body.c Body.target_ops linked at start
+ev3_body.c Body.target linked at start
+ev3_body.c Body.node linked at start
+ev3_body.c Body.rate.hz set by the CPU clock
+ev3_body.c Body.duration set by the step and CPU clock
+ev3_body.c Body.deadline derived from origin and step counts
+ev3_body.c Body.samples storage for sample history
+ev3_body.c Body.sample_capacity set by the step and cycle
+ev3_body.c Body.pending storage for queued steps
+ev3_body.c Body.count saved as count
+ev3_body.c Body.capacity allocated queue size
+ev3_body.c Body.parallel set by ahead
+ev3_body.c Body.worker started anew
+ev3_body.c Body.steps storage for early results
+ev3_body.c Body.worker_failed zero on save (C09)
+ev3_body.c Body.failed zero on save (C09)
+ev3_body.c WorldStep.end derived from deadline and queue position
+ev3_body.c ParallelStep.body linked on restore
+ev3_body.c ParallelStep.commands[].duty already used by the step
+ev3_body.c ParallelStep.commands[].brake already used by the step
+ev3_body.c ParallelStep.commands[].coast already used by the step
+ev3_body.c ParallelStep.wheels[].index unused in the result
+ev3_body.c ParallelStep.wheels[].speed unused in the result
+ev3_body.c ParallelStep.wheels[].target unused in the result
+ev3_body.c ParallelStep.result zero on save (C09)
+ev3_body.c ParallelStep.error no failed step (C09)
+ev3_body.c Ev3Motor.target_ops linked at start
+ev3_body.c Ev3Motor.target linked at start
+ev3_body.c Ev3Motor.resources linked by connect
+ev3_body.c Ev3Motor.context linked by connect
+ev3_body.c Ev3Motor.pwm.ops linked by connect
+ev3_body.c Ev3Motor.pwm.instance linked by connect
+ev3_body.c Ev3Motor.pwm.channel linked by connect
+ev3_body.c Ev3Motor.tacho.value linked by connect
+ev3_body.c Ev3Motor.direction.value linked by connect
+ev3_body.c Ev3Motor.inputs[].motor linked by connect
+ev3_body.c Ev3Motor.forward_input set by the device tree
+ev3_body.c Ev3Motor.equal_on_forward set by the device tree
+ev3_body.c Ev3Motor.present set by motor kind
+ev3_body.c Ev3Motor.failed zero on save (C09)
+ev3_body.c Ev3Motor.since derived from deadline and counted clocks
+ev3_body.c Ev3Motor.duration fixed step duration
+ev3_body.c Ev3Motor.transitions derived from emitted and remaining pulses
+ev3_body.c Ev3Runtime.link opened at start
+ev3_body.c Ev3Runtime.trace begins anew
+ev3_body.c Ev3Runtime.config.sensors set by sensor configuration
+ev3_body.c Ev3Runtime.config.motors set by motor configuration
+ev3_body.c Ev3Runtime.config.sensor_names set by sensor configuration
+ev3_body.c Ev3Runtime.config.motor_names set by motor configuration
+ev3_body.c Ev3Runtime.config.battery_mv set by battery configuration
+ev3_body.c Ev3Runtime.wheels[].index set by port binding
+ev3_body.c Ev3Runtime.wheels[].angle read again before use
+ev3_body.c Ev3Runtime.wheels[].target computed again before use
+ev3_body.c Ev3Runtime.sensors[].index set by port binding
+ev3_body.c AthrillDeviceEv3Sample.ambient always zero (N3)
+ev3_body.c RobotLink.runtime opened at start
+ev3_body.c RobotLink.outputs opened at start
+ev3_body.c RobotLink.command_list the setting, compared up to the last step
+ev3_body.c RobotLink.commands set by the script
+ev3_body.c RobotLink.command_count set by the script
+ev3_body.c RobotLink.next_command saved as next_command
+ev3_body.c RobotLink.time_usec read from the restored world
+ev3_body.c RobotLink.step_usec set by the world
+ev3_body.c RobotLink.wheel_count set by port bindings
+ev3_body.c RobotLink.sensor_count set by port bindings
+ev3_body.c RobotLink.wheels set by port bindings
+ev3_body.c RobotLink.sensors set by port bindings
+ev3_body.c RobotLink.body set by port binding
+ev3_body.c RobotLink.failed zero on save (C09)
+ev3_body.c RobotLink.reason no failure (C09)
+ev3_ports.c Script.events[].clock set up from the fixed input script
+ev3_ports.c Script.events[].sample.touch set up from the fixed input script
+ev3_ports.c Script.events[].sample.reflected set up from the fixed input script
+ev3_ports.c Script.events[].sample.ambient set up from the fixed input script
+ev3_ports.c Script.events[].sample.red set up from the fixed input script
+ev3_ports.c Script.events[].sample.green set up from the fixed input script
+ev3_ports.c Script.events[].sample.blue set up from the fixed input script
+ev3_ports.c Script.events[].sample.distance set up from the fixed input script
+ev3_ports.c Script.events[].sample.angle set up from the fixed input script
+ev3_ports.c Script.events[].sample.rate set up from the fixed input script
+ev3_ports.c Script.count set up from the fixed input script
+ev3_ports.c Board.target_ops link made by create or connect
+ev3_ports.c Board.target link made by create or connect
+ev3_ports.c Board.resources link made by create or connect
+ev3_ports.c Board.context link made by create or connect
+ev3_ports.c Board.source.ops link made by create or connect
+ev3_ports.c Board.source.instance link made by create or connect
+ev3_ports.c Board.ports[].pin2.value link made by create or connect
+ev3_ports.c Board.ports[].pin5.value link made by create or connect
+ev3_ports.c Board.ports[].pin6.value link made by create or connect
+ev3_ports.c Board.direction[].value link made by create or connect
+ev3_ports.c Board.battery_enable.value link made by create or connect
+ev3_ports.c Board.ports[].kind set up from the board and clock
+ev3_ports.c Board.motor set up from the board and clock
+ev3_ports.c Board.battery_mv set up from the board and clock
+ev3_ports.c Board.hz set up from the board and clock
+hako_sensor_instance_model.c HakoSensorInstance.target link made by create or connect
+hako_sensor_instance_model.c HakoSensorInstance.device link made by create or connect
+hako_sensor_instance_model.c HakoSensorInstance.path link made by create or connect
+hako_sensor_instance_model.c HakoSensorInstance.type link made by create or connect
+hako_sensor_instance_model.c HakoSensorInstance.index link made by create or connect
+hako_sensor_instance_model.c HakoSensorInstance.name link made by create or connect
+test_plugin_range_scan.c TestRange.base set up from reg
+test_plugin_range_scan.c TestRange.source unused by the source
+test_plugin_range_scan.c TestRange.source_instance unused by the source
+test_plugin_range_scan.c TestRange.scan.sequence unused by the source
+test_plugin_range_scan.c TestRange.scan.sample_time_ns unused by the source
+test_plugin_range_scan.c TestRange.scan.horizontal_count unused by the source
+test_plugin_range_scan.c TestRange.scan.vertical_count unused by the source
+test_plugin_range_scan.c TestRange.scan.angle_min unused by the source
+test_plugin_range_scan.c TestRange.scan.angle_increment unused by the source
+test_plugin_range_scan.c TestRange.scan.vertical_angle_min unused by the source
+test_plugin_range_scan.c TestRange.scan.vertical_angle_increment unused by the source
+test_plugin_range_scan.c TestRange.scan.range_min unused by the source
+test_plugin_range_scan.c TestRange.scan.range_max unused by the source
+test_plugin_range_scan.c TestRange.ranges unused by the source
+test_plugin_range_scan.c TestRange.result unused by the source
+
+am1808_control.c Control.device.node link made by create or connect
+am1808_control.c Control.device.target_ops link made by create or connect
+am1808_control.c Control.device.target link made by create or connect
+am1808_control.c Control.device.resources link made by create or connect
+am1808_control.c Control.device.context link made by create or connect
+am1808_control.c Control.device.base set up from reg
+am1808_gpio.c Gpio.device.node link made by create or connect
+am1808_gpio.c Gpio.device.target_ops link made by create or connect
+am1808_gpio.c Gpio.device.target link made by create or connect
+am1808_gpio.c Gpio.device.resources link made by create or connect
+am1808_gpio.c Gpio.device.context link made by create or connect
+am1808_gpio.c Gpio.device.base set up from reg
+am1808_timer.c Timer.device.node link made by create or connect
+am1808_timer.c Timer.device.target_ops link made by create or connect
+am1808_timer.c Timer.device.target link made by create or connect
+am1808_timer.c Timer.device.resources link made by create or connect
+am1808_timer.c Timer.device.context link made by create or connect
+am1808_timer.c Timer.device.base set up from reg
+am1808_control.c Control.kind set up from the device tree
+am1808_control.c Control.unit set up from the device tree
+am1808_control.c Control.enabled set up from the device tree
+am1808_control.c Control.kick_disabled set up from the device tree
+am1808_control.c Control.pwm set up by attaching PWM providers
+am1808_control.c Control.pwm_count set up by attaching PWM providers
+am1808_gpio.c Gpio.irq[].value link made by connect or watch
+am1808_gpio.c Gpio.lines[].value link made by connect or watch
+am1808_gpio.c Gpio.pins[].gpio link made by connect or watch
+am1808_gpio.c Gpio.pins[].changed link made by connect or watch
+am1808_gpio.c Gpio.pins[].listener link made by connect or watch
+am1808_gpio.c Gpio.pins[].number set up by connect
+am1808_timer.c Timer.rate.hz set up from the machine and timer clocks
+am1808_timer.c Timer.hz set up from the machine and timer clocks
+am1808_timer.c Timer.period[].value link made by connect
+am1808_timer.c Timer.compare[].value link made by connect
+am1808_timer.c Timer.compare_count set up from the interrupt wiring
+am1808_timer.c Timer.combined set up from the interrupt wiring
+register_block.c RegisterBlock.target_ops link made by create or connect
+register_block.c RegisterBlock.target link made by create or connect
+register_block.c RegisterBlock.resources link made by create or connect
+register_block.c RegisterBlock.resource_context link made by create or connect
+register_block.c RegisterBlock.adc_select.value link made by create or connect
+register_block.c RegisterBlock.windows[].base set up from reg
+register_block.c RegisterBlock.windows[].size set up from reg
+register_block.c RegisterBlock.window_count set up from reg
+register_block.c RegisterBlock.rules[].kind set up from the device tree
+register_block.c RegisterBlock.rules[].dst set up from the device tree
+register_block.c RegisterBlock.rules[].src set up from the device tree
+register_block.c RegisterBlock.rules[].mask set up from the device tree
+register_block.c RegisterBlock.rules[].shift set up from the device tree
+register_block.c RegisterBlock.rules[].src_lsb set up from the device tree
+register_block.c RegisterBlock.rules[].width set up from the device tree
+register_block.c RegisterBlock.rules[].dst_lsb set up from the device tree
+register_block.c RegisterBlock.rule_count set up from the device tree
+register_block.c RegisterBlock.resets set up from the device tree
+register_block.c RegisterBlock.reset_count set up from the device tree
+register_block.c RegisterBlock.seed set up from the device tree
+register_block.c RegisterBlock.adc_values[].channel set up from the device tree
+register_block.c RegisterBlock.adc_values[].high set up from the device tree
+register_block.c RegisterBlock.adc_values[].low set up from the device tree
+register_block.c RegisterBlock.adc_value_count set up from the device tree
+register_block.c RegisterBlock.adc_select_connected set up by connect
+am1808_edma.c      Edma.device.node               link      made at start
+am1808_edma.c      Edma.device.target_ops         link      made at start
+am1808_edma.c      Edma.device.target             link      made at start
+am1808_edma.c      Edma.device.resources          link      made at start
+am1808_edma.c      Edma.device.context            link      made at start
+am1808_edma.c      Edma.device.base               set up    from the board and target at start
+am1808_edma.c      Edma.completion[].value        link      made at start
+am1808_edma.c      Edma.error.value               link      made at start
+am1808_edma.c      Edma.regions                   set up    from the board and target at start
+am1808_edma.c      Edma.queue_count               set up    from the board and target at start
+am1808_edma.c      Edma.state.draining            derived   clear after a synchronous DMA call
+am1808_mmc.c       Mmc.device.node                link      made at start
+am1808_mmc.c       Mmc.device.target_ops          link      made at start
+am1808_mmc.c       Mmc.device.target              link      made at start
+am1808_mmc.c       Mmc.device.resources           link      made at start
+am1808_mmc.c       Mmc.device.context             link      made at start
+am1808_mmc.c       Mmc.device.base                set up    from the board and target at start
+am1808_mmc.c       Mmc.irq.value                  link      made at start
+am1808_mmc.c       Mmc.sdio_irq.value             link      made at start
+am1808_mmc.c       Mmc.card                       link      made at start
+am1808_mmc.c       Mmc.card_context               link      made at start
+am1808_mmc.c       Mmc.rate.hz                    set up    from the board and target at start
+am1808_mmc.c       Mmc.frequency                  set up    from the board and target at start
+am1808_mmc.c       Mmc.rx_event.active            derived   clear after a synchronous DMA call
+am1808_mmc.c       Mmc.rx_event.repeat            derived   clear after a synchronous DMA call
+am1808_mmc.c       Mmc.tx_event.active            derived   clear after a synchronous DMA call
+am1808_mmc.c       Mmc.tx_event.repeat            derived   clear after a synchronous DMA call
+sdcard.c           SdCardModel.target_ops         link      made at start
+sdcard.c           SdCardModel.target             link      made at start
+sdcard.c           SdCardModel.setting            set up    configuration key at reset
+sdcard.c           SdCardModel.image              set up    configured path at reset
+sdcard.c           SdCardModel.card.changes       saved as count unit data
+sdcard.c           SdCardModel.card.fd            outside   opened at reset from the image setting
+sdcard.c           SdCardModel.card.size          saved by sdcard_state as SdcardType.size
+sdcard.c           SdCardModel.card.state         saved by sdcard_state as SdcardType.state
+sdcard.c           SdCardModel.card.app_cmd       saved by sdcard_state as SdcardType.app_cmd
+sdcard.c           SdCardModel.card.high_speed    saved by sdcard_state as SdcardType.high_speed
+sdcard.c           SdCardModel.card.rca           saved by sdcard_state as SdcardType.rca
+sdcard.c           SdCardModel.card.offset        saved by sdcard_state as SdcardType.offset
+sdcard.c           SdCardModel.card.reg           saved by sdcard_state as SdcardType.reg
+sdcard.c           SdCardModel.card.reg_len       saved by sdcard_state as SdcardType.reg_len
+sdcard.c           SdCardModel.card.reg_pos       saved by sdcard_state as SdcardType.reg_pos
+sdcard.c           SdCardModel.card.multi         saved by sdcard_state as SdcardType.multi
+sdcard.c           SdcardType.changes             saved as count unit data
+sdcard.c           SdcardType.fd                  outside   opened at reset from the image setting
+am1808_uart.c Uart.device.node link made at start
+am1808_uart.c Uart.device.target_ops link made at start
+am1808_uart.c Uart.device.target link made at start
+am1808_uart.c Uart.device.resources link made at start
+am1808_uart.c Uart.device.context link made at start
+am1808_uart.c Uart.device.base set up from the device tree and model
+am1808_uart.c Uart.tx_event.active clear between DMA pulses
+am1808_uart.c Uart.tx_event.repeat clear between DMA pulses
+am1808_uart.c Uart.rx_event.active clear between DMA pulses
+am1808_uart.c Uart.rx_event.repeat clear between DMA pulses
+am1808_uart.c Uart16550.target_ops link made at start
+am1808_uart.c Uart16550.target link made at start
+am1808_uart.c Uart16550.hz set up from the clocks and line format
+am1808_uart.c Uart16550.oversampling derived from MDR and power by loaded
+am1808_uart.c Uart16550.rx_enabled derived from MDR and power by loaded
+am1808_uart.c Uart16550.tx_enabled derived from MDR and power by loaded
+am1808_uart.c Uart16550.auto_flow set up from the device tree and model
+am1808_uart.c Uart16550.console set up from the device tree and model
+am1808_uart.c Uart16550.dma_request link made at start
+am1808_uart.c Uart16550.dma_context link made at start
+am1808_uart.c Uart16550.resources link made at start
+am1808_uart.c Uart16550.context link made at start
+am1808_uart.c Uart16550.irq.value link made at start
+am1808_uart.c Uart16550.child_ops link made at start
+am1808_uart.c Uart16550.flow_ops link made at start
+am1808_uart.c Uart16550.child link made at start
+am1808_uart.c Uart16550.rate.hz set up from the clocks and line format
+am1808_uart.c Uart16550.rx.head derived from the order of the live items
+am1808_uart.c Uart16550.tx.head derived from the order of the live items
+am1808_uart.c UartFlow.controller link made at start
+am1808_uart.c UartFlow.set_cts link made at start
+am1808_uart.c UartFlow.baud derived from divisor and oversampling by loaded
+ev3_uart_sensor.c Sensor.target_ops link made at start
+ev3_uart_sensor.c Sensor.target link made at start
+ev3_uart_sensor.c Sensor.resources link made at start
+ev3_uart_sensor.c Sensor.context link made at start
+ev3_uart_sensor.c Sensor.source.ops link made at start
+ev3_uart_sensor.c Sensor.source.instance link made at start
+ev3_uart_sensor.c Sensor.description set up from the sensor configuration
+ev3_uart_sensor.c Sensor.flow link made at start
+ev3_uart_sensor.c Sensor.rate.hz set up from the clocks and line format
+ev3_uart_sensor.c Sensor.tx_pin.value link made at start
+ev3_uart_sensor.c Sensor.kind set up from the sensor configuration
+am1808_mcasp.c AthrillChannel.config.peripheral_width set up by the channel owner
+am1808_mcasp.c AthrillChannel.config.memory_width set up by the channel owner
+am1808_mcasp.c AthrillChannel.config.capacity set up by the channel owner
+am1808_mcasp.c AthrillChannel.config.threshold set up by the channel owner
+am1808_mcasp.c AthrillChannel.config.burst set up by the channel owner
+am1808_mcasp.c AthrillChannel.config.selection.kind set up by the channel owner
+am1808_mcasp.c AthrillChannel.config.selection.value set up by the channel owner
+am1808_mcasp.c AthrillChannel.config.directions set up by the channel owner
+am1808_mcasp.c AthrillChannel.config.notifications set up by the channel owner
+am1808_mcasp.c AthrillChannel.config.notify link made at start
+am1808_mcasp.c AthrillChannel.config.notify_context link made at start
+am1808_mcasp.c AthrillChannel.config.protocol_ops link made at start
+am1808_mcasp.c AthrillChannel.config.protocol_context link made at start
+am1808_mcasp.c AthrillChannel.fifo[].head derived from the order of the live items
+am1808_mcasp.c AthrillChannel.fifo[].ready derived from fill and threshold by loaded
+am1808_mcasp.c AthrillUartProtocol.channel link made at start
+am1808_mcasp.c AthrillUartProtocol.receive link made at start
+am1808_mcasp.c AthrillUartProtocol.receive_context link made at start
+am1808_mcasp.c AthrillUartProtocol.frame_ticks derived from timing by loaded
+am1808_mcasp.c AthrillUartProtocol.timing.clock_hz set up from the clocks and line format
+am1808_mcasp.c AthrillUartProtocol.timing.data_bits set up from the clocks and line format
+am1808_mcasp.c AthrillUartProtocol.timing.stop_bits set up from the clocks and line format
+am1808_mcasp.c AthrillUartProtocol.timing.parity set up from the clocks and line format
+am1808_mcasp.c Mcasp.device.node link made at start
+am1808_mcasp.c Mcasp.device.target_ops link made at start
+am1808_mcasp.c Mcasp.device.target link made at start
+am1808_mcasp.c Mcasp.device.resources link made at start
+am1808_mcasp.c Mcasp.device.context link made at start
+am1808_mcasp.c Mcasp.device.base set up from the device tree and model
+am1808_mcasp.c Mcasp.pruss link made at start
+am1808_mcasp.c Mcasp.irq.value link made at start
+am1808_mcasp.c Mcasp.rate.hz set up from the clocks and line format
+am1808_mcasp.c Mcasp.aux set up from the clocks and line format
+am1808_mcasp.c Mcasp.peers[].mcasp link made at start
+am1808_mcasp.c Mcasp.peers[].ops link made at start
+am1808_mcasp.c Mcasp.peers[].child link made at start
+am1808_mcasp.c Mcasp.peers[].channel link made at start
+am1808_mcasp.c Mcasp.peers[].protocol link made at start
+am1808_mcasp.c Mcasp.peers[].head derived from the order of the live items
+am1808_mcasp.c Mcasp.peers[].rx set up by peer attachment
+am1808_mcasp.c Mcasp.peers[].tx set up by peer attachment
+am1808_mcasp.c Mcasp.count set up by peer attachment
+am1808_pruss.c Pruss.device.base set up from reg
+am1808_pruss.c Pruss.device.node link made by create
+am1808_pruss.c Pruss.device.target link made by create
+am1808_pruss.c Pruss.device.target_ops link made by create
+am1808_pruss.c Pruss.device.context link made by connect
+am1808_pruss.c Pruss.device.resources link made by connect
+am1808_pruss.c Pruss.lines[].value link made by connect
+am1808_pruss.c Pruss.mcasp link made by am1808_link_serial
+am1808_pruss.c Pruss.running null outside pruss_sync
+am1808_pruss.c Pruss.syncing false outside pruss_sync
+am1808_pruss.c Pruss.cores[].id set up by create
+am1808_pruss.c Pruss.cores[].context link to parent made by create
+am1808_pruss.c Pruss.cores[].ram link to local bank made by create
+am1808_pruss.c Pruss.cores[].event callback set by create
+am1808_pruss.c Pruss.cores[].transfer callback set by create
+am1808_pruss.c Pruss.cores[].shared_access cleared on entry to pru_run
+am1808_pruss.c Pruss.cores[].decoded[].op derived by loaded from code
+am1808_pruss.c Pruss.cores[].decoded[].destination derived by loaded from code
+am1808_pruss.c Pruss.cores[].decoded[].source derived by loaded from code
+am1808_pruss.c Pruss.cores[].decoded[].operand derived by loaded from code
+am1808_pruss.c Pruss.cores[].decoded[].length derived by loaded from code
+am1808_pruss.c Pruss.cores[].decoded[].conditions derived by loaded from code
+am1808_pruss.c Pruss.cores[].decoded[].immediate derived by loaded from code
+am1808_pruss.c Pruss.cores[].decoded[].offset derived by loaded from code
+am1808_pruss.c Pruss.cores[].decoded[].literal derived by loaded from code
+am1808_pruss.c Pruss.cores[].decoded[].load derived by loaded from code
+am1808_pruss.c Pruss.cores[].decoded[].constant derived by loaded from code
+am1808_spi.c AthrillChannel.config.burst set up by chip attachment
+am1808_spi.c AthrillChannel.config.capacity set up by chip attachment
+am1808_spi.c AthrillChannel.config.directions set up by chip attachment
+am1808_spi.c AthrillChannel.config.memory_width set up by chip attachment
+am1808_spi.c AthrillChannel.config.notifications set up by chip attachment
+am1808_spi.c AthrillChannel.config.notify link made at start
+am1808_spi.c AthrillChannel.config.notify_context link made at start
+am1808_spi.c AthrillChannel.config.peripheral_width set up by chip attachment
+am1808_spi.c AthrillChannel.config.protocol_context link made at start
+am1808_spi.c AthrillChannel.config.protocol_ops link made at start
+am1808_spi.c AthrillChannel.config.selection.kind set up by chip attachment
+am1808_spi.c AthrillChannel.config.selection.value set up by chip attachment
+am1808_spi.c AthrillChannel.config.threshold set up by chip attachment
+am1808_spi.c AthrillChannel.fifo[].head derived from live item order
+am1808_spi.c AthrillChannel.fifo[].ready derived from fill and threshold by loaded
+am1808_spi.c AthrillSpiProtocol.channel link made at start
+am1808_spi.c AthrillSpiProtocol.child_context link made at start
+am1808_spi.c AthrillSpiProtocol.child_ops link made at start
+am1808_spi.c Spi.device.base set up from the device tree and clocks
+am1808_spi.c Spi.device.context link made at start
+am1808_spi.c Spi.device.node link made at start
+am1808_spi.c Spi.device.resources link made at start
+am1808_spi.c Spi.device.target link made at start
+am1808_spi.c Spi.device.target_ops link made at start
+am1808_spi.c Spi.frequency set up from the device tree and clocks
+am1808_spi.c Spi.irq.value link made at start
+am1808_spi.c Spi.rate.hz set up from the device tree and clocks
+am1808_spi.c Spi.rx_event.active derived clear outside a DMA pulse
+am1808_spi.c Spi.rx_event.repeat derived clear outside a DMA pulse
+am1808_spi.c Spi.tx_event.active derived clear outside a DMA pulse
+am1808_spi.c Spi.tx_event.repeat derived clear outside a DMA pulse
+am1808_spi.c SpiBus.chips[].bus link made at start
+am1808_spi.c SpiBus.chips[].channel link made at start
+am1808_spi.c SpiBus.chips[].chip_select set up from the device tree and clocks
+am1808_spi.c SpiBus.chips[].gpio_select set up from the device tree and clocks
+am1808_spi.c SpiBus.chips[].instance link made at start
+am1808_spi.c SpiBus.chips[].line.value link made at start
+am1808_spi.c SpiBus.chips[].ops link made at start
+am1808_spi.c SpiBus.chips[].protocol link made at start
+am1808_spi.c SpiBus.target link made at start
+am1808_spi.c SpiBus.target_ops link made at start
+ads7957.c Converter.inputs[].channel set up from the device tree and clocks
+ads7957.c Converter.inputs[].instance link made at start
+ads7957.c Converter.inputs[].ops link made at start
+ads7957.c Converter.reference set up from the device tree and clocks
+st7586s.c Lcd.columns set up from the device tree and clocks
+st7586s.c Lcd.command_line.value link made at start
+st7586s.c Lcd.context link made at start
+st7586s.c Lcd.height set up from the device tree and clocks
+st7586s.c ScreenInputQueue.ends outside new viewer session
+st7586s.c ScreenInputQueue.height set up from the scaled view
+st7586s.c ScreenInputQueue.instance link made by screen_input_connect
+st7586s.c ScreenInputQueue.mutex outside new viewer session
+st7586s.c ScreenInputQueue.ops link made by screen_input_connect
+st7586s.c ScreenInputQueue.pending derived from count by loaded
+st7586s.c ScreenInputQueue.restored derived set by loaded until the first tick
+st7586s.c ScreenInputQueue.width set up from the scaled view
+st7586s.c Lcd.node link made at start
+st7586s.c Lcd.offset set up from the device tree and clocks
+st7586s.c Lcd.path outside opened for the new run
+st7586s.c Lcd.port outside opened for the new run
+st7586s.c Lcd.rate.hz set up from the device tree and clocks
+st7586s.c Lcd.reset_line.value link made at start
+st7586s.c Lcd.resources link made at start
+st7586s.c Lcd.restoring set up by create and cleared by loaded
+st7586s.c Lcd.screen outside opened for the new run
+st7586s.c Lcd.target link made at start
+st7586s.c Lcd.target_ops link made at start
+st7586s.c Lcd.view.address derived from the panel and screen scale at connect
+st7586s.c Lcd.view.alpha derived from the panel and screen scale at connect
+st7586s.c Lcd.view.blank derived from the panel and screen scale at connect
+st7586s.c Lcd.view.depth derived from the panel and screen scale at connect
+st7586s.c Lcd.view.height derived from the panel and screen scale at connect
+st7586s.c Lcd.view.order derived from the panel and screen scale at connect
+st7586s.c Lcd.view.overscan derived from the panel and screen scale at connect
+st7586s.c Lcd.view.pitch derived from the panel and screen scale at connect
+st7586s.c Lcd.view.pixels derived from the panel and screen scale at connect
+st7586s.c Lcd.view.scale derived from the panel and screen scale at connect
+st7586s.c Lcd.view.virtual_height derived from the panel and screen scale at connect
+st7586s.c Lcd.view.virtual_width derived from the panel and screen scale at connect
+st7586s.c Lcd.view.width derived from the panel and screen scale at connect
+st7586s.c Lcd.view.x derived from the panel and screen scale at connect
+st7586s.c Lcd.view.y derived from the panel and screen scale at connect
+st7586s.c Lcd.wait outside opened for the new run
+st7586s.c Lcd.width set up from the device tree and clocks
+# am1808_ehrpwm.c
+am1808_ehrpwm.c Am1808Pwm.device.node link made by create or connect
+am1808_ehrpwm.c Am1808Pwm.device.target_ops link made by create or connect
+am1808_ehrpwm.c Am1808Pwm.device.target link made by create or connect
+am1808_ehrpwm.c Am1808Pwm.device.resources link made by create or connect
+am1808_ehrpwm.c Am1808Pwm.device.context link made by create or connect
+am1808_ehrpwm.c Am1808Pwm.device.base set up from the board and clock
+am1808_ehrpwm.c Am1808Pwm.functions link made by create or connect
+am1808_ehrpwm.c Am1808Pwm.irq.value link made by create or connect
+am1808_ehrpwm.c Am1808Pwm.channels set up from the board and clock
+am1808_ehrpwm.c Am1808Pwm.mux set up from the board and clock
+am1808_ehrpwm.c Am1808Pwm.clock set up from the board and clock
+am1808_ehrpwm.c Am1808Pwm.wave.start saved by pwm_wave_state as PwmWave.start
+am1808_ehrpwm.c Am1808Pwm.wave.first saved by pwm_wave_state as PwmWave.first
+am1808_ehrpwm.c Am1808Pwm.wave.step saved by pwm_wave_state as PwmWave.step
+am1808_ehrpwm.c Am1808Pwm.wave.period saved by pwm_wave_state as PwmWave.period
+am1808_ehrpwm.c Am1808Pwm.wave.phase saved by pwm_wave_state as PwmWave.phase
+am1808_ehrpwm.c Am1808Pwm.wave.edges[].phase saved by pwm_wave_state as PwmWave.edges[].phase
+am1808_ehrpwm.c Am1808Pwm.wave.edges[].action saved by pwm_wave_state as PwmWave.edges[].action
+am1808_ehrpwm.c Am1808Pwm.wave.count saved by pwm_wave_state as PwmWave.count
+am1808_ehrpwm.c Am1808Pwm.wave.level saved by pwm_wave_state as PwmWave.level
+am1808_ehrpwm.c Am1808Pwm.wave.selected saved by pwm_wave_state as PwmWave.selected
+am1808_ehrpwm.c Am1808Pwm.wave.running saved by pwm_wave_state as PwmWave.running
+am1808_ehrpwm.c Am1808Pwm.wave.inverted saved by pwm_wave_state as PwmWave.inverted
+am1808_ehrpwm.c Am1808Pwm.history[].start saved by pwm_wave_state as PwmWave.start
+am1808_ehrpwm.c Am1808Pwm.history[].first saved by pwm_wave_state as PwmWave.first
+am1808_ehrpwm.c Am1808Pwm.history[].step saved by pwm_wave_state as PwmWave.step
+am1808_ehrpwm.c Am1808Pwm.history[].period saved by pwm_wave_state as PwmWave.period
+am1808_ehrpwm.c Am1808Pwm.history[].phase saved by pwm_wave_state as PwmWave.phase
+am1808_ehrpwm.c Am1808Pwm.history[].edges[].phase saved by pwm_wave_state as PwmWave.edges[].phase
+am1808_ehrpwm.c Am1808Pwm.history[].edges[].action saved by pwm_wave_state as PwmWave.edges[].action
+am1808_ehrpwm.c Am1808Pwm.history[].count saved by pwm_wave_state as PwmWave.count
+am1808_ehrpwm.c Am1808Pwm.history[].level saved by pwm_wave_state as PwmWave.level
+am1808_ehrpwm.c Am1808Pwm.history[].selected saved by pwm_wave_state as PwmWave.selected
+am1808_ehrpwm.c Am1808Pwm.history[].running saved by pwm_wave_state as PwmWave.running
+am1808_ehrpwm.c Am1808Pwm.history[].inverted saved by pwm_wave_state as PwmWave.inverted
+am1808_ehrpwm.c Am1808Pwm.history_next derived from history_count with the oldest span in slot zero
+am1808_ehrpwm.c Am1808Pwm.callback[].enabled link installed by watch_changes
+am1808_ehrpwm.c Am1808Pwm.callback[].period_clocks link installed by watch_changes
+am1808_ehrpwm.c Am1808Pwm.callback[].high_clocks link installed by watch_changes
+am1808_ehrpwm.c Am1808Pwm.listener link made by create or connect
+am1808_ehrpwm.c Ehrpwm.pwm.device.node link made by create or connect
+am1808_ehrpwm.c Ehrpwm.pwm.device.target_ops link made by create or connect
+am1808_ehrpwm.c Ehrpwm.pwm.device.target link made by create or connect
+am1808_ehrpwm.c Ehrpwm.pwm.device.resources link made by create or connect
+am1808_ehrpwm.c Ehrpwm.pwm.device.context link made by create or connect
+am1808_ehrpwm.c Ehrpwm.pwm.device.base set up from the board and clock
+am1808_ehrpwm.c Ehrpwm.pwm.functions link made by create or connect
+am1808_ehrpwm.c Ehrpwm.pwm.irq.value link made by create or connect
+am1808_ehrpwm.c Ehrpwm.pwm.channels set up from the board and clock
+am1808_ehrpwm.c Ehrpwm.pwm.mux set up from the board and clock
+am1808_ehrpwm.c Ehrpwm.pwm.gate saved by am1808_pwm_state as Am1808Pwm.gate
+am1808_ehrpwm.c Ehrpwm.pwm.selected saved by am1808_pwm_state as Am1808Pwm.selected
+am1808_ehrpwm.c Ehrpwm.pwm.level saved by am1808_pwm_state as Am1808Pwm.level
+am1808_ehrpwm.c Ehrpwm.pwm.running saved by am1808_pwm_state as Am1808Pwm.running
+am1808_ehrpwm.c Ehrpwm.pwm.clock set up from the board and clock
+am1808_ehrpwm.c Ehrpwm.pwm.next saved by am1808_pwm_state as Am1808Pwm.next
+am1808_ehrpwm.c Ehrpwm.pwm.step saved by am1808_pwm_state as Am1808Pwm.step
+am1808_ehrpwm.c Ehrpwm.pwm.due saved by am1808_pwm_state as Am1808Pwm.due
+am1808_ehrpwm.c Ehrpwm.pwm.ticks saved by am1808_pwm_state as Am1808Pwm.ticks
+am1808_ehrpwm.c Ehrpwm.pwm.reset_time saved by am1808_pwm_state as Am1808Pwm.reset_time
+am1808_ehrpwm.c Ehrpwm.pwm.before saved by am1808_pwm_state as Am1808Pwm.before
+am1808_ehrpwm.c Ehrpwm.pwm.wave.start saved by pwm_wave_state as PwmWave.start
+am1808_ehrpwm.c Ehrpwm.pwm.wave.first saved by pwm_wave_state as PwmWave.first
+am1808_ehrpwm.c Ehrpwm.pwm.wave.step saved by pwm_wave_state as PwmWave.step
+am1808_ehrpwm.c Ehrpwm.pwm.wave.period saved by pwm_wave_state as PwmWave.period
+am1808_ehrpwm.c Ehrpwm.pwm.wave.phase saved by pwm_wave_state as PwmWave.phase
+am1808_ehrpwm.c Ehrpwm.pwm.wave.edges[].phase saved by pwm_wave_state as PwmWave.edges[].phase
+am1808_ehrpwm.c Ehrpwm.pwm.wave.edges[].action saved by pwm_wave_state as PwmWave.edges[].action
+am1808_ehrpwm.c Ehrpwm.pwm.wave.count saved by pwm_wave_state as PwmWave.count
+am1808_ehrpwm.c Ehrpwm.pwm.wave.level saved by pwm_wave_state as PwmWave.level
+am1808_ehrpwm.c Ehrpwm.pwm.wave.selected saved by pwm_wave_state as PwmWave.selected
+am1808_ehrpwm.c Ehrpwm.pwm.wave.running saved by pwm_wave_state as PwmWave.running
+am1808_ehrpwm.c Ehrpwm.pwm.wave.inverted saved by pwm_wave_state as PwmWave.inverted
+am1808_ehrpwm.c Ehrpwm.pwm.history[].start saved by pwm_wave_state as PwmWave.start
+am1808_ehrpwm.c Ehrpwm.pwm.history[].first saved by pwm_wave_state as PwmWave.first
+am1808_ehrpwm.c Ehrpwm.pwm.history[].step saved by pwm_wave_state as PwmWave.step
+am1808_ehrpwm.c Ehrpwm.pwm.history[].period saved by pwm_wave_state as PwmWave.period
+am1808_ehrpwm.c Ehrpwm.pwm.history[].phase saved by pwm_wave_state as PwmWave.phase
+am1808_ehrpwm.c Ehrpwm.pwm.history[].edges[].phase saved by pwm_wave_state as PwmWave.edges[].phase
+am1808_ehrpwm.c Ehrpwm.pwm.history[].edges[].action saved by pwm_wave_state as PwmWave.edges[].action
+am1808_ehrpwm.c Ehrpwm.pwm.history[].count saved by pwm_wave_state as PwmWave.count
+am1808_ehrpwm.c Ehrpwm.pwm.history[].level saved by pwm_wave_state as PwmWave.level
+am1808_ehrpwm.c Ehrpwm.pwm.history[].selected saved by pwm_wave_state as PwmWave.selected
+am1808_ehrpwm.c Ehrpwm.pwm.history[].running saved by pwm_wave_state as PwmWave.running
+am1808_ehrpwm.c Ehrpwm.pwm.history[].inverted saved by pwm_wave_state as PwmWave.inverted
+am1808_ehrpwm.c Ehrpwm.pwm.history_next derived from history_count with the oldest span in slot zero
+am1808_ehrpwm.c Ehrpwm.pwm.history_count saved by am1808_pwm_state as Am1808Pwm.history_count
+am1808_ehrpwm.c Ehrpwm.pwm.callback[].enabled link installed by watch_changes
+am1808_ehrpwm.c Ehrpwm.pwm.callback[].period_clocks link installed by watch_changes
+am1808_ehrpwm.c Ehrpwm.pwm.callback[].high_clocks link installed by watch_changes
+am1808_ehrpwm.c Ehrpwm.pwm.listener link made by create or connect
+am1808_ehrpwm.c Ehrpwm.trip_irq.value link made by create or connect
+
+# am1808_ecap.c
+am1808_ecap.c Am1808Pwm.device.node link made by create or connect
+am1808_ecap.c Am1808Pwm.device.target_ops link made by create or connect
+am1808_ecap.c Am1808Pwm.device.target link made by create or connect
+am1808_ecap.c Am1808Pwm.device.resources link made by create or connect
+am1808_ecap.c Am1808Pwm.device.context link made by create or connect
+am1808_ecap.c Am1808Pwm.device.base set up from the board and clock
+am1808_ecap.c Am1808Pwm.functions link made by create or connect
+am1808_ecap.c Am1808Pwm.irq.value link made by create or connect
+am1808_ecap.c Am1808Pwm.channels set up from the board and clock
+am1808_ecap.c Am1808Pwm.mux set up from the board and clock
+am1808_ecap.c Am1808Pwm.clock set up from the board and clock
+am1808_ecap.c Am1808Pwm.wave.start saved by pwm_wave_state as PwmWave.start
+am1808_ecap.c Am1808Pwm.wave.first saved by pwm_wave_state as PwmWave.first
+am1808_ecap.c Am1808Pwm.wave.step saved by pwm_wave_state as PwmWave.step
+am1808_ecap.c Am1808Pwm.wave.period saved by pwm_wave_state as PwmWave.period
+am1808_ecap.c Am1808Pwm.wave.phase saved by pwm_wave_state as PwmWave.phase
+am1808_ecap.c Am1808Pwm.wave.edges[].phase saved by pwm_wave_state as PwmWave.edges[].phase
+am1808_ecap.c Am1808Pwm.wave.edges[].action saved by pwm_wave_state as PwmWave.edges[].action
+am1808_ecap.c Am1808Pwm.wave.count saved by pwm_wave_state as PwmWave.count
+am1808_ecap.c Am1808Pwm.wave.level saved by pwm_wave_state as PwmWave.level
+am1808_ecap.c Am1808Pwm.wave.selected saved by pwm_wave_state as PwmWave.selected
+am1808_ecap.c Am1808Pwm.wave.running saved by pwm_wave_state as PwmWave.running
+am1808_ecap.c Am1808Pwm.wave.inverted saved by pwm_wave_state as PwmWave.inverted
+am1808_ecap.c Am1808Pwm.history[].start saved by pwm_wave_state as PwmWave.start
+am1808_ecap.c Am1808Pwm.history[].first saved by pwm_wave_state as PwmWave.first
+am1808_ecap.c Am1808Pwm.history[].step saved by pwm_wave_state as PwmWave.step
+am1808_ecap.c Am1808Pwm.history[].period saved by pwm_wave_state as PwmWave.period
+am1808_ecap.c Am1808Pwm.history[].phase saved by pwm_wave_state as PwmWave.phase
+am1808_ecap.c Am1808Pwm.history[].edges[].phase saved by pwm_wave_state as PwmWave.edges[].phase
+am1808_ecap.c Am1808Pwm.history[].edges[].action saved by pwm_wave_state as PwmWave.edges[].action
+am1808_ecap.c Am1808Pwm.history[].count saved by pwm_wave_state as PwmWave.count
+am1808_ecap.c Am1808Pwm.history[].level saved by pwm_wave_state as PwmWave.level
+am1808_ecap.c Am1808Pwm.history[].selected saved by pwm_wave_state as PwmWave.selected
+am1808_ecap.c Am1808Pwm.history[].running saved by pwm_wave_state as PwmWave.running
+am1808_ecap.c Am1808Pwm.history[].inverted saved by pwm_wave_state as PwmWave.inverted
+am1808_ecap.c Am1808Pwm.history_next derived from history_count with the oldest span in slot zero
+am1808_ecap.c Am1808Pwm.callback[].enabled link installed by watch_changes
+am1808_ecap.c Am1808Pwm.callback[].period_clocks link installed by watch_changes
+am1808_ecap.c Am1808Pwm.callback[].high_clocks link installed by watch_changes
+am1808_ecap.c Am1808Pwm.listener link made by create or connect
+am1808_ecap.c Ecap.pwm.device.node link made by create or connect
+am1808_ecap.c Ecap.pwm.device.target_ops link made by create or connect
+am1808_ecap.c Ecap.pwm.device.target link made by create or connect
+am1808_ecap.c Ecap.pwm.device.resources link made by create or connect
+am1808_ecap.c Ecap.pwm.device.context link made by create or connect
+am1808_ecap.c Ecap.pwm.device.base set up from the board and clock
+am1808_ecap.c Ecap.pwm.functions link made by create or connect
+am1808_ecap.c Ecap.pwm.irq.value link made by create or connect
+am1808_ecap.c Ecap.pwm.channels set up from the board and clock
+am1808_ecap.c Ecap.pwm.mux set up from the board and clock
+am1808_ecap.c Ecap.pwm.gate saved by am1808_pwm_state as Am1808Pwm.gate
+am1808_ecap.c Ecap.pwm.selected saved by am1808_pwm_state as Am1808Pwm.selected
+am1808_ecap.c Ecap.pwm.level saved by am1808_pwm_state as Am1808Pwm.level
+am1808_ecap.c Ecap.pwm.running saved by am1808_pwm_state as Am1808Pwm.running
+am1808_ecap.c Ecap.pwm.clock set up from the board and clock
+am1808_ecap.c Ecap.pwm.next saved by am1808_pwm_state as Am1808Pwm.next
+am1808_ecap.c Ecap.pwm.step saved by am1808_pwm_state as Am1808Pwm.step
+am1808_ecap.c Ecap.pwm.due saved by am1808_pwm_state as Am1808Pwm.due
+am1808_ecap.c Ecap.pwm.ticks saved by am1808_pwm_state as Am1808Pwm.ticks
+am1808_ecap.c Ecap.pwm.reset_time saved by am1808_pwm_state as Am1808Pwm.reset_time
+am1808_ecap.c Ecap.pwm.before saved by am1808_pwm_state as Am1808Pwm.before
+am1808_ecap.c Ecap.pwm.wave.start saved by pwm_wave_state as PwmWave.start
+am1808_ecap.c Ecap.pwm.wave.first saved by pwm_wave_state as PwmWave.first
+am1808_ecap.c Ecap.pwm.wave.step saved by pwm_wave_state as PwmWave.step
+am1808_ecap.c Ecap.pwm.wave.period saved by pwm_wave_state as PwmWave.period
+am1808_ecap.c Ecap.pwm.wave.phase saved by pwm_wave_state as PwmWave.phase
+am1808_ecap.c Ecap.pwm.wave.edges[].phase saved by pwm_wave_state as PwmWave.edges[].phase
+am1808_ecap.c Ecap.pwm.wave.edges[].action saved by pwm_wave_state as PwmWave.edges[].action
+am1808_ecap.c Ecap.pwm.wave.count saved by pwm_wave_state as PwmWave.count
+am1808_ecap.c Ecap.pwm.wave.level saved by pwm_wave_state as PwmWave.level
+am1808_ecap.c Ecap.pwm.wave.selected saved by pwm_wave_state as PwmWave.selected
+am1808_ecap.c Ecap.pwm.wave.running saved by pwm_wave_state as PwmWave.running
+am1808_ecap.c Ecap.pwm.wave.inverted saved by pwm_wave_state as PwmWave.inverted
+am1808_ecap.c Ecap.pwm.history[].start saved by pwm_wave_state as PwmWave.start
+am1808_ecap.c Ecap.pwm.history[].first saved by pwm_wave_state as PwmWave.first
+am1808_ecap.c Ecap.pwm.history[].step saved by pwm_wave_state as PwmWave.step
+am1808_ecap.c Ecap.pwm.history[].period saved by pwm_wave_state as PwmWave.period
+am1808_ecap.c Ecap.pwm.history[].phase saved by pwm_wave_state as PwmWave.phase
+am1808_ecap.c Ecap.pwm.history[].edges[].phase saved by pwm_wave_state as PwmWave.edges[].phase
+am1808_ecap.c Ecap.pwm.history[].edges[].action saved by pwm_wave_state as PwmWave.edges[].action
+am1808_ecap.c Ecap.pwm.history[].count saved by pwm_wave_state as PwmWave.count
+am1808_ecap.c Ecap.pwm.history[].level saved by pwm_wave_state as PwmWave.level
+am1808_ecap.c Ecap.pwm.history[].selected saved by pwm_wave_state as PwmWave.selected
+am1808_ecap.c Ecap.pwm.history[].running saved by pwm_wave_state as PwmWave.running
+am1808_ecap.c Ecap.pwm.history[].inverted saved by pwm_wave_state as PwmWave.inverted
+am1808_ecap.c Ecap.pwm.history_next derived from history_count with the oldest span in slot zero
+am1808_ecap.c Ecap.pwm.history_count saved by am1808_pwm_state as Am1808Pwm.history_count
+am1808_ecap.c Ecap.pwm.callback[].enabled link installed by watch_changes
+am1808_ecap.c Ecap.pwm.callback[].period_clocks link installed by watch_changes
+am1808_ecap.c Ecap.pwm.callback[].high_clocks link installed by watch_changes
+am1808_ecap.c Ecap.pwm.listener link made by create or connect
+
+# pwm_beeper.c
+pwm_beeper.c Beeper.target_ops link made by create or connect
+pwm_beeper.c Beeper.target link made by create or connect
+pwm_beeper.c Beeper.resources link made by create or connect
+pwm_beeper.c Beeper.context link made by create or connect
+pwm_beeper.c Beeper.rate.hz set up from the board and clock
+pwm_beeper.c Beeper.pwm.ops link made by create or connect
+pwm_beeper.c Beeper.pwm.instance link made by create or connect
+pwm_beeper.c Beeper.pwm.channel link made by create or connect
+pwm_beeper.c Beeper.enable.value link made by create or connect
+pwm_beeper.c Beeper.has_enable set up from the board and clock
+pwm_beeper.c Beeper.active_low set up from the board and clock
+pwm_beeper.c Beeper.watched set up from the board and clock
+pwm_beeper.c Beeper.speaker outside begins anew on restore
+pwm_beeper.c Beeper.audible derived from period and rate by loaded
+pwm_beeper.c Beeper.start outside new WAV starts at the restore clock
+pwm_beeper.c Beeper.first_tone derived from since at the start of a new WAV
+pwm_beeper.c Beeper.record outside begins anew on restore
+pwm_beeper.c Beeper.wav outside begins anew on restore
+pwm_beeper.c Beeper.samples outside new WAV starts at the restore clock
+pwm_beeper.c Beeper.area outside new WAV starts at the restore clock
+pwm_beeper.c Beeper.denominator outside new WAV starts at the restore clock
+pwm_beeper.c Beeper.duty_num outside new WAV starts at the restore clock
+pwm_beeper.c Beeper.duty_den outside new WAV starts at the restore clock
+
+# gpio_keys.c
+gpio_keys.c Button.label link made by create or connect
+gpio_keys.c Button.line.value link made by create or connect
+gpio_keys.c Button.usage set up from the board and clock
+gpio_keys.c Button.active_low set up from the board and clock
+gpio_keys.c GpioKeys.node link made by create or connect
+gpio_keys.c GpioKeys.target_ops link made by create or connect
+gpio_keys.c GpioKeys.target link made by create or connect
+gpio_keys.c GpioKeys.resources link made by create or connect
+gpio_keys.c GpioKeys.context link made by create or connect
+gpio_keys.c GpioKeys.buttons set up from the board and DEVICE_CONFIG_BUTTON_EVENTS
+gpio_keys.c GpioKeys.count set up from the board and clock
+gpio_keys.c GpioKeys.events set up from the board and DEVICE_CONFIG_BUTTON_EVENTS
+gpio_keys.c GpioKeys.event_count set up from the board and DEVICE_CONFIG_BUTTON_EVENTS
+gpio_keys.c GpioKeys.text set up from the board and DEVICE_CONFIG_BUTTON_EVENTS
+gpio_keys.c GpioKeys.rate.hz set up from the board and clock
+pwm_beeper.c Beeper.restore_speaker set up from DEVICE_CONFIG_BUZZER_SPEAKER on restore
+pwm_beeper.c Beeper.restore_record set up from DEVICE_CONFIG_BUZZER_FILE on restore
+pwm_beeper.c Beeper.restore_wav set up from DEVICE_CONFIG_BUZZER_WAV on restore
+# The sensor device shares the same base fields in all builds.
+hako_sensor_device_model.c HakoSensorModel.next link in the list of devices
+hako_sensor_device_model.c HakoSensorModel.target_ops link made by create
+hako_sensor_device_model.c HakoSensorModel.target link made by create
+hako_sensor_device_model.c HakoSensorModel.trace outside opened anew on loaded
+hako_sensor_device_model.c HakoSensorModel.output_failed outside a failed output prevents a save
+hako_sensor_device_model.c HakoSensorModel.bench set up from the bench setting
+hako_sensor_device_model.c HakoSensorModel.rate.hz set up from the target clock
+hako_sensor_device_model.c HakoSensorModel.linked saved as linked (linked)
+hako_sensor_device_model.c HakoSensorModel.link link made by create (linked)
+hako_sensor_device_model.c HakoSensorModel.ahead_room derived from the allocated space (linked)
+hako_sensor_device_model.c HakoSensorModel.publish outside shared memory prevents a save (motor)
+hako_sensor_device_model.c HakoSensorModel.visual.asset_name set up from the output settings (motor)
+hako_sensor_device_model.c HakoSensorModel.visual.robot_name set up from the output settings (motor)
+hako_sensor_device_model.c HakoSensorModel.visual.channel_id set up from the output settings (motor)
+hako_sensor_device_model.c HakoSensorModel.visual.pdu_size set up from the output settings (motor)
+hako_sensor_device_model.c HakoSensorModel.fault_input.asset_name set up from the fault settings (motor)
+hako_sensor_device_model.c HakoSensorModel.fault_input.robot_name set up from the fault settings (motor)
+hako_sensor_device_model.c HakoSensorModel.fault_input.channel_id set up from the fault settings (motor)
+hako_sensor_device_model.c HakoSensorModel.fault_input.pdu_size set up from the fault settings (motor)
+hako_sensor_device_model.c HakoSensorModel.fault_file outside the host supplies the file (motor)
+hako_sensor_device_model.c HakoSensorModel.flight outside opened anew on loaded (motor)
+hako_sensor_device_model.c HakoSensorModel.flight_period_usec set up from the flight trace settings (motor)
+# The in-process link and the service it supplies.
+hako_sensor_device_link_inproc.cpp AircraftWorld.config_manager set up from the aircraft configuration
+hako_sensor_device_link_inproc.cpp AircraftWorld.path set up from the aircraft configuration
+hako_sensor_device_link_inproc.cpp AircraftWorld.aircraft_container link made by createWorld
+hako_sensor_device_link_inproc.cpp AircraftWorld.mavlink_container link made by createWorld
+hako_sensor_device_link_inproc.cpp AircraftWorld.aircraft_service link to the vehicle with its own parts
+hako_sensor_device_link_inproc.cpp AircraftWorld.pdu_syncher link made by createWorld
+hako_sensor_device_link_inproc.cpp AircraftWorld.round derived from one attached aircraft with a complete round
+hako_sensor_device_link_inproc.cpp AircraftWorld.aircraft link to the one aircraft
+hako_sensor_device_link_inproc.cpp AircraftWorld.mutex outside host synchronization
+hako_sensor_device_link_inproc.cpp AircraftWorld.condition outside host synchronization
+hako_sensor_device_link_inproc.cpp AircraftWorld.worker outside started by initialize
+hako_sensor_device_link_inproc.cpp AircraftWorld.pending derived from the complete round
+hako_sensor_device_link_inproc.cpp AircraftWorld.stopping outside set only on destruction
+hako_sensor_device_link_inproc.cpp AircraftWorld.restoring derived from the restore phase
+hako_sensor_device_link_inproc.cpp AircraftWorld.warned unused with a single aircraft
+hako_sensor_device_link_inproc.cpp AircraftWorld.users derived from the attached aircraft
+hako_sensor_device_link_inproc.cpp AircraftWorld.spin_usec set up from the worker settings
+hako_sensor_device_link_inproc.cpp InProcessLink.world link to the world
+hako_sensor_device_link_inproc.cpp InProcessLink.index set up from the aircraft index used as part name
+hako_sensor_device_link_inproc.cpp InProcessLink.stop_requested link to the host
+hako_sensor_device_link_inproc.cpp InProcessLink.stop_context link to the host
+hako_sensor_device_link_inproc.cpp InProcessLink.aircraft_container link made by createWorld
+hako_sensor_device_link_inproc.cpp InProcessLink.mavlink_service link to the service with its own fields
+hako_sensor_device_link_inproc.cpp InProcessLink.aircraft_service link to the vehicle with its own parts
+hako_sensor_device_link_inproc.cpp InProcessLink.pdu_syncher link made by createWorld
+hako_sensor_device_link_inproc.cpp InProcessLink.configured_step_usec set up from the aircraft configuration
+hako_sensor_device_link_inproc.cpp InProcessLink.physics_step_usec saved as physics_step_usec
+hako_sensor_device_link_inproc.cpp InProcessLink.sensor_period_usec saved as sensor_period_usec
+hako_sensor_device_link_inproc.cpp InProcessLink.worker_enabled saved as worker_enabled
+hako_sensor_device_link_inproc.cpp InProcessLink.finished outside an ended aircraft prevents a save
+hako_sensor_device_link_inproc.cpp InProcessLink.failure outside a failed step prevents a save
+hako_sensor_device_link_inproc.cpp InProcessLink.spin_ready derived from worker_sample_ready
+hako_sensor_device_link_inproc.cpp InProcessLink.spin_usec set up from the worker settings
+hako_sensor_device_link_inproc.cpp InProcessLink.extension outside an extension prevents a save (extension)
+hako_sensor_device_link_inproc.cpp InProcessLink.extension_failure outside an extension prevents a save (extension)
+hako_sensor_device_link_inproc.cpp InProcessLink.sensor_host outside sensor instances prevent a save (host)
+hako_sensor_device_link_inproc.cpp InProcessLink.sensor_host_step_count unused with an empty host (host)
+hako_sensor_device_link_inproc.cpp InProcessLink.motion derived from the vehicle on each step (host)
+hako_sensor_device_link_inproc.cpp InProcessLink.vibration unused with an empty host (host)
+hako_sensor_device_link_inproc.cpp InProcessLink.has_motion unused without a truth log (host)
+hako_sensor_device_link_inproc.cpp InProcessLink.truth_requested outside a truth log prevents a save (host)
+hako_sensor_device_link_inproc.cpp InProcessLink.truth_log outside a truth log prevents a save (host)
+hako_sensor_device_link_inproc.cpp InProcessLink.worker_motors saved as worker_motors and its entries
+hako_sensor_device_link_inproc.cpp InProcessLink.read_motors saved as read_motors and its entries
+hako_sensor_device_link_inproc.cpp InProcessMavLinkService.index_ set up from the aircraft index
+hako_sensor_device_link_inproc.cpp InProcessMavLinkService.callback_ link made by the aircraft service
+hako_sensor_device_link_inproc.cpp InProcessMavLinkService.started_ set up by the running service

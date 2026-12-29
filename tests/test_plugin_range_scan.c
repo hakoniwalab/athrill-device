@@ -150,10 +150,14 @@ static const AthrillDeviceMmioOps reader_mmio = {
 	sizeof(AthrillDeviceMmioOps), reader_read, reader_write
 };
 
+static const AthrillDeviceStateOps source_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "vendor,range-source", 0
+};
+
 static const AthrillDeviceModelOps source_ops = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR, sizeof(AthrillDeviceModelOps),
 	"test-range-source", "1", NULL, create, destroy,
-	&source_mmio, NULL, NULL, NULL, source_connect, NULL, NULL, NULL, NULL
+	&source_mmio, NULL, NULL, NULL, source_connect, NULL, NULL, NULL, NULL, &source_state
 };
 static const AthrillDeviceModelOps reader_ops = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR, sizeof(AthrillDeviceModelOps),

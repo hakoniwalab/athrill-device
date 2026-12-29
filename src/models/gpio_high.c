@@ -68,6 +68,10 @@ static sint32 reset(void *instance)
 	return 0;
 }
 
+static const AthrillDeviceStateOps high_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "athrill,gpio-high", 0
+};
+
 const AthrillDeviceModelOps athrill_device_gpio_high_model = {
 	.abi_major = ATHRILL_DEVICE_ABI_MAJOR,
 	.abi_minor = ATHRILL_DEVICE_ABI_MINOR,
@@ -77,5 +81,6 @@ const AthrillDeviceModelOps athrill_device_gpio_high_model = {
 	.create = create,
 	.destroy = free,
 	.connect = connect_model,
-	.reset = reset
+	.reset = reset,
+	.state = &high_state
 };

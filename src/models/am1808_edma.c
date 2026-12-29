@@ -617,6 +617,69 @@ static const AthrillDeviceMmioOps mmio = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR, sizeof(mmio), read_register, write_register
 };
 
+static void check_event(const AthrillStateIo *io, uint8 event)
+{
+	if ((event >> 6) == QDMA && (event & 31) >= QUICK) {
+		io->refuse(io->context, "invalid QDMA channel in queue");
+	}
+}
+
+static void edma_fields(void *instance, const AthrillStateIo *io)
+{
+	Edma *e = instance;
+
+	for (unsigned i = 0; i < SETS; i++) {
+		for (unsigned j = 0; j <= CCNT; j++) {
+			ATHRILL_STATE_U32(io, e, state.sets[i].word[j], j == CCNT ? 0xffff : UINT32_MAX);
+		}
+	}
+	for (unsigned i = 0; i < QUICK; i++) {
+		ATHRILL_STATE_U32(io, e, state.mapping[i], 0xffc);
+	}
+	for (unsigned i = 0; i < 5; i++) {
+		ATHRILL_STATE_U32(io, e, state.queue_number[i], UINT32_MAX);
+	}
+	ATHRILL_STATE_U32(io, e, state.threshold, UINT32_MAX);
+	ATHRILL_STATE_U32(io, e, state.priority, UINT32_MAX);
+	for (unsigned i = 0; i < e->queue_count; i++) {
+		unsigned head = ATHRILL_STATE_U32(io, e, state.queues[i].head, DEPTH - 1);
+		unsigned count = ATHRILL_STATE_U32(io, e, state.queues[i].count, DEPTH);
+		ATHRILL_STATE_U32(io, e, state.queues[i].watermark, DEPTH);
+		if (ATHRILL_STATE_BOOL(io, e, state.queues[i].bypass)) {
+			check_event(io, ATHRILL_STATE_U8(io, e, state.queues[i].direct, UINT8_MAX));
+		}
+		/* QENTRY exposes the old entries too, even when the queue is empty. */
+		for (unsigned j = 0; j < DEPTH; j++) {
+			unsigned slot = (head + j) % DEPTH;
+			uint8 event = ATHRILL_STATE_U8(io, e, state.queues[i].entry[slot], UINT8_MAX);
+			if (j < count) {
+				check_event(io, event);
+			}
+		}
+	}
+	for (unsigned i = 0; i <= QDMA; i++) {
+		ATHRILL_STATE_U32(io, e, state.pending[i], i == QDMA ? 0xff : UINT32_MAX);
+	}
+	ATHRILL_STATE_U32(io, e, state.enabled, UINT32_MAX);
+	ATHRILL_STATE_U32(io, e, state.secondary, UINT32_MAX);
+	ATHRILL_STATE_U32(io, e, state.missed, UINT32_MAX);
+	ATHRILL_STATE_U32(io, e, state.lines, UINT32_MAX);
+	ATHRILL_STATE_U32(io, e, state.quick_enabled, 0xff);
+	ATHRILL_STATE_U32(io, e, state.quick_secondary, 0xff);
+	ATHRILL_STATE_U32(io, e, state.quick_missed, 0xff);
+	for (unsigned i = 0; i < REGIONS; i++) {
+		ATHRILL_STATE_U32(io, e, state.access[i], UINT32_MAX);
+		ATHRILL_STATE_U32(io, e, state.quick_access[i], 0xff);
+	}
+	ATHRILL_STATE_U32(io, e, state.interrupt_enable, UINT32_MAX);
+	ATHRILL_STATE_U32(io, e, state.interrupt_pending, UINT32_MAX);
+	ATHRILL_STATE_U32(io, e, state.error, UINT32_MAX);
+}
+
+static const AthrillDeviceStateOps edma_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "ti,edma3-tpcc", 1, NULL, edma_fields, NULL, NULL
+};
+
 const AthrillDeviceModelOps athrill_device_am1808_edma_model = {
 	.abi_major = ATHRILL_DEVICE_ABI_MAJOR,
 	.abi_minor = ATHRILL_DEVICE_ABI_MINOR,
@@ -627,5 +690,6 @@ const AthrillDeviceModelOps athrill_device_am1808_edma_model = {
 	.destroy = free,
 	.mmio = &mmio,
 	.connect = connect,
-	.reset = reset
+	.reset = reset,
+	.state = &edma_state
 };

@@ -153,6 +153,25 @@ The device configuration of the in-process library takes:
 The channel and asset lines of the Hakoniwa link are not used. The airframe configuration gives the sensor period,
 the sensor models and the random seed (`simulation.randomSeed`), as for the aircraft service.
 
+## Snapshots
+
+This is the link's side only. A whole machine with a flight controller cannot be saved yet: the models of its board have no
+state functions ([Saving and restoring a device model](design/snapshot.md)).
+
+Build the in-process plugin with `HAKO_SENSOR_DEVICE_BUILD_INPROC=ON`. For motor status also set
+`HAKO_SENSOR_DEVICE_BUILD_INPROC_MOTOR=ON`. CMake looks for `hakoniwa/robot_runtime/embedded/state.h`
+under `HAKO_ROBOT_RUNTIME_INCLUDE_DIR`, which defaults to the sibling Robot Runtime's `include` directory.
+The build reports whether snapshots are enabled. The vehicle library must export `hako_aircraft_service_state`.
+
+At a machine boundary the worker finishes any round already under way. The snapshot keeps the unread
+sample, a pending sample or the samples ahead of the machine with `--physics`, along with the vehicle
+and both sides of the actuator hand-over. Restore with the same configuration, worker setting and physics
+cycle. Trace and flight files start anew after loading. A rotor fault file remains an external input.
+
+The link refuses a world with more than one aircraft, an ended vehicle, a failed step, sensor host
+instances, a truth log or an aircraft extension. Shared-memory publishing and `hakoniwa,sensor-registers`
+also prevent a save. The vehicle library may refuse its own configuration.
+
 ## Checks of the prototype
 
 1. **Same flight.** PX4 on Athrill STM32, the Hakoniwa Drone x500, take-off to 2.5 m and hover, once with the

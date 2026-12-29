@@ -7,6 +7,7 @@
 #ifndef HAKO_SENSOR_DEVICE_LINK_ROBOT_RUNTIME_H
 #define HAKO_SENSOR_DEVICE_LINK_ROBOT_RUNTIME_H
 
+#include "athrill_state.h"
 #include "hako_sensor_device_link.h"
 
 #include <hakoniwa/robot_runtime/embedded/runtime.h>
@@ -17,6 +18,11 @@
  * hako_sensor_link_cleanup, and only hako_sensor_link_advance makes its steps.
  */
 HakoRobotRuntime *hako_sensor_link_robot_runtime(HakoSensorLink *handle);
+
+/* Of the last step */
+uint64_t hako_sensor_link_time_usec(HakoSensorLink *handle);
+/* What the link keeps beside the world, within the caller's part. hako_sensor_link_state_parts gives the world. */
+void hako_sensor_link_fields(HakoSensorLink *handle, const AthrillStateIo *io);
 
 /* A named body is optional for the mouse. A board requiring it can check the binding. */
 bool hako_sensor_link_has_pose(HakoSensorLink *handle);

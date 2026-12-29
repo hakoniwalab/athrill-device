@@ -6,6 +6,8 @@
  * change since; it must still load (hakoniwalab/athrill-device#52). */
 #ifdef TEST_PLUGIN_OLD_MINOR
 #define TEST_PLUGIN_MINOR	9U
+#elif defined(TEST_PLUGIN_135)
+#define TEST_PLUGIN_MINOR	35U
 #else
 #define TEST_PLUGIN_MINOR	ATHRILL_DEVICE_ABI_MINOR
 #endif
@@ -21,15 +23,23 @@ static void destroy(void *instance)
 	free(instance);
 }
 
+static const AthrillDeviceStateOps plugin_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "vendor,plugin", 0
+};
+
 static const AthrillDeviceModelOps ops = {
 #ifdef TEST_PLUGIN_BAD_ABI
 	2U,
 #else
 	ATHRILL_DEVICE_ABI_MAJOR,
 #endif
+#ifdef TEST_PLUGIN_135
+	TEST_PLUGIN_MINOR, offsetof(AthrillDeviceModelOps, state),
+#else
 	TEST_PLUGIN_MINOR, sizeof(AthrillDeviceModelOps),
+#endif
 	"test-plugin-model", "1", NULL, create, destroy,
-	NULL, NULL, NULL, NULL, NULL, NULL, NULL
+	NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, &plugin_state
 };
 static const char *const compatibles[] = { "vendor,plugin" };
 static const AthrillDeviceModelRegistration registrations[] = {

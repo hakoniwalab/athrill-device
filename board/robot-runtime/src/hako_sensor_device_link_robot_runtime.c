@@ -12,9 +12,14 @@
  * SPDX-License-Identifier: MIT
  */
 #include "hako_sensor_device_link_robot_runtime.h"
+#include "input_list.h"
 
 #ifdef HAKO_ROBOT_RUNTIME_LINK
 #include <hakoniwa/robot_runtime/embedded/link.h>
+#endif
+
+#ifdef HAKO_SENSOR_DEVICE_SNAPSHOT
+#include "hako_runtime_state.h"
 #endif
 
 #include <ctype.h>
@@ -47,6 +52,7 @@ typedef struct {
 #ifdef HAKO_ROBOT_RUNTIME_LINK
 	HakoRobotRuntimeLink *outputs;
 #endif
+	const char *command_list;	/* the setting */
 	ScriptCommand *commands;
 	size_t command_count, next_command;
 	uint64_t time_usec;		/* of the last step */
@@ -190,6 +196,7 @@ static bool load_commands(RobotLink *link, const char *text)
 	for (const char *p = text; *p; p++) {
 		count += *p == ',';
 	}
+	link->command_list = text;
 	link->commands = calloc(count, sizeof(*link->commands));
 	char *copy = malloc(strlen(text) + 1);
 	if (!copy || !link->commands) {
@@ -378,6 +385,42 @@ HakoSensorLinkState hako_sensor_link_state(HakoSensorLink *handle, const char **
 	}
 	return HAKO_SENSOR_LINK_FAILED;
 }
+
+uint64_t hako_sensor_link_time_usec(HakoSensorLink *handle)
+{
+	const RobotLink *link = handle;
+	return link->time_usec;
+}
+
+void hako_sensor_link_fields(HakoSensorLink *handle, const AthrillStateIo *io)
+{
+	RobotLink *link = handle;
+	if (link->failed) {
+		io->refuse(io->context, link->reason);
+	}
+	/* The commands until the last step are made or due with the next one. */
+	input_list_state(io, "DEVICE_CONFIG_ROBOT_RUNTIME_COMMANDS", link->command_list, link->time_usec);
+	uint64_t next = link->next_command;
+	next = io->value(io->context, "next_command", ATHRILL_STATE_TYPE_U64, &next, UINT64_MAX);
+	if (io->mode == ATHRILL_STATE_LOAD) {
+		link->next_command = (size_t)next;
+	}
+}
+
+#ifdef HAKO_SENSOR_DEVICE_SNAPSHOT
+void hako_sensor_link_state_parts(HakoSensorLink *handle, const AthrillStateParts *parts)
+{
+	RobotLink *link = handle;
+	HakoRuntimeState bridge;
+	uint64_t step;
+	hako_runtime_state_begin(&bridge, parts);
+	if (hako_robot_runtime_state(link->runtime, &bridge.parts) != HAKO_ROBOT_RUNTIME_OK ||
+	    (parts->mode == ATHRILL_STATE_LOADED &&
+	     hako_robot_runtime_get_time(link->runtime, &link->time_usec, &step) != HAKO_ROBOT_RUNTIME_OK)) {
+		parts->refuse(parts->context, "runtime", "", hako_robot_runtime_last_error());
+	}
+}
+#endif
 
 bool hako_sensor_link_has_pose(HakoSensorLink *handle)
 {

@@ -183,8 +183,32 @@ static sint32 reset(void *instance)
 	return 0;
 }
 
+static void converter_fields(void *instance, const AthrillStateIo *io)
+{
+	Converter *chip = instance;
+
+	ATHRILL_STATE_U16(io, chip, command, UINT16_MAX);
+	ATHRILL_STATE_U16(io, chip, reply, UINT16_MAX);
+	ATHRILL_STATE_U16(io, chip, enabled, UINT16_MAX);
+	ATHRILL_STATE_U8(io, chip, mode, AUTO_2);
+	ATHRILL_STATE_U8(io, chip, last, CHANNELS - 1);
+	ATHRILL_STATE_U8(io, chip, control, 0x7f);
+	ATHRILL_STATE_U8(io, chip, direction, 15);
+	ATHRILL_STATE_U8(io, chip, channel, CHANNELS - 1);
+	ATHRILL_STATE_U8(io, chip, sampled, CHANNELS - 1);
+	ATHRILL_STATE_U8(io, chip, sampled_range, DOUBLE_RANGE);
+	ATHRILL_STATE_BOOL(io, chip, program_mask);
+	ATHRILL_STATE_BOOL(io, chip, reset_pending);
+	ATHRILL_STATE_BOOL(io, chip, asleep);
+	ATHRILL_STATE_BOOL(io, chip, second_byte);
+}
+
+static const AthrillDeviceStateOps converter_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "ti,ads7957", 1, NULL, converter_fields, NULL, NULL
+};
+
 const AthrillDeviceModelOps athrill_device_ads7957_model = {
 	.abi_major = ATHRILL_DEVICE_ABI_MAJOR, .abi_minor = ATHRILL_DEVICE_ABI_MINOR, .struct_size = sizeof(AthrillDeviceModelOps),
 	.model_name = "ads7957", .model_version = "1", .create = create, .destroy = free,
-	.spi = &spi, .connect = connect, .reset = reset
+	.spi = &spi, .connect = connect, .reset = reset, .state = &converter_state
 };

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT
- * EV3 kit §§4.4, 12, 14, 15. Message layout and mode names in ev3-board.md.
+ * EV3 kit §§4.4, 12, 14, 15. Message layout and mode names in docs/design/state/ev3-uart-sensor.md.
  */
 #include "ev3_ports.h"
 #include "athrill_clock_rate.h"
@@ -155,8 +155,12 @@ static void announce_mode(Sensor *sensor)
 	}
 }
 
+/* A restored state can have a NaN as the origin of the angle: it reads as 0. */
 static int rounded(double value)
 {
+	if (isnan(value)) {
+		return 0;
+	}
 	if (value <= -32768) {
 		return -32768;
 	}
@@ -364,28 +368,29 @@ static std_bool matches_baud(const Sensor *sensor)
 	return baud >= expected * 97 / 100 && baud <= expected * 103 / 100;
 }
 
+/* Sending can bring a byte of the EV3 here, which asks for what is due. So the state goes on first. */
 static void transmit(Sensor *sensor, uint64 clock)
 {
 	uint8 byte = sensor->output[sensor->sent++];
-	if (matches_baud(sensor)) {
-		sensor->resources->uart_send(sensor->context, byte);
-	}
 	if (sensor->sent < sensor->written) {
 		schedule_byte(sensor, clock);
-		return;
-	}
-	sensor->sent = sensor->written = 0;
-	sensor->due = ATHRILL_DEVICE_NO_EVENT;
-	if (sensor->phase == ANNOUNCING) {
-		if (sensor->mode) {
-			sensor->mode--;
-			sensor->due = clock + milliseconds(sensor, 10);
-		} else {
-			sensor->phase = WAIT_ACK;
-			sensor->watchdog = clock + milliseconds(sensor, 80);
+	} else {
+		sensor->sent = sensor->written = 0;
+		sensor->due = ATHRILL_DEVICE_NO_EVENT;
+		if (sensor->phase == ANNOUNCING) {
+			if (sensor->mode) {
+				sensor->mode--;
+				sensor->due = clock + milliseconds(sensor, 10);
+			} else {
+				sensor->phase = WAIT_ACK;
+				sensor->watchdog = clock + milliseconds(sensor, 80);
+			}
+		} else if (sensor->repeat && sensor->length) {
+			send_value(sensor, clock);
 		}
-	} else if (sensor->repeat && sensor->length) {
-		send_value(sensor, clock);
+	}
+	if (matches_baud(sensor)) {
+		sensor->resources->uart_send(sensor->context, byte);
 	}
 }
 
@@ -578,6 +583,11 @@ static sint32 reset(void *instance)
 {
 	Sensor *sensor = instance;
 	if (sensor->description) {
+		const AthrillDeviceTargetOps *ops = sensor->target_ops;
+		if (ops->abi_minor >= 36U && ops->struct_size >= sizeof(*ops) &&
+		    ops->restoring && ops->restoring(sensor->target)) {
+			return 0;
+		}
 		restart(sensor, sensor->target_ops->time_now(sensor->target));
 	}
 	return 0;
@@ -599,8 +609,54 @@ static sint32 tick(void *instance, uint64 now, AthrillDeviceTickResult *result)
 	return 0;
 }
 
+static void sensor_fields(void *instance, const AthrillStateIo *io)
+{
+	Sensor *sensor = instance;
+	if (!sensor->description) {
+		return;
+	}
+	uint32 baud = ATHRILL_STATE_U32(io, sensor, line.baud, DATA_BAUD);
+	if (!baud) {
+		io->refuse(io->context, "zero sensor baud");
+	}
+	ATHRILL_STATE_BOOL(io, sensor, line.break_active);
+	ATHRILL_STATE_U32(io, sensor, phase, RUNNING);
+	ATHRILL_STATE_U64(io, sensor, due);
+	ATHRILL_STATE_U64(io, sensor, remainder);
+	ATHRILL_STATE_U64(io, sensor, watchdog);
+	ATHRILL_STATE_U64(io, sensor, measure_due);
+	ATHRILL_STATE_U8(io, sensor, mode, sensor->description->count - 1);
+	unsigned written = ATHRILL_STATE_U8(io, sensor, written, sizeof(sensor->output));
+	unsigned sent = ATHRILL_STATE_U8(io, sensor, sent, written);
+	if (written && sent == written) {
+		io->refuse(io->context, "empty sensor transmission");
+	}
+	for (unsigned i = sent; i < written; i++) {
+		ATHRILL_STATE_U8(io, sensor, output[i], UINT8_MAX);
+	}
+	unsigned expected = ATHRILL_STATE_U8(io, sensor, expected, sizeof(sensor->command));
+	unsigned received = ATHRILL_STATE_U8(io, sensor, received, sizeof(sensor->command) - 1);
+	if (received && received >= expected) {
+		io->refuse(io->context, "invalid partial sensor command");
+	}
+	for (unsigned i = 0; i < received; i++) {
+		ATHRILL_STATE_U8(io, sensor, command[i], UINT8_MAX);
+	}
+	unsigned length = ATHRILL_STATE_U8(io, sensor, length, sizeof(sensor->last));
+	for (unsigned i = 0; i < length; i++) {
+		ATHRILL_STATE_U8(io, sensor, last[i], UINT8_MAX);
+	}
+	ATHRILL_STATE_BOOL(io, sensor, repeat);
+	ATHRILL_STATE_BOOL(io, sensor, force);
+	ATHRILL_STATE_F64(io, sensor, zero);
+}
+
+static const AthrillDeviceStateOps sensor_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "lego,ev3-color-sensor", 1, NULL, sensor_fields, NULL, NULL
+};
+
 const AthrillDeviceModelOps athrill_device_ev3_uart_sensor_model = {
 	.abi_major = ATHRILL_DEVICE_ABI_MAJOR, .abi_minor = ATHRILL_DEVICE_ABI_MINOR, .struct_size = sizeof(AthrillDeviceModelOps),
 	.model_name = "ev3-uart-sensor", .model_version = "1", .create = create, .destroy = free,
-	.uart = &uart.flow.uart, .connect = connect, .reset = reset, .tick = tick
+	.uart = &uart.flow.uart, .connect = connect, .reset = reset, .tick = tick, .state = &sensor_state
 };

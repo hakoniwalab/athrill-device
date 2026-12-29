@@ -1,11 +1,14 @@
 /* GPIO buttons with Linux key codes. SPDX-License-Identifier: MIT */
 #include "models.h"
 #include "athrill_clock_rate.h"
+#include "input_list.h"
 
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#define EVENTS_SETTING "DEVICE_CONFIG_BUTTON_EVENTS"
 
 typedef struct {
 	const char *label;
@@ -29,7 +32,10 @@ typedef struct {
 	Button *buttons;
 	uint32 count;
 	ButtonEvent *events;
-	size_t next, event_count;
+	uint64 next;
+	size_t event_count;
+	const char *text;	/* events as they were given, or NULL */
+	AthrillClockRate rate;
 } GpioKeys;
 
 /* The screen queue has already translated the viewer's key to HID page 7. */
@@ -127,8 +133,10 @@ static const char *parse_event(GpioKeys *keys, const char *text, AthrillClockRat
 	return NULL;
 }
 
-static sint32 parse_events(GpioKeys *keys, const char *text, AthrillClockRate rate)
+static sint32 parse_events(GpioKeys *keys)
 {
+	const char *text = keys->text;
+	AthrillClockRate rate = keys->rate;
 	if (!text || !rate.hz || rate.hz > UINT64_MAX / ATHRILL_MSEC_PER_SECOND) {
 		return -1;
 	}
@@ -230,14 +238,12 @@ static sint32 connect_model(void *instance, const AthrillDeviceConnectArgs *args
 		}
 	}
 	const AthrillDeviceTargetOps *ops = keys->target_ops;
-	const char *text = NULL;
-	const char *name = "DEVICE_CONFIG_BUTTON_EVENTS";
-	if (ops->host_value && ops->host_value(keys->target, name, &text) == 0) {
-		if (!ops->time_frequency_hz ||
-		    parse_events(keys, text, (AthrillClockRate){ ops->time_frequency_hz(keys->target) }) != 0) {
-			fprintf(stderr, "%s: invalid %s\n", keys->node->path, name);
-			return -1;
-		}
+	if (ops->time_frequency_hz) {
+		keys->rate.hz = ops->time_frequency_hz(keys->target);
+	}
+	if (ops->host_value && ops->host_value(keys->target, EVENTS_SETTING, &keys->text) == 0 && parse_events(keys) != 0) {
+		fprintf(stderr, "%s: invalid %s\n", keys->node->path, EVENTS_SETTING);
+		return -1;
 	}
 	return args->resources->input_provide(args->context, &input, keys);
 }
@@ -246,11 +252,14 @@ static sint32 reset(void *instance)
 {
 	GpioKeys *keys = instance;
 	keys->next = 0;
+	const AthrillDeviceTargetOps *ops = keys->target_ops;
+	std_bool restoring = ops->abi_minor >= 36U && ops->struct_size >= sizeof(*ops) &&
+		ops->restoring && ops->restoring(keys->target);
 	for (uint32 i = 0; i < keys->count; i++) {
 		Button *button = &keys->buttons[i];
 		button->viewer = FALSE;
 		button->scripted = FALSE;
-		if (drive(keys, button) != 0) {
+		if (!restoring && drive(keys, button) != 0) {
 			return -1;
 		}
 	}
@@ -274,10 +283,35 @@ static sint32 tick(void *instance, uint64 now, AthrillDeviceTickResult *result)
 		}
 		keys->next++;
 	}
+	/* Not NONE: that is never called again, and a restore can bring later events. */
 	result->next_event_interval = ATHRILL_DEVICE_NO_EVENT;
-	result->contract = ATHRILL_DEVICE_TICK_NONE;
 	return 0;
 }
+
+static void fields(void *instance, const AthrillStateIo *io)
+{
+	GpioKeys *keys = instance;
+	const AthrillDeviceTargetOps *ops = keys->target_ops;
+	uint64 now = keys->rate.hz && ops->time_now ? athrill_clock_to_usec(keys->rate, ops->time_now(keys->target)) : 0;
+	input_list_state(io, EVENTS_SETTING, keys->text, now);
+	(void)ATHRILL_STATE_U64(io, keys, next);
+	for (uint32 i = 0; i < keys->count; i++) {
+		Button *button = &keys->buttons[i];
+		ATHRILL_STATE_BOOL(io, button, viewer);
+		ATHRILL_STATE_BOOL(io, button, scripted);
+	}
+}
+
+/* The saved time of the next tick is that of the old list. */
+static void loaded(void *instance)
+{
+	GpioKeys *keys = instance;
+	keys->resources->request_tick(keys->context);
+}
+
+static const AthrillDeviceStateOps state = {
+	ATHRILL_STATE_ABI, sizeof(state), "gpio-keys", 2, NULL, fields, loaded, NULL
+};
 
 const AthrillDeviceModelOps athrill_device_gpio_keys_model = {
 	.abi_major = ATHRILL_DEVICE_ABI_MAJOR,
@@ -289,5 +323,6 @@ const AthrillDeviceModelOps athrill_device_gpio_keys_model = {
 	.destroy = destroy,
 	.connect = connect_model,
 	.reset = reset,
-	.tick = tick
+	.tick = tick,
+	.state = &state
 };

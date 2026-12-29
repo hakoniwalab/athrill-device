@@ -52,13 +52,13 @@ typedef struct {
 
 struct NodeRecord {
 	struct AthrillDeviceRuntime *runtime;
-#ifdef ATHRILL_DEVICE_TICK_SKIP
 	/* the contract its last tick reported (ABI 1.19); NONE: not ticked again */
 	uint32 tick_contract;
 	/* DEADLINE: the time of the event it reported (UINT64 max: none), and
 	 * whether it asked for a tick since (request_tick) */
 	uint64 tick_due;
 	std_bool tick_requested;
+#ifdef ATHRILL_DEVICE_TICK_SKIP
 	/* the models that read this one (a PWM consumer of this timer): asked
 	 * for a tick whenever this one is ticked or asks for a tick */
 	uint32 *tick_dependents;
@@ -139,6 +139,7 @@ typedef struct {
 	AthrillDeviceGpioLine line;
 	AthrillDeviceGpioEdge callback;
 	void *instance;
+	uint32 owner;	/* node index of the watcher */
 	std_bool level;	/* last published level; FALSE until the first change */
 } GpioWatch;
 
@@ -203,11 +204,11 @@ struct AthrillDeviceRuntime {
 	uint32 *tick_active;
 	uint32 tick_active_count;
 	std_bool tick_active_valid;
+#endif
 	/* every model reported a contract and none asked for a tick since: before tick_quiet_due (UINT64
 	 * max: no event at all) a round would skip all of them */
 	std_bool tick_quiet;
 	uint64 tick_quiet_due;
-#endif
 };
 
 static void error_line(const char *code, const char *path,
@@ -437,11 +438,14 @@ static const AthrillDeviceModelOps test_mmio_model = {
 	test_mmio_create, noop_destroy, &test_mmio_ops, NULL, NULL, NULL,
 	test_mmio_connect, noop_reset, noop_tick
 };
+static const AthrillDeviceStateOps test_peripheral_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "test-peripheral", 0
+};
 static const AthrillDeviceModelOps test_peripheral_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "test-peripheral", "1", NULL,
 	noop_create, noop_destroy, NULL, &test_spi_ops, &test_i2c_ops,
-	&test_uart_ops, NULL, noop_reset, noop_tick
+	&test_uart_ops, NULL, noop_reset, noop_tick, NULL, NULL, &test_peripheral_state
 };
 
 #define NAMED_ADAPTER(variable, name, adapter_name) \
@@ -922,7 +926,7 @@ static const AthrillDeviceModelOps *plugin_for(AthrillDeviceRuntime *runtime,
 static int model_ops_valid(const AthrillDeviceModelOps *ops)
 {
 	return ops != NULL && abi_header_ok(ops->abi_major, ops->abi_minor,
-	                                    ops->struct_size, sizeof(AthrillDeviceModelOps)) &&
+	                                    ops->struct_size, offsetof(AthrillDeviceModelOps, state)) &&
 	       ops->model_name != NULL && ops->model_name[0] != 0 &&
 	       ops->model_version != NULL && ops->model_version[0] != 0 &&
 	       ops->create != NULL && ops->destroy != NULL &&
@@ -1873,6 +1877,7 @@ static sint32 resource_watch_gpio(void *context, AthrillDeviceGpioLine line,
 	grown[runtime->gpio_watch_count].line = line;
 	grown[runtime->gpio_watch_count].callback = callback;
 	grown[runtime->gpio_watch_count].instance = instance;
+	grown[runtime->gpio_watch_count].owner = node->preorder;
 	grown[runtime->gpio_watch_count].level = FALSE;
 	runtime->gpio_watch_count++;
 	return 0;
@@ -4064,6 +4069,91 @@ static void tick_active_build(AthrillDeviceRuntime *runtime)
 	runtime->tick_active_valid = TRUE;
 }
 #endif
+
+/* X of docs/design/state/runtime.md. The device tree gives the lines, watches and ports in the same order again. */
+static void runtime_fields(AthrillDeviceRuntime *runtime, const AthrillStateIo *io)
+{
+	for (uint32 i = 0U; i < runtime->gpio_line_count; i++) {
+		ATHRILL_STATE_BOOL(io, runtime, gpio_lines[i].level);
+	}
+	for (uint32 i = 0U; i < runtime->gpio_watch_count; i++) {
+		ATHRILL_STATE_BOOL(io, runtime, gpio_watches[i].level);
+	}
+	for (uint32 i = 0U; i < runtime->bus_ports.count; i++) {
+		ATHRILL_STATE_U64(io, runtime, bus_ports.ports[i].line_busy_until);
+	}
+#ifdef ATHRILL_DEVICE_TICK_SKIP
+	/* A part whose tick is left out keeps an old clock. It must be left out after a restore too. */
+	for (uint32 i = 0U; runtime->tick_skip && i < runtime->node_count; i++) {
+		if (ATHRILL_STATE_U32(io, runtime, nodes[i].tick_contract, UINT32_MAX) == ATHRILL_DEVICE_TICK_DEADLINE) {
+			ATHRILL_STATE_U64(io, runtime, nodes[i].tick_due);
+			ATHRILL_STATE_BOOL(io, runtime, nodes[i].tick_requested);
+		}
+	}
+#endif
+}
+
+static void model_state(NodeRecord *node, const AthrillStateParts *parts)
+{
+	const AthrillDeviceModelOps *model = node->model;
+	const AthrillDeviceStateOps *state = NULL;
+
+	if (model->abi_minor >= 36U && model->struct_size >= sizeof(*model)) {
+		state = model->state;
+	}
+	if (state == NULL || state->abi != ATHRILL_STATE_ABI || state->struct_size < sizeof(*state) ||
+	    (state->version != 0U && (state->type == NULL || !state->type[0] || state->fields == NULL))) {
+		char reason[ERROR_TEXT_SIZE];
+		snprintf(reason, sizeof(reason), "model %s has no snapshot support", model->model_name);
+		parts->refuse(parts->context, "device", node->path, reason);
+		return;
+	}
+	if (state->version == 0U) {
+		return;
+	}
+	if (parts->mode == ATHRILL_STATE_LOADED) {
+		if (state->loaded != NULL) {
+			state->loaded(node->instance);
+		}
+	} else {
+		const AthrillStateIo *io = parts->begin(parts->context, "device", node->path,
+			state->type, state->version);
+		if (io != NULL) {
+			if (parts->mode == ATHRILL_STATE_ASK && state->ask != NULL) {
+				state->ask(node->instance, io);
+			}
+			state->fields(node->instance, io);
+			parts->end(parts->context);
+		}
+	}
+	if (state->parts != NULL) {
+		state->parts(node->instance, parts);
+	}
+}
+
+void athrill_device_state(AthrillDeviceRuntime *runtime, const AthrillStateParts *parts)
+{
+	if (runtime == NULL) {
+		return;
+	}
+	if (parts->abi != ATHRILL_STATE_ABI) {
+		parts->refuse(parts->context, "board", "", "athrill3 and the devices have different versions of athrill_state.h");
+		return;
+	}
+	if (parts->mode != ATHRILL_STATE_LOADED) {
+		const AthrillStateIo *io = parts->begin(parts->context, "board", "", "athrill-device", 1U);
+		if (io != NULL) {
+			runtime_fields(runtime, io);
+			parts->end(parts->context);
+		}
+	}
+	for (uint32 i = 0U; i < runtime->order_count; i++) {
+		NodeRecord *node = &runtime->nodes[runtime->order[i]];
+		if (node->created && node->model != &structural_model) {
+			model_state(node, parts);
+		}
+	}
+}
 
 static sint32 tick_models(AthrillDeviceRuntime *runtime, uint64 now, AthrillDeviceTickResult *result)
 {

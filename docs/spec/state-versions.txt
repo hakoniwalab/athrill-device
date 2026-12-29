@@ -1,0 +1,287 @@
+# Type, version, members in the order of the state function.
+# Tab-indented lines continue the preceding entry.
+athrill-device 1 AthrillDeviceRuntime.gpio_lines[].level AthrillDeviceRuntime.gpio_watches[].level AthrillDeviceRuntime.bus_ports.ports[].line_busy_until AthrillDeviceRuntime.nodes[].tick_contract AthrillDeviceRuntime.nodes[].tick_due AthrillDeviceRuntime.nodes[].tick_requested
+arm,pl011 1 Pl011.irq_level Pl011.ilpr Pl011.ibrd Pl011.fbrd Pl011.lcr_h Pl011.cr Pl011.ifls Pl011.imsc Pl011.ris Pl011.dmacr Pl011.rsr Pl011.head Pl011.count Pl011.fifo Pl011.overrun Pl011.timeout_armed Pl011.timeout_clock Pl011.receiver_started Pl011.since Pl011.next_terminal Pl011.terminal_pending Pl011.terminal_byte Pl011.typing Pl011.next_character Pl011.prompt Pl011.sent Pl011.prompt_length Pl011.flow.baud Pl011.flow.rts Pl011.cts Pl011.tx_head Pl011.tx_count Pl011.tx Pl011.tx_due Pl011.bus_receiving Pl011.bus_warned
+athrill,gpio-high 0
+athrill,esc-fault-bypass 0
+athrill,esc-fault-schedule 0
+athrill,ev3-input 0
+athrill,ev3-ports 0
+lego,ev3-body 2
+	Body.origin Body.sample_count @count WorldStep.commands[].duty WorldStep.commands[].brake WorldStep.commands[].coast
+	AthrillDeviceEv3Sample.touch AthrillDeviceEv3Sample.touch AthrillDeviceEv3Sample.reflected
+	AthrillDeviceEv3Sample.red AthrillDeviceEv3Sample.green AthrillDeviceEv3Sample.blue
+	AthrillDeviceEv3Sample.distance AthrillDeviceEv3Sample.angle AthrillDeviceEv3Sample.rate
+	AthrillDeviceEv3Sample.touch AthrillDeviceEv3Sample.touch AthrillDeviceEv3Sample.reflected
+	AthrillDeviceEv3Sample.red AthrillDeviceEv3Sample.green AthrillDeviceEv3Sample.blue
+	AthrillDeviceEv3Sample.distance AthrillDeviceEv3Sample.angle AthrillDeviceEv3Sample.rate
+	ParallelStep.wheels[].angle Ev3Motor.inputs[].output Ev3Motor.inputs[].high Ev3Motor.detect
+	Ev3Motor.clocks Ev3Motor.origin Ev3Motor.phase Ev3Motor.destination Ev3Motor.start Ev3Motor.emitted
+	@input_list.until @input_list.entries @next_command Ev3Runtime.wheels[].speed Ev3Runtime.sensors[].angle Ev3Runtime.sensors[].time_usec
+	Ev3Runtime.sensors[].sampled Ev3Runtime.sensors[].time_usec Ev3Runtime.sensors[].rgb
+hakoniwa,sensor-instance 0
+test-peripheral 0
+vendor,plugin 0
+vendor,range-source 0
+
+ti,da850-psc0 1 Control.registers Control.first_key Control.unlocked Control.warned
+ti,dm6441-gpio 1 Gpio.pairs[].direction Gpio.pairs[].output Gpio.pairs[].input Gpio.pairs[].rising Gpio.pairs[].falling Gpio.pairs[].status Gpio.bank_enable
+ti,da830-timer 1 Timer.last Timer.reg Timer.service_key
+athrill,register-block 1 RegisterBlock.windows[].data RegisterBlock.random
+ti,edma3-tpcc 1 Edma.state.sets[].word Edma.state.mapping Edma.state.queue_number Edma.state.threshold Edma.state.priority Edma.state.queues[].head Edma.state.queues[].count Edma.state.queues[].watermark Edma.state.queues[].bypass Edma.state.queues[].direct Edma.state.queues[].entry Edma.state.pending Edma.state.enabled Edma.state.secondary Edma.state.missed Edma.state.lines Edma.state.quick_enabled Edma.state.quick_secondary Edma.state.quick_missed Edma.state.access Edma.state.quick_access Edma.state.interrupt_enable Edma.state.interrupt_pending Edma.state.error
+ti,da830-mmc 1 Mmc.stopped Mmc.registers Mmc.command.phase Mmc.command.due Mmc.command.rest Mmc.data.phase Mmc.data.due Mmc.data.rest Mmc.response.kind Mmc.response.has_index Mmc.response.words Mmc.response.data Mmc.argument Mmc.used Mmc.fifo Mmc.block_length Mmc.remaining Mmc.chunk Mmc.requested Mmc.writing Mmc.streaming Mmc.dma Mmc.waiting
+zephyr,sdmmc-disk 1 SdcardType.size SdcardType.state SdcardType.app_cmd SdcardType.high_speed SdcardType.rca SdcardType.offset SdcardType.reg SdcardType.reg_len SdcardType.reg_pos SdcardType.multi @count @unit @data
+ti,da830-uart 1 Uart.power Uart.mdr Uart16550.tx_due Uart16550.rx_due Uart16550.since Uart16550.next_input Uart16550.cts Uart16550.irq_level Uart16550.empty_interrupt Uart16550.timeout Uart16550.overrun Uart16550.ier Uart16550.fcr Uart16550.lcr Uart16550.mcr Uart16550.msr Uart16550.scratch Uart16550.shift Uart16550.divisor UartFlow.rts Uart16550.rx.count Uart16550.tx.count Uart16550.rx.bytes Uart16550.tx.bytes
+lego,ev3-color-sensor 1 Sensor.line.baud Sensor.line.break_active Sensor.phase Sensor.due Sensor.remainder Sensor.watchdog Sensor.measure_due Sensor.mode Sensor.written Sensor.sent Sensor.output Sensor.expected Sensor.received Sensor.command Sensor.length Sensor.last Sensor.repeat Sensor.force Sensor.zero
+ti,am1808-mcasp 1 Mcasp.now Mcasp.registers Mcasp.pins Mcasp.warnings Mcasp.interrupt Mcasp.stream[].start Mcasp.stream[].edge Mcasp.stream[].due Mcasp.stream[].width Mcasp.stream[].slots Mcasp.stream[].slot Mcasp.stream[].bit Mcasp.stream[].delay Mcasp.stream[].cursor Mcasp.stream[].skipped Mcasp.stream[].divider Mcasp.stream[].active Mcasp.stream[].ready Mcasp.stream[].shift Mcasp.peers[].count Mcasp.peers[].queue[].start Mcasp.peers[].queue[].end Mcasp.peers[].queue[].baud Mcasp.peers[].queue[].data Mcasp.peers[].sample Mcasp.peers[].baud Mcasp.peers[].receiving_baud Mcasp.peers[].start Mcasp.peers[].due Mcasp.peers[].data Mcasp.peers[].level AthrillChannel.open AthrillChannel.config.count_kind AthrillChannel.config.count AthrillChannel.config.circular AthrillChannel.remaining AthrillChannel.completed AthrillChannel.cycles AthrillChannel.completion_time AthrillChannel.half_reported AthrillChannel.fifo[].fill AthrillChannel.fifo[].overflow AthrillChannel.fifo[].underflow AthrillChannel.fifo[].items AthrillUartProtocol.open AthrillUartProtocol.timing.baud AthrillUartProtocol.ready_time
+ti,am1808-pruss 1 Pruss.now Pruss.next_tick Pruss.bus_error Pruss.ram Pruss.intc.pending Pruss.intc.enabled Pruss.intc.polarity Pruss.intc.type Pruss.intc.hosts Pruss.intc.outputs Pruss.intc.control Pruss.intc.global Pruss.intc.channel Pruss.intc.host Pruss.intc.level Pruss.intc.global_level Pruss.intc.servicing Pruss.intc.mcasp Pruss.cores[].registers Pruss.cores[].constants Pruss.cores[].control Pruss.cores[].wakeup Pruss.cores[].cycles Pruss.cores[].stalls Pruss.cores[].pc Pruss.cores[].status Pruss.cores[].pending_stalls Pruss.cores[].carry Pruss.cores[].wake_on_status Pruss.cores[].waiting Pruss.cores[].wait_mask Pruss.cores[].next Pruss.cores[].code
+ti,da830-spi 1 Spi.due Spi.rest Spi.registers Spi.shift Spi.format Spi.queued Spi.receive Spi.backup Spi.selects Spi.busy Spi.full Spi.backup_full Spi.irq_level Spi.releasing SpiBus.chip_count SpiBus.chips[].selected AthrillSpiProtocol.selected AthrillSpiProtocol.frame_items AthrillChannel.open AthrillChannel.config.count_kind AthrillChannel.config.count AthrillChannel.config.circular AthrillChannel.remaining AthrillChannel.completed AthrillChannel.cycles AthrillChannel.completion_time AthrillChannel.half_reported AthrillChannel.fifo[].fill AthrillChannel.fifo[].overflow AthrillChannel.fifo[].underflow AthrillChannel.fifo[].items
+ti,ads7957 1 Converter.command Converter.reply Converter.enabled Converter.mode Converter.last Converter.control Converter.direction Converter.channel Converter.sampled Converter.sampled_range Converter.program_mask Converter.reset_pending Converter.asleep Converter.second_byte
+sitronix,st7586s 1 Lcd.ram Lcd.pixels Lcd.command Lcd.parameters Lcd.count Lcd.column.first Lcd.column.last Lcd.column.current Lcd.row.first Lcd.row.last Lcd.row.current Lcd.selected Lcd.asleep Lcd.visible Lcd.inverted Lcd.mono Lcd.pending Lcd.has_frame Lcd.next_write Lcd.frames Lcd.previous ScreenInputQueue.count ScreenInputQueue.events[].usage ScreenInputQueue.events[].down ScreenInputQueue.events[].x ScreenInputQueue.events[].y ScreenInputQueue.events[].buttons ScreenInputQueue.events[].wheel ScreenInputQueue.events[].move ScreenInputQueue.held ScreenInputQueue.buttons ScreenInputQueue.x ScreenInputQueue.y
+ti,am1808-ehrpwm 1 Am1808Pwm.gate Am1808Pwm.selected Am1808Pwm.level Am1808Pwm.before Am1808Pwm.running Am1808Pwm.next Am1808Pwm.step Am1808Pwm.due Am1808Pwm.ticks Am1808Pwm.reset_time PwmWave.start PwmWave.first PwmWave.step PwmWave.period PwmWave.phase PwmWave.count PwmWave.edges[].phase PwmWave.edges[].action PwmWave.level PwmWave.selected PwmWave.running PwmWave.inverted Am1808Pwm.history_count Ehrpwm.reg Ehrpwm.high_resolution Ehrpwm.period Ehrpwm.force Ehrpwm.warned Ehrpwm.compare Ehrpwm.one_shot Ehrpwm.down Ehrpwm.sync Ehrpwm.first Ehrpwm.force_pending Ehrpwm.started
+ti,am1808-ecap 1 Am1808Pwm.gate Am1808Pwm.selected Am1808Pwm.level Am1808Pwm.before Am1808Pwm.running Am1808Pwm.next Am1808Pwm.step Am1808Pwm.due Am1808Pwm.ticks Am1808Pwm.reset_time PwmWave.start PwmWave.first PwmWave.step PwmWave.period PwmWave.phase PwmWave.count PwmWave.edges[].phase PwmWave.edges[].action PwmWave.level PwmWave.selected PwmWave.running PwmWave.inverted Am1808Pwm.history_count Ecap.reg Ecap.warned Ecap.wrap
+pwm-beeper 1 Beeper.enabled Beeper.running Beeper.warned Beeper.since Beeper.period Beeper.high
+gpio-keys 2 @input_list.until @input_list.entries GpioKeys.next Button.viewer Button.scripted
+hakoniwa,sensor-device 1
+	HakoSensorModel.sample.acceleration HakoSensorModel.sample.angular_velocity HakoSensorModel.sample.magnetic_field
+	HakoSensorModel.sample.pressure_hpa HakoSensorModel.sample.temperature_c HakoSensorModel.has_gps
+	HakoSensorModel.gps.latitude_deg_e7 HakoSensorModel.gps.longitude_deg_e7 HakoSensorModel.gps.altitude_mm
+	HakoSensorModel.gps.horizontal_accuracy_cm HakoSensorModel.gps.vertical_accuracy_cm HakoSensorModel.gps.speed_cm_s
+	HakoSensorModel.gps.velocity_north_cm_s HakoSensorModel.gps.velocity_east_cm_s HakoSensorModel.gps.velocity_down_cm_s
+	HakoSensorModel.gps.course_cdeg HakoSensorModel.gps.fix_type HakoSensorModel.gps.satellites
+	HakoSensorModel.gps.time_usec HakoSensorModel.actuator.time_usec HakoSensorModel.actuator.controls
+	HakoSensorModel.actuator.mode HakoSensorModel.actuator.flags HakoSensorModel.noise_state HakoSensorModel.history.count
+	HakoSensorModel.history.period HakoSensorModel.history.periodic HakoSensorModel.history.entries[].time
+	HakoSensorModel.history.entries[].sample.acceleration HakoSensorModel.history.entries[].sample.angular_velocity
+	HakoSensorModel.history.entries[].sample.magnetic_field HakoSensorModel.history.entries[].sample.pressure_hpa
+	HakoSensorModel.history.entries[].sample.temperature_c HakoSensorModel.instance_history[].count
+	HakoSensorModel.instance_history[].period HakoSensorModel.instance_history[].periodic
+	HakoSensorModel.instance_history[].entries[].time HakoSensorModel.instance_history[].entries[].sample.acceleration
+	HakoSensorModel.instance_history[].entries[].sample.angular_velocity
+	HakoSensorModel.instance_history[].entries[].sample.magnetic_field
+	HakoSensorModel.instance_history[].entries[].sample.pressure_hpa
+	HakoSensorModel.instance_history[].entries[].sample.temperature_c
+hakoniwa,sensor-device-linked 1
+	@linked @physics_cycle_usec HakoSensorModel.sample.acceleration HakoSensorModel.sample.angular_velocity
+	HakoSensorModel.sample.magnetic_field HakoSensorModel.sample.pressure_hpa HakoSensorModel.sample.temperature_c
+	HakoSensorModel.has_gps HakoSensorModel.gps.latitude_deg_e7 HakoSensorModel.gps.longitude_deg_e7
+	HakoSensorModel.gps.altitude_mm HakoSensorModel.gps.horizontal_accuracy_cm HakoSensorModel.gps.vertical_accuracy_cm
+	HakoSensorModel.gps.speed_cm_s HakoSensorModel.gps.velocity_north_cm_s HakoSensorModel.gps.velocity_east_cm_s
+	HakoSensorModel.gps.velocity_down_cm_s HakoSensorModel.gps.course_cdeg HakoSensorModel.gps.fix_type
+	HakoSensorModel.gps.satellites HakoSensorModel.gps.time_usec HakoSensorModel.actuator.time_usec
+	HakoSensorModel.actuator.controls HakoSensorModel.actuator.mode HakoSensorModel.actuator.flags
+	HakoSensorModel.noise_state HakoSensorModel.history.count HakoSensorModel.history.period
+	HakoSensorModel.history.periodic HakoSensorModel.history.entries[].time
+	HakoSensorModel.history.entries[].sample.acceleration HakoSensorModel.history.entries[].sample.angular_velocity
+	HakoSensorModel.history.entries[].sample.magnetic_field HakoSensorModel.history.entries[].sample.pressure_hpa
+	HakoSensorModel.history.entries[].sample.temperature_c HakoSensorModel.instance_history[].count
+	HakoSensorModel.instance_history[].period HakoSensorModel.instance_history[].periodic
+	HakoSensorModel.instance_history[].entries[].time HakoSensorModel.instance_history[].entries[].sample.acceleration
+	HakoSensorModel.instance_history[].entries[].sample.angular_velocity
+	HakoSensorModel.instance_history[].entries[].sample.magnetic_field
+	HakoSensorModel.instance_history[].entries[].sample.pressure_hpa
+	HakoSensorModel.instance_history[].entries[].sample.temperature_c HakoSensorModel.has_pending
+	HakoSensorModel.pending.sensor.time_usec HakoSensorModel.pending.sensor.acc HakoSensorModel.pending.sensor.gyro
+	HakoSensorModel.pending.sensor.mag HakoSensorModel.pending.sensor.abs_pressure
+	HakoSensorModel.pending.sensor.diff_pressure HakoSensorModel.pending.sensor.pressure_alt
+	HakoSensorModel.pending.sensor.temperature HakoSensorModel.pending.sensor.fields_updated
+	HakoSensorModel.pending.sensor.id HakoSensorModel.pending.has_gps HakoSensorModel.pending.gps.time_usec
+	HakoSensorModel.pending.gps.lat HakoSensorModel.pending.gps.lon HakoSensorModel.pending.gps.alt
+	HakoSensorModel.pending.gps.eph HakoSensorModel.pending.gps.epv HakoSensorModel.pending.gps.vel
+	HakoSensorModel.pending.gps.vn HakoSensorModel.pending.gps.ve HakoSensorModel.pending.gps.vd
+	HakoSensorModel.pending.gps.cog HakoSensorModel.pending.gps.satellites_visible HakoSensorModel.pending.gps.id
+	HakoSensorModel.pending.gps.yaw HakoSensorModel.pending.gps.fix_type HakoSensorModel.pending.motor_count
+	HakoSensorModel.pending.motors[].rpm HakoSensorModel.pending.motors[].current_a
+	HakoSensorModel.pending.motors[].voltage_v HakoSensorModel.pending.motors[].duty
+	HakoSensorModel.pending.motors[].has_current HakoSensorModel.pending.instance_count
+	HakoSensorModel.pending.instances[].sensor.time_usec HakoSensorModel.pending.instances[].sensor.acc
+	HakoSensorModel.pending.instances[].sensor.gyro HakoSensorModel.pending.instances[].sensor.mag
+	HakoSensorModel.pending.instances[].sensor.abs_pressure HakoSensorModel.pending.instances[].sensor.diff_pressure
+	HakoSensorModel.pending.instances[].sensor.pressure_alt HakoSensorModel.pending.instances[].sensor.temperature
+	HakoSensorModel.pending.instances[].sensor.fields_updated HakoSensorModel.pending.instances[].sensor.id
+	HakoSensorModel.pending.instances[].has_gps HakoSensorModel.pending.instances[].gps.time_usec
+	HakoSensorModel.pending.instances[].gps.lat HakoSensorModel.pending.instances[].gps.lon
+	HakoSensorModel.pending.instances[].gps.alt HakoSensorModel.pending.instances[].gps.eph
+	HakoSensorModel.pending.instances[].gps.epv HakoSensorModel.pending.instances[].gps.vel
+	HakoSensorModel.pending.instances[].gps.vn HakoSensorModel.pending.instances[].gps.ve
+	HakoSensorModel.pending.instances[].gps.vd HakoSensorModel.pending.instances[].gps.cog
+	HakoSensorModel.pending.instances[].gps.satellites_visible HakoSensorModel.pending.instances[].gps.id
+	HakoSensorModel.pending.instances[].gps.yaw HakoSensorModel.pending.instances[].gps.fix_type
+	HakoSensorModel.pending.has_pose HakoSensorModel.pending.pose.x HakoSensorModel.pending.pose.y
+	HakoSensorModel.pending.pose.z HakoSensorModel.pending.pose.roll HakoSensorModel.pending.pose.pitch
+	HakoSensorModel.pending.pose.yaw HakoSensorModel.ahead_count HakoSensorModel.ahead_last_usec
+	HakoSensorModel.ahead[].sensor.time_usec HakoSensorModel.ahead[].sensor.acc HakoSensorModel.ahead[].sensor.gyro
+	HakoSensorModel.ahead[].sensor.mag HakoSensorModel.ahead[].sensor.abs_pressure
+	HakoSensorModel.ahead[].sensor.diff_pressure HakoSensorModel.ahead[].sensor.pressure_alt
+	HakoSensorModel.ahead[].sensor.temperature HakoSensorModel.ahead[].sensor.fields_updated
+	HakoSensorModel.ahead[].sensor.id HakoSensorModel.ahead[].has_gps HakoSensorModel.ahead[].gps.time_usec
+	HakoSensorModel.ahead[].gps.lat HakoSensorModel.ahead[].gps.lon HakoSensorModel.ahead[].gps.alt
+	HakoSensorModel.ahead[].gps.eph HakoSensorModel.ahead[].gps.epv HakoSensorModel.ahead[].gps.vel
+	HakoSensorModel.ahead[].gps.vn HakoSensorModel.ahead[].gps.ve HakoSensorModel.ahead[].gps.vd
+	HakoSensorModel.ahead[].gps.cog HakoSensorModel.ahead[].gps.satellites_visible HakoSensorModel.ahead[].gps.id
+	HakoSensorModel.ahead[].gps.yaw HakoSensorModel.ahead[].gps.fix_type HakoSensorModel.ahead[].motor_count
+	HakoSensorModel.ahead[].motors[].rpm HakoSensorModel.ahead[].motors[].current_a
+	HakoSensorModel.ahead[].motors[].voltage_v HakoSensorModel.ahead[].motors[].duty
+	HakoSensorModel.ahead[].motors[].has_current HakoSensorModel.ahead[].instance_count
+	HakoSensorModel.ahead[].instances[].sensor.time_usec HakoSensorModel.ahead[].instances[].sensor.acc
+	HakoSensorModel.ahead[].instances[].sensor.gyro HakoSensorModel.ahead[].instances[].sensor.mag
+	HakoSensorModel.ahead[].instances[].sensor.abs_pressure HakoSensorModel.ahead[].instances[].sensor.diff_pressure
+	HakoSensorModel.ahead[].instances[].sensor.pressure_alt HakoSensorModel.ahead[].instances[].sensor.temperature
+	HakoSensorModel.ahead[].instances[].sensor.fields_updated HakoSensorModel.ahead[].instances[].sensor.id
+	HakoSensorModel.ahead[].instances[].has_gps HakoSensorModel.ahead[].instances[].gps.time_usec
+	HakoSensorModel.ahead[].instances[].gps.lat HakoSensorModel.ahead[].instances[].gps.lon
+	HakoSensorModel.ahead[].instances[].gps.alt HakoSensorModel.ahead[].instances[].gps.eph
+	HakoSensorModel.ahead[].instances[].gps.epv HakoSensorModel.ahead[].instances[].gps.vel
+	HakoSensorModel.ahead[].instances[].gps.vn HakoSensorModel.ahead[].instances[].gps.ve
+	HakoSensorModel.ahead[].instances[].gps.vd HakoSensorModel.ahead[].instances[].gps.cog
+	HakoSensorModel.ahead[].instances[].gps.satellites_visible HakoSensorModel.ahead[].instances[].gps.id
+	HakoSensorModel.ahead[].instances[].gps.yaw HakoSensorModel.ahead[].instances[].gps.fix_type
+	HakoSensorModel.ahead[].has_pose HakoSensorModel.ahead[].pose.x HakoSensorModel.ahead[].pose.y
+	HakoSensorModel.ahead[].pose.z HakoSensorModel.ahead[].pose.roll HakoSensorModel.ahead[].pose.pitch
+	HakoSensorModel.ahead[].pose.yaw HakoSensorModel.has_time_offset HakoSensorModel.time_offset_usec
+	HakoSensorModel.last_time_usec HakoSensorModel.motor_count HakoSensorModel.motors[].rpm
+	HakoSensorModel.motors[].current_a HakoSensorModel.motors[].voltage_v HakoSensorModel.motors[].duty
+	HakoSensorModel.motors[].has_current HakoSensorModel.instance_count HakoSensorModel.instances[].sensor.time_usec
+	HakoSensorModel.instances[].sensor.acc HakoSensorModel.instances[].sensor.gyro HakoSensorModel.instances[].sensor.mag
+	HakoSensorModel.instances[].sensor.abs_pressure HakoSensorModel.instances[].sensor.diff_pressure
+	HakoSensorModel.instances[].sensor.pressure_alt HakoSensorModel.instances[].sensor.temperature
+	HakoSensorModel.instances[].sensor.fields_updated HakoSensorModel.instances[].sensor.id
+	HakoSensorModel.instances[].has_gps HakoSensorModel.instances[].gps.time_usec HakoSensorModel.instances[].gps.lat
+	HakoSensorModel.instances[].gps.lon HakoSensorModel.instances[].gps.alt HakoSensorModel.instances[].gps.eph
+	HakoSensorModel.instances[].gps.epv HakoSensorModel.instances[].gps.vel HakoSensorModel.instances[].gps.vn
+	HakoSensorModel.instances[].gps.ve HakoSensorModel.instances[].gps.vd HakoSensorModel.instances[].gps.cog
+	HakoSensorModel.instances[].gps.satellites_visible HakoSensorModel.instances[].gps.id
+	HakoSensorModel.instances[].gps.yaw HakoSensorModel.instances[].gps.fix_type HakoSensorModel.instance_has_gps
+	HakoSensorModel.instance_gps[].latitude_deg_e7 HakoSensorModel.instance_gps[].longitude_deg_e7
+	HakoSensorModel.instance_gps[].altitude_mm HakoSensorModel.instance_gps[].horizontal_accuracy_cm
+	HakoSensorModel.instance_gps[].vertical_accuracy_cm HakoSensorModel.instance_gps[].speed_cm_s
+	HakoSensorModel.instance_gps[].velocity_north_cm_s HakoSensorModel.instance_gps[].velocity_east_cm_s
+	HakoSensorModel.instance_gps[].velocity_down_cm_s HakoSensorModel.instance_gps[].course_cdeg
+	HakoSensorModel.instance_gps[].fix_type HakoSensorModel.instance_gps[].satellites
+	HakoSensorModel.instance_gps[].time_usec
+hakoniwa,sensor-device-motor 1
+	@linked @physics_cycle_usec HakoSensorModel.sample.acceleration HakoSensorModel.sample.angular_velocity
+	HakoSensorModel.sample.magnetic_field HakoSensorModel.sample.pressure_hpa HakoSensorModel.sample.temperature_c
+	HakoSensorModel.has_gps HakoSensorModel.gps.latitude_deg_e7 HakoSensorModel.gps.longitude_deg_e7
+	HakoSensorModel.gps.altitude_mm HakoSensorModel.gps.horizontal_accuracy_cm HakoSensorModel.gps.vertical_accuracy_cm
+	HakoSensorModel.gps.speed_cm_s HakoSensorModel.gps.velocity_north_cm_s HakoSensorModel.gps.velocity_east_cm_s
+	HakoSensorModel.gps.velocity_down_cm_s HakoSensorModel.gps.course_cdeg HakoSensorModel.gps.fix_type
+	HakoSensorModel.gps.satellites HakoSensorModel.gps.time_usec HakoSensorModel.actuator.time_usec
+	HakoSensorModel.actuator.controls HakoSensorModel.actuator.mode HakoSensorModel.actuator.flags
+	HakoSensorModel.noise_state HakoSensorModel.history.count HakoSensorModel.history.period
+	HakoSensorModel.history.periodic HakoSensorModel.history.entries[].time
+	HakoSensorModel.history.entries[].sample.acceleration HakoSensorModel.history.entries[].sample.angular_velocity
+	HakoSensorModel.history.entries[].sample.magnetic_field HakoSensorModel.history.entries[].sample.pressure_hpa
+	HakoSensorModel.history.entries[].sample.temperature_c HakoSensorModel.instance_history[].count
+	HakoSensorModel.instance_history[].period HakoSensorModel.instance_history[].periodic
+	HakoSensorModel.instance_history[].entries[].time HakoSensorModel.instance_history[].entries[].sample.acceleration
+	HakoSensorModel.instance_history[].entries[].sample.angular_velocity
+	HakoSensorModel.instance_history[].entries[].sample.magnetic_field
+	HakoSensorModel.instance_history[].entries[].sample.pressure_hpa
+	HakoSensorModel.instance_history[].entries[].sample.temperature_c HakoSensorModel.has_pending
+	HakoSensorModel.pending.sensor.time_usec HakoSensorModel.pending.sensor.acc HakoSensorModel.pending.sensor.gyro
+	HakoSensorModel.pending.sensor.mag HakoSensorModel.pending.sensor.abs_pressure
+	HakoSensorModel.pending.sensor.diff_pressure HakoSensorModel.pending.sensor.pressure_alt
+	HakoSensorModel.pending.sensor.temperature HakoSensorModel.pending.sensor.fields_updated
+	HakoSensorModel.pending.sensor.id HakoSensorModel.pending.has_gps HakoSensorModel.pending.gps.time_usec
+	HakoSensorModel.pending.gps.lat HakoSensorModel.pending.gps.lon HakoSensorModel.pending.gps.alt
+	HakoSensorModel.pending.gps.eph HakoSensorModel.pending.gps.epv HakoSensorModel.pending.gps.vel
+	HakoSensorModel.pending.gps.vn HakoSensorModel.pending.gps.ve HakoSensorModel.pending.gps.vd
+	HakoSensorModel.pending.gps.cog HakoSensorModel.pending.gps.satellites_visible HakoSensorModel.pending.gps.id
+	HakoSensorModel.pending.gps.yaw HakoSensorModel.pending.gps.fix_type HakoSensorModel.pending.motor_count
+	HakoSensorModel.pending.motors[].rpm HakoSensorModel.pending.motors[].current_a
+	HakoSensorModel.pending.motors[].voltage_v HakoSensorModel.pending.motors[].duty
+	HakoSensorModel.pending.motors[].has_current HakoSensorModel.pending.instance_count
+	HakoSensorModel.pending.instances[].sensor.time_usec HakoSensorModel.pending.instances[].sensor.acc
+	HakoSensorModel.pending.instances[].sensor.gyro HakoSensorModel.pending.instances[].sensor.mag
+	HakoSensorModel.pending.instances[].sensor.abs_pressure HakoSensorModel.pending.instances[].sensor.diff_pressure
+	HakoSensorModel.pending.instances[].sensor.pressure_alt HakoSensorModel.pending.instances[].sensor.temperature
+	HakoSensorModel.pending.instances[].sensor.fields_updated HakoSensorModel.pending.instances[].sensor.id
+	HakoSensorModel.pending.instances[].has_gps HakoSensorModel.pending.instances[].gps.time_usec
+	HakoSensorModel.pending.instances[].gps.lat HakoSensorModel.pending.instances[].gps.lon
+	HakoSensorModel.pending.instances[].gps.alt HakoSensorModel.pending.instances[].gps.eph
+	HakoSensorModel.pending.instances[].gps.epv HakoSensorModel.pending.instances[].gps.vel
+	HakoSensorModel.pending.instances[].gps.vn HakoSensorModel.pending.instances[].gps.ve
+	HakoSensorModel.pending.instances[].gps.vd HakoSensorModel.pending.instances[].gps.cog
+	HakoSensorModel.pending.instances[].gps.satellites_visible HakoSensorModel.pending.instances[].gps.id
+	HakoSensorModel.pending.instances[].gps.yaw HakoSensorModel.pending.instances[].gps.fix_type
+	HakoSensorModel.pending.has_pose HakoSensorModel.pending.pose.x HakoSensorModel.pending.pose.y
+	HakoSensorModel.pending.pose.z HakoSensorModel.pending.pose.roll HakoSensorModel.pending.pose.pitch
+	HakoSensorModel.pending.pose.yaw HakoSensorModel.ahead_count HakoSensorModel.ahead_last_usec
+	HakoSensorModel.ahead[].sensor.time_usec HakoSensorModel.ahead[].sensor.acc HakoSensorModel.ahead[].sensor.gyro
+	HakoSensorModel.ahead[].sensor.mag HakoSensorModel.ahead[].sensor.abs_pressure
+	HakoSensorModel.ahead[].sensor.diff_pressure HakoSensorModel.ahead[].sensor.pressure_alt
+	HakoSensorModel.ahead[].sensor.temperature HakoSensorModel.ahead[].sensor.fields_updated
+	HakoSensorModel.ahead[].sensor.id HakoSensorModel.ahead[].has_gps HakoSensorModel.ahead[].gps.time_usec
+	HakoSensorModel.ahead[].gps.lat HakoSensorModel.ahead[].gps.lon HakoSensorModel.ahead[].gps.alt
+	HakoSensorModel.ahead[].gps.eph HakoSensorModel.ahead[].gps.epv HakoSensorModel.ahead[].gps.vel
+	HakoSensorModel.ahead[].gps.vn HakoSensorModel.ahead[].gps.ve HakoSensorModel.ahead[].gps.vd
+	HakoSensorModel.ahead[].gps.cog HakoSensorModel.ahead[].gps.satellites_visible HakoSensorModel.ahead[].gps.id
+	HakoSensorModel.ahead[].gps.yaw HakoSensorModel.ahead[].gps.fix_type HakoSensorModel.ahead[].motor_count
+	HakoSensorModel.ahead[].motors[].rpm HakoSensorModel.ahead[].motors[].current_a
+	HakoSensorModel.ahead[].motors[].voltage_v HakoSensorModel.ahead[].motors[].duty
+	HakoSensorModel.ahead[].motors[].has_current HakoSensorModel.ahead[].instance_count
+	HakoSensorModel.ahead[].instances[].sensor.time_usec HakoSensorModel.ahead[].instances[].sensor.acc
+	HakoSensorModel.ahead[].instances[].sensor.gyro HakoSensorModel.ahead[].instances[].sensor.mag
+	HakoSensorModel.ahead[].instances[].sensor.abs_pressure HakoSensorModel.ahead[].instances[].sensor.diff_pressure
+	HakoSensorModel.ahead[].instances[].sensor.pressure_alt HakoSensorModel.ahead[].instances[].sensor.temperature
+	HakoSensorModel.ahead[].instances[].sensor.fields_updated HakoSensorModel.ahead[].instances[].sensor.id
+	HakoSensorModel.ahead[].instances[].has_gps HakoSensorModel.ahead[].instances[].gps.time_usec
+	HakoSensorModel.ahead[].instances[].gps.lat HakoSensorModel.ahead[].instances[].gps.lon
+	HakoSensorModel.ahead[].instances[].gps.alt HakoSensorModel.ahead[].instances[].gps.eph
+	HakoSensorModel.ahead[].instances[].gps.epv HakoSensorModel.ahead[].instances[].gps.vel
+	HakoSensorModel.ahead[].instances[].gps.vn HakoSensorModel.ahead[].instances[].gps.ve
+	HakoSensorModel.ahead[].instances[].gps.vd HakoSensorModel.ahead[].instances[].gps.cog
+	HakoSensorModel.ahead[].instances[].gps.satellites_visible HakoSensorModel.ahead[].instances[].gps.id
+	HakoSensorModel.ahead[].instances[].gps.yaw HakoSensorModel.ahead[].instances[].gps.fix_type
+	HakoSensorModel.ahead[].has_pose HakoSensorModel.ahead[].pose.x HakoSensorModel.ahead[].pose.y
+	HakoSensorModel.ahead[].pose.z HakoSensorModel.ahead[].pose.roll HakoSensorModel.ahead[].pose.pitch
+	HakoSensorModel.ahead[].pose.yaw HakoSensorModel.has_time_offset HakoSensorModel.time_offset_usec
+	HakoSensorModel.last_time_usec HakoSensorModel.motor_count HakoSensorModel.motors[].rpm
+	HakoSensorModel.motors[].current_a HakoSensorModel.motors[].voltage_v HakoSensorModel.motors[].duty
+	HakoSensorModel.motors[].has_current HakoSensorModel.instance_count HakoSensorModel.instances[].sensor.time_usec
+	HakoSensorModel.instances[].sensor.acc HakoSensorModel.instances[].sensor.gyro HakoSensorModel.instances[].sensor.mag
+	HakoSensorModel.instances[].sensor.abs_pressure HakoSensorModel.instances[].sensor.diff_pressure
+	HakoSensorModel.instances[].sensor.pressure_alt HakoSensorModel.instances[].sensor.temperature
+	HakoSensorModel.instances[].sensor.fields_updated HakoSensorModel.instances[].sensor.id
+	HakoSensorModel.instances[].has_gps HakoSensorModel.instances[].gps.time_usec HakoSensorModel.instances[].gps.lat
+	HakoSensorModel.instances[].gps.lon HakoSensorModel.instances[].gps.alt HakoSensorModel.instances[].gps.eph
+	HakoSensorModel.instances[].gps.epv HakoSensorModel.instances[].gps.vel HakoSensorModel.instances[].gps.vn
+	HakoSensorModel.instances[].gps.ve HakoSensorModel.instances[].gps.vd HakoSensorModel.instances[].gps.cog
+	HakoSensorModel.instances[].gps.satellites_visible HakoSensorModel.instances[].gps.id
+	HakoSensorModel.instances[].gps.yaw HakoSensorModel.instances[].gps.fix_type HakoSensorModel.instance_has_gps
+	HakoSensorModel.instance_gps[].latitude_deg_e7 HakoSensorModel.instance_gps[].longitude_deg_e7
+	HakoSensorModel.instance_gps[].altitude_mm HakoSensorModel.instance_gps[].horizontal_accuracy_cm
+	HakoSensorModel.instance_gps[].vertical_accuracy_cm HakoSensorModel.instance_gps[].speed_cm_s
+	HakoSensorModel.instance_gps[].velocity_north_cm_s HakoSensorModel.instance_gps[].velocity_east_cm_s
+	HakoSensorModel.instance_gps[].velocity_down_cm_s HakoSensorModel.instance_gps[].course_cdeg
+	HakoSensorModel.instance_gps[].fix_type HakoSensorModel.instance_gps[].satellites
+	HakoSensorModel.instance_gps[].time_usec HakoSensorModel.sequence HakoSensorModel.fault_count
+	HakoSensorModel.fault_scale HakoSensorModel.fault_file_next_usec HakoSensorModel.flight_started
+	HakoSensorModel.flight_next_usec
+link/hakoniwa,in-process-link 1
+	@worker_enabled @physics_step_usec @sensor_period_usec InProcessLink.actuator.time_usec
+	InProcessLink.actuator.controls InProcessLink.actuator.mode InProcessLink.actuator.flags InProcessLink.has_actuator
+	InProcessLink.gps_time_usec InProcessLink.worker_after_usec InProcessLink.worker_sample_ready @worker_motors
+	HakoMotorStatusSample.rpm HakoMotorStatusSample.current_a HakoMotorStatusSample.voltage_v HakoMotorStatusSample.duty
+	HakoMotorStatusSample.has_current @read_motors HakoMotorStatusSample.rpm HakoMotorStatusSample.current_a
+	HakoMotorStatusSample.voltage_v HakoMotorStatusSample.duty HakoMotorStatusSample.has_current InProcessLink.has_pose
+	InProcessLink.worker_pose.x InProcessLink.worker_pose.y InProcessLink.worker_pose.z InProcessLink.worker_pose.roll
+	InProcessLink.worker_pose.pitch InProcessLink.worker_pose.yaw InProcessLink.read_pose.x InProcessLink.read_pose.y
+	InProcessLink.read_pose.z InProcessLink.read_pose.roll InProcessLink.read_pose.pitch InProcessLink.read_pose.yaw
+	InProcessMavLinkService.has_actuator_ InProcessMavLinkService.actuator_.data.hil_actuator_controls.time_usec
+	InProcessMavLinkService.actuator_.data.hil_actuator_controls.controls
+	InProcessMavLinkService.actuator_.data.hil_actuator_controls.mode
+	InProcessMavLinkService.actuator_.data.hil_actuator_controls.flags InProcessMavLinkService.actuator_dirty_
+	InProcessMavLinkService.has_sensor_ InProcessMavLinkService.sensor_.time_usec InProcessMavLinkService.sensor_.xacc
+	InProcessMavLinkService.sensor_.yacc InProcessMavLinkService.sensor_.zacc InProcessMavLinkService.sensor_.xgyro
+	InProcessMavLinkService.sensor_.ygyro InProcessMavLinkService.sensor_.zgyro InProcessMavLinkService.sensor_.xmag
+	InProcessMavLinkService.sensor_.ymag InProcessMavLinkService.sensor_.zmag InProcessMavLinkService.sensor_.abs_pressure
+	InProcessMavLinkService.sensor_.diff_pressure InProcessMavLinkService.sensor_.pressure_alt
+	InProcessMavLinkService.sensor_.temperature InProcessMavLinkService.sensor_.fields_updated
+	InProcessMavLinkService.sensor_.id InProcessMavLinkService.has_gps_ InProcessMavLinkService.gps_.time_usec
+	InProcessMavLinkService.gps_.lat InProcessMavLinkService.gps_.lon InProcessMavLinkService.gps_.alt
+	InProcessMavLinkService.gps_.eph InProcessMavLinkService.gps_.epv InProcessMavLinkService.gps_.vel
+	InProcessMavLinkService.gps_.vn InProcessMavLinkService.gps_.ve InProcessMavLinkService.gps_.vd
+	InProcessMavLinkService.gps_.cog InProcessMavLinkService.gps_.satellites_visible InProcessMavLinkService.gps_.id
+	InProcessMavLinkService.gps_.yaw InProcessMavLinkService.gps_.fix_type

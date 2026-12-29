@@ -116,10 +116,11 @@ static sint32 start_history(Body *body)
 		return -1;
 	}
 	if (capacity != body->sample_capacity) {
-		AthrillDeviceEv3Sample *samples = realloc(body->samples, capacity * sizeof(*samples));
+		AthrillDeviceEv3Sample *samples = calloc(capacity, sizeof(*samples));
 		if (!samples) {
 			return -1;
 		}
+		free(body->samples);
 		body->samples = samples;
 		body->sample_capacity = capacity;
 	}
@@ -217,6 +218,13 @@ static sint32 finish_parallel_step(Body *body)
 	return 0;
 }
 
+static std_bool restoring(const Body *body)
+{
+	const AthrillDeviceTargetOps *ops = body->target_ops;
+	return ops->struct_size >= offsetof(AthrillDeviceTargetOps, restoring) + sizeof(ops->restoring) &&
+		ops->restoring && ops->restoring(body->target);
+}
+
 static sint32 finish_step(Body *body, std_bool boundary)
 {
 	WorldStep step = { .end = body->deadline };
@@ -311,6 +319,17 @@ static sint32 body_tick(void *instance, uint64 now, AthrillDeviceTickResult *res
 	}
 }
 
+static sint32 create_worker(Body *body)
+{
+	body->worker_failed = FALSE;
+	body->worker = hako_step_worker_create(body->parallel);
+	if (!body->worker) {
+		fprintf(stderr, "ev3-body: cannot create physics worker\n");
+		return -1;
+	}
+	return 0;
+}
+
 static sint32 body_reset(void *instance)
 {
 	Body *body = instance;
@@ -332,13 +351,10 @@ static sint32 body_reset(void *instance)
 			return -1;
 		}
 	}
-	if (body->parallel) {
-		body->worker = hako_step_worker_create(body->parallel);
-		if (!body->worker) {
-			fprintf(stderr, "ev3-body: cannot create physics worker\n");
+	if (body->parallel && !restoring(body)) {
+		if (create_worker(body) != 0) {
 			return -1;
 		}
-		body->worker_failed = FALSE;
 		for (unsigned i = 0; i < body->parallel; i++) {
 			ParallelStep *step = &body->steps[i];
 			step->body = body;
@@ -425,7 +441,8 @@ static sint32 body_create(const AthrillDeviceCreateArgs *args, void **instance)
 			return -1;
 		}
 	}
-	if (incompatible_physics(body) || ev3_runtime_open(&body->runtime, args) != 0) {
+	if (incompatible_physics(body) || ev3_runtime_open(&body->runtime, args) != 0 ||
+	    (!restoring(body) && ev3_runtime_open_trace(&body->runtime, args) != 0)) {
 		body_destroy(body);
 		return -1;
 	}
@@ -450,11 +467,147 @@ static sint32 body_create(const AthrillDeviceCreateArgs *args, void **instance)
 	return 0;
 }
 
+static void body_ask(void *instance, const AthrillStateIo *io)
+{
+	Body *body = instance;
+#ifndef HAKO_SENSOR_DEVICE_SNAPSHOT
+	io->refuse(io->context, "built with a Robot Runtime that cannot be saved");
+#endif
+	std_bool failed = body->failed;
+	if (body->worker) {
+		hako_step_worker_settle(body->worker);
+		failed = failed || body->worker_failed;
+	}
+	for (uint32 i = 0; i < EV3_PORTS; i++) {
+		failed = failed || body->motors[i].failed;
+	}
+	if (failed) {
+		io->refuse(io->context, "the robot's world has failed");
+	}
+}
+
+/* The step after which sample n comes. The oldest result of the worker is that of the next sample. */
+static ParallelStep *step_ahead(Body *body, uint64 sample_count, unsigned i)
+{
+	return &body->steps[(sample_count - 1 + i) % body->parallel];
+}
+
+static uint32 pending_fields(Body *body, const AthrillStateIo *io)
+{
+	uint64 step = hako_sensor_link_step_usec(body->runtime.link);
+	uint64 cycle = hako_sensor_physics_cycle_usec();
+	uint32 count = (uint32)body->count;
+	count = athrill_state_u32(io->value(io->context, "count", ATHRILL_STATE_TYPE_U32, &count,
+		cycle ? cycle / step + 1 : 0));
+	if (io->mode == ATHRILL_STATE_LOAD) {
+		body->count = 0;
+	}
+	for (uint32 i = 0; i < count; i++) {
+		WorldStep loaded = { 0 };
+		WorldStep *step = io->mode == ATHRILL_STATE_ASK || io->mode == ATHRILL_STATE_SAVE ?
+			&body->pending[i] : &loaded;
+		for (unsigned motor = 0; motor < EV3_PORTS; motor++) {
+			if (body->motors[motor].present) {
+				ATHRILL_STATE_F64(io, step, commands[motor].duty);
+				ATHRILL_STATE_F64(io, step, commands[motor].brake);
+				ATHRILL_STATE_F64(io, step, commands[motor].coast);
+			}
+		}
+		if (io->mode == ATHRILL_STATE_LOAD && queue_step(body, step) != 0) {
+			io->refuse(io->context, "no memory");
+			break;
+		}
+	}
+	return count;
+}
+
+static void body_fields(void *instance, const AthrillStateIo *io)
+{
+	Body *body = instance;
+	uint64 origin = ATHRILL_STATE_U64(io, body, origin);
+	uint64 samples = ATHRILL_STATE_U64(io, body, sample_count);
+	uint32 pending = pending_fields(body, io);
+	uint64 deadline = origin + (samples + pending) * body->duration;
+	if (io->mode == ATHRILL_STATE_LOAD) {
+		body->deadline = deadline;
+		for (uint32 i = 0; i < pending && i < body->count; i++) {
+			body->pending[i].end = deadline - (pending - i) * body->duration;
+		}
+	}
+	uint64 kept = samples < body->sample_capacity ? samples : body->sample_capacity;
+	for (uint64 i = samples - kept; i != samples; i++) {
+		ev3_sample_fields(&body->samples[i % body->sample_capacity], io);
+	}
+	for (unsigned i = 0; i < body->parallel; i++) {
+		ParallelStep *step = step_ahead(body, samples, i);
+		ev3_sample_fields(&step->sample, io);
+		for (unsigned motor = 0; motor < EV3_PORTS; motor++) {
+			if (body->motors[motor].present) {
+				ATHRILL_STATE_F64(io, step, wheels[motor].angle);
+			}
+		}
+	}
+	for (uint32 i = 0; i < EV3_PORTS; i++) {
+		if (body->motors[i].present) {
+			ev3_motor_fields(&body->motors[i], deadline, body->duration, io);
+		}
+	}
+	ev3_runtime_fields(&body->runtime, io);
+}
+
+static int already_made(void *context)
+{
+	(void)context;
+	return 0;
+}
+
+static void body_loaded(void *instance)
+{
+	Body *body = instance;
+	AthrillDeviceCreateArgs args = { body->target_ops, body->target, body->node };
+	body->failed = ev3_runtime_open_trace(&body->runtime, &args) != 0 ||
+		(body->parallel && create_worker(body) != 0);
+	for (unsigned i = 0; i < body->parallel && !body->failed; i++) {
+		ParallelStep *step = step_ahead(body, body->sample_count, i);
+		step->body = body;
+		hako_step_worker_start(body->worker, already_made, step);
+	}
+}
+
+static void body_parts(void *instance, const AthrillStateParts *parts)
+{
+#ifdef HAKO_SENSOR_DEVICE_SNAPSHOT
+	Body *body = instance;
+	if (hako_sensor_physics_cycle_usec() == 0) {
+		hako_sensor_link_state_parts(body->runtime.link, parts);
+	}
+#else
+	(void)instance;
+	(void)parts;
+#endif
+}
+
+#ifdef HAKO_SENSOR_DEVICE_SNAPSHOT
+/* With --physics the conductor owns the world, and saves it after the machines. */
+void hako_sensor_device_state(const AthrillStateParts *parts)
+{
+	if (bodies && bodies->next) {
+		parts->refuse(parts->context, "runtime", "", "more than one robot");
+	} else if (bodies) {
+		hako_sensor_link_state_parts(bodies->runtime.link, parts);
+	}
+}
+#endif
+
+static const AthrillDeviceStateOps state = {
+	ATHRILL_STATE_ABI, sizeof(state), "lego,ev3-body", 2, body_ask, body_fields, body_loaded, body_parts
+};
+
 static const AthrillDeviceModelOps model = {
 	.abi_major = ATHRILL_DEVICE_ABI_MAJOR, .abi_minor = ATHRILL_DEVICE_ABI_MINOR,
 	.struct_size = sizeof(AthrillDeviceModelOps), .model_name = "ev3-body", .model_version = "1",
 	.create = body_create, .destroy = body_destroy, .connect = body_connect,
-	.reset = body_reset, .tick = body_tick
+	.reset = body_reset, .tick = body_tick, .state = &state
 };
 
 static const char *const compatibles[] = { "lego,ev3-body" };

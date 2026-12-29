@@ -1,8 +1,7 @@
 /* AM1808 MMC/SD host. SPRUH82C 26.2, 26.4.
  * SPDX-License-Identifier: MIT
  */
-#include "am1808.h"
-#include "athrill_protocol_sd.h"
+#include "am1808_mmc.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -11,7 +10,7 @@ enum {
 	CTL = 0, CLK = 4, ST0 = 8, ST1 = 0xc, IM = 0x10, TOR = 0x14, TOD = 0x18,
 	BLEN = 0x1c, NBLK = 0x20, NBLC = 0x24, DRR = 0x28, DXR = 0x2c,
 	CMD = 0x30, ARG = 0x34, RSP01 = 0x38, RSP67 = 0x44, DRSP = 0x48, CIDX = 0x50,
-	SDIOCTL = 0x64, SDIOST = 0x68, SDIOIEN = 0x6c, SDIOIST = 0x70, FIFOCTL = 0x74
+	SDIOCTL = 0x64, SDIOST = 0x68, SDIOIEN = 0x6c, SDIOIST = 0x70
 };
 
 enum {
@@ -22,35 +21,9 @@ enum {
 	BUSY = 1, CLKSTP = 2, DXEMP = 4, DRFUL = 8, FIFOEMP = 0x20, FIFOFUL = 0x40,
 	BSYEXP = 0x100, RSPFMT = 0x600, LONG_RESPONSE = 0x400, DTRW = 0x800,
 	STRMTP = 0x1000, WDATX = 0x2000, INITCK = 0x4000, DCLR = 0x8000, DMATRIG = 0x10000,
-	FIFORST = 1, FIFODIR = 2, FIFOLEV = 4, FIFO_SIZE = 64,
+	FIFORST = 1, FIFODIR = 2, FIFOLEV = 4,
 	RDWTRQ = 1, RDWTST = 4, RWS = 2
 };
-
-typedef enum {
-	IDLE, SEND, RESPONSE, RESPONSE_TIMEOUT, DATA_TIMEOUT, PAYLOAD, TRAILER, PROGRAM, READ_WAIT
-} Phase;
-
-typedef struct {
-	Phase phase;
-	uint64 due, rest;
-} Deadline;
-
-typedef struct {
-	Am1808Device device;
-	AthrillDeviceIrqLine irq, sdio_irq;
-	const AthrillSdCardOps *card;
-	void *card_context;
-	AthrillClockRate rate;
-	uint64 frequency, stopped;
-	uint32 registers[FIFOCTL / 4 + 1];
-	Deadline command, data;
-	AthrillSdResponse response;
-	uint32 argument;
-	uint8 fifo[FIFO_SIZE];
-	unsigned used, block_length, remaining, chunk, requested;
-	std_bool writing, streaming, dma, waiting;
-	Am1808DmaEvent rx_event, tx_event;
-} Mmc;
 
 static uint64 now(const Mmc *m)
 {
@@ -693,6 +666,57 @@ static const AthrillDeviceMmioOps mmio = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR, sizeof(mmio), read_register, write_register
 };
 
+static void mmc_fields(void *instance, const AthrillStateIo *io)
+{
+	Mmc *m = instance;
+
+	ATHRILL_STATE_U64(io, m, stopped);
+	for (unsigned i = 0; i <= FIFOCTL / 4; i++) {
+		/* A larger FIFOCTL would underflow the access width. */
+		ATHRILL_STATE_U32(io, m, registers[i], i == FIFOCTL / 4 ? 31 : UINT32_MAX);
+	}
+	ATHRILL_STATE_U32(io, m, command.phase, RESPONSE_TIMEOUT);
+	ATHRILL_STATE_U64(io, m, command.due);
+	ATHRILL_STATE_U64(io, m, command.rest);
+	Phase phase = ATHRILL_STATE_U32(io, m, data.phase, READ_WAIT);
+	ATHRILL_STATE_U64(io, m, data.due);
+	ATHRILL_STATE_U64(io, m, data.rest);
+	ATHRILL_STATE_U32(io, m, response.kind, ATHRILL_SD_RESPONSE_LONG);
+	ATHRILL_STATE_BOOL(io, m, response.has_index);
+	for (unsigned i = 0; i < 4; i++) {
+		ATHRILL_STATE_U32(io, m, response.words[i], UINT32_MAX);
+	}
+	AthrillSdDataDirection direction = ATHRILL_STATE_U32(io, m, response.data, ATHRILL_SD_DATA_WRITE);
+	ATHRILL_STATE_U32(io, m, argument, UINT32_MAX);
+	unsigned used = ATHRILL_STATE_U32(io, m, used, FIFO_SIZE);
+	for (unsigned i = 0; i < used; i++) {
+		ATHRILL_STATE_U8(io, m, fifo[i], UINT8_MAX);
+	}
+	unsigned length = ATHRILL_STATE_U32(io, m, block_length, 0xfff);
+	unsigned remaining = ATHRILL_STATE_U32(io, m, remaining, 0xfff);
+	unsigned chunk = ATHRILL_STATE_U32(io, m, chunk, FIFO_SIZE);
+	ATHRILL_STATE_U32(io, m, requested, FIFO_SIZE);
+	ATHRILL_STATE_BOOL(io, m, writing);
+	ATHRILL_STATE_BOOL(io, m, streaming);
+	ATHRILL_STATE_BOOL(io, m, dma);
+	ATHRILL_STATE_BOOL(io, m, waiting);
+
+	if (phase != IDLE && phase < DATA_TIMEOUT) {
+		io->refuse(io->context, "invalid MMC data phase");
+	}
+	if (!m->card && (phase >= PAYLOAD || remaining || direction != ATHRILL_SD_DATA_NONE)) {
+		io->refuse(io->context, "MMC data without a card");
+	}
+	/* A burst without its bytes or room is valid: a program can turn the FIFO during it. */
+	if (remaining > length || (phase == PAYLOAD && (!chunk || chunk > remaining))) {
+		io->refuse(io->context, "invalid MMC payload");
+	}
+}
+
+static const AthrillDeviceStateOps mmc_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "ti,da830-mmc", 1, NULL, mmc_fields, NULL, NULL
+};
+
 const AthrillDeviceModelOps athrill_device_am1808_mmc_model = {
 	.abi_major = ATHRILL_DEVICE_ABI_MAJOR,
 	.abi_minor = ATHRILL_DEVICE_ABI_MINOR,
@@ -704,5 +728,6 @@ const AthrillDeviceModelOps athrill_device_am1808_mmc_model = {
 	.mmio = &mmio,
 	.connect = connect,
 	.reset = reset,
-	.tick = tick
+	.tick = tick,
+	.state = &mmc_state
 };
