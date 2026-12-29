@@ -288,6 +288,8 @@ static void test_h7(void)
 	cs(FALSE);
 	TEST_CHECK(!tx_level && !rx_level);
 	wr(0x08U, 4U, 0x00070007U | (1U << 15) | (1U << 14));
+	TEST_CHECK(!tx_level && !rx_level);		/* not started */
+	wr(H7_CR1, 4U, 1U | (1U << 9));			/* CSTART */
 	TEST_CHECK(tx_level && !rx_level);		/* TXP */
 	wr(H7_TXDR, 1U, 0x5AU);
 	TEST_CHECK(rx_level && (rd(H7_SR, 4U) & 1U) == 1U);	/* RXP */

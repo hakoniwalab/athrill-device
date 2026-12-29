@@ -145,6 +145,7 @@ behaviour:
 - id: ADV-SPI-B008
   feature: dma
   rule: rx_dma_request is raised while rx_dma_enable and rx_available; tx_dma_request while tx_dma_enable and tx_space.
+    A controller with start raises tx_dma_request only from start to end_of_transfer.
 - id: ADV-SPI-B009
   feature: fifo_threshold
   rule: rx_available is on only when at least fifo_threshold frames can be read; tx_space only when fifo_threshold frames
