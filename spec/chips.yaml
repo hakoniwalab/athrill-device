@@ -97,6 +97,18 @@
   - id: ADV-CHIP-MS5611-002.T1
     stimulus: At 1 MHz, convert D1 and D2 with each oversampling. Read at once, one clock before the end, at the end and again. Then command again during a conversion, and reset during one.
     expect: 0, 0, the result, 0. The second conversion has its own time. After the reset 0.
+- id: ADV-CHIP-MS5611-003
+  statement: The compensation of the manual, with the second order below 20 degrees Celsius and the further one below -15, turns D1, D2 and the PROM words back into the pressure and the temperature of the source.
+  source:
+    devicetree: meas,ms5611
+    manual: MS5611-01BA03 datasheet (pressure and temperature calculation, second order temperature compensation)
+  scope: Conversions without the model's own noise. The formulas are not compared with the text of the manual.
+  verification: unit
+  applies_to: chip:meas,ms5611
+  tests:
+  - id: ADV-CHIP-MS5611-003.T1
+    stimulus: Convert 45, 20, 19.9, 0, -14, -16, -20 and -40 degrees with 300 to 1013.25 hPa, and work out both values from the words as a driver does.
+    expect: Each within 0.015 degrees and 0.015 hPa of the source.
 - id: ADV-CHIP-BMI055A-002
   statement: The accelerometer produces samples at the output data rate its registers set; with data_high_bw (ACCD_HBW bit 7)
     at 2 kHz, otherwise at twice the bandwidth of PMU_BW bits 4:0 (0x08..0x0F; codes below as 0x08, above as 0x0F).

@@ -1274,6 +1274,8 @@ if(BUILD_TESTING)
     COMMAND test_conversion_time ist8310-commands)
   add_test(NAME ADV-CHIP-MS5611-002.T1
     COMMAND test_conversion_time ms5611-time)
+  add_test(NAME ADV-CHIP-MS5611-003.T1
+    COMMAND test_conversion_time ms5611-cold)
   add_executable(test_mount_rotation tests/test_mount_rotation.c)
   target_compile_definitions(test_mount_rotation PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
   target_include_directories(test_mount_rotation PRIVATE src/models tests)

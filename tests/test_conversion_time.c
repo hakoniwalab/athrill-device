@@ -1,5 +1,5 @@
 /*
- * Conversion times of the IST8310 and the MS5611.
+ * Conversion times of the IST8310 and the MS5611, and the MS5611 below 20 degrees.
  * SPDX-License-Identifier: MIT
  */
 #include "models.h"
@@ -234,6 +234,55 @@ static void test_ms_time(void)
 	athrill_device_ms5611_model.destroy(f.chip);
 }
 
+/*
+ * [ADV-CHIP-MS5611-003.T1] What a driver works out, with the second order below 20 degrees. 4A and 5A stand for the
+ * highest oversampling, without the noise that the model adds to the others.
+ */
+static void test_ms_cold(void)
+{
+	static const struct {
+		float32 temperature, pressure;
+	} cases[] = {
+		{ 45.0F, 1013.25F }, { 20.0F, 1000.0F }, { 19.9F, 1000.0F }, { 0.0F, 1000.0F }, { -14.0F, 900.0F },
+		{ -16.0F, 900.0F }, { -20.0F, 700.0F }, { -40.0F, 300.0F }
+	};
+	uint32 i;
+	for (i = 0U; i < sizeof(cases) / sizeof(cases[0]); i++) {
+		Fixture f;
+		uint32 word;
+		double c[8], d1, d2, dt, t, off, sens, p;
+		setup(&f, &athrill_device_ms5611_model, "meas,ms5611");
+		f.sample.temperature_c = cases[i].temperature;
+		f.sample.pressure_hpa = cases[i].pressure;
+		for (word = 0U; word < 8U; word++) {
+			uint8 command = (uint8)(0xa0U + 2U * word);
+			uint8 data[2];
+			send(&f, &command, 1U, data, 2U);
+			c[word] = (double)((uint32)data[0] << 8 | data[1]);
+		}
+		ms_command(&f, 0x5aU);
+		f.now += 9040U;
+		d2 = ms_adc(&f);
+		ms_command(&f, 0x4aU);
+		f.now += 9040U;
+		d1 = ms_adc(&f);
+		dt = d2 - c[5] * 256.0;
+		t = 2000.0 + dt * c[6] / 8388608.0;
+		off = c[2] * 65536.0 + c[4] * dt / 128.0;
+		sens = c[1] * 32768.0 + c[3] * dt / 256.0;
+		if (t < 2000.0) {
+			double low = (t - 2000.0) * (t - 2000.0), cold = (t + 1500.0) * (t + 1500.0);
+			off -= 5.0 * low / 2.0 + (t < -1500.0 ? 7.0 * cold : 0.0);
+			sens -= 5.0 * low / 4.0 + (t < -1500.0 ? 11.0 * cold / 2.0 : 0.0);
+			t -= dt * dt / 2147483648.0;
+		}
+		p = (d1 * sens / 2097152.0 - off) / 32768.0;
+		TEST_CHECK(t > (double)cases[i].temperature * 100.0 - 1.5 && t < (double)cases[i].temperature * 100.0 + 1.5);
+		TEST_CHECK(p > (double)cases[i].pressure * 100.0 - 1.5 && p < (double)cases[i].pressure * 100.0 + 1.5);
+		athrill_device_ms5611_model.destroy(f.chip);
+	}
+}
+
 int main(int argc, char **argv)
 {
 	TEST_CHECK(argc == 2);
@@ -245,6 +294,9 @@ int main(int argc, char **argv)
 	}
 	else if (strcmp(argv[1], "ms5611-time") == 0) {
 		test_ms_time();
+	}
+	else if (strcmp(argv[1], "ms5611-cold") == 0) {
+		test_ms_cold();
 	}
 	else {
 		return EXIT_FAILURE;
