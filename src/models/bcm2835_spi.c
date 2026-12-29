@@ -160,12 +160,14 @@ static void update_requests(Bcm2835Spi *s)
 {
 	std_bool active = (uses_dma(s) && ((s->cs & CS_TA) != 0U)) ? TRUE : FALSE;
 	std_bool rx = (active && (s->rx.count != 0U) && ((s->rx.count >= WORD) || (s->rx.count >= s->rx_left))) ? TRUE : FALSE;
-	std_bool tx = (active && (s->tx_left != 0U) && (s->tx.count <= (FIFO_SIZE - WORD))) ? TRUE : FALSE;
+	std_bool tx;
 
 	if (rx != s->rx_request) {
 		s->rx_request = rx;
 		(void)s->resources->dma_request(s->context, "rx", rx);
 	}
+	/* Not before: the DMA may have moved the whole transfer within the request above. */
+	tx = (active && (s->tx_left != 0U) && (s->tx.count <= (FIFO_SIZE - WORD))) ? TRUE : FALSE;
 	if (tx != s->tx_request) {
 		s->tx_request = tx;
 		(void)s->resources->dma_request(s->context, "tx", tx);

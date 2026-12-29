@@ -37,6 +37,7 @@
 #define ICR         0x38U
 #define IDMACTRL    0x50U
 #define IDMABASE0   0x58U
+#define FIFO        0x80U
 
 #define DCRCFAIL    (1U << 1)
 #define DTIMEOUT    (1U << 3)
@@ -67,6 +68,9 @@ typedef struct {
 	uint32 read_count;
 	uint32 read_length;
 	uint32 done_count;
+	uint32 write_count;
+	uint32 write_length;
+	uint32 write_sum;
 	std_bool fail_read;
 	void *device;
 } Fixture;
@@ -210,6 +214,9 @@ static sint32 card_command(void *context, uint32 index, uint32 argument,
 	if (index == 18U) {
 		response->data = ATHRILL_SD_DATA_READ;
 	}
+	if (index == 24U) {
+		response->data = ATHRILL_SD_DATA_WRITE;
+	}
 	return 0;
 }
 
@@ -224,9 +231,14 @@ static sint32 card_read(void *context, uint8 *data, uint32 length)
 
 static sint32 card_write(void *context, const uint8 *data, uint32 length)
 {
-	(void)context;
-	(void)data;
-	(void)length;
+	Fixture *fixture = context;
+	uint32 i;
+	fixture->write_count++;
+	fixture->write_length = length;
+	fixture->write_sum = 0U;
+	for (i = 0U; i < length; i++) {
+		fixture->write_sum += data[i];
+	}
 	return 0;
 }
 
@@ -307,6 +319,9 @@ static void reset_fixture(Fixture *fixture)
 	fixture->read_count = 0U;
 	fixture->read_length = 0U;
 	fixture->done_count = 0U;
+	fixture->write_count = 0U;
+	fixture->write_length = 0U;
+	fixture->write_sum = 0U;
 	memset(fixture->command_count, 0, sizeof(fixture->command_count));
 	memset(fixture->memory, 0, sizeof(fixture->memory));
 	TEST_CHECK(model->reset(fixture->device) == 0); /* model reset ABI success */
@@ -372,6 +387,63 @@ static void test_cmd12_abort(Fixture *fixture)
 	}
 }
 
+/* hakoniwalab/athrill-device#278: no length a program writes, and at no
+ * moment, makes the model leave the buffer of the transfer. */
+static void start_write(Fixture *fixture, uint32 length)
+{
+	reset_fixture(fixture);
+	write_reg(fixture, DTIMER, 0xFFFFFFFFU);
+	write_reg(fixture, DLEN, length);
+	issue_command(fixture, 24U, TRUE, FALSE);
+	write_reg(fixture, DCTRL, (9U << 4) | F7_DTEN);
+}
+
+static void end_write(Fixture *fixture, uint32 length, uint32 sum)
+{
+	uint32 i;
+	for (i = 0U; i < 16U; i++) {
+		write_reg(fixture, FIFO, 0x01010101U);
+	}
+	fixture->now = 1000000U;
+	tick(fixture);
+	CHECK_EQ("card writes", fixture->write_count, 1U);
+	CHECK_EQ("length written", fixture->write_length, length);
+	CHECK_EQ("bytes written", fixture->write_sum, sum);
+	CHECK_EQ("write ends", read_reg(fixture, STA) & DATAEND, DATAEND);
+}
+
+static void test_length_grows(Fixture *fixture)
+{
+	/* after the first word */
+	start_write(fixture, 8U);
+	write_reg(fixture, FIFO, 0x01010101U);
+	write_reg(fixture, DLEN, 64U);
+	end_write(fixture, 8U, 8U);
+	/* after the last word */
+	start_write(fixture, 8U);
+	write_reg(fixture, FIFO, 0x01010101U);
+	write_reg(fixture, FIFO, 0x01010101U);
+	write_reg(fixture, DLEN, 64U);
+	end_write(fixture, 8U, 8U);
+	/* before the first word: the new length counts */
+	start_write(fixture, 8U);
+	write_reg(fixture, DLEN, 64U);
+	end_write(fixture, 64U, 64U);
+}
+
+/* DATALENGTH has 25 bits (RM0410 39.8.8, RM0433 55.10.8). */
+static void test_length_bits(Fixture *fixture)
+{
+	reset_fixture(fixture);
+	write_reg(fixture, DLEN, 0xFFFFFFFCU);
+	CHECK_EQ("DLEN", read_reg(fixture, DLEN), 0x01FFFFFCU);
+	if (!fixture->h7) {
+		start_write(fixture, 0xFFFFFFFCU);
+		write_reg(fixture, FIFO, 0x01010101U);
+	}
+	reset_fixture(fixture);
+}
+
 static void create_fixture(Fixture *fixture, std_bool h7)
 {
 	static AthrillDeviceTargetOps target_ops[2];
@@ -425,11 +497,14 @@ int main(void)
 	create_fixture(&f7, FALSE);
 	test_card_read_failure(&f7);
 	test_cmd12_abort(&f7);
+	test_length_grows(&f7);
+	test_length_bits(&f7);
 	model->destroy(f7.device);
 
 	create_fixture(&h7, TRUE);
 	test_card_read_failure(&h7);
 	test_cmd12_abort(&h7);
+	test_length_bits(&h7);
 	model->destroy(h7.device);
 
 	printf("sdmmc-errors: %d checks, %d failures\n", checks, failures);

@@ -200,8 +200,9 @@ static void send_byte(Chip *chip)
 {
 	H4 *h4 = &chip->h4;
 
-	(void)chip->resources->uart_send(chip->context, h4->output[h4->head++]);
 	h4->count--;
+	/* The controller may answer within this call and so add to the output. */
+	(void)chip->resources->uart_send(chip->context, h4->output[h4->head++]);
 	chip->next_byte = 0U;
 	if (!h4->count) {
 		if (chip->next_baud) {

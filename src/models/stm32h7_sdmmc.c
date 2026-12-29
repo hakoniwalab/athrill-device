@@ -145,7 +145,9 @@ static void finish(H7Sdmmc *sd)
 		}
 	}
 	else {
-		(void)sd->host.target_ops->memory_read(sd->host.target, address, data, len);
+		if (data != NULL) {	/* the card refuses NULL */
+			(void)sd->host.target_ops->memory_read(sd->host.target, address, data, len);
+		}
 		if (athrill_sd_write(sd->protocol, data, len) != 0) {
 			end = STA_DCRCFAIL;
 		}
@@ -242,6 +244,9 @@ void stm32h7_sdmmc_write(H7Sdmmc *sd, uint32 offset, uint32 value, uint32 mask)
 	}
 	if (offset < (REGS * 4U)) {
 		set_reg(sd, offset, (reg(sd, offset) & ~mask) | value);
+	}
+	if (offset == R_DLEN) {
+		set_reg(sd, offset, reg(sd, offset) & STM32_SDMMC_DLEN_MASK);
 	}
 	if ((offset == R_CMD) && ((reg(sd, R_CMD) & CMD_CPSMEN) != 0U)) {
 		command(sd, reg(sd, R_CMD));

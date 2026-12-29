@@ -31,6 +31,8 @@
 #define CR_M2P		(1U << 6)
 #define CR_CIRC		(1U << 8)
 #define CR_MINC		(1U << 10)
+#define CR_PSIZE_WORD	(2U << 11)
+#define CR_MSIZE_WORD	(2U << 13)
 #define CHSEL(c)	((uint32)(c) << 25)
 
 static uint8 ram[0x100];
@@ -103,6 +105,9 @@ static sint32 memory_write(void *t, uint64 address, const void *data, uint32 siz
 		}
 		line(0U, 3U, TRUE);		/* RXNE: "rx" */
 		return 0;
+	}
+	if (address >= DMA1 && address < DMA1 + 0x400U) {
+		return athrill_device_stm32_dma_model.mmio->write(dev, address, size, v);
 	}
 	return -1;
 }
@@ -307,6 +312,27 @@ int main(void)
 	TEST_CHECK((rd(S(0, 0)) & CR_EN) == 0U && (rd(S(3, 0)) & CR_EN) == 0U);
 	TEST_CHECK(raised[11] == 1U && raised[14] == 1U);
 	TEST_CHECK(rd(0x00U) == ((0x30U << 0) | (0x30U << 22)));
+
+	/* An item that writes the stream's own CR: it ends and is counted, then
+	 * the stream stops (RM0410 8.3.15). */
+	reset_all();
+	program(2U, DMA1 + S(2, 0), RAM, 2U, CHSEL(4) | CR_M2P | CR_PSIZE_WORD | CR_MSIZE_WORD | CR_EN);
+	line(2U, 4U, TRUE);
+	TEST_CHECK((rd(S(2, 0)) & CR_EN) == 0U && rd(S(2, 1)) == 1U);
+	line(2U, 4U, FALSE);
+	/* by bytes: clear, then set in the same item. The stop stays. */
+	reset_all();
+	ram[3] = (uint8)CR_EN;
+	program(2U, RAM, DMA1 + S(2, 0), 2U, CR_PSIZE_WORD | CR_EN);
+	line(2U, 0U, TRUE);
+	TEST_CHECK((rd(S(2, 0)) & CR_EN) == 0U && rd(S(2, 1)) == 1U);
+	line(2U, 0U, FALSE);
+	/* and the stream starts again as usual */
+	memcpy(ram, "RS", 2U);
+	program(2U, TDR, RAM, 2U, CHSEL(4) | CR_MINC | CR_M2P | CR_EN);
+	line(2U, 4U, TRUE);
+	TEST_CHECK(tdr_len == 2U && memcmp(tdr_out, "RS", 2U) == 0);
+	line(2U, 4U, FALSE);
 
 	/* a line outside the streams or channels */
 	{

@@ -98,6 +98,7 @@ typedef struct {
 	uint64 done_at;		/* the clock the scheduled transfer ends; 0: none */
 	uint8 *fifo;		/* the bytes of a transfer through the FIFO register */
 	uint32 fifo_len;
+	uint32 fifo_size;	/* of a write: DLEN at its first word */
 	uint32 fifo_pos;
 	uint32 asserted;
 	/* DMA request lines and their last levels */
@@ -123,6 +124,15 @@ static void drop_fifo(SdmmcType *sd)
 	sd->fifo = NULL;
 	sd->fifo_len = 0U;
 	sd->fifo_pos = 0U;
+	sd->fifo_size = 0U;
+}
+
+/* The bytes a write takes: a DLEN made larger after the first word does not count. */
+static uint32 write_length(const SdmmcType *sd)
+{
+	uint32 length = reg(sd, R_DLEN);
+
+	return ((sd->fifo != NULL) && (sd->fifo_size < length)) ? sd->fifo_size : length;
 }
 
 /* A write's data path takes the FIFO register: by the CPU (FIFO mode). */
@@ -141,7 +151,7 @@ static std_bool dma_write_mode(const SdmmcType *sd)
 
 	return (sd->pending == ATHRILL_SD_DATA_WRITE) && (sd->done_at == 0U)
 		&& ((dctrl & (DCTRL_DTEN | DCTRL_DTDIR | DCTRL_DMAEN)) == (DCTRL_DTEN | DCTRL_DMAEN))
-		&& (sd->fifo_len < reg(sd, R_DLEN));
+		&& (sd->fifo_len < write_length(sd));
 }
 
 /* Received bytes wait in the FIFO register. */
@@ -220,10 +230,10 @@ static void try_start(SdmmcType *sd)
 		|| (((dctrl & DCTRL_DTDIR) != 0U) != read)) {
 		return;
 	}
-	if (!read && (sd->fifo_len < reg(sd, R_DLEN))) {
+	if (!read && (sd->fifo_len < write_length(sd))) {
 		return;		/* the firmware or its DMA stream still fills the FIFO */
 	}
-	sd->done_at = sd->now + transfer_clocks(sd, reg(sd, R_DLEN));
+	sd->done_at = sd->now + transfer_clocks(sd, read ? reg(sd, R_DLEN) : write_length(sd));
 }
 
 static void finish(SdmmcType *sd)
@@ -249,7 +259,7 @@ static void finish(SdmmcType *sd)
 		}
 	}
 	else {
-		if (athrill_sd_write(sd->protocol, sd->fifo, len) != 0) {
+		if (athrill_sd_write(sd->protocol, sd->fifo, write_length(sd)) != 0) {
 			end = STA_DCRCFAIL;
 		}
 		drop_fifo(sd);
@@ -356,13 +366,21 @@ static void f7_write(SdmmcType *sd, uint32 offset, uint32 value, uint32 mask)
 	if (offset >= R_FIFO) {
 		if (fifo_write_mode(sd) || dma_write_mode(sd)) {
 			if (sd->fifo == NULL) {
-				sd->fifo = (uint8 *)calloc(reg(sd, R_DLEN) + 4U, 1U);
+				sd->fifo_size = reg(sd, R_DLEN);
+				sd->fifo = (uint8 *)calloc(sd->fifo_size + 4U, 1U);
 				sd->fifo_len = 0U;
 			}
-			for (i = 0U; (i < 4U) && (sd->fifo_len < reg(sd, R_DLEN)); i++) {
-				sd->fifo[sd->fifo_len++] = (uint8)(value >> (8U * i));
+			if (sd->fifo != NULL) {
+				for (i = 0U; (i < 4U) && (sd->fifo_len < write_length(sd)); i++) {
+					sd->fifo[sd->fifo_len++] = (uint8)(value >> (8U * i));
+				}
+				try_start(sd);
 			}
-			try_start(sd);
+			else {
+				/* no memory: ends as a card that refuses the data */
+				sd->pending = ATHRILL_SD_DATA_NONE;
+				sd->sta |= STA_DCRCFAIL;
+			}
 			update_requests(sd);
 			update_interrupt(sd);
 		}
@@ -383,6 +401,9 @@ static void f7_write(SdmmcType *sd, uint32 offset, uint32 value, uint32 mask)
 	}
 	if (offset < (REGS * 4U)) {
 		set_reg(sd, offset, (reg(sd, offset) & ~mask) | value);
+	}
+	if (offset == R_DLEN) {
+		set_reg(sd, offset, reg(sd, offset) & STM32_SDMMC_DLEN_MASK);
 	}
 	if ((offset == R_CMD) && ((reg(sd, R_CMD) & CMD_CPSMEN) != 0U)) {
 		command(sd, reg(sd, R_CMD));
