@@ -50,6 +50,9 @@ st,stm32-gpio 1 Stm32GpioInstance.gpio.regs Stm32GpioInstance.gpio.inputs
 st,stm32-exti 1 Stm32Exti.regs Stm32ExtiFabric.syscfg
 st,stm32-syscfg 1 Stm32ExtiFabric.syscfg
 st,stm32-dmamux 1 Stm32Dmamux.regs Stm32Dmamux.requested
+st,stm32-usart 1 Uart.regs Uart.regs UartLatches.last Uart.tdr_full Uart.sending Uart.shift_end Uart.tc Uart.overrun
+	UartLatches.front Uart.rxne Uart.input_count Uart.input Uart.rx_next Uart.rx_terminal_next Uart.rx_start
+	Uart.rx_file_poll UartLatches.position Uart.asserted Uart.tx_request Uart.bus_warned Uart.overrun_warned
 hakoniwa,sensor-device 1
 	HakoSensorModel.sample.acceleration HakoSensorModel.sample.angular_velocity HakoSensorModel.sample.magnetic_field
 	HakoSensorModel.sample.pressure_hpa HakoSensorModel.sample.temperature_c HakoSensorModel.has_gps

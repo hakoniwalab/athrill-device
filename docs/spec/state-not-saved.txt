@@ -865,6 +865,45 @@ stm32_exti.c Stm32ExtiFabric.next link between the parts that share the words
 stm32_exti.c Stm32ExtiFabric.exticr_base set up from reg
 stm32_exti.c Stm32Syscfg.base set up from reg
 stm32_exti.c Stm32Syscfg.fabric link made by create
+stm32_uart.c Uart.target_ops link made by create
+stm32_uart.c Uart.target link made by create
+stm32_uart.c Uart.number set up from the base
+stm32_uart.c Uart.base set up from reg
+stm32_uart.c Uart.divider set up from the base and family
+stm32_uart.c Uart.h7 set up from the node
+stm32_uart.c Uart.irq.value link made by connect
+stm32_uart.c Uart.tdr derived by loaded from tdr_full and the last TDR write
+stm32_uart.c Uart.tx_instant set up from the console settings
+stm32_uart.c Uart.rdr saved in the byte UartLatches.front
+stm32_uart.c Uart.now set by the next advance before use
+stm32_uart.c Uart.input_head derived by loaded from the queue order starting at slot zero
+stm32_uart.c Uart.chip_ops link made by connect
+stm32_uart.c Uart.chip link made by connect
+stm32_uart.c Uart.links link made by create
+stm32_uart.c Uart.tcp outside host link made by connect
+stm32_uart.c Uart.udp outside host link made by connect
+stm32_uart.c Uart.udp_quiet_min derived by reset from the CPU frequency
+stm32_uart.c Uart.channel made by channel_connect with one slot per direction
+stm32_uart.c Uart.protocol made by channel_connect for the current frame time
+stm32_uart.c Uart.console set up from the console settings
+stm32_uart.c Uart.console_read link made by reset
+stm32_uart.c Uart.rx_file outside input file opened by reset, its position saved as UartLatches.position
+stm32_uart.c Uart.tx_file outside output file opened by reset, or by loaded
+stm32_uart.c Uart.tx_path outside name from the console settings
+stm32_uart.c Uart.rx_file_start derived by reset from the console delay and CPU frequency
+stm32_uart.c Uart.tx_dma_enabled set up from the host settings
+stm32_uart.c Uart.resources link made by connect
+stm32_uart.c Uart.context link made by connect
+stm32_uart.c Uart.rx_request derived by loaded from the DMA callback, DMAR and RXNE
+stm32_uart.c Uart.advancing clear between calls
+stm32_uart.c Uart.peer_line set up from the node
+stm32_uart.c Uart.peer_baud set up from the node
+stm32_uart.c Uart.peer_data_bits set up from the node
+stm32_uart.c Uart.peer_parity set up from the node
+stm32_uart.c Uart.peer_stop_bits set up from the node
+stm32_uart.c Uart.peer_inverted set up from the node
+stm32_uart.c Uart.on_bus set up by connect
+stm32_uart.c Uart.bus_receiving derived by loaded from the bus connection, UE and RE
 # The sensor device shares the same base fields in all builds.
 hako_sensor_device_model.c HakoSensorModel.next link in the list of devices
 hako_sensor_device_model.c HakoSensorModel.target_ops link made by create

@@ -152,6 +152,7 @@ struct Uart {
 	std_bool (*console_read)(void *target, uint32 channel, uint64 since, uint8 *data);
 	FILE *rx_file;
 	FILE *tx_file;
+	const char *tx_path;
 	uint64 rx_file_poll;	/* next poll after EOF, or zero if the file is ready to read */
 	uint64 rx_file_start;
 	std_bool tx_dma_enabled;
@@ -1041,10 +1042,22 @@ static sint32 uart_connect(void *instance, const AthrillDeviceConnectArgs *args)
 	return 0;
 }
 
+static void open_output(Uart *u)
+{
+	if (u->tx_path == NULL || u->tx_file != NULL) {
+		return;
+	}
+	u->tx_file = fopen(u->tx_path, "wb");
+	if (u->tx_file == NULL) {
+		printf("WARNING: can not open UART output file %s\n", u->tx_path);
+	}
+}
+
 static sint32 uart_reset(void *instance)
 {
 	Uart *u = instance;
-	const char *rx_path, *tx_path;
+	const AthrillDeviceTargetOps *ops = u->target_ops;
+	const char *rx_path;
 	uint32 console = host_number(u, "DEVICE_CONFIG_STM32_CONSOLE_UART", 3U);
 	uint32 rx_delay_ms = host_number(u, "DEVICE_CONFIG_STM32_UART_RX_DELAY_MS", 0U);
 	AthrillClockRate rate = { 0U };
@@ -1083,6 +1096,7 @@ static sint32 uart_reset(void *instance)
 		(host_number(u, "DEVICE_CONFIG_STM32_UART_TX_INSTANT", 0U) != 0U);
 	u->rx_file_poll = 0U;
 	u->console_read = NULL;
+	u->tx_path = u->console ? host_text(u, "DEVICE_CONFIG_STM32_UART_TX_FILE") : NULL;
 	if (u->console) {
 		if (!u->on_bus && u->target_ops->abi_minor >= 25U &&
 		    u->target_ops->struct_size >= offsetof(AthrillDeviceTargetOps, console_read) + sizeof(u->console_read)) {
@@ -1096,18 +1110,14 @@ static sint32 uart_reset(void *instance)
 			athrill_clock_at_units_up(rate, rx_delay_ms, ATHRILL_MSEC_PER_SECOND);
 		u->rx_next = u->rx_file_start;
 		rx_path = host_text(u, "DEVICE_CONFIG_STM32_UART_RX_FILE");
-		tx_path = host_text(u, "DEVICE_CONFIG_STM32_UART_TX_FILE");
 		if (rx_path != NULL && !u->on_bus) {
 			u->rx_file = fopen(rx_path, "rb");
 			if (u->rx_file == NULL) {
 				printf("WARNING: can not open UART input file %s\n", rx_path);
 			}
 		}
-		if (tx_path != NULL) {
-			u->tx_file = fopen(tx_path, "wb");
-			if (u->tx_file == NULL) {
-				printf("WARNING: can not open UART output file %s\n", tx_path);
-			}
+		if (ops->abi_minor < 36U || ops->struct_size < sizeof(*ops) || ops->restoring == NULL || !ops->restoring(u->target)) {
+			open_output(u);
 		}
 	}
 	(void)channel_connect(u);
@@ -1206,9 +1216,71 @@ static sint32 uart_tick(void *instance, uint64 now, AthrillDeviceTickResult *res
 	return 0;
 }
 
+typedef struct {
+	uint8 last;
+	uint8 front;
+	uint64 position;	/* in the input file */
+} UartLatches;
+
+static void uart_fields(void *instance, const AthrillStateIo *io)
+{
+	Uart *u = instance;
+	Uart zero = {0};
+	UartLatches latches = {reg(u, USART_TDR), u->rdr, u->rx_file ? (uint64)ftell(u->rx_file) : 0U};
+	uint32 cr1 = ATHRILL_STATE_U32(io, u, regs[0], UINT32_MAX);
+	for (uint32 i = 1U; i <= USART_RTOR / 4U; i++) {
+		ATHRILL_STATE_U32(io, u, regs[i], UINT32_MAX);
+	}
+	ATHRILL_STATE_U8(io, &latches, last, UINT8_MAX);
+	ATHRILL_STATE_BOOL(io, u, tdr_full);
+	std_bool sending = ATHRILL_STATE_BOOL(io, u, sending);
+	Uart *frame = sending ? u : &zero;
+	ATHRILL_STATE_U64(io, frame, shift_end);
+	ATHRILL_STATE_BOOL(io, u, tc);
+	ATHRILL_STATE_BOOL(io, u, overrun);
+	ATHRILL_STATE_U8(io, &latches, front, UINT8_MAX);
+	ATHRILL_STATE_BOOL(io, u, rxne);
+	uint32 count = ATHRILL_STATE_U32(io, u, input_count, INPUT_QUEUE_SIZE);
+	uint32 head = io->mode == ATHRILL_STATE_LOAD ? 0U : u->input_head;
+	for (uint32 i = 0U; i < count; i++) {
+		ATHRILL_STATE_U8(io, u, input[(head + i) % INPUT_QUEUE_SIZE], UINT8_MAX);
+	}
+	ATHRILL_STATE_U64(io, u->on_bus ? &zero : u, rx_next);
+	ATHRILL_STATE_U64(io, u->console_read ? u : &zero, rx_terminal_next);
+	std_bool receiving = (cr1 & (CR1_UE | CR1_RE)) == (CR1_UE | CR1_RE);
+	ATHRILL_STATE_U64(io, u->console_read && receiving ? u : &zero, rx_start);
+	ATHRILL_STATE_U64(io, u->rx_file ? u : &zero, rx_file_poll);
+	ATHRILL_STATE_U64(io, &latches, position);
+	ATHRILL_STATE_U32(io, u, asserted, UINT32_MAX);
+	ATHRILL_STATE_BOOL(io, u, tx_request);
+	ATHRILL_STATE_BOOL(io, u->on_bus ? u : &zero, bus_warned);
+	ATHRILL_STATE_BOOL(io, u->on_bus ? u : &zero, overrun_warned);
+	if (io->mode == ATHRILL_STATE_LOAD) {
+		u->regs[USART_TDR / 4U] = latches.last;
+		u->rdr = latches.front;
+		if (u->rx_file) {
+			(void)fseek(u->rx_file, (long)latches.position, SEEK_SET);
+		}
+	}
+}
+
+static void uart_loaded(void *instance)
+{
+	Uart *u = instance;
+	u->tdr = u->tdr_full ? (uint8)reg(u, USART_TDR) : 0U;
+	u->input_head = 0U;
+	u->rx_request = u->resources->dma_request && u->rxne && (reg(u, USART_CR3) & CR3_DMAR);
+	u->bus_receiving = u->on_bus && listening(u);
+	open_output(u);
+}
+
+static const AthrillDeviceStateOps uart_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "st,stm32-usart", 1, NULL, uart_fields, uart_loaded, NULL
+};
+
 const AthrillDeviceModelOps athrill_device_stm32_uart_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "stm32-uart", "1", uart_validate,
 	uart_create, uart_destroy, &uart_mmio, NULL, NULL, NULL, uart_connect,
-	uart_reset, uart_tick
+	uart_reset, uart_tick, NULL, NULL, &uart_state
 };
