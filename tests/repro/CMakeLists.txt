@@ -51,3 +51,9 @@ repro(repro_283_spi CASES f7-interrupt)
 
 repro(repro_284_imu CASES period-0-icm20689 period-0-icm42688p period-0-bmi055
   no-history-icm20689 no-history-icm42688p no-history-bmi055)
+
+repro(repro_282_tim CASES down-from-0 ug-with-udis center-ends watcher-only)
+repro(repro_282_uart CASES closed-port dma-together ovrdis-fifo port-taken)
+repro(repro_282_motor CASES consumption nine-motors nine-stops equal-bits sample-failed refused)
+repro(repro_282_gps CASES date sync-twice full-queue)
+repro(repro_282_rc CASES full-queue)
