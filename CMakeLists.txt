@@ -456,7 +456,7 @@ if(BUILD_TESTING)
     endif()
   endforeach()
   # A check is missing in each: "Survives broken values" of its document. Remove a part here with its correction.
-  foreach(part IN ITEMS am1808_mcasp ev3_uart_sensor)
+  foreach(part IN ITEMS ev3_uart_sensor)
     if(TEST state-broken-${part})
       set_tests_properties(state-broken-${part} PROPERTIES WILL_FAIL TRUE)
     endif()
