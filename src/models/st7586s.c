@@ -476,6 +476,9 @@ static void lcd_loaded(void *instance)
 	screen_input_loaded(&lcd->input);
 	lcd->restoring = FALSE;
 	(void)open_screen(lcd);
+	if (lcd->screen && lcd->resources->request_tick) {
+		lcd->resources->request_tick(lcd->context);	/* the saved run may have had no screen to look at */
+	}
 }
 
 static const AthrillDeviceStateOps lcd_state = {
