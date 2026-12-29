@@ -18,10 +18,31 @@ static const AthrillDeviceI2cPeripheralOps start_ops = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR, sizeof(AthrillDeviceI2cPeripheralOps),
 	NULL, only_start, NULL, NULL, NULL
 };
+/* A chip that takes whole messages, and counts their bytes */
+static uint32 message_bytes;
+static sint32 count_transfer(void *i, AthrillDeviceI2cMessage *messages, uint32 n)
+{
+	uint32 k;
+
+	(void)i;
+	for (k = 0U; k < n; k++) {
+		message_bytes += messages[k].size;
+	}
+	return 0;
+}
+static const AthrillDeviceI2cPeripheralOps count_ops = {
+	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR, sizeof(AthrillDeviceI2cPeripheralOps),
+	count_transfer, NULL, NULL, NULL, NULL
+};
 static sint32 get_peripheral(void *context, uint16 address, const AthrillDeviceI2cPeripheralOps **ops, void **instance)
 {
 	if (address == 0x33U) {
 		*ops = &start_ops;
+		*instance = &message_chip;
+		return 0;
+	}
+	if (address == 0x34U) {
+		*ops = &count_ops;
 		*instance = &message_chip;
 		return 0;
 	}
@@ -82,5 +103,47 @@ static int dma(void)
 	return repro_result(requests == 0U, "TXDMAEN 1, ISR 0x%x (TXIS 0x2): %u DMA requests, %u interrupts", rd(ISR), requests, raised[IRQ_EV]);
 }
 
-static const ReproCase cases[] = { { "start-only", start_only }, { "dma-request", dma } };
+#define RELOAD	(1U << 24)
+#define START	(1U << 13)
+
+/* NBYTES is written again after TCR; RXDR has not been read yet. */
+static int nbytes_after_tcr(void)
+{
+	uint32 value;
+
+	TEST_CHECK(set_up() == 0);
+	setup();
+	byte_chip.regs[1] = 0x22U;
+	wr(CR2, 4U, (0x0EU << 1) | (1U << 10) | (1U << 16) | RELOAD | START);
+	TEST_CHECK((rd(ISR) & (RXNE | (1U << 7))) == (RXNE | (1U << 7)));
+	wr(CR2, 4U, (0x0EU << 1) | (1U << 10) | (1U << 16));
+	value = rd(RXDR);
+	return repro_result(value != 0x10U, "the chip sends 10 22; NBYTES written after TCR with RXNE 1: RXDR reads 0x%02x first", value);
+}
+
+/* 300 bytes in one write */
+static int long_message(void)
+{
+	uint32 i, sent = 0U;
+
+	TEST_CHECK(set_up() == 0);
+	setup();
+	wr(CR2, 4U, (0x34U << 1) | (150U << 16) | RELOAD | START);
+	for (i = 0U; i < 300U; i++) {
+		if (i == 150U) {
+			wr(CR2, 4U, (0x34U << 1) | (150U << 16));
+		}
+		if ((rd(ISR) & TXIS) != 0U) {
+			wr(TXDR, 1U, i);
+			sent++;
+		}
+	}
+	wr(CR2, 4U, rd(CR2) | (1U << 14));
+	return repro_result(message_bytes != sent, "%u bytes sent and acknowledged (NACKF %u): the chip gets %u", sent, (rd(ISR) & NACKF) ? 1U : 0U,
+		message_bytes);
+}
+
+static const ReproCase cases[] = {
+	{ "start-only", start_only }, { "dma-request", dma }, { "nbytes-after-tcr", nbytes_after_tcr }, { "long-message", long_message },
+};
 REPRO_MAIN(cases)

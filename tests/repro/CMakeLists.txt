@@ -49,8 +49,12 @@ repro(repro_281_dmamux CASES csr-written before-the-dma two-requesters)
 repro(repro_281_sdmmc CASES f7-dten-in-write f7-cmd13-in-data h7-cmd13-in-data f7-second-command f7-less-dlen
   f7-done-refused h7-done-refused f7-byte-of-fifo h7-idma-failed h7-base-changed h7-idmaen-again)
 
-repro(repro_283_i2c CASES start-only dma-request)
-repro(repro_283_spi CASES f7-interrupt)
+repro(repro_283_i2c CASES start-only dma-request nbytes-after-tcr long-message)
+repro(repro_283_spi CASES f7-interrupt h7-interrupt f7-overrun h7-overrun f7-lsbfirst h7-threshold cs-low-at-reset two-chips)
+repro(repro_283_fram WRAP pwrite CASES protected write-failed longer-file first-byte-00)
+repro(repro_283_eeprom WRAP pwrite64 CASES write-failed)
+repro(repro_283_gpio WRAP athrill_device_exti_fabrics CASES h7-moder imr-later two-lines)
+repro(repro_283_adc CASES eoc-interrupt dma continuous)
 
 repro(repro_284_imu CASES period-0-icm20689 period-0-icm42688p period-0-bmi055
   no-history-icm20689 no-history-icm42688p no-history-bmi055)
