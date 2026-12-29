@@ -684,7 +684,7 @@ static uint64 apply(void *world, const PartEvent *e, uint64 clock)
 #define LINES(X) X(B01) X(B02) X(B03) X(B04) X(B05) X(B06) X(B07) X(Z01) X(Z02) X(Z03) X(Z04) \
 	X(C01) X(C02) X(C03) X(C04) X(C05) X(C06) X(C07) X(C08) X(C09) X(C10) X(A01) X(A02) X(A03) X(A04) X(A05) X(A06) \
 	X(W01) X(W02) X(W03) X(W04) X(W05) X(R01) X(R02) X(R03) X(R04) X(P01) X(P02) X(P03) X(P04) X(P05) X(P06) X(P07) X(P08) \
-	X(V01) X(V02) X(I01) X(I02) X(I03) X(I04) X(I05) X(I06)
+	X(V01) X(V02) X(I01) X(I02) X(I03) X(I04) X(I05) X(I06) X(I07)
 PART_LINES(LINES);
 
 typedef struct {
@@ -1021,6 +1021,9 @@ static void restored(void *context, void *unbroken)
 	F *f = context;
 	World *w = unbroken;
 	f->left = w->left = f->p.link;
+	if (f->p.viewer) {
+		L(I07);	/* checked in apply() */
+	}
 }
 
 static void I(F *f)

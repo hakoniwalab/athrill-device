@@ -111,7 +111,12 @@ static sint32 read_gpio(void *context, AthrillDeviceGpioLine line, std_bool *lev
 
 static void wake(void *context)
 {
-	target(context)->wakes++;
+	Target *t = context;
+	if (t->checking) {
+		TEST_CHECK(t->viewer);	/* the only call after a restore */
+		return;
+	}
+	t->wakes++;
 }
 
 static void key(void *context, uint8 usage, std_bool down)
