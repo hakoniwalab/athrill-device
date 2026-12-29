@@ -1,6 +1,6 @@
 # Saving and restoring a device model
 
-Status: design, not built yet. Issue: hakoniwalab/athrill-device#271. The whole snapshot, its files and the moment at
+Status: in work. Issue: hakoniwalab/athrill-device#271. The whole snapshot, its files and the moment at
 which it is taken are described in `docs/snapshot.md` of toppers/athrill.
 
 All machines wait at a boundary. No callback, register access, DMA transfer loop or tick is under way.
