@@ -1235,9 +1235,10 @@ static const PartMoment moments[] = {
 	{"S09", s09}, {"S10", s10}, {"S11", s11}, {"S12", s12}
 };
 
+#define ISSUE "hakoniwalab/athrill-device#287"
 static const PartKnown known[] = {
-	{"N1", "not opened yet"}, {"N2", "not opened yet"}, {"N3", "not opened yet"}, {"N4", "not opened yet"},
-	{"L1, synchronous TC", "not opened yet"}, {"L3, idle TC", "not opened yet"}
+	{"N1", ISSUE}, {"N2", ISSUE}, {"N3", ISSUE}, {"N4", ISSUE},
+	{"L1, synchronous TC", ISSUE}, {"L3, idle TC", ISSUE}
 };
 
 #define HIGH "the bits above channel 7 are never used"

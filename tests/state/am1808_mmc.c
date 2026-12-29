@@ -1316,9 +1316,10 @@ static const PartMoment moments[] = {
 	{"S13, waiting", s13b}, {"S14", s14}, {"S15", s15}, {"S16", s16}, {"S17", s17}, {"S18", s18}, {"S19", s19}, {"S20", s20}
 };
 
+#define ISSUE "hakoniwalab/athrill-device#288"
 static const PartKnown known[] = {
-	{"N1", "not opened yet"}, {"N2", "not opened yet"}, {"N3", "not opened yet"}, {"N4", "not opened yet"},
-	{"N5", "not opened yet"}
+	{"N1", ISSUE}, {"N2", ISSUE}, {"N3", ISSUE}, {"N4", ISSUE},
+	{"N5", ISSUE}
 };
 
 static const PartNeedless needless[] = {

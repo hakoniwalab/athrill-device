@@ -1186,8 +1186,9 @@ static const PartMoment moments[] = {
 	{"S14", s14},
 };
 
+#define ISSUE "hakoniwalab/athrill-device#289"
 static const PartKnown known[] = {
-	{"B1", "not opened yet"}, {"B2", "not opened yet"}, {"B3", "not opened yet"}
+	{"B1", ISSUE}, {"B2", ISSUE}, {"B3", ISSUE}
 };
 
 #define WHEN(name, condition) static std_bool name(const void *context) { const F *f = context; return (condition); }
