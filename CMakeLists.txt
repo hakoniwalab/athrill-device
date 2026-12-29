@@ -391,6 +391,18 @@ if(BUILD_TESTING)
   add_test(NAME state-fields-tests
     COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_state_fields.py")
   set_tests_properties(state-fields state-fields-tests PROPERTIES SKIP_RETURN_CODE 77)
+  # The state specifications, docs/design/state. One tool, a table for each part.
+  foreach(part IN ITEMS uart_16550)
+    add_executable(test_state_${part} tests/state/${part}.c tests/state/part_check.c)
+    target_compile_definitions(test_state_${part} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+    target_include_directories(test_state_${part} PRIVATE tests/state src/models)
+    target_link_libraries(test_state_${part} PRIVATE athrill_device)
+    add_test(NAME state-spec-${part} COMMAND test_state_${part})
+  endforeach()
+  add_test(NAME state-spec-lines COMMAND "${Python3_EXECUTABLE}" -B
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/state/check_lines.py"
+    "${CMAKE_CURRENT_SOURCE_DIR}/docs/design/state" "${CMAKE_CURRENT_SOURCE_DIR}/tests/state")
+  set_tests_properties(state-spec-lines PROPERTIES SKIP_RETURN_CODE 77)
   if(WIN32)
     # The tests and the generated traceability tests use the same POSIX headers.
     include_directories(BEFORE ${ATHRILL_DEVICE_WINDOWS_COMPAT_DIRS})
