@@ -3,7 +3,8 @@
 Code: `src/models/sdcard_card.c` and `sdcard.c`. The same card is used below every SD controller: AM1808, STM32, BCM2835 and
 BCM2711.
 
-Specification: SD Physical Layer Simplified Specification, and ADV-SD-001 to 004. Numbers below have the prefix `ADV-SDCARD-`.
+**This is the behaviour of today's model. It was not compared with the SD specification.** The sources are our requirements ADV-SD-001 to 004,
+the AM1808's manual for the controller, and the systems that run with the card. Numbers below have the prefix `ADV-SDCARD-`.
 
 **No clock appears in F.** The card answers at once. When something happens is up to its controller.
 
@@ -209,16 +210,16 @@ seen in them.
 
 ### Open: the source is missing or says nothing
 
-The SD specification was not at hand. The entries marked * are likely bugs by what is known of cards, and have to be checked
-against it. Until then F has what the code does. Nothing was changed in the code.
+F has what the code does. The third column is another possible way. It has no source, so it is not a requirement. Nothing was changed
+in the code.
 
-| | Code | What seems right | Seen by the program |
+| | Code | Another way | Seen by the program |
 |---|---|---|---|
-| N1* | CMD0 does not clear `rca` (`:255-259`) | after CMD0 the address is 0 again | the old address works before CMD3 |
-| N2* | CMD7 with address 0 before CMD3 selects the card, as 0 = `rca` (`:273-277`) | address 0 deselects all cards | a response and TRAN from IDLE |
-| N3* | A command is obeyed in every state, as a read in IDLE (`:254-311`) | it is illegal and gets no response | a driver's mistake is not seen |
-| N4* | An address beyond the end is accepted and the data are lost (`:327, 340`) | R1 has OUT_OF_RANGE | writing seems to work |
-| N5* | The SD status always tells a 4-bit bus (`:228-231`), and ACMD6 is not kept | it tells the width in use | the status only |
+| N1 | CMD0 does not clear `rca` (`:255-259`) | after CMD0 the address is 0 again | the old address works before CMD3 |
+| N2 | CMD7 with address 0 before CMD3 selects the card, as 0 = `rca` (`:273-277`) | address 0 deselects all cards | a response and TRAN from IDLE |
+| N3 | A command is obeyed in every state, as a read in IDLE (`:254-311`) | it is illegal and gets no response | a driver's mistake is not seen |
+| N4 | An address beyond the end is accepted and the data are lost (`:327, 340`) | R1 has OUT_OF_RANGE | writing seems to work |
+| N5 | The SD status always tells a 4-bit bus (`:228-231`), and ACMD6 is not kept | it tells the width in use | the status only |
 | N6 | If the host cannot write the image, a line is printed and the program goes on (`:342-344`) | nothing is said | lost data without an error |
 | N7 | After a register was read to its end, `read` goes on in the image at the old `offset` (`:318-333`), as D02 says | nothing more to send | On the AM1808, whose controller calls the card directly in pieces of 32 or 64 bytes (`am1808_mmc.c:224-267`): a block length above that of the register returns bytes of the image. Not through `protocol_sd.c`, which allows one read for each command. **It also makes X larger:** without it, `offset` would matter only during a transfer |
 
@@ -228,19 +229,20 @@ What was considered where F could have been written in another way. A line chang
 
 | | Considered | Decided, and why | Issue |
 |---|---|---|---|
-| N1* to N5* | F as cards are known to behave, or as the code | as the code, until the specification has been read. Memory is not a source | #274 |
-| N6 | the program sees an error if the host cannot write, or not | not, for now. No source says what the card should answer | #274 |
+| N1 to N5 | another way, or as the code | as the code. The SD specification is not used, and memory is not a source. The systems that we run start and use the card | #274 |
+| N6 | the program sees an error if the host cannot write, or not | not. No source says what the card should answer | #274 |
 | N7 | `offset` in X only during a transfer, or always | always. The code uses the old value, and a restored machine has to go on as the saved one. Without N7 it can become smaller | #274 |
 | N8 | X without a card: always as after power-on, or whatever the calls left | as after power-on | #274 |
 | 4 | ways a, b and c of section 4, and what `base` is: the image that the run writes into, or one that does not change | **a**: one that does not change, if a snapshot is used. Else there is no difference to save. It needs no file system with clones, and a restore copies no image. The code cannot do it yet | #271 |
 
 ### What a correction adds to X
 
-Not decided: it needs the SD specification. Until then this part is not complete, also not for the behaviour of today's model.
+The state is saved as the model has it today. When one of these points is corrected, the values are added and the version of the part's saved
+state goes up. A file with the older version is refused: the new values cannot be worked out from it.
 
-| | May be added |
-|---|---|
-| N3, N4, N6 | the error bits of R1 that stay until they are read |
-| N5 | the width of the bus |
+| | Would be added | Why not now |
+|---|---|---|
+| N3, N4, N6 | marks of errors that stay until the program has read them | no source says that they are needed |
+| N5 | the width of the bus | as above |
 
 N1, N2 and N8 add no value. N7 can only make X smaller.

@@ -2,8 +2,8 @@
 
 Code: `src/models/bcm2711_emmc2.c`, and `src/protocol_sd.c` between it and the [card](sd-card.md).
 
-Specification: SD Host Controller Simplified Specification 3.00, and ADV-SDMMC-B001 to B006. Numbers below have the prefix
-`ADV-EMMC2-`.
+**This is the behaviour of today's model. It was not compared with the SD specification.** The sources are our requirements ADV-SDMMC-B001 to
+B006, and the systems that run with the controller. Numbers below have the prefix `ADV-EMMC2-`.
 
 **No clock appears in F.** Commands and transfers are complete when the register write returns. A snapshot can still
 meet a transfer that waits: for the processor to read or write the data port, or for the next SDMA address.
@@ -280,14 +280,13 @@ Nothing was changed in the code.
 
 ### Open: the source is missing or says nothing
 
-The SD Host Controller specification was not at hand. The entries marked * have to be checked against it. Until then F has
-what the code does.
+F has what the code does. The third column is another possible way. It has no source, so it is not a requirement.
 
-| | Code | What seems right | Seen by the program |
+| | Code | Another way | Seen by the program |
 |---|---|---|---|
-| N1* | While a transfer waits, every command but CMD12 with ABORT is refused with COMMAND INDEX ERROR (`:493-496`, K02), or without a word if that is not enabled. PRESENT says at the same time that the command line is free (`:157-158`: bit 0 is 0) | a command without data, as CMD13, is allowed then | a driver that asks for the status meanwhile gets an error |
+| N1 | While a transfer waits, every command but CMD12 with ABORT is refused with COMMAND INDEX ERROR (`:493-496`, K02), or without a word if that is not enabled. PRESENT says at the same time that the command line is free (`:157-158`: bit 0 is 0) | a command without data, as CMD13, is allowed then | a driver that asks for the status meanwhile gets an error |
 | N3 | PRESENT shows a card when the node exists, also without an image (`:154-156`) | an empty slot | time spent on a card that never answers |
-| N5* | A bad address of SDMA is told as an ADMA error (`:324-326, 343-345`) | an error of its own kind | the wrong text in a driver's log |
+| N5 | A bad address of SDMA is told as an ADMA error (`:324-326, 343-345`) | an error of its own kind | the wrong text in a driver's log |
 | N6 | After W05 or T06 the card is not told and stays in the state that it had, as DATA or RCV (`:126-131`) | nothing is said. ADV-SD-002 has only the good case | CMD13 tells it until CMD12 |
 
 ### Simplifications: intended, and part of this specification
@@ -303,6 +302,8 @@ What was considered where F could have been written in another way. A line chang
 | | Considered | Decided, and why | Issue |
 |---|---|---|---|
 | N2 | F as the code, or as ADV-SDMMC-B001 | as ADV-SDMMC-B001, our own requirement. What the program sees instead is open | #275 |
-| N1*, N5* | F as the specification is remembered, or as the code | as the code, until the specification has been read | #275 |
-| N3, N6 | an empty slot without an image, and a card that is told of an aborted transfer, or as the code | as the code, for now. No source at hand says it | #275 |
+| N1, N5 | another way, or as the code | as the code. The SD specification is not used, and memory is not a source | #275 |
+| N3, N6 | an empty slot without an image, and a card that is told of an aborted transfer, or as the code | as the code. No source says something else | #275 |
 | N4 | transfers with the time of the bus, or at once | at once. Drivers wait for the end of a transfer and not for a time, and it is faster | none |
+
+None of these points adds a value to the saved state when it is corrected.
