@@ -65,6 +65,8 @@ Of the link to the world:
 | Name | Type | Meaning |
 |---|---|---|
 | `next` | index | the first command of `script` not given yet |
+| `until` | µs | the world's time after its newest step |
+| `over` | 64-bit hash | the text of the commands of `script` with a time up to `until`. It is only compared |
 
 ### Conditions
 
@@ -75,7 +77,7 @@ Of the link to the world:
 | C03 | `early` has exactly `ahead` results, the oldest first |
 | C04 | the sum of `share` is at most D. D itself occurs at the end of a step only, before its tick |
 | C05 | `done + abs(to - at) <= D`. With `at = to` neither `start` nor `done` matters |
-| C06 | `next` counts the commands up to the begin of the world's newest step |
+| C06 | `next` counts the commands up to the begin of the world's newest step. All of them are in `over` |
 | C07 | `det`, `in` equal what the restored GPIO controller drives, and INT and DIR what M07 gives. Each side saves its own. Nothing is sent on a restore |
 | C08 | the PWM part can still tell `net` from `since` on |
 | C09 | nothing has failed: neither a step the world has made, nor a motor. A save is refused after a failure, even if the board has not been told of it yet |
@@ -237,7 +239,10 @@ the steps of the whole run again.
   none is made again.
 - **The world and this part are of one moment.** One save has both.
 - **The settings are compared**, as every other value would then mean something else: `D`, `ahead`, `cycle`, `kind`, `V`, `port`, `fwd`,
-  `eq`, `script`. The file of the trace may change.
+  `eq`. The file of the trace may change.
+- **Commands to come can change.** Of `script` only the commands up to `until` have to be the same (`input_list_state`). The world's time
+  counts, not the clock of the board: with `ahead` the world has already used commands in front of it. Without the comparison a
+  command put in before `until` would be made too late.
 
 ## 6. Comparison with the code
 
@@ -267,6 +272,7 @@ the steps of the whole run again.
 | `Ev3Sensor.rgb, time_usec, sampled` | X | colour |
 | `RobotLink.time_usec` | worked out | the world's own time |
 | `RobotLink.next_command` | X | `next` |
+| `RobotLink.command_list` | P | the text of `script`, for `over` |
 | `RobotLink.failed, reason` | worked out | `broken`: none (C09) |
 | all other members of `RobotLink` | P | names, ports, script |
 
@@ -274,16 +280,16 @@ the steps of the whole run again.
 
 ### Checked by running
 
-`tests/state/ev3_body.c`: F01 to F17 with their expected values and four other scripts, and 6 random runs of 18 events. A world that follows the
+`tests/state/ev3_body.c`: F01 to F17 with their expected values and four other scripts, 5 restores with other commands to come and 7 with other commands of the past, which are refused, and 6 random runs of 18 events. A world that follows the
 commands stands for the Robot Runtime, and is saved and loaded by its own function as the real one is.
 
 | Test | Result |
 |---|---|
 | 1. next X, lines, samples, results | equal in all, with the code's way in N1 |
 | 2. saved and put into a new model, with the world | equal in all. S01 to S10 and S12 were all met |
-| 3. one member left out | each of the 29 values makes runs differ, those of `queue` in the fewest: 1 of 27 |
+| 3. one member left out | each of the 29 values makes runs differ, those of `queue` in the fewest: 1 of 27. `until` and `over` are only compared |
 | conditions on what is saved | C01 to C09 always hold |
-| 4. broken values | 200, 172 of them accepted: no harm. The limit of `queue` and the refusal of too many pulses are needed |
+| 4. broken values | 200, 159 of them accepted: no harm. The limit of `queue` and the refusal of too many pulses are needed. That of another `script` prevents only commands that would be made too late |
 
 Five deliberate mistakes in the state functions were each found by the first test that met them: `done` forgotten, `since` not worked out, the
 results of the worker in the wrong slots, the ends in `queue` one step off, the samples from the wrong place in the ring.

@@ -12,6 +12,7 @@
  * SPDX-License-Identifier: MIT
  */
 #include "hako_sensor_device_link_robot_runtime.h"
+#include "input_list.h"
 
 #ifdef HAKO_ROBOT_RUNTIME_LINK
 #include <hakoniwa/robot_runtime/embedded/link.h>
@@ -51,6 +52,7 @@ typedef struct {
 #ifdef HAKO_ROBOT_RUNTIME_LINK
 	HakoRobotRuntimeLink *outputs;
 #endif
+	const char *command_list;	/* the setting */
 	ScriptCommand *commands;
 	size_t command_count, next_command;
 	uint64_t time_usec;		/* of the last step */
@@ -194,6 +196,7 @@ static bool load_commands(RobotLink *link, const char *text)
 	for (const char *p = text; *p; p++) {
 		count += *p == ',';
 	}
+	link->command_list = text;
 	link->commands = calloc(count, sizeof(*link->commands));
 	char *copy = malloc(strlen(text) + 1);
 	if (!copy || !link->commands) {
@@ -395,6 +398,8 @@ void hako_sensor_link_fields(HakoSensorLink *handle, const AthrillStateIo *io)
 	if (link->failed) {
 		io->refuse(io->context, link->reason);
 	}
+	/* The commands until the last step are made or due with the next one. */
+	input_list_state(io, "DEVICE_CONFIG_ROBOT_RUNTIME_COMMANDS", link->command_list, link->time_usec);
 	uint64_t next = link->next_command;
 	next = io->value(io->context, "next_command", ATHRILL_STATE_TYPE_U64, &next, UINT64_MAX);
 	if (io->mode == ATHRILL_STATE_LOAD) {

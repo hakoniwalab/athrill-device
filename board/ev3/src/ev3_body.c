@@ -600,7 +600,7 @@ void hako_sensor_device_state(const AthrillStateParts *parts)
 #endif
 
 static const AthrillDeviceStateOps state = {
-	ATHRILL_STATE_ABI, sizeof(state), "lego,ev3-body", 1, body_ask, body_fields, body_loaded, body_parts
+	ATHRILL_STATE_ABI, sizeof(state), "lego,ev3-body", 2, body_ask, body_fields, body_loaded, body_parts
 };
 
 static const AthrillDeviceModelOps model = {

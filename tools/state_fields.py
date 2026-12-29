@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DEVICE_ROOTS = {"athrill_device.c": ("athrill_device_state", "runtime_fields")}
 DEVICE_HELPERS = {
     "disk_changes_state": ("models/disk_changes.c", ()),
+    "input_list_state": ("models/input_list.c", ()),
     "uart_16550_state": ("models/uart_16550.c", ("Uart16550",)),
     "athrill_channel_state": ("channel.c", ("AthrillChannel", "ChannelFifo")),
     "athrill_uart_protocol_state": ("protocol_uart.c", ("AthrillUartProtocol",)),
@@ -157,7 +158,8 @@ def saved_fields(function, functions, visited, called=None, prefix=None):
             continue
         name = json.loads(label["value"])
         if "expansionLoc" not in label["range"]["begin"] and (
-                explicit or prefix or function in ("disk_changes_state", "pending_fields", "hako_sensor_link_fields")):
+                explicit or prefix or function in ("disk_changes_state", "input_list_state", "pending_fields",
+                                                   "hako_sensor_link_fields")):
             yield "@" + name
             continue
         if not first(field, "MemberExpr"):
@@ -215,6 +217,7 @@ def schemas(tree, source, clang, flags):
             "ev3_runtime_fields": ("ev3_runtime.c", ()),
             "ev3_sample_fields": ("ev3_runtime.c", ()),
             "hako_sensor_link_fields": (link, ("RobotLink",)),
+            "input_list_state": (ROOT / "src/models/input_list.c", ()),
         }
     calls = {reference(n) for n in walk(tree) if n.get("kind") == "CallExpr"}
     trees = {}

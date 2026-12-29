@@ -3,10 +3,10 @@
  */
 #include "part_check.h"
 #include "athrill_physics.h"
-#include "hako_runtime_state.h"
 #include "hako_sensor_device_link_robot_runtime.h"
 #include "hako_sensor_physics_module.h"
 #include <hakoniwa/robot_runtime/embedded/link.h>
+#include <hakoniwa/robot_runtime/embedded/state.h>
 
 #include <math.h>
 #include <stdio.h>
@@ -26,6 +26,7 @@ enum { N1 = 1 };
 #define ERROR UINT64_MAX
 
 typedef AthrillDeviceEv3Sample Sample;
+static const unsigned times[] = {0, 1, 1, 4};	/* ms, of the commands */
 typedef struct {
 	unsigned config, ahead, cycle, keep;
 	std_bool motor[MOTORS], colour, range, touch[2], script;
@@ -424,6 +425,10 @@ static std_bool restoring(void *context)
 	return ((World *)context)->restoring;
 }
 
+static const char *const commands_list[] = {"0:arm:position:1", "1:arm:position:2", "1:arm:position:3", "4:arm:position:4"};
+#define COMMANDS "0:arm:position:1,1:arm:position:2,1:arm:position:3,4:arm:position:4"
+static const char *script = COMMANDS;
+
 static sint32 host(void *context, const char *name, const char **value)
 {
 	World *w = context;
@@ -440,7 +445,7 @@ static sint32 host(void *context, const char *name, const char **value)
 		"DEVICE_CONFIG_EV3_MOTOR_A", "DEVICE_CONFIG_EV3_MOTOR_C", "DEVICE_CONFIG_EV3_SENSOR_1",
 		"DEVICE_CONFIG_EV3_SENSOR_2", "DEVICE_CONFIG_EV3_SENSOR_3", "DEVICE_CONFIG_EV3_SENSOR_4"};
 	const char *settings[] = {w->manifest, "9000", p->ahead == 3 ? "3" : p->ahead ? "1" : "0",
-		p->script ? "0:arm:position:1,1:arm:position:2,1:arm:position:3,4:arm:position:4" : NULL,
+		p->script ? script : NULL,
 		"1", "chassis", *w->trace ? w->trace : NULL, "large=left", p->motor[2] ? "medium=right" : NULL,
 		p->touch[0] ? "touch=bumper" : NULL, p->touch[1] ? "touch=rear" : p->range ? "ultrasonic=sonar" : NULL,
 		p->colour ? "colour=camera" : NULL, "gyro=imu"};
@@ -719,13 +724,13 @@ static void carry(void *from, void *to)
 		World *owner = mode <= ATHRILL_STATE_SAVE ? old : w;
 		parts.mode = s.io.mode = mode;
 		s.fields = 0;
+		/* The conductor's entry point requires a single body. Without a cycle each body gives its own world. */
 		if (owner->p.cycle) {
-			/* The conductor's entry point requires a single body. */
-			HakoRuntimeState bridge;
-			hako_runtime_state_begin(&bridge, &parts);
-			hako_robot_runtime_state(owner->runtime, &bridge.parts);
-		} else {
-			model->state->parts(owner->body, &parts);
+			physics->close();
+		}
+		model->state->parts(owner->body, &parts);
+		if (owner->p.cycle) {
+			physics->open(3ULL * STEP * 1000);
 		}
 		if (mode != ATHRILL_STATE_LOADED && s.fields != 4) {
 			part_fail("missing world state");
@@ -1051,7 +1056,6 @@ static Result step(F *f, const Commands *cmd)
 		w->speed[m] = c->duty * 9 / ke + c->coast * f->motor[m].speed;
 		part_output('A' + m, bits(w->speed[m]));
 	}
-	static const unsigned times[] = {0, 1, 1, 4};
 	while (f->p.script && f->next < PART_COUNT(times) && times[f->next] * 1000 <= w->step * STEP) {
 		L(R04);
 		w->arm = ++f->next;
@@ -1358,6 +1362,16 @@ static void x(const void *context, PartX *x)
 			part_x(x, "emitted", m->done);
 		}
 	}
+	/* The commands until the last step cannot change after a restore: FNV-1a of their text. */
+	uint64 until = f->world.step * STEP, entries = 14695981039346656037ULL;
+	for (unsigned i = 0; f->p.script && i < PART_COUNT(times) && times[i] * 1000 <= until; i++) {
+		for (const char *c = commands_list[i]; *c; c++) {
+			entries = (entries ^ (uint8)*c) * 1099511628211ULL;
+		}
+		entries = (entries ^ ',') * 1099511628211ULL;
+	}
+	part_x(x, "input_list.until", until);
+	part_x(x, "input_list.entries", entries);
 	part_x(x, "next_command", f->next);
 	for (unsigned i = 0; i < MOTORS; i++) {
 		if (f->p.motor[i]) {
@@ -1606,6 +1620,10 @@ static const PartBad bad[] = {
 	{"C06", "next_command", 5, commands}, {"C07", "detect", 0, pressed},
 	{"C08", "clocks", D, always}
 };
+static const PartNeedless needless[] = {
+	{"refuse DEVICE_CONFIG_ROBOT_RUNTIME_COMMANDS: the entries until # ms have to be the same, later ones can differ",
+		"it tells another list, whose entries would be made too late"}
+};
 static const PartKnown known[] = {{"N1", "hakoniwalab/athrill-device#290"}};
 
 static PartEvent event(PartRandom *r, const void *context)
@@ -1634,8 +1652,55 @@ static PartEvent event(PartRandom *r, const void *context)
 	return (PartEvent){TICK, 0, 0};
 }
 
+enum { REFUSED = -1 };
+
+/* Saved after the first step, when the world is at 200 ms, and gone on with other commands from then on. */
+static void later_commands(const char *before, const char *after, double arm)
+{
+	const PartEvent tick = {TICK, 0, 0};
+	script = before;
+	World *w = open_world(SCRIPT, FALSE);
+	apply(w, &(PartEvent){RESET, 0, 0}, 0);
+	apply(w, &tick, D);
+	PartX *x = part_save(w);
+	script = after;
+	World *other = open_world(SCRIPT, TRUE);
+	const char *reason = part_refusal(other, x);
+	if (arm == REFUSED) {
+		if (!reason || !strstr(reason, "DEVICE_CONFIG_ROBOT_RUNTIME_COMMANDS: the entries until # ms")) {
+			part_fail("%s was not refused", after ? after : "none");
+		}
+	} else {
+		carry(w, other);
+		part_load(other, x);
+	}
+	for (unsigned i = 2; i < 5 && arm != REFUSED; i++) {
+		apply(other, &tick, i * D);
+	}
+	if (arm != REFUSED && other->runtime->plant.arm != arm) {
+		part_fail("%s: the arm is at %g", after ? after : "none", other->runtime->plant.arm);
+	}
+	part_free(x);
+	close_world(w);
+	close_world(other);
+	script = COMMANDS;
+}
+
 static void more(void)
 {
+	later_commands("0:arm:position:1,300:arm:position:2", "0:arm:position:1,301:arm:position:3,390:arm:position:4", 4);
+	later_commands("0:arm:position:1,300:arm:position:2", "0:arm:position:1", 1);
+	later_commands("0:arm:position:1", "0:arm:position:1,300:arm:position:5", 5);
+	later_commands(NULL, "300:arm:position:6", 6);
+	later_commands("300:arm:position:6", NULL, 0);
+	static const char *const others[] = {
+		NULL, "1:arm:position:1", "0:arm:position:2", "300:arm:position:2",
+		"0:arm:position:1,150:arm:position:2", "0:arm:position:1,200:arm:position:2"
+	};
+	for (unsigned i = 0; i < PART_COUNT(others); i++) {
+		later_commands("0:arm:position:1,300:arm:position:2", others[i], REFUSED);
+	}
+	later_commands(NULL, "200:arm:position:1", REFUSED);
 	World *w = open_world(NORMAL, FALSE);
 	F f;
 	start(&f, NORMAL);
@@ -1653,13 +1718,15 @@ static void more(void)
 int main(int argc, char **argv)
 {
 	static const uint32 waits[] = {0, 1, 37, 100, 333, 500, 1000, D};
+	static const char *const checks[] = {"input_list.until", "input_list.entries", NULL};
 	static const PartCheck check = {
-		.name = "ev3-body", .configs = CONFIGS, .open = open_world, .close = close_world, .instance = instance,
+		.name = "ev3-body", .checks = checks, .configs = CONFIGS, .open = open_world, .close = close_world, .instance = instance,
 		.model = apply, .carry = carry, .formula_size = sizeof(F), .start = start, .formula = formula, .x = x,
 		.due = due, .conditions = conditions, .lines = line_names, .line_count = LINE_COUNT,
 		.event = event, .tick = {TICK, 0, 0}, .waits = waits, .wait_count = PART_COUNT(waits),
 		.scripts = scripts, .script_count = PART_COUNT(scripts), .moments = moments, .moment_count = PART_COUNT(moments),
 		.known = known, .known_count = PART_COUNT(known), .bad = bad, .bad_count = PART_COUNT(bad),
+		.needless = needless, .needless_count = PART_COUNT(needless),
 		.more = more,
 		.runs = 6, .steps = 18, .broken = 200
 	};
