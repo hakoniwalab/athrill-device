@@ -149,10 +149,10 @@ static void filtered_sample(Icm42688p *chip, uint64 time,
 	float32 value[3];
 	imu_filter_source_sample(&chip->source, time, &sample);
 	if (!chip->ideal_filters) {
-		(void)imu_filter_sample(&chip->accel_filter, &chip->source,
+		imu_filter_sample(&chip->accel_filter, &chip->source,
 			time, IMU_FILTER_ACCEL, value);
 		memcpy(sample.acceleration, value, sizeof(value));
-		(void)imu_filter_sample(&chip->gyro_filter, &chip->source,
+		imu_filter_sample(&chip->gyro_filter, &chip->source,
 			time, IMU_FILTER_GYRO, value);
 		memcpy(sample.angular_velocity, value, sizeof(value));
 	}

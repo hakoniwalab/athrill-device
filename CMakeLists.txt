@@ -1141,6 +1141,8 @@ if(BUILD_TESTING)
     COMMAND test_imu_filters icm42688-gyro-ui)
   add_test(NAME ADV-IMU-FILTER-002.T1
     COMMAND test_imu_filters icm42688-gyro-ui)
+  add_test(NAME ADV-IMU-FILTER-002.T2
+    COMMAND test_imu_filters icm42688-accel-ui)
   add_executable(test_fm25v02 tests/test_fm25v02.c)
   target_compile_definitions(test_fm25v02 PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
   target_include_directories(test_fm25v02 PRIVATE src/models)
