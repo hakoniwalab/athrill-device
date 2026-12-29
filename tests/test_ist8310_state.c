@@ -12,6 +12,7 @@ typedef struct {
 	AthrillDeviceNode node;
 	std_bool restoring, checking;
 	unsigned samples;
+	uint64 now;
 	float32 field;
 } Host;
 
@@ -20,6 +21,17 @@ static Host *host(void *context)
 	Host *h = context;
 	TEST_CHECK(!h->checking);
 	return h;
+}
+
+static uint64 time_now(void *context)
+{
+	return host(context)->now;
+}
+
+static uint64 frequency(void *context)
+{
+	(void)host(context);
+	return 100000U;
 }
 
 static std_bool restoring(void *context)
@@ -78,7 +90,8 @@ static void start(Host *h, std_bool restore)
 		.struct_size = sizeof(node), .get_property = property, .get_string = rotation
 	};
 	static const AthrillDeviceTargetOps target = {
-		.abi_minor = ATHRILL_DEVICE_ABI_MINOR, .struct_size = sizeof(target), .restoring = restoring
+		.abi_minor = ATHRILL_DEVICE_ABI_MINOR, .struct_size = sizeof(target), .restoring = restoring,
+		.time_now = time_now, .time_frequency_hz = frequency
 	};
 	static const AthrillDeviceResourceOps resources = {
 		.struct_size = sizeof(resources), .get_value_source = link_source, .request_tick = wake
@@ -97,6 +110,7 @@ static void start(Host *h, std_bool restore)
 static void restore(Host *a, Host *b)
 {
 	start(b, TRUE);
+	b->now = a->now;
 	b->field = a->field;
 	a->checking = b->checking = TRUE;
 	state_check(model->state, a->chip, b->chip);
@@ -165,6 +179,7 @@ static unsigned step(Host *h, Step s)
 		break;
 	case STOP:
 		bus->stop(h->chip);
+		h->now += 600U;	/* longer than a measurement */
 		break;
 	case CHANGE:
 		h->field = s.value;
@@ -229,8 +244,9 @@ static void limits(void)
 	h.checking = TRUE;
 	save(&h, &before);
 	save(&h, &image);
-	TEST_CHECK(image.size == 257);
+	TEST_CHECK(image.size == 258);
 	memset(image.data, 0xff, image.size);
+	image.data[257] = 0;
 	for (uint8 bit = 1; bit <= 2; bit++) {
 		image.data[256] = bit;
 		image.expect_refusal = bit == 2;
@@ -248,7 +264,7 @@ static void limits(void)
 
 int main(void)
 {
-	TEST_CHECK(model->state && model->state->version == 1);
+	TEST_CHECK(model->state && model->state->version == 2);
 	replay();
 	register_map();
 	limits();

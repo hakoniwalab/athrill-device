@@ -10,12 +10,10 @@
 
 enum { START, STOP, WRITE, READ, TRANSFER, FIELD, TICK, RESET };
 enum { NO_LIST, NO_DATA, EMPTY, WRITE_READ };	/* what a transfer has */
-enum { WAI = 0, STAT = 2, DATA = 3, CONTROL = 0x0a, SOFT = 0x0b, RESOLUTION = 0x0d };
-enum { N1 = 1 };
+enum { WAI = 0, STAT = 2, DATA = 3, CONTROL = 0x0a, SOFT = 0x0b, STATUS2 = 9, RESOLUTION = 0x0d, AVERAGE = 0x41 };
 enum { PLAIN, TURNED, SKEW, ALONE, CONFIG_COUNT };
 
-/* The manual is not at hand, so this is no number of the chip. N1 needs any time. */
-#define SPAN 10U
+#define CLOCKS 2000U	/* in a second, so that a measurement takes 10 or 12 */
 
 static const struct {
 	const char *rotation;
@@ -39,6 +37,7 @@ typedef struct {
 	void *chip;
 	AthrillDeviceNode node;
 	unsigned config, field;
+	uint64 now;
 } World;
 
 static World *world_of(void *context)
@@ -77,13 +76,25 @@ static sint32 get_source(void *context, const char *name, AthrillDeviceValueSour
 	return 0;
 }
 
+static uint64 time_now(void *context)
+{
+	return world_of(context)->now;
+}
+
+static uint64 frequency(void *context)
+{
+	(void)world_of(context);
+	return CLOCKS;
+}
+
 static void *open_world(unsigned config, std_bool restoring)
 {
 	static const AthrillDeviceNodeOps node = {
 		.struct_size = sizeof(node), .get_property = get_property, .get_string = get_string
 	};
 	static const AthrillDeviceTargetOps target = {
-		.abi_minor = ATHRILL_DEVICE_ABI_MINOR, .struct_size = sizeof(target)
+		.abi_minor = ATHRILL_DEVICE_ABI_MINOR, .struct_size = sizeof(target),
+		.time_now = time_now, .time_frequency_hz = frequency
 	};
 	static const AthrillDeviceResourceOps resources = {.struct_size = sizeof(resources), .get_value_source = get_source};
 	World *w = calloc(1, sizeof(*w));
@@ -137,6 +148,7 @@ static uint64 call(void *world, const PartEvent *e, uint64 clock)
 {
 	World *w = world;
 	AthrillDeviceTickResult result = {.contract = ATHRILL_DEVICE_TICK_DEADLINE};
+	w->now = clock;
 	switch (e->op) {
 	case START:
 		return (uint64)model->i2c->start(w->chip, e->a != 0U);
@@ -167,7 +179,7 @@ static uint64 call(void *world, const PartEvent *e, uint64 clock)
 
 /* F */
 
-#define LINES(X) X(Z01) X(Z02) X(S01) X(S02) X(W01) X(W02) X(W03) X(W04) X(W05) X(W06) X(W07) X(D01) X(D02) \
+#define LINES(X) X(Z01) X(Z02) X(S01) X(S02) X(W01) X(W02) X(W03) X(W04) X(W05) X(W06) X(W07) X(W08) X(D01) X(D02) \
 	X(Q01) X(Q02) X(M01) X(M02) X(M03) X(M04) X(T01)
 PART_LINES(LINES);
 
@@ -175,8 +187,8 @@ typedef struct {
 	unsigned config, field;
 	uint8 r[256], p;
 	std_bool ready, first;
-	std_bool measuring;	/* only without N1 */
-	unsigned held;
+	std_bool measuring;
+	uint8 taken[6];
 	uint64 due, now;
 } F;
 
@@ -209,9 +221,9 @@ static float32 snap(float32 value)
 	return fabsf(value - whole) < 0.000001F ? whole : value;
 }
 
-static void finish(F *f)
+static void measure(F *f)
 {
-	const float32 *body = fields[f->held];
+	const float32 *body = fields[f->field];
 	float32 angle[3], s[3], c[3], v[3] = {0};
 	angle[0] = (float32)parameters[f->config].roll;
 	angle[1] = (float32)parameters[f->config].pitch;
@@ -228,20 +240,31 @@ static void finish(F *f)
 		v[2] = -((c[0] * s[1] * c[2] + s[0] * s[2]) * body[0] + (c[0] * s[1] * s[2] - s[0] * c[2]) * body[1] +
 			c[0] * c[1] * body[2]);
 	}
-	L(D01);
+	L(W08);
 	for (unsigned i = 0; i < 3U; i++) {
 		float32 count = roundf(v[i] * ((f->r[RESOLUTION] >> (4U + i) & 1U) ? 1320.0F : 100.0F / 0.3F));
 		int raw = count > 32767.0F ? 32767 : count < -32768.0F ? -32768 : (int)count;
-		f->r[DATA + 2U * i] = (uint8)raw;
-		f->r[DATA + 1U + 2U * i] = (uint8)((unsigned)raw >> 8);
+		f->taken[2U * i] = (uint8)raw;
+		f->taken[1U + 2U * i] = (uint8)((unsigned)raw >> 8);
 	}
-	L(D02);
-	f->ready = TRUE;
-	f->r[CONTROL] = 0;
-	f->measuring = FALSE;
+	f->due = f->now + (f->r[AVERAGE] == 0x24U ? 12U : 10U);
+	f->measuring = TRUE;
 }
 
-static void write_byte(F *f, uint8 value, unsigned known)
+/* The end of a measurement shows at the next byte, so it can wait for it. */
+static void finish(F *f)
+{
+	if (f->measuring && f->now >= f->due) {
+		L(D01);
+		memcpy(&f->r[DATA], f->taken, sizeof(f->taken));
+		L(D02);
+		f->ready = TRUE;
+		f->r[CONTROL] = 0;
+		f->measuring = FALSE;
+	}
+}
+
+static void write_byte(F *f, uint8 value)
 {
 	if (f->first) {
 		L(W01);
@@ -250,6 +273,7 @@ static void write_byte(F *f, uint8 value, unsigned known)
 		return;
 	}
 	L(W02);
+	finish(f);
 	uint8 at = f->p++;
 	if (at == WAI || at == STAT) {
 		L(W03);
@@ -268,21 +292,17 @@ static void write_byte(F *f, uint8 value, unsigned known)
 		if (parameters[f->config].linked) {
 			part_output('f', 0);
 		}
-		f->held = f->field;
-		f->measuring = TRUE;
-		f->due = f->now + SPAN;
-		if (known & N1) {
-			finish(f);
-		}
+		measure(f);
 	}
 }
 
 static uint8 read_byte(F *f)
 {
 	L(Q01);
+	finish(f);
 	uint8 at = f->p++;
 	uint8 value = at == WAI ? 0x10 : at == STAT ? (uint8)f->ready : f->r[at];
-	if (at >= DATA && at < DATA + 6U) {
+	if (at >= DATA && at <= STATUS2) {
 		L(Q02);
 		f->ready = FALSE;
 	}
@@ -295,7 +315,7 @@ static void start_message(F *f, std_bool read)
 	f->first = !read;
 }
 
-static uint64 messages(F *f, unsigned kind, uint64 value, unsigned known)
+static uint64 messages(F *f, unsigned kind, uint64 value)
 {
 	if (kind == NO_LIST) {
 		L(M01);
@@ -305,8 +325,8 @@ static uint64 messages(F *f, unsigned kind, uint64 value, unsigned known)
 	L(M03);
 	start_message(f, kind == EMPTY && value != 0U);
 	if (kind != EMPTY) {
-		write_byte(f, (uint8)value, known);
-		write_byte(f, (uint8)(value >> 8), known);
+		write_byte(f, (uint8)value);
+		write_byte(f, (uint8)(value >> 8));
 		L(M04);
 		if (kind == NO_DATA) {
 			return UINT64_MAX;
@@ -320,11 +340,9 @@ static uint64 messages(F *f, unsigned kind, uint64 value, unsigned known)
 
 static uint64 formula(void *context, const PartEvent *e, uint64 clock, unsigned known)
 {
+	(void)known;
 	F *f = context;
 	f->now = clock;
-	if (f->measuring && clock >= f->due) {
-		finish(f);
-	}
 	switch (e->op) {
 	case START:
 		start_message(f, e->a != 0U);
@@ -333,12 +351,12 @@ static uint64 formula(void *context, const PartEvent *e, uint64 clock, unsigned 
 		L(S02);
 		return 0;
 	case WRITE:
-		write_byte(f, (uint8)e->a, known);
+		write_byte(f, (uint8)e->a);
 		return 0;
 	case READ:
 		return read_byte(f);
 	case TRANSFER:
-		return messages(f, (unsigned)e->a, e->b, known);
+		return messages(f, (unsigned)e->a, e->b);
 	case FIELD:
 		f->field = (unsigned)e->a;
 		return 0;
@@ -361,13 +379,18 @@ static void x(const void *context, PartX *to)
 	}
 	part_x(to, "pointer", f->p);
 	part_x(to, "address_next", f->first);
+	part_x(to, "measuring", f->measuring);
+	if (f->measuring) {
+		part_x(to, "ready_at", f->due);
+		part_x_bytes(to, "measured", f->taken, sizeof(f->taken));
+	}
 }
 
 /* Register 0 is not saved, so register i is the element i - 1 */
 static void conditions(const PartX *saved, const void *context, uint64 clock)
 {
 	(void)context;
-	(void)clock;
+	PART_CHECK(part_value(saved, "measuring") == 0U || part_value(saved, "ready_at") <= clock + 12U, "C02");
 	PART_CHECK((part_value(saved, "registers[12]") & ~0x70ULL) == 0U, "C01");
 	PART_CHECK((part_value(saved, "registers[10]") & 1U) == 0U, "C01");
 	PART_CHECK(part_value(saved, "registers[1]") <= 1U, "C01");
@@ -381,7 +404,7 @@ static uint64 due(const void *context)
 
 static PartEvent event(PartRandom *r, const void *context)
 {
-	static const uint32 bytes[] = {0, 1, 1, 2, 3, 5, 8, 9, 0x0a, 0x0a, 0x0a, 0x0b, 0x0c, 0x0d, 0x0d, 0x50, 0x71, 0xfe, 0xff};
+	static const uint32 bytes[] = {0, 1, 1, 2, 3, 5, 8, 9, 0x0a, 0x0a, 0x0a, 0x0b, 0x0c, 0x0d, 0x0d, 0x24, 0x41, 0x50, 0x71, 0xfe, 0xff};
 	(void)context;
 	switch (part_random(r, 24)) {
 	case 0:
@@ -462,6 +485,14 @@ static const PartStep f08[] = {
 	SW, B(0x0a), GO("f0"), SOURCE(1), SW, B(0x0a), {4, {WRITE, 1, 0}, 0, "f0"}, AT_REGISTER(2), LATER(6, 0),
 	SW, B(2), {4, {START, 1, 0}, 1, ""}, R(1), R(0x35), R(5)
 };
+/* 16 averages take longer, and only as they are set at the command */
+static const PartStep f10[] = {
+	SW, B(0x41), B(0x24), SW, B(0x0a), GO("f0"), SW, B(0x41), B(0), AT_REGISTER(2), LATER(11, 0), AT_REGISTER(2), LATER(1, 1)
+};
+/* STAT2 has no value of its own here, but reading it takes ready away */
+static const PartStep f11[] = {
+	SW, B(0x0a), GO("f0"), AT_REGISTER(9), LATER(10, 0), AT_REGISTER(2), R(0), R(0x4d)
+};
 #define V(high, low) ((low) << 4 | 0xe)
 #define ROW(M, h) M(V(h, 0)), M(V(h, 1)), M(V(h, 2)), M(V(h, 3)), M(V(h, 4)), M(V(h, 5)), M(V(h, 6)), M(V(h, 7)), \
 	M(V(h, 8)), M(V(h, 9)), M(V(h, 10)), M(V(h, 11)), M(V(h, 12)), M(V(h, 13)), M(V(h, 14)), M(V(h, 15))
@@ -476,7 +507,8 @@ static const PartScript scripts[] = {
 	PART_SCRIPT("F01", PLAIN, f01), PART_SCRIPT("F02", PLAIN, f02), PART_SCRIPT("F03", PLAIN, f03),
 	PART_SCRIPT("F04", TURNED, f04), PART_SCRIPT("F05", PLAIN, f05_large), PART_SCRIPT("F05 halves", PLAIN, f05_half),
 	PART_SCRIPT("F05 no source", ALONE, f05_alone), PART_SCRIPT("F06", PLAIN, f06), PART_SCRIPT("F07", PLAIN, f07),
-	PART_SCRIPT("F08", PLAIN, f08), PART_SLOW_SCRIPT("F09", PLAIN, f09)
+	PART_SCRIPT("F08", PLAIN, f08), PART_SLOW_SCRIPT("F09", PLAIN, f09),
+	PART_SCRIPT("F10", PLAIN, f10), PART_SCRIPT("F11", PLAIN, f11)
 };
 
 #define AT(name, condition) static std_bool name(const void *context, const PartEvent *last, uint64 t) \
@@ -485,19 +517,21 @@ AT(s01, f->first && last->op == START)
 AT(s02, f->p != 0 && !f->first && last->op == WRITE && f->r[1] != 0)
 AT(s03, f->ready && f->r[DATA] != 0)
 AT(s04, f->r[RESOLUTION] == 0x50 && last->op == WRITE)
+AT(s06, f->measuring && f->r[DATA] != 0 && last->op == START)
 AT(s05, !f->ready && f->p == DATA + 1 && last->op == READ && f->r[DATA] != 0)
 
-static const PartMoment moments[] = {{"S01", s01}, {"S02", s02}, {"S03", s03}, {"S04", s04}, {"S05", s05}};
-static const PartKnown known[] = {{"N1", "#284"}};
+static const PartMoment moments[] = {{"S01", s01}, {"S02", s02}, {"S03", s03}, {"S04", s04}, {"S05", s05}, {"S06", s06}};
 
+static std_bool measuring(const void *context) { return ((const F *)context)->measuring; }
 static std_bool always(const void *context) { (void)context; return TRUE; }
 static const PartBad bad[] = {
-	{"C01", "registers[1]", 0xff, always}, {"C01", "registers[10]", 1, always}, {"C01", "registers[12]", 0xff, always}
+	{"C01", "registers[1]", 0xff, always}, {"C01", "registers[10]", 1, always}, {"C01", "registers[12]", 0xff, always},
+	{"C02", "ready_at", UINT64_MAX, measuring}
 };
 
 int main(int argc, char **argv)
 {
-	static const uint32 waits[] = {0, 0, 0, 1, 9, 10, 1000};
+	static const uint32 waits[] = {0, 0, 0, 1, 9, 10, 12, 1000};
 	static const char *const each[] = {"registers", NULL};
 	const PartCheck check = {
 		.name = "ist8310", .state = model->state, .configs = CONFIG_COUNT, .open = open_world, .close = close_world,
@@ -505,7 +539,7 @@ int main(int argc, char **argv)
 		.x = x, .due = due, .conditions = conditions, .lines = line_names, .line_count = LINE_COUNT,
 		.event = event, .tick = {TICK, 0, 0}, .waits = waits, .wait_count = PART_COUNT(waits),
 		.scripts = scripts, .script_count = PART_COUNT(scripts), .moments = moments, .moment_count = PART_COUNT(moments),
-		.known = known, .known_count = PART_COUNT(known), .bad = bad, .bad_count = PART_COUNT(bad), .each = each,
+		.bad = bad, .bad_count = PART_COUNT(bad), .each = each,
 		.runs = 2 * CONFIG_COUNT, .steps = 200
 	};
 	return part_check_main(&check, argc, argv);

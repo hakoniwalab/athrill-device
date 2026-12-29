@@ -983,6 +983,7 @@ int main(int argc, char **argv)
 		messages[0].stop = TRUE;
 		TEST_CHECK(i2c_transfer_messages(&connection, 0x0eU,
 			messages, 1U) == 0);
+		target.clock += time_frequency(&target) * 5U / 1000U;	/* the measurement */
 		command[0] = 0x02U;
 		messages[0].size = 1U;
 		messages[0].stop = FALSE;
@@ -1015,6 +1016,7 @@ int main(int argc, char **argv)
 		messages[0].stop = TRUE;
 		TEST_CHECK(i2c_transfer_messages(&connection, 0x0eU,
 			messages, 1U) == 0);
+		target.clock += time_frequency(&target) * 5U / 1000U;	/* the measurement */
 		command[0] = 0x02U;
 		messages[0].size = 1U;
 		messages[0].stop = FALSE;

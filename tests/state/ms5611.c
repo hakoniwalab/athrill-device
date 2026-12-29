@@ -10,11 +10,11 @@
 
 enum { SELECT, EXCHANGE, START, STOP, WRITE, READ, TRANSFER, AIR, TICK, RESET };
 enum { NO_LIST, NO_DATA, EMPTY, WRITE_READ };	/* what a transfer has */
-enum { N1 = 1, N2 = 2, N3 = 4 };
+enum { N2 = 1 };
 enum { PLAIN, ALONE, CONFIG_COUNT };
 
-/* The manual is not at hand, so this is no number of the chip. N1 needs any time. */
-#define SPAN 10U
+#define CLOCKS 100000U	/* in a second. The clocks of a conversion for each oversampling: */
+static const uint32 span[] = {60, 117, 228, 454, 904};
 
 /* hPa and degrees C */
 static const struct { float32 pressure, temperature; } air[] = {
@@ -29,6 +29,7 @@ typedef struct {
 	void *chip;
 	AthrillDeviceNode node;
 	unsigned config, air;
+	uint64 now;
 } World;
 
 static World *world_of(void *context)
@@ -63,13 +64,25 @@ static sint32 get_source(void *context, const char *name, AthrillDeviceValueSour
 	return 0;
 }
 
+static uint64 time_now(void *context)
+{
+	return world_of(context)->now;
+}
+
+static uint64 frequency(void *context)
+{
+	(void)world_of(context);
+	return CLOCKS;
+}
+
 static void *open_world(unsigned config, std_bool restoring)
 {
 	static const AthrillDeviceNodeOps node = {
 		.struct_size = sizeof(node), .get_property = get_property
 	};
 	static const AthrillDeviceTargetOps target = {
-		.abi_minor = ATHRILL_DEVICE_ABI_MINOR, .struct_size = sizeof(target)
+		.abi_minor = ATHRILL_DEVICE_ABI_MINOR, .struct_size = sizeof(target),
+		.time_now = time_now, .time_frequency_hz = frequency
 	};
 	static const AthrillDeviceResourceOps resources = {.struct_size = sizeof(resources), .get_value_source = get_source};
 	World *w = calloc(1, sizeof(*w));
@@ -123,6 +136,7 @@ static uint64 call(void *world, const PartEvent *e, uint64 clock)
 {
 	World *w = world;
 	AthrillDeviceTickResult result = {.contract = ATHRILL_DEVICE_TICK_DEADLINE};
+	w->now = clock;
 	switch (e->op) {
 	case SELECT:
 		model->spi->set_chip_select(w->chip, e->a != 0U);
@@ -158,19 +172,17 @@ static uint64 call(void *world, const PartEvent *e, uint64 clock)
 
 /* F */
 
-#define LINES(X) X(Z01) X(Z02) X(S01) X(S02) X(B01) X(B02) X(C01) X(C02) X(C03) X(C04) X(D01) X(D02) X(Q01) X(Q02) \
+#define LINES(X) X(Z01) X(Z02) X(S01) X(S02) X(B01) X(B02) X(C01) X(C02) X(C03) X(C04) X(C05) X(C06) X(D01) X(D02) X(Q01) X(Q02) \
 	X(M01) X(M02) X(M03) X(M04) X(T01) X(G01) X(G02) X(G03) X(G04) X(H01) X(H02) X(H03) X(H04)
 PART_LINES(LINES);
 
 typedef struct {
 	unsigned config, air;
 	uint8 cmd;
-	uint32 pos, adc, d2;
+	uint32 pos, answer, d2, result;
 	std_bool temp;
 	uint64 seed;
-	std_bool converting, first;	/* only without N1: a conversion under way, and first: of the pressure */
-	float32 pressure, temperature;
-	uint32 answer;		/* what 00 found: adc as long as no conversion ends behind it */
+	std_bool converting;
 	uint64 due, now;
 } F;
 
@@ -187,7 +199,6 @@ static void reset(F *f)
 {
 	L(Z01);
 	clear_bus(f);
-	f->adc = 0;
 	f->temp = f->converting = FALSE;
 	f->seed = 0x9e3779b97f4a7c15ULL;
 }
@@ -216,13 +227,13 @@ static float32 noise(F *f)
 }
 
 /* Pressure or temperature, in hundredths, that a driver works out from the two words */
-static int64_t compensated(std_bool pressure, uint32 d1, uint32 d2, unsigned known)
+static int64_t compensated(std_bool pressure, uint32 d1, uint32 d2)
 {
 	int64_t dt = (int64_t)d2 - 8566784;
 	int64_t t = 2000 + ((dt * 28312) >> 23);
 	int64_t off = 36924LL * 65536 + ((23282 * dt) >> 7);
 	int64_t sens = 40127LL * 32768 + ((23317 * dt) >> 8);
-	if ((known & N3) && t < 2000) {
+	if (t < 2000) {
 		L(H01);
 		int64_t square = (t - 2000) * (t - 2000);
 		L(H02);
@@ -241,33 +252,19 @@ static int64_t compensated(std_bool pressure, uint32 d1, uint32 d2, unsigned kno
 }
 
 /* The word for which a driver works out value. 24 bits, so 24 halves. */
-static uint32 word_for(std_bool pressure, float32 value, uint32 d2, unsigned known)
+static uint32 word_for(std_bool pressure, float32 value, uint32 d2)
 {
 	int64_t target = lround((double)value * 100.0);
 	uint32 low = 0, high = 0xffffff;
 	while (low < high) {
 		uint32 middle = (low + high) / 2U;
-		if (compensated(pressure, pressure ? middle : 0, pressure ? d2 : middle, known) < target) {
+		if (compensated(pressure, pressure ? middle : 0, pressure ? d2 : middle) < target) {
 			low = middle + 1U;
 		} else {
 			high = middle;
 		}
 	}
 	return low;
-}
-
-static void finish(F *f, unsigned known)
-{
-	f->converting = FALSE;
-	if (f->first) {
-		L(D02);
-		uint32 d2 = f->temp ? f->d2 : word_for(FALSE, f->temperature, 0, known);
-		f->adc = word_for(TRUE, f->pressure, d2, known);
-	} else {
-		L(D01);
-		f->adc = f->d2 = word_for(FALSE, f->temperature, 0, known);
-		f->temp = TRUE;
-	}
 }
 
 static void convert(F *f, uint8 cmd, unsigned known)
@@ -277,22 +274,26 @@ static void convert(F *f, uint8 cmd, unsigned known)
 	};
 	unsigned k = cmd >> 1 & 7U;
 	L(C03);
-	f->first = (cmd & 0xf0U) == 0x40U;
-	f->pressure = f->config == ALONE ? 1013.25F : air[f->air].pressure;
-	f->temperature = f->config == ALONE ? 20.0F : air[f->air].temperature;
+	std_bool first = (cmd & 0xf0U) == 0x40U;
+	float32 pressure = f->config == ALONE ? 1013.25F : air[f->air].pressure;
+	float32 temperature = f->config == ALONE ? 20.0F : air[f->air].temperature;
 	if (f->config != ALONE) {
 		part_output('f', 0);
 	}
 	if ((known & N2) && k < 5U) {
 		L(G01);
 		L(G02);
-		*(f->first ? &f->pressure : &f->temperature) += most[!f->first][k] * noise(f);
+		*(first ? &pressure : &temperature) += most[!first][k] * noise(f);
 	}
 	f->converting = TRUE;
-	f->due = f->now + SPAN;
-	f->adc = 0;
-	if (known & N1) {
-		finish(f, known);
+	f->due = f->now + span[k < 5U ? k : 4U];
+	if (first) {
+		L(C05);
+		f->result = word_for(TRUE, pressure, f->temp ? f->d2 : word_for(FALSE, temperature, 0));
+	} else {
+		L(C06);
+		f->result = f->d2 = word_for(FALSE, temperature, 0);
+		f->temp = TRUE;
 	}
 }
 
@@ -302,13 +303,20 @@ static void command(F *f, uint8 cmd, unsigned known)
 	f->cmd = cmd;
 	if (cmd == 0x1eU) {
 		L(C02);
-		f->adc = 0;
 		f->converting = FALSE;
 	} else if ((cmd & 0xf0U) == 0x40U || (cmd & 0xf0U) == 0x50U) {
 		convert(f, cmd, known);
 	} else {
 		L(C04);
-		f->answer = f->adc;
+		if (cmd == 0U) {
+			L(D01);
+			f->answer = 0;
+			if (f->converting && f->now >= f->due) {
+				L(D02);
+				f->answer = f->result;
+				f->converting = FALSE;
+			}
+		}
 	}
 }
 
@@ -371,9 +379,6 @@ static uint64 formula(void *context, const PartEvent *e, uint64 clock, unsigned 
 {
 	F *f = context;
 	f->now = clock;
-	if (f->converting && clock >= f->due) {
-		finish(f, known);
-	}
 	switch (e->op) {
 	case SELECT:
 		L(S01);
@@ -418,19 +423,26 @@ static void x(const void *context, PartX *to)
 	const F *f = context;
 	part_x(to, "command", f->cmd);
 	part_x(to, "out_pos", f->pos);
-	part_x(to, "adc", f->adc);
+	if (f->cmd == 0U) {
+		part_x(to, "adc", f->answer);
+	}
 	part_x(to, "has_d2", f->temp);
 	if (f->temp) {
 		part_x(to, "d2", f->d2);
 	}
 	part_x(to, "noise_state", f->seed);
+	part_x(to, "converting", f->converting);
+	if (f->converting) {
+		part_x(to, "ready_at", f->due);
+		part_x(to, "result", f->result);
+	}
 }
 
 static void conditions(const PartX *saved, const void *context, uint64 clock)
 {
 	uint64 cmd = part_value(saved, "command");
 	(void)context;
-	(void)clock;
+	PART_CHECK(part_value(saved, "converting") == 0U || part_value(saved, "ready_at") <= clock + 904U, "C02");
 	PART_CHECK(part_value(saved, "out_pos") <= (cmd == 0U ? 3U : (cmd & 0xf0U) == 0xa0U ? 2U : 0U), "C01");
 }
 
@@ -477,7 +489,8 @@ static PartEvent event(PartRandom *r, const void *context)
 #define SEND(value) SW, B(value)
 #define SAMPLE(value) SW, {0, {WRITE, value, 0}, 0, "f0"}
 #define GET(a, b, c) SEND(0), SR, R(a), R(b), R(c)
-#define LATER(a, b, c) {10, {START, 0, 0}, 1, ""}, B(0), SR, R(a), R(b), R(c)
+#define LATER(a, b, c) AFTER(904, a, b, c)
+#define AFTER(wait, a, b, c) {wait, {START, 0, 0}, 1, ""}, B(0), SR, R(a), R(b), R(c)
 #define PROM(c, a, b) SEND(c), SR, R(a), R(b), R(0)
 #define ON {0, {SELECT, 1, 0}, 0, ""}
 #define OFF {0, {SELECT, 0, 0}, 0, ""}
@@ -493,13 +506,14 @@ static PartEvent event(PartRandom *r, const void *context)
 
 static const PartStep f01[] = {SEND(0x1e), ALL_WORDS(PROM), ON, E(0x1e, 0), E(0, 0), OFF, ALL_WORDS(SPI_PROM)};
 static const PartStep f02[] = {
-	GET(0, 0, 0), {9, {START, 0, 0}, 1, ""}, {0, {WRITE, 0x50, 0}, 0, "f0"}, GET(0, 0, 0), LATER(0x82, 0xb8, 0), R(0)
+	GET(0, 0, 0), {9, {START, 0, 0}, 1, ""}, {0, {WRITE, 0x5a, 0}, 0, "f0"}, GET(0, 0, 0), AFTER(903, 0, 0, 0),
+	AFTER(1, 0x82, 0xb8, 0), R(0), GET(0, 0, 0)
 };
 static const PartStep f03[] = {
 	SAMPLE(0x40), LATER(0x8a, 0xa3, 0x63), SAMPLE(0x40), LATER(0x8a, 0xa3, 0x63), SAMPLE(0x40), LATER(0x8a, 0xa3, 0x63)
 };
 static const PartStep f04[] = {
-	SOURCE(2), SAMPLE(0x5a), LATER(0x79, 0xad, 0x39), SAMPLE(0x4a), LATER(0x8d, 0xd6, 0x57)
+	SOURCE(2), SAMPLE(0x5a), LATER(0x7a, 0x50, 0x6a), SAMPLE(0x4a), LATER(0x8d, 0xde, 0x67)
 };
 static const PartStep f05[] = {
 	SOURCE(1), SAMPLE(0x5a), LATER(0x84, 0xfa, 0xb2), SEND(0x1e), GET(0, 0, 0), SOURCE(0), SAMPLE(0x4a),
@@ -518,38 +532,45 @@ static const PartStep f07[] = {
 	SEND(0x77), SR, R(0), T
 };
 static const PartStep f08[] = {SEND(0x4a), LATER(0x8b, 0xb1, 0xe3)};
-static const PartStep f09[] = {SOURCE(3), SAMPLE(0x5a), LATER(0x70, 0xa2, 0x72)};
+static const PartStep f09[] = {SOURCE(3), SAMPLE(0x5a), LATER(0x72, 0xe5, 0x24)};
 /* A command 1E ends a conversion, a new one takes its place, and an answer that has begun does not change */
 static const PartStep f10[] = {
 	SAMPLE(0x5a), SEND(0x1e), LATER(0, 0, 0),
-	SAMPLE(0x5a), {5, {START, 0, 0}, 1, ""}, {0, {WRITE, 0x4a, 0}, 0, "f0"}, {5, {START, 0, 0}, 1, ""}, B(0), SR, R(0),
-	{5, {READ, 0, 0}, 0, ""}, R(0), GET(0x8a, 0xa3, 0x63)
+	SAMPLE(0x5a), {5, {START, 0, 0}, 1, ""}, {0, {WRITE, 0x4a, 0}, 0, "f0"}, {903, {START, 0, 0}, 1, ""}, B(0), SR, R(0),
+	{1, {READ, 0, 0}, 0, ""}, R(0), GET(0x8a, 0xa3, 0x63), R(0), SR, R(0x8a), GET(0, 0, 0)
+};
+#define ENDS(cmd, wait) SW, {0, {WRITE, cmd, 0}, 0, NULL}, AFTER((wait) - 1, 0, 0, 0), {1, {START, 0, 0}, 1, ""}, B(0), SR, \
+	{0, {READ, 0, 0}, PART_ANY, NULL}, {0, {READ, 0, 0}, PART_ANY, NULL}, {0, {READ, 0, 0}, PART_ANY, NULL}, GET(0, 0, 0)
+static const PartStep f11[] = {
+	ENDS(0x50, 60), ENDS(0x42, 117), ENDS(0x54, 228), ENDS(0x46, 454), ENDS(0x58, 904), ENDS(0x4f, 904)
 };
 
 static const PartScript scripts[] = {
 	PART_SCRIPT("F01", PLAIN, f01), PART_SCRIPT("F02", PLAIN, f02), PART_SCRIPT("F03", PLAIN, f03),
 	PART_SCRIPT("F04", PLAIN, f04), PART_SCRIPT("F05", PLAIN, f05), PART_SCRIPT("F05 reset", PLAIN, f05_reset),
 	PART_SCRIPT("F06", PLAIN, f06), PART_SCRIPT("F07", PLAIN, f07), PART_SCRIPT("F08", ALONE, f08),
-	PART_SCRIPT("F09", PLAIN, f09), PART_SCRIPT("F10", PLAIN, f10)
+	PART_SCRIPT("F09", PLAIN, f09), PART_SCRIPT("F10", PLAIN, f10), PART_SCRIPT("F11", PLAIN, f11)
 };
 
 #define AT(name, condition) static std_bool name(const void *context, const PartEvent *last, uint64 t) \
 	{ const F *f = context; (void)last; (void)t; return (condition); }
 AT(s01, (f->cmd & 0xf0U) == 0xa0U && f->pos == 1)
-AT(s02, f->cmd == 0x40 && f->adc != 0 && !f->temp)
-AT(s03, f->cmd == 0x1e && f->temp && f->adc == 0)
-AT(s04, f->cmd == 0x5a && f->temp)
+AT(s02, f->cmd == 0x40 && f->converting && !f->temp)
+AT(s03, f->cmd == 0x1e && f->temp)
+AT(s04, f->cmd == 0x5a && f->converting)
 AT(s05, f->cmd == 0 && f->pos == 1 && f->answer != 0)
 
 static const PartMoment moments[] = {{"S01", s01}, {"S02", s02}, {"S03", s03}, {"S04", s04}, {"S05", s05}};
-static const PartKnown known[] = {{"N1", "#284"}, {"N2", "#284"}, {"N3", "#284"}};
+static const PartKnown known[] = {{"N2", "#329"}};
 
+static std_bool converting(const void *context) { return ((const F *)context)->converting; }
 static std_bool always(const void *context) { (void)context; return TRUE; }
-static const PartBad bad[] = {{"C01", "out_pos", 4, always}, {"C01", "out_pos", UINT32_MAX, always}};
+static const PartBad bad[] = {{"C01", "out_pos", 4, always}, {"C01", "out_pos", UINT32_MAX, always},
+	{"C02", "ready_at", UINT64_MAX, converting}};
 
 int main(int argc, char **argv)
 {
-	static const uint32 waits[] = {0, 0, 0, 1, 9, 10, 1000};
+	static const uint32 waits[] = {0, 0, 0, 1, 9, 60, 117, 228, 454, 904, 5000};
 	const PartCheck check = {
 		.name = "ms5611", .state = model->state, .configs = CONFIG_COUNT, .open = open_world, .close = close_world,
 		.instance = instance, .model = call, .carry = carry, .formula_size = sizeof(F), .start = start, .formula = formula,

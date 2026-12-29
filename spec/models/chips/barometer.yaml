@@ -1,5 +1,5 @@
 model: barometer
-version: 1.1.0
+version: 1.2.0
 summary: "Pressure sensors backed by the common sensor source: command-based MS5611 and FIFO-based ICP-201xx."
 
 terms:
@@ -23,7 +23,7 @@ behaviour:
     rule: After reset the PROM holds fixed calibration words whose CRC-4 (AN520) is valid (ADV-CHIP-MS5611-001).
   - id: ADV-BARO-B002
     feature: base
-    rule: A pressure p and temperature T from the sensor source read, through D1 and D2, as raw values that the datasheet's first-order compensation with the PROM coefficients turns back into p and T within one count (the model inverts the compensation).
+    rule: A pressure p and temperature T from the sensor source read, through D1 and D2, as raw values that the datasheet's compensation, with the second order below 20 °C, turns back into p and T within one count (the model inverts the compensation).
   - id: ADV-BARO-B003
     feature: base
     rule: adc_read returns the result of the last conversion only after its conversion_time has passed; read earlier (or without a conversion) it returns 0, as the datasheet states.
@@ -48,4 +48,4 @@ behaviour:
 
 timing: MS5611 conversions complete conversion_time after the command. ICP-201xx Mode2 pairs occur every 25 ms and are materialized lazily when the FIFO is observed.
 out_of_scope:
-  - second-order temperature compensation effects, noise (from the source values)
+  - noise (from the source values)
