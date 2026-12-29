@@ -44,7 +44,10 @@ repro(repro_295_pm CASES time-left)
 repro(repro_285_bxcan CASES reset-cancelled reset-on-line)
 repro(repro_285_fdcan CASES late-delivery esi-length nbtp-without-cce tscc-without-cce ram-failure cancel-then-init)
 
-repro(repro_281_dma CASES service-limit over-32-bits)
+repro(repro_281_dma CASES service-limit over-32-bits cr-while-enabled tcie-later memory-to-memory two-requesters packed-bytes)
+repro(repro_281_dmamux CASES csr-written before-the-dma two-requesters)
+repro(repro_281_sdmmc CASES f7-dten-in-write f7-cmd13-in-data h7-cmd13-in-data f7-second-command f7-less-dlen
+  f7-done-refused h7-done-refused f7-byte-of-fifo h7-idma-failed h7-base-changed h7-idmaen-again)
 
 repro(repro_283_i2c CASES start-only dma-request)
 repro(repro_283_spi CASES f7-interrupt)
