@@ -17,6 +17,7 @@ typedef struct {
 /* One saved value. Its name is without the index: values of one name follow in their order. */
 typedef struct {
 	char name[48];
+	unsigned index;			/* among those of the same name */
 	AthrillStateType type;
 	uint64 bits, most;
 	uint8 *data;
@@ -165,7 +166,24 @@ static Entry *add(PartX *x, const char *name)
 		}
 		depth -= *c == ']';
 	}
+	for (size_t i = 0; i + 1U < x->count; i++) {
+		e->index += strcmp(x->entries[i].name, e->name) == 0;
+	}
 	return e;
+}
+
+static std_bool listed(const char *const *list, const char *name)
+{
+	while (list != NULL && *list != NULL && strcmp(*list, name) != 0) {
+		list++;
+	}
+	return list != NULL && *list != NULL;
+}
+
+/* What is left out at once: a member, or one element of it */
+static void unit(const Entry *e, char *text, size_t size)
+{
+	snprintf(text, size, listed(part->each, e->name) ? "%s[%u]" : "%s", e->name, e->index);
 }
 
 static void clear(PartX *x)
@@ -245,7 +263,12 @@ static Entry *saved(Pass *p, const char *name)
 
 static std_bool omitted(const Pass *p, const Entry *e)
 {
-	return p->omit != NULL && strcmp(p->omit, e->name) == 0;
+	char name[64];
+	if (p->omit == NULL) {
+		return FALSE;
+	}
+	unit(e, name, sizeof(name));
+	return strcmp(p->omit, name) == 0;
 }
 
 static uint64_t pass_value(void *context, const char *name, AthrillStateType type, void *field, uint64_t most)
@@ -451,7 +474,12 @@ static void check_bad(void *world, unsigned config, PartX *x, const void *f)
 			continue;
 		}
 		size_t i = 0;
-		while (i < x->count && strcmp(x->entries[i].name, bad->member) != 0) {
+		while (i < x->count) {
+			char name[64];
+			unit(&x->entries[i], name, sizeof(name));
+			if (strcmp(name, bad->member) == 0) {
+				break;
+			}
 			i++;
 		}
 		if (i == x->count) {
@@ -661,9 +689,13 @@ static unsigned count_differing(Run run, unsigned runs, unsigned *of)
 }
 
 /* The names of all values that were ever saved */
-static PartX collect_names(void)
+typedef struct {
+	char (*names)[64];
+	size_t count;
+} Names;
+
+static void collect_names(Names *names)
 {
-	PartX names = {0};
 	for (unsigned config = 0; config < part->configs + part->script_count; config++) {
 		Machines *m = machines();
 		Run run = { .seed = config, .known = ~0U };
@@ -672,27 +704,19 @@ static PartX collect_names(void)
 		}
 		run_events(&run, m);
 		for (size_t i = 0; i < m->x.count; i++) {
+			char name[64];
+			unit(&m->x.entries[i], name, sizeof(name));
 			size_t k = 0;
-			while (k < names.count && strcmp(names.entries[k].name, m->x.entries[i].name) != 0) {
+			while (k < names->count && strcmp(names->names[k], name) != 0) {
 				k++;
 			}
-			if (k == names.count) {
-				add(&names, m->x.entries[i].name);
+			if (k == names->count) {
+				names->names = room(names->names, (k + 1U) * sizeof(*names->names));
+				memcpy(names->names[names->count++], name, sizeof(name));
 			}
 		}
 		done(m);
 	}
-	return names;
-}
-
-static std_bool only_check(const char *name)
-{
-	for (const char *const *c = part->checks; c != NULL && *c != NULL; c++) {
-		if (strcmp(*c, name) == 0) {
-			return TRUE;
-		}
-	}
-	return FALSE;
 }
 
 int part_check_main(const PartCheck *check, int argc, char **argv)
@@ -758,10 +782,11 @@ int part_check_main(const PartCheck *check, int argc, char **argv)
 		}
 	}
 	/* T3 */
-	PartX names = collect_names();
+	Names names = {0};
+	collect_names(&names);
 	for (size_t i = 0; i < names.count; i++) {
-		const char *name = names.entries[i].name;
-		if (only_check(name)) {
+		const char *name = names.names[i];
+		if (listed(part->checks, name)) {
 			continue;
 		}
 		unsigned count = count_differing((Run){ .known = all, .restore = TRUE, .omit = name }, runs, &of);
@@ -773,7 +798,7 @@ int part_check_main(const PartCheck *check, int argc, char **argv)
 	}
 	printf("%s: %zu lines, %zu moments, %zu values, %u missing\n", part->name, part->line_count, part->moment_count,
 		names.count, missing);
-	free_x(&names);
+	free(names.names);
 	free(line_hits);
 	free(moment_hits);
 	return missing != 0U;

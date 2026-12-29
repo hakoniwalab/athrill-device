@@ -97,6 +97,9 @@ typedef struct {
 	size_t bad_count;
 	/* Saved only to be compared, so that leaving it out changes nothing. NULL-terminated, or NULL */
 	const char *const *checks;
+	/* Arrays whose elements are state of their own, as registers. They are left out one by one, and in checks
+	 * an element is "reg[3]". NULL-terminated, or NULL */
+	const char *const *each;
 	/* The runs, 0: 60 of 400 events */
 	unsigned runs, steps;
 } PartCheck;
