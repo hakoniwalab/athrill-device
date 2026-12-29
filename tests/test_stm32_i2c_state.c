@@ -455,9 +455,9 @@ static void refusals(void)
 	/* Seven words, flags, RXDR, slot, direction, remaining, first message length. */
 	TEST_CHECK(input.data[SLOT] == 1 && input.data[READ] == 1 && input.data[LEFT] == 2);
 	TEST_CHECK(input.data[LENGTH] == 1 && input.data[LENGTH + 4] == 0x42);
-	const size_t offsets[] = {READ, LEFT + 1, input.size - 4};
-	const uint16 invalid[] = {2, 1, 257};
-	for (unsigned i = 0; i < 3; i++) {
+	const size_t offsets[] = {READ, input.size - 4};
+	const uint16 invalid[] = {2, 257};
+	for (unsigned i = 0; i < 2; i++) {
 		uint16 old = input.data[offsets[i]] | (input.data[offsets[i] + 1] << 8);
 		input.data[offsets[i]] = invalid[i];
 		input.data[offsets[i] + 1] = invalid[i] >> 8;

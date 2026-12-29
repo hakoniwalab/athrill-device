@@ -68,6 +68,7 @@ New here? Read this page up to *How to read a formula*, then [the UART](uart-165
 | [External interrupts](stm32-exti.md) | `stm32_exti.c` | small: the registers. Whether an interrupt is high is worked out |
 | [System configuration](stm32-syscfg.md) | `stm32_exti.c` | small: 256 words, four of them shared with the external interrupts |
 | [ADC](stm32-adc.md) | `stm32_adc.c` | small: the registers and three messages. A conversion ends in the write that starts it |
+| [I2C](stm32-i2c.md) | `stm32_i2c.c`, `protocol_i2c.c` | which chip is being spoken to, how many bytes are left, and bytes kept for chips that take whole messages |
 
 ### Other boards: specifications only, these controllers cannot be saved
 

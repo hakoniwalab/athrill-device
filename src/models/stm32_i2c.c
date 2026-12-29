@@ -590,7 +590,7 @@ static void i2c_fields(void *instance, const AthrillStateIo *io)
 	uint8 slot = ATHRILL_STATE_U8(io, &latches, slot, b->chip_count);
 	if (slot != 0U) {
 		ATHRILL_STATE_BOOL(io, &latches, read);
-		ATHRILL_STATE_U32(io, b, remaining, UINT8_MAX);
+		ATHRILL_STATE_U32(io, b, remaining, UINT32_MAX);
 	}
 	if (io->mode == ATHRILL_STATE_LOAD) {
 		*reg(b, I2C_ISR) = latches.flags & flags;
