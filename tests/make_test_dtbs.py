@@ -31,7 +31,7 @@ PROPERTY_NAMES = [
     "athrill,test-chip-only",
     "athrill,usb-input", "athrill,screen-input", "athrill,framebuffer-memory",
     "athrill,framebuffer-size", "athrill,pinmux", "athrill,kick-disabled",
-    "clock-frequency", "enable-gpios",
+    "clock-frequency", "enable-gpios", "gpios",
 ]
 STRING_BLOCK = strings(*PROPERTY_NAMES)
 STRING_OFFSETS: dict[str, int] = {}
@@ -612,6 +612,14 @@ def main() -> None:
         "plugin.dtb": board([clock("clock", 1),
                              device("device@1000", 0x1000, 0x100, 1,
                                     "vendor,plugin")]),
+        "state.dtb": board([
+            provider("intc", 2, "#interrupt-cells", 1),
+            provider("gpio@40020000", 3, "#gpio-cells", 2),
+            node("high", [("compatible", strings("athrill,gpio-high")),
+                          ("gpios", be32(3, 4, 0))], []),
+            device("uart@9000000", 0x9000000, 0x1000, compatible="arm,pl011",
+                   extra=[("interrupt-parent", be32(2)), ("interrupts", be32(3))]),
+        ]),
     }
     for filename, root in blobs.items():
         (output / filename).write_bytes(make_blob(root))

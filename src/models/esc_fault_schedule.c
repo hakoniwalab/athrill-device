@@ -177,6 +177,10 @@ static sint32 schedule_reset(void *instance)
 	return 0;
 }
 
+static const AthrillDeviceStateOps schedule_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "athrill,esc-fault-schedule", 0
+};
+
 const AthrillDeviceModelOps athrill_device_esc_fault_schedule_model = {
 	.abi_major = ATHRILL_DEVICE_ABI_MAJOR,
 	.abi_minor = ATHRILL_DEVICE_ABI_MINOR,
@@ -187,4 +191,5 @@ const AthrillDeviceModelOps athrill_device_esc_fault_schedule_model = {
 	.destroy = free,
 	.connect = schedule_connect,
 	.reset = schedule_reset,
+	.state = &schedule_state
 };

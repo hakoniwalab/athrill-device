@@ -202,10 +202,14 @@ static sint32 connect_script(void *instance, const AthrillDeviceConnectArgs *arg
 	return resources->ev3_input_provide(args->context, &input_ops, instance);
 }
 
+static const AthrillDeviceStateOps script_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "athrill,ev3-input", 0
+};
+
 const AthrillDeviceModelOps athrill_device_ev3_input_model = {
 	.abi_major = ATHRILL_DEVICE_ABI_MAJOR, .abi_minor = ATHRILL_DEVICE_ABI_MINOR, .struct_size = sizeof(AthrillDeviceModelOps),
 	.model_name = "ev3-input", .model_version = "1", .create = create_script, .destroy = destroy_script,
-	.connect = connect_script
+	.connect = connect_script, .state = &script_state
 };
 
 static sint32 configure(Board *board, const AthrillDeviceCreateArgs *args)
@@ -384,8 +388,12 @@ static sint32 tick_board(void *instance, uint64 now, AthrillDeviceTickResult *re
 	return 0;
 }
 
+static const AthrillDeviceStateOps board_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "athrill,ev3-ports", 0
+};
+
 const AthrillDeviceModelOps athrill_device_ev3_ports_model = {
 	.abi_major = ATHRILL_DEVICE_ABI_MAJOR, .abi_minor = ATHRILL_DEVICE_ABI_MINOR, .struct_size = sizeof(AthrillDeviceModelOps),
 	.model_name = "ev3-ports", .model_version = "1", .create = create_board, .destroy = free,
-	.connect = connect_board, .reset = reset_board, .tick = tick_board
+	.connect = connect_board, .reset = reset_board, .tick = tick_board, .state = &board_state
 };

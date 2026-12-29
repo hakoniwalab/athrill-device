@@ -386,6 +386,11 @@ if(BUILD_TESTING)
       FAIL_REGULAR_EXPRESSION "told late [1-9];WARNING: .*lost a frame.*WARNING: .*lost a frame")
   endif()
   find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  add_test(NAME state-fields
+    COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/state_fields.py")
+  add_test(NAME state-fields-tests
+    COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_state_fields.py")
+  set_tests_properties(state-fields state-fields-tests PROPERTIES SKIP_RETURN_CODE 77)
   if(WIN32)
     # The tests and the generated traceability tests use the same POSIX headers.
     include_directories(BEFORE ${ATHRILL_DEVICE_WINDOWS_COMPAT_DIRS})
@@ -530,7 +535,7 @@ if(BUILD_TESTING)
   add_dependencies(test_runtime_rebuild generate-test-dtbs)
   add_test(NAME runtime-rebuild COMMAND test_runtime_rebuild)
 
-  add_executable(test_device_tree tests/test_device_tree.c)
+  add_executable(test_device_tree tests/test_device_tree.c tests/state_check.c)
   target_compile_definitions(test_device_tree PRIVATE
     ATHRILL_DEVICE_STANDALONE_TYPES TEST_DTB_DIR="${TEST_DTB_DIR}")
   target_link_libraries(test_device_tree PRIVATE athrill_device)
@@ -680,6 +685,11 @@ if(BUILD_TESTING)
   target_include_directories(test_pl011_uart PRIVATE src/models)
   target_link_libraries(test_pl011_uart PRIVATE athrill_device)
   add_test(NAME pl011-uart COMMAND test_pl011_uart)
+  add_executable(test_pl011_state tests/test_pl011_state.c tests/state_check.c)
+  target_compile_definitions(test_pl011_state PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_include_directories(test_pl011_state PRIVATE src/models)
+  target_link_libraries(test_pl011_state PRIVATE athrill_device)
+  add_test(NAME pl011-state COMMAND test_pl011_state)
   add_executable(test_uart_16550 tests/test_uart_16550.c)
   target_compile_definitions(test_uart_16550 PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
   target_include_directories(test_uart_16550 PRIVATE src/models)
@@ -1414,6 +1424,11 @@ if(BUILD_TESTING)
   target_include_directories(test_plugin_old_minor PRIVATE include)
   set_target_properties(test_plugin_old_minor PROPERTIES PREFIX "")
 
+  add_library(test_plugin_135 MODULE tests/test_plugin.c)
+  target_compile_definitions(test_plugin_135 PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES TEST_PLUGIN_135)
+  target_include_directories(test_plugin_135 PRIVATE include)
+  set_target_properties(test_plugin_135 PROPERTIES PREFIX "")
+
   add_library(test_plugin_dma MODULE tests/test_plugin_dma.c)
   target_compile_definitions(test_plugin_dma PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
   target_include_directories(test_plugin_dma PRIVATE include)
@@ -1440,7 +1455,7 @@ if(BUILD_TESTING)
 
   add_test(NAME device-tree-framework
     COMMAND test_device_tree $<TARGET_FILE:test_plugin_good> $<TARGET_FILE:test_plugin_bad>
-      $<TARGET_FILE:test_plugin_old_minor>)
+      $<TARGET_FILE:test_plugin_old_minor> $<TARGET_FILE:test_plugin_135>)
   add_test(NAME channel-engine COMMAND test_channel)
   add_test(NAME protocol-spi COMMAND test_spi_protocol)
   add_test(NAME protocol-i2c COMMAND test_i2c_protocol)
@@ -1458,6 +1473,7 @@ endif()
 install(TARGETS athrill_device EXPORT athrill-device-targets
   ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
 install(FILES include/athrill_aintc.h include/athrill_device_if.h include/athrill_channel.h
+  include/athrill_state.h
   include/athrill_protocol_spi.h
   include/athrill_protocol_i2c.h
   include/athrill_protocol_sd.h

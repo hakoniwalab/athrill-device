@@ -1,0 +1,380 @@
+#!/usr/bin/env python3
+"""Check snapshot fields against C or C++ declarations and the saved versions."""
+# SPDX-License-Identifier: MIT
+
+import argparse
+import json
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+
+
+ROOT = Path(__file__).resolve().parents[1]
+DEVICE_ROOTS = {"athrill_device.c": ("athrill_device_state", "runtime_fields")}
+
+# These pointers own tables. Other pointers are links, not embedded state.
+TABLES = {
+    "AthrillDeviceRuntime.nodes", "AthrillDeviceRuntime.gpio_lines",
+    "AthrillDeviceRuntime.gpio_watches", "AthrillDeviceRuntime.gpio_subscribers",
+    "AthrillDeviceRuntime.plugins", "AthrillDeviceRuntime.bus_ports.ports",
+    "AthrillDeviceRuntime.nodes[].dma_tuples", "Script.events",
+}
+
+
+def walk(node):
+    yield node
+    for child in node.get("inner", []):
+        yield from walk(child)
+
+
+def first(node, kind):
+    return next((n for n in walk(node) if n.get("kind") == kind), None)
+
+
+def reference(node):
+    ref = first(node, "DeclRefExpr")
+    return ref["referencedDecl"]["name"] if ref else None
+
+
+def base_type(node):
+    name = node["type"]["qualType"].split("[", 1)[0].strip()
+    return re.sub(r"^(?:const )?(?:struct |union )?", "", name.rstrip(" *&"))
+
+
+def records(tree):
+    """Include declarations from headers. A typedef can name an anonymous record."""
+    definitions = {n["id"]: n for n in walk(tree)
+                   if n.get("kind") in ("RecordDecl", "CXXRecordDecl") and n.get("completeDefinition")}
+    by_name = {n["name"]: n for n in definitions.values() if n.get("name")}
+    for node in walk(tree):
+        if node.get("kind") != "TypedefDecl":
+            continue
+        record = first(node, "RecordType")
+        if record:
+            decl = record["decl"]
+            definition = definitions.get(decl["id"], by_name.get(decl.get("name")))
+            if definition:
+                by_name[node["name"]] = definition
+    return by_name
+
+
+def members(record, prefix, types):
+    """Expand embedded records, including anonymous structs and unions."""
+    nested = None
+    for field in record.get("inner", []):
+        if field["kind"] in ("RecordDecl", "CXXRecordDecl"):
+            nested = field
+        if field["kind"] != "FieldDecl":
+            continue
+        name = field.get("name", "")
+        path = prefix + "." + name if name else prefix
+        spelling = field["type"]["qualType"]
+        pointer = "*" in spelling
+        child = types.get(base_type(field))
+        if not child and ("anonymous" in spelling or "unnamed" in spelling):
+            child = nested
+        if child and (not pointer or path in TABLES):
+            if "[" in spelling or pointer:
+                path += "[]"
+            yield from members(child, path, types)
+        else:
+            yield path
+
+
+def saved_fields(function, functions, visited, called=None):
+    """The macros expand to io->value or io->bytes with the stringified member."""
+    if function in visited:
+        return
+    visited.add(function)
+    explicit = called is not None
+    if explicit:
+        called.add(function)
+    for call in walk(functions[function]):
+        if call.get("kind") not in ("CallExpr", "CXXMemberCallExpr"):
+            continue
+        callee, *args = call["inner"]
+        member = first(callee, "MemberExpr")
+        if explicit and call["kind"] == "CXXMemberCallExpr":
+            helper = base_type(member["inner"][0]) + "::" + member["name"]
+            if helper in functions:
+                yield from saved_fields(helper, functions, visited, called)
+            continue
+        if not member:
+            helper = reference(callee)
+            if helper in functions:
+                yield from saved_fields(helper, functions, visited, called)
+            continue
+        if explicit and member["name"] == "begin":
+            kind = json.loads(first(args[1], "StringLiteral")["value"])
+            part = json.loads(first(args[3], "StringLiteral")["value"])
+            version = int(first(args[4], "IntegerLiteral")["value"])
+            yield (kind + "/" + part, version)
+            continue
+        if member.get("name") not in ("value", "bytes"):
+            continue
+        field = args[3 if member["name"] == "value" else 2]
+        label = first(args[1], "StringLiteral")
+        if not label:
+            continue
+        name = json.loads(label["value"])
+        if explicit and "expansionLoc" not in label["range"]["begin"]:
+            yield "@" + name
+            continue
+        if not first(field, "MemberExpr"):
+            continue
+        obj = first(field, "DeclRefExpr")
+        if explicit:
+            # The object may itself be a member, as in &cpu.cores[i].
+            obj = first(field, "MemberExpr")["inner"][0]
+        if obj:
+            name = re.sub(r"\[[^]]*\]", "[]", name).replace(" ", "")
+            yield base_type(obj) + "." + re.sub(r"(?:\[\])+$", "", name)
+    if explicit:
+        # Both TLBs call the same helper. Count each call in the version.
+        visited.remove(function)
+
+
+def initializers(tree, type_name):
+    for node in tree["inner"]:
+        if node.get("kind") == "VarDecl" and base_type(node) == type_name:
+            init = first(node, "InitListExpr")
+            if init:
+                yield node["name"], init["inner"]
+
+
+def instance_type(function, types):
+    # A version 0 model has no fields function. Follow its create function.
+    result = [n for n in function["inner"] if n["kind"] == "ParmVarDecl"][-1]["name"]
+    for node in walk(function):
+        if node.get("kind") == "BinaryOperator" and node.get("opcode") == "=":
+            left, right = node["inner"]
+            if left.get("opcode") == "*" and reference(left) == result:
+                obj = first(right, "DeclRefExpr")
+                if obj and base_type(obj) in types:
+                    return base_type(obj)
+    return None
+
+
+def schemas(tree, filename):
+    types = records(tree)
+    functions = {n["name"]: n for n in tree["inner"] if n.get("kind") == "FunctionDecl"
+                 and any(c.get("kind") == "CompoundStmt" for c in n.get("inner", []))}
+    columns = [f["name"] for f in types["AthrillDeviceModelOps"]["inner"] if f["kind"] == "FieldDecl"]
+    creates = {reference(init[columns.index("state")]): reference(init[columns.index("create")])
+               for _, init in initializers(tree, "AthrillDeviceModelOps") if len(init) == len(columns)}
+    for name, init in initializers(tree, "AthrillDeviceStateOps"):
+        kind = json.loads(first(init[2], "StringLiteral")["value"])
+        version = int(first(init[3], "IntegerLiteral")["value"])
+        fields = reference(init[5]) if len(init) > 5 else None
+        if (version == 0) != (fields is None):
+            raise ValueError(f"{filename}: {kind} has the wrong fields function for version {version}")
+        yield kind, version, fields, creates.get(name), types, functions
+    if filename in DEVICE_ROOTS:
+        entry, fields = DEVICE_ROOTS[filename]
+        for call in walk(functions[entry]):
+            if call.get("kind") != "CallExpr":
+                continue
+            args = call["inner"]
+            member = first(args[0], "MemberExpr")
+            if member and member["name"] == "begin":
+                kind = json.loads(first(args[4], "StringLiteral")["value"])
+                version = int(first(args[5], "IntegerLiteral")["value"])
+                yield kind, version, fields, None, types, functions
+
+
+def read_spec(path, count):
+    entries = {}
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        words = line.partition("#")[0].split()
+        if not words:
+            continue
+        key = tuple(words[:2])
+        if len(words) < count or key in entries:
+            raise ValueError(f"{path}:{number}: missing or duplicate entry")
+        entries[key] = words[2:]
+    return entries
+
+
+def syntax_tree(clang, source, flags, roots):
+    cpp = source.suffix in (".cpp", ".cc", ".cxx")
+    command = [clang, "-std=gnu++17" if cpp else "-std=gnu11", "-fsyntax-only",
+               "-Xclang", "-ast-dump=json", *flags, str(source)]
+    if not cpp:
+        return json.loads(subprocess.check_output(command))
+
+    # The C++ library alone can produce hundreds of MB of JSON.
+    # A filter can return several consecutive JSON objects.
+    tree = {"inner": []}
+    decoder = json.JSONDecoder()
+    filters = set(roots)
+    for names in roots.values():
+        filters.update(re.sub("Type$", "", name) for name in names)
+    for name in sorted(filters):
+        data = subprocess.check_output(command + ["-Xclang", "-ast-dump-filter=" + name]).decode()
+        data = data.lstrip()
+        while data:
+            node, end = decoder.raw_decode(data)
+            data = data[end:].lstrip()
+            if node.get("kind") == "CXXMethodDecl" and name.endswith("::" + node["name"]):
+                node["name"] = name
+            tree["inner"].append(node)
+    return tree
+
+
+def check_members(filename, declared, saved, omitted, errors):
+    for name in sorted(declared):
+        key = (filename, name)
+        if key in omitted:
+            reason = omitted.pop(key)
+            if name in saved:
+                errors.append(f"{filename}: {name} both saved and omitted")
+            if reason[:2] == ["saved", "as"] and (len(reason) < 3 or "@" + reason[2] not in saved):
+                errors.append(f"{filename}: {name} has no value named {' '.join(reason[2:])}")
+        elif name not in saved:
+            errors.append(f"{filename}: {name} is missing")
+    for name in sorted(set(saved) - declared):
+        if not name.startswith("@"):
+            errors.append(f"{filename}: {name} does not exist")
+
+
+def parts(sources, clang, flags, roots, omitted, errors):
+    # Check each record under its own name. Follow calls across files for
+    # the order of values between begin and end.
+    functions = {}
+    declared = {}
+    entries = []
+    for source in sources:
+        names = roots.pop(source.name)
+        tree = syntax_tree(clang, source, flags, names)
+        types = records(tree)
+        for node in tree["inner"]:
+            if node.get("kind") in ("FunctionDecl", "CXXMethodDecl") and first(node, "CompoundStmt"):
+                functions[node["name"]] = node
+        for function, records_to_check in names.items():
+            if function not in functions:
+                raise ValueError(f"{source.name}: no definition of {function}")
+            if any(n.get("kind") == "MemberExpr" and n.get("name") == "begin"
+                   for n in walk(functions[function])):
+                entries.append(function)
+            declared[function] = (source.name, {record + "." + field["name"]
+                for record in records_to_check for field in types[record]["inner"]
+                if field["kind"] == "FieldDecl"})
+    if roots:
+        raise ValueError(f"Missing sources: {', '.join(roots)}")
+
+    called = set()
+    for function in entries:
+        if function in called:
+            continue
+        # An error path may call end() early. Collect all calls up to the
+        # next begin(), including the normal path after the error check.
+        part = None
+        for value in saved_fields(function, functions, set(), called):
+            if isinstance(value, tuple):
+                if part:
+                    yield part[0], part[1], values
+                part = value
+                values = []
+            elif part:
+                values.append(value)
+        if part:
+            yield part[0], part[1], values
+
+    for function, (filename, fields) in declared.items():
+        if function not in called:
+            errors.append(f"{filename}: {function} is not reached from a state part")
+        # Each named function owns its own fields, including its private helpers.
+        other_roots = set(declared) - {function}
+        saved = [name for name in saved_fields(function, functions, other_roots, set())
+                 if isinstance(name, str)]
+        check_members(filename, fields, saved, omitted, errors)
+
+
+def device_flags():
+    flags = ["-DATHRILL_DEVICE_STANDALONE_TYPES", "-DATHRILL_DEVICE_TICK_SKIP", "-DATHRILL_HAKONIWA_PASSIVE"]
+    for directory in ("include", "src", "src/net", "third_party/libfdt",
+                      "targets/stm32/config", "board/common/src", "board/common/include"):
+        flags.extend(["-I", str(ROOT / directory)])
+    if sys.platform == "win32":
+        flags.extend(["-I", str(ROOT / "compat/windows")])
+    return flags
+
+
+def check(sources, spec, clang, flags, roots):
+    omitted = read_spec(spec / "state-not-saved.txt", 3)
+    versions = read_spec(spec / "state-versions.txt", 2)
+    errors = []
+    seen = set()
+
+    def check_version(kind, version, saved):
+        key = (kind, str(version))
+        if key in seen:
+            errors.append(f"duplicate {kind} version {version}")
+        seen.add(key)
+        if key not in versions:
+            errors.append(f"{kind} version {version} is missing from state-versions.txt")
+        elif saved != versions[key]:
+            errors.append(f"{kind} version {version} changed: {' '.join(saved)}")
+
+    if roots:
+        for kind, version, saved in parts(sources, clang, flags, roots, omitted, errors):
+            check_version(kind, version, saved)
+        sources = []
+    for source in sources:
+        tree = syntax_tree(clang, source, flags, {})
+        for kind, version, fields, create, types, functions in schemas(tree, source.name):
+            saved = list(saved_fields(fields, functions, set())) if fields else []
+            roots = {name.split(".", 1)[0] for name in saved}
+            if create:
+                root = instance_type(functions[create], types)
+                if root:
+                    roots.add(root)
+            if fields and not roots:
+                raise ValueError(f"{source.name}: no state members found for {kind}")
+            declared = {name for root in roots for name in members(types[root], root, types)}
+            check_members(source.name, declared, saved, omitted, errors)
+            check_version(kind, version, saved)
+    for filename, name in sorted(omitted):
+        errors.append(f"{filename}: omitted member {name} does not exist")
+    for kind, version in sorted(set(versions) - seen):
+        if not any(k == kind and int(v) > int(version) for k, v in seen):
+            errors.append(f"{kind} version {version} has no state function")
+    return errors
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("sources", nargs="*", type=Path)
+    parser.add_argument("--spec", type=Path, default=ROOT / "docs/spec")
+    parser.add_argument("-I", action="append", default=[], help="include directory")
+    parser.add_argument("-D", action="append", default=[], help="preprocessor definition")
+    parser.add_argument("--root", nargs=3, action="append", default=[], metavar=("FILE", "FUNCTION", "RECORDS"),
+                        help="state function and comma-separated record names, repeat for helpers in other files")
+    args = parser.parse_args()
+    clang = shutil.which("clang")
+    if not clang:
+        print("Skipping state fields: clang is not installed.")
+        return 77
+    roots = {}
+    for filename, function, names in args.root:
+        roots.setdefault(filename, {})[function] = names.split(",")
+    if roots and not args.sources:
+        parser.error("--root needs source files")
+    sources = args.sources or sorted(
+        path for folder in ("src", "board", "tests") for path in (ROOT / folder).rglob("*.c")
+        if "AthrillDeviceStateOps" in path.read_text(encoding="utf-8"))
+    try:
+        flags = ["-I" + path for path in args.I] + ["-D" + name for name in args.D]
+        errors = check(sources, args.spec, clang, flags if roots else device_flags() + flags, roots)
+    except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
+        print(error, file=sys.stderr)
+        return 1
+    for error in errors:
+        print(error, file=sys.stderr)
+    return int(bool(errors))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

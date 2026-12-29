@@ -1,0 +1,12 @@
+# Type, version, members in the order of the state function.
+athrill-device 1 AthrillDeviceRuntime.nodes[].tick_contract AthrillDeviceRuntime.nodes[].tick_due AthrillDeviceRuntime.nodes[].tick_requested AthrillDeviceRuntime.tick_quiet AthrillDeviceRuntime.tick_quiet_due AthrillDeviceRuntime.gpio_lines[].level AthrillDeviceRuntime.gpio_watches[].level AthrillDeviceRuntime.bus_ports.ports[].line_busy_until
+arm,pl011 1 Pl011.irq_level Pl011.ilpr Pl011.ibrd Pl011.fbrd Pl011.lcr_h Pl011.cr Pl011.ifls Pl011.imsc Pl011.ris Pl011.dmacr Pl011.rsr Pl011.head Pl011.count Pl011.fifo Pl011.overrun Pl011.timeout_armed Pl011.timeout_clock Pl011.receiver_started Pl011.since Pl011.next_terminal Pl011.terminal_pending Pl011.terminal_byte Pl011.typing Pl011.next_character Pl011.prompt Pl011.sent Pl011.prompt_length Pl011.flow.baud Pl011.flow.rts Pl011.cts Pl011.tx_head Pl011.tx_count Pl011.tx Pl011.tx_due Pl011.bus_receiving Pl011.bus_warned
+athrill,gpio-high 0
+athrill,esc-fault-bypass 0
+athrill,esc-fault-schedule 0
+athrill,ev3-input 0
+athrill,ev3-ports 0
+hakoniwa,sensor-instance 0
+test-peripheral 0
+vendor,plugin 0
+vendor,range-source 0

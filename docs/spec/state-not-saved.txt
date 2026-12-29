@@ -1,0 +1,188 @@
+# File, member, reason. [] denotes a table of records.
+athrill_device.c AthrillDeviceRuntime.uart_links link shared model objects
+athrill_device.c AthrillDeviceRuntime.exti_fabrics link shared model objects
+athrill_device.c AthrillDeviceRuntime.dtb set up from the device tree
+athrill_device.c AthrillDeviceRuntime.dtb_size set up from the device tree
+athrill_device.c AthrillDeviceRuntime.hash set up from the device tree
+athrill_device.c AthrillDeviceRuntime.target_ops link to the target
+athrill_device.c AthrillDeviceRuntime.target link to the target
+athrill_device.c AthrillDeviceRuntime.node_count derived from the graph
+athrill_device.c AthrillDeviceRuntime.order derived from the graph
+athrill_device.c AthrillDeviceRuntime.order_count derived from the graph
+athrill_device.c AthrillDeviceRuntime.tick_order derived from the graph
+athrill_device.c AthrillDeviceRuntime.tick_order_count derived from the graph
+athrill_device.c AthrillDeviceRuntime.plugin_count set up by the plugin list
+athrill_device.c AthrillDeviceRuntime.plugins[].handle link made by loading the plugin
+athrill_device.c AthrillDeviceRuntime.plugins[].plugin link made by loading the plugin
+athrill_device.c AthrillDeviceRuntime.plugins[].configured_compatible link made by loading the plugin
+athrill_device.c AthrillDeviceRuntime.gpio_line_count set up by GPIO registration
+athrill_device.c AthrillDeviceRuntime.gpio_watch_count set up by GPIO registration
+athrill_device.c AthrillDeviceRuntime.gpio_subscriber_count set up by GPIO registration
+athrill_device.c AthrillDeviceRuntime.gpio_lines[].handle set up from the provider and pin
+athrill_device.c AthrillDeviceRuntime.gpio_watches[].line.value set up by the watch registration
+athrill_device.c AthrillDeviceRuntime.gpio_watches[].owner set up by the watch registration
+athrill_device.c AthrillDeviceRuntime.gpio_watches[].callback link made by watch_gpio
+athrill_device.c AthrillDeviceRuntime.gpio_watches[].instance link made by watch_gpio
+athrill_device.c AthrillDeviceRuntime.gpio_subscribers[].handle link made by gpio_subscribe
+athrill_device.c AthrillDeviceRuntime.gpio_subscribers[].callback link made by gpio_subscribe
+athrill_device.c AthrillDeviceRuntime.gpio_subscribers[].instance link made by gpio_subscribe
+athrill_device.c AthrillDeviceRuntime.gpio_line_cache[].handle derived from the line table
+athrill_device.c AthrillDeviceRuntime.gpio_line_cache[].index derived from the line table
+athrill_device.c AthrillDeviceRuntime.console_receive link made by console_listen
+athrill_device.c AthrillDeviceRuntime.console_instance link made by console_listen
+athrill_device.c AthrillDeviceRuntime.console_listener link made by console_listen
+athrill_device.c AthrillDeviceRuntime.tick_skip set up from the host option
+athrill_device.c AthrillDeviceRuntime.tick_active derived from tick order and contracts
+athrill_device.c AthrillDeviceRuntime.tick_active_count derived from tick order and contracts
+athrill_device.c AthrillDeviceRuntime.tick_active_valid derived from tick order and contracts
+athrill_device.c AthrillDeviceRuntime.bus_ports.bus.ops link to the machine bus
+athrill_device.c AthrillDeviceRuntime.bus_ports.bus.bus link to the machine bus
+athrill_device.c AthrillDeviceRuntime.bus_ports.bus.machine set up by the machine and its graph
+athrill_device.c AthrillDeviceRuntime.bus_ports.rate.hz set up by the machine and its graph
+athrill_device.c AthrillDeviceRuntime.bus_ports.count set up by the machine and its graph
+athrill_device.c AthrillDeviceRuntime.bus_ports.ports[].port link made by bus_connect
+athrill_device.c AthrillDeviceRuntime.bus_ports.ports[].listener link made by bus_connect
+athrill_device.c AthrillDeviceRuntime.bus_ports.ports[].instance link made by bus_connect
+athrill_device.c AthrillDeviceRuntime.bus_ports.ports[].frame_start derived during delivery only
+athrill_device.c AthrillDeviceRuntime.nodes[].runtime link to the runtime and model
+athrill_device.c AthrillDeviceRuntime.nodes[].model link to the runtime and model
+athrill_device.c AthrillDeviceRuntime.nodes[].instance link to the runtime and model
+athrill_device.c AthrillDeviceRuntime.nodes[].tick_dependents derived from PWM connections
+athrill_device.c AthrillDeviceRuntime.nodes[].tick_dependent_count derived from PWM connections
+athrill_device.c AthrillDeviceRuntime.nodes[].offset set up from the device tree and model selection
+athrill_device.c AthrillDeviceRuntime.nodes[].parent_index set up from the device tree and model selection
+athrill_device.c AthrillDeviceRuntime.nodes[].preorder set up from the device tree and model selection
+athrill_device.c AthrillDeviceRuntime.nodes[].phandle set up from the device tree and model selection
+athrill_device.c AthrillDeviceRuntime.nodes[].path set up from the device tree and model selection
+athrill_device.c AthrillDeviceRuntime.nodes[].matched set up from the device tree and model selection
+athrill_device.c AthrillDeviceRuntime.nodes[].provider_name set up from the device tree and model selection
+athrill_device.c AthrillDeviceRuntime.nodes[].enabled set up from the device tree and model selection
+athrill_device.c AthrillDeviceRuntime.nodes[].structural set up from the device tree and model selection
+athrill_device.c AthrillDeviceRuntime.nodes[].public_node.id set up by node registration
+athrill_device.c AthrillDeviceRuntime.nodes[].public_node.path set up by node registration
+athrill_device.c AthrillDeviceRuntime.nodes[].public_node.matched_compatible set up by node registration
+athrill_device.c AthrillDeviceRuntime.nodes[].public_node.ops set up by node registration
+athrill_device.c AthrillDeviceRuntime.nodes[].public_node.context set up by node registration
+athrill_device.c AthrillDeviceRuntime.nodes[].dependencies derived from the graph
+athrill_device.c AthrillDeviceRuntime.nodes[].dependency_count derived from the graph
+athrill_device.c AthrillDeviceRuntime.nodes[].windows[].address set up from reg and ranges
+athrill_device.c AthrillDeviceRuntime.nodes[].windows[].size set up from reg and ranges
+athrill_device.c AthrillDeviceRuntime.nodes[].window_count set up from reg and ranges
+athrill_device.c AthrillDeviceRuntime.nodes[].windows[].token.value link made by MMIO registration
+athrill_device.c AthrillDeviceRuntime.nodes[].windows[].registered link made by MMIO registration
+athrill_device.c AthrillDeviceRuntime.nodes[].spi_endpoint.value link made by resource binding
+athrill_device.c AthrillDeviceRuntime.nodes[].i2c_endpoint.value link made by resource binding
+athrill_device.c AthrillDeviceRuntime.nodes[].uart_endpoint.value link made by resource binding
+athrill_device.c AthrillDeviceRuntime.nodes[].dma_channels link made by resource binding
+athrill_device.c AthrillDeviceRuntime.nodes[].dma_channel_count link made by resource binding
+athrill_device.c AthrillDeviceRuntime.nodes[].created set up by creation and connection
+athrill_device.c AthrillDeviceRuntime.nodes[].spi_bound set up by creation and connection
+athrill_device.c AthrillDeviceRuntime.nodes[].i2c_bound set up by creation and connection
+athrill_device.c AthrillDeviceRuntime.nodes[].i2c_native set up by creation and connection
+athrill_device.c AthrillDeviceRuntime.nodes[].spi_native set up by creation and connection
+athrill_device.c AthrillDeviceRuntime.nodes[].uart_native set up by creation and connection
+athrill_device.c AthrillDeviceRuntime.nodes[].uart_bound set up by creation and connection
+athrill_device.c AthrillDeviceRuntime.nodes[].uart_receive link made by uart_listen
+athrill_device.c AthrillDeviceRuntime.nodes[].uart_receive_instance link made by uart_listen
+athrill_device.c AthrillDeviceRuntime.nodes[].dma_provider link made by dma_provide
+athrill_device.c AthrillDeviceRuntime.nodes[].dma_provider_instance link made by dma_provide
+athrill_device.c AthrillDeviceRuntime.nodes[].dma_tuples[].name derived from dmas on demand
+athrill_device.c AthrillDeviceRuntime.nodes[].dma_tuples[].provider derived from dmas on demand
+athrill_device.c AthrillDeviceRuntime.nodes[].dma_tuples[].line.requester derived from dmas on demand
+athrill_device.c AthrillDeviceRuntime.nodes[].dma_tuples[].line.index derived from dmas on demand
+athrill_device.c AthrillDeviceRuntime.nodes[].dma_tuples[].line.cell_count derived from dmas on demand
+athrill_device.c AthrillDeviceRuntime.nodes[].dma_tuples[].line.cells derived from dmas on demand
+athrill_device.c AthrillDeviceRuntime.nodes[].dma_tuple_count derived from dmas on demand
+athrill_device.c AthrillDeviceRuntime.nodes[].dma_tuples_decoded derived from dmas on demand
+athrill_device.c AthrillDeviceRuntime.nodes[].sd_card_ops link made by provider registration
+athrill_device.c AthrillDeviceRuntime.nodes[].sd_card_instance link made by provider registration
+athrill_device.c AthrillDeviceRuntime.nodes[].esc_fault_ops link made by provider registration
+athrill_device.c AthrillDeviceRuntime.nodes[].esc_fault_instance link made by provider registration
+athrill_device.c AthrillDeviceRuntime.nodes[].motor_status_ops link made by provider registration
+athrill_device.c AthrillDeviceRuntime.nodes[].motor_status_instance link made by provider registration
+athrill_device.c AthrillDeviceRuntime.nodes[].sample_period_ops link made by provider registration
+athrill_device.c AthrillDeviceRuntime.nodes[].sample_period_instance link made by provider registration
+athrill_device.c AthrillDeviceRuntime.nodes[].analog_input_ops link made by provider registration
+athrill_device.c AthrillDeviceRuntime.nodes[].ev3_input_ops link made by provider registration
+athrill_device.c AthrillDeviceRuntime.nodes[].ev3_input_instance link made by provider registration
+athrill_device.c AthrillDeviceRuntime.nodes[].analog_input_instance link made by provider registration
+athrill_device.c AthrillDeviceRuntime.nodes[].input_ops link made by provider registration
+athrill_device.c AthrillDeviceRuntime.nodes[].input_instance link made by provider registration
+athrill_device.c AthrillDeviceRuntime.nodes[].range_scan_ops link made by provider registration
+athrill_device.c AthrillDeviceRuntime.nodes[].range_scan_instance link made by provider registration
+athrill_device.c AthrillDeviceRuntime.nodes[].bus_connected link made by bus_connect
+athrill_device.c AthrillDeviceRuntime.nodes[].bus_port link made by bus_connect
+pl011_uart.c Pl011.target_ops link made by create or connect
+pl011_uart.c Pl011.target link made by create or connect
+pl011_uart.c Pl011.node link made by create or connect
+pl011_uart.c Pl011.irq.value link made by create or connect
+pl011_uart.c Pl011.console_read link made by create or connect
+pl011_uart.c Pl011.resources link made by create or connect
+pl011_uart.c Pl011.context link made by create or connect
+pl011_uart.c Pl011.child_ops link made by create or connect
+pl011_uart.c Pl011.child link made by create or connect
+pl011_uart.c Pl011.flow.controller link made by create or connect
+pl011_uart.c Pl011.flow.set_cts link made by create or connect
+pl011_uart.c Pl011.base set up from the device tree and connections
+pl011_uart.c Pl011.periph_id set up from the device tree and connections
+pl011_uart.c Pl011.fifo_size set up from the device tree and connections
+pl011_uart.c Pl011.private_uart set up from the device tree and connections
+pl011_uart.c Pl011.on_bus set up from the device tree and connections
+pl011_uart.c Pl011.uart_clock_hz set up from the device tree and connections
+pl011_uart.c Pl011.file outside an open input file prevents a save
+gpio_high.c GpioHigh.node link made by create or connect
+gpio_high.c GpioHigh.resources link made by create or connect
+gpio_high.c GpioHigh.context link made by create or connect
+gpio_high.c GpioHigh.lines[].value link made by create or connect
+gpio_high.c GpioHigh.count set up from gpios
+esc_fault_bypass.c EscFaultBypass.unused unused placeholder for the instance
+esc_fault_schedule.c EscFaultSchedule.stops[].motor set up from the fixed schedule
+esc_fault_schedule.c EscFaultSchedule.stops[].time set up from the fixed schedule
+esc_fault_schedule.c EscFaultSchedule.count set up from the fixed schedule
+ev3_ports.c Script.events[].clock set up from the fixed input script
+ev3_ports.c Script.events[].sample.touch set up from the fixed input script
+ev3_ports.c Script.events[].sample.reflected set up from the fixed input script
+ev3_ports.c Script.events[].sample.ambient set up from the fixed input script
+ev3_ports.c Script.events[].sample.red set up from the fixed input script
+ev3_ports.c Script.events[].sample.green set up from the fixed input script
+ev3_ports.c Script.events[].sample.blue set up from the fixed input script
+ev3_ports.c Script.events[].sample.distance set up from the fixed input script
+ev3_ports.c Script.events[].sample.angle set up from the fixed input script
+ev3_ports.c Script.events[].sample.rate set up from the fixed input script
+ev3_ports.c Script.count set up from the fixed input script
+ev3_ports.c Board.target_ops link made by create or connect
+ev3_ports.c Board.target link made by create or connect
+ev3_ports.c Board.resources link made by create or connect
+ev3_ports.c Board.context link made by create or connect
+ev3_ports.c Board.source.ops link made by create or connect
+ev3_ports.c Board.source.instance link made by create or connect
+ev3_ports.c Board.ports[].pin2.value link made by create or connect
+ev3_ports.c Board.ports[].pin5.value link made by create or connect
+ev3_ports.c Board.ports[].pin6.value link made by create or connect
+ev3_ports.c Board.direction[].value link made by create or connect
+ev3_ports.c Board.battery_enable.value link made by create or connect
+ev3_ports.c Board.ports[].kind set up from the board and clock
+ev3_ports.c Board.motor set up from the board and clock
+ev3_ports.c Board.battery_mv set up from the board and clock
+ev3_ports.c Board.hz set up from the board and clock
+hako_sensor_instance_model.c HakoSensorInstance.target link made by create or connect
+hako_sensor_instance_model.c HakoSensorInstance.device link made by create or connect
+hako_sensor_instance_model.c HakoSensorInstance.path link made by create or connect
+hako_sensor_instance_model.c HakoSensorInstance.type link made by create or connect
+hako_sensor_instance_model.c HakoSensorInstance.index link made by create or connect
+hako_sensor_instance_model.c HakoSensorInstance.name link made by create or connect
+test_plugin_range_scan.c TestRange.base set up from reg
+test_plugin_range_scan.c TestRange.source unused by the source
+test_plugin_range_scan.c TestRange.source_instance unused by the source
+test_plugin_range_scan.c TestRange.scan.sequence unused by the source
+test_plugin_range_scan.c TestRange.scan.sample_time_ns unused by the source
+test_plugin_range_scan.c TestRange.scan.horizontal_count unused by the source
+test_plugin_range_scan.c TestRange.scan.vertical_count unused by the source
+test_plugin_range_scan.c TestRange.scan.angle_min unused by the source
+test_plugin_range_scan.c TestRange.scan.angle_increment unused by the source
+test_plugin_range_scan.c TestRange.scan.vertical_angle_min unused by the source
+test_plugin_range_scan.c TestRange.scan.vertical_angle_increment unused by the source
+test_plugin_range_scan.c TestRange.scan.range_min unused by the source
+test_plugin_range_scan.c TestRange.scan.range_max unused by the source
+test_plugin_range_scan.c TestRange.ranges unused by the source
+test_plugin_range_scan.c TestRange.result unused by the source

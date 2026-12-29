@@ -6,6 +6,7 @@
 #include "athrill_protocol_uart.h"
 
 #include "test_check.h"
+#include "state_check.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -45,6 +46,7 @@ typedef struct {
 	uint64 uart_time;
 	uint8 uart_output[256];
 	uint32 uart_output_count;
+	std_bool checking;
 } TestTarget;
 
 typedef struct {
@@ -507,11 +509,13 @@ static sint32 uart_send_from_node(void *context,
 static uint64 time_frequency(void *context)
 {
 	TestTarget *target = context;
+	TEST_CHECK(!target->checking);
 	return target->frequency != 0U ? target->frequency : 216000000U;
 }
 
 static uint64 time_now(void *context)
 {
+	TEST_CHECK(!((TestTarget *)context)->checking);
 	return ((TestTarget *)context)->clock;
 }
 
@@ -604,6 +608,108 @@ static void expect_failure(const char *name, TestTarget *target)
 	TEST_CHECK(runtime == NULL && target->registered == 0U);
 }
 
+typedef struct {
+	StateBuffer buffers[2];
+	AthrillStateIo io;
+	AthrillStateMode mode;
+	uint32 count, refused;
+} Parts;
+
+static const AthrillStateIo *begin(void *context, const char *kind, const char *name,
+	const char *type, uint32 version)
+{
+	Parts *p = context;
+	TEST_CHECK(version == 1U);
+	if (p->count == 0U) {
+		TEST_CHECK(!strcmp(kind, "runtime") && !strcmp(name, "") && !strcmp(type, "athrill-device"));
+	} else {
+		TEST_CHECK(p->count == 1U && !strcmp(kind, "device") && !strcmp(name, "/uart@9000000"));
+		TEST_CHECK(!strcmp(type, "arm,pl011"));
+	}
+	p->io = state_io(&p->buffers[p->count++], p->mode);
+	return &p->io;
+}
+
+static void end(void *context)
+{
+	Parts *p = context;
+	StateBuffer *b = &p->buffers[p->count - 1U];
+	TEST_CHECK(b->position == b->size);
+}
+
+static void refuse(void *context, const char *kind, const char *name, const char *reason)
+{
+	Parts *p = context;
+	TEST_CHECK(!strcmp(kind, "device") && !strcmp(name, "/device@1000"));
+	TEST_CHECK(strstr(reason, "test-plugin-model") != NULL);
+	p->refused++;
+}
+
+static void snapshot(AthrillDeviceRuntime *runtime, Parts *p, AthrillStateMode mode, uint32 count)
+{
+	AthrillStateParts parts = {ATHRILL_STATE_ABI, sizeof(AthrillStateParts), mode, p, begin, end, NULL, refuse, NULL};
+	p->count = 0U;
+	p->mode = mode;
+	athrill_device_state(runtime, &parts);
+	TEST_CHECK(p->count == count);
+}
+
+static sint32 uart_irq(void *context, AthrillDeviceIrqLine line, std_bool level)
+{
+	TestTarget *target = context;
+	TEST_CHECK(!target->checking && line.value == 3U);
+	target->last_irq = level;
+	return 0;
+}
+
+static sint32 uart_console(void *context, uint32 channel, uint8 data)
+{
+	(void)context; (void)channel; (void)data;
+	TEST_CHECK(0);
+	return -1;
+}
+
+static void uart_batch(void *context)
+{
+	TEST_CHECK(!((TestTarget *)context)->checking);
+}
+
+static void test_state(void)
+{
+	char dtb[1024];
+	AthrillDeviceTargetOps ops = target_ops;
+	AthrillDeviceRuntime *a, *b;
+	TestTarget original = {0}, restored = {0};
+	Parts p = {0};
+	std_bool level;
+	uint64 value;
+
+	ops.irq_set = uart_irq;
+	ops.console_write = uart_console;
+	ops.end_batch = uart_batch;
+	path(dtb, sizeof(dtb), "state.dtb");
+	TEST_CHECK(build(dtb, NULL, 0U, &ops, &original, &a) == 0);
+	TEST_CHECK(build(dtb, NULL, 0U, &ops, &restored, &b) == 0);
+	TEST_CHECK(athrill_device_gpio_drive(a, "/gpio@40020000", 4U, FALSE) == 0);
+	TEST_CHECK(original.ops->write(original.instance, 0x9000030U, 4U, 0x301U) == 0);
+	TEST_CHECK(athrill_device_console_input(a, 0U, 'x') == 0);
+	snapshot(a, &p, ATHRILL_STATE_ASK, 2U);
+	snapshot(a, &p, ATHRILL_STATE_SAVE, 2U);
+	restored.checking = TRUE;
+	snapshot(b, &p, ATHRILL_STATE_CHECK, 2U);
+	TEST_CHECK(athrill_device_gpio_level(b, "/gpio@40020000", 4U, &level) == 0 && level);
+	snapshot(b, &p, ATHRILL_STATE_LOAD, 2U);
+	snapshot(b, &p, ATHRILL_STATE_LOADED, 0U);
+	restored.checking = FALSE;
+	TEST_CHECK(!p.refused);
+	TEST_CHECK(athrill_device_gpio_level(b, "/gpio@40020000", 4U, &level) == 0 && !level);
+	TEST_CHECK(restored.ops->read(restored.instance, 0x9000000U, 4U, &value) == 0 && value == 'x');
+	athrill_device_destroy(a);
+	athrill_device_destroy(b);
+	free(p.buffers[0].data);
+	free(p.buffers[1].data);
+}
+
 int main(int argc, char **argv)
 {
 	char dtb[1024];
@@ -620,7 +726,8 @@ int main(int argc, char **argv)
 		"overflow-ranges.dtb", "truncated.dtb", "bad-string-offset.dtb",
 	};
 	uint32 i;
-	TEST_CHECK(argc == 4);
+	TEST_CHECK(argc == 5);
+	test_state();
 
 	memset(&target, 0, sizeof(target));
 	path(dtb, sizeof(dtb), "valid.dtb");
@@ -927,6 +1034,9 @@ int main(int argc, char **argv)
 	plugins[0].compatible = "vendor,plugin";
 	plugins[0].library_path = argv[1];
 	TEST_CHECK(build(dtb, plugins, 1U, &target_ops, &target, &runtime) == 0);
+	Parts current = {0};
+	snapshot(runtime, &current, ATHRILL_STATE_ASK, 1U);
+	TEST_CHECK(current.refused == 0U);
 	athrill_device_destroy(runtime);
 	runtime = NULL;
 	plugins[0].library_path = argv[2];
@@ -934,6 +1044,14 @@ int main(int argc, char **argv)
 	/* [#52] a plugin built against an older minor, its tables unchanged */
 	plugins[0].library_path = argv[3];
 	TEST_CHECK(build(dtb, plugins, 1U, &target_ops, &target, &runtime) == 0);
+	athrill_device_destroy(runtime);
+	runtime = NULL;
+	plugins[0].library_path = argv[4];
+	TEST_CHECK(build(dtb, plugins, 1U, &target_ops, &target, &runtime) == 0);
+	TEST_CHECK(athrill_device_tick(runtime, 1U, &tick) == 0);
+	Parts legacy = {0};
+	snapshot(runtime, &legacy, ATHRILL_STATE_ASK, 1U);
+	TEST_CHECK(legacy.refused == 1U);
 	athrill_device_destroy(runtime);
 	runtime = NULL;
 	plugins[0].compatible = "athrill,test-mmio";
