@@ -562,6 +562,9 @@ static void check_image(Host *h, StateBuffer *image, const StateBuffer *before, 
 	io.refuse = refuse;
 	model->state->fields(h->instance, &io);
 	TEST_CHECK(image->refused == refusal && image->position == image->size);
+	if (before == NULL) {
+		return;
+	}
 	StateBuffer after = {0};
 	save(h, &after);
 	TEST_CHECK(before->size == after.size && !memcmp(before->data, after.data, before->size));
@@ -630,6 +633,70 @@ static void limits(void)
 	model->destroy(b.instance);
 }
 
+/*
+ * A ring is loaded with values that the model never has. It then works on in internal loop-back, where each
+ * frame goes through a receive FIFO and the event FIFO. read_ram and write_ram check that the message RAM is
+ * not left, and record() that the work ends.
+ */
+static void broken_rings(void)
+{
+	static const uint32 values[] = {0, 2, 3, 64, 0x80000000, UINT32_MAX};
+	static const Step setup[] = {
+		OPEN, W(TXBC, 0x3000000 | TX), W(TXESC, 7), W(RXF0C, 0x30000 | FIFO0), W(RXF1C, 0x30000 | FIFO1),
+		W(RXESC, 0x77), W(TXEFC, 0x30000 | EVENTS), W(CCCR, INIT | CCE | TESTM | MON), W(TEST, 16),
+		W(CCCR, TESTM | MON), AT(176), T(NONE),
+		RAM_WORD(TX + 4, EFC), RAM_WORD(TX + 76, EFC), RAM_WORD(TX + 148, EFC)
+	};
+	const unsigned count = sizeof(values) / sizeof(values[0]);
+	Host a = {0};
+	start(&a, FALSE, FALSE);
+	for (size_t i = 0; i < sizeof(setup) / sizeof(setup[0]); i++) {
+		step(&a, setup[i]);
+	}
+	StateBuffer image = {0};
+	save(&a, &image);
+	for (unsigned n = 0; n < 3 * count * count * 2; n++) {
+		static const uint32 most[] = {63, 63, 31}, status[] = {RXF0S, RXF1S, TXEFS}, ack[] = {RXF0A, RXF1A, TXEFA};
+		const unsigned ring = n % 3, at = n / 3;
+		const uint32 broken[3] = {values[at % count], (at / count / count) ? most[ring] : 0, values[at / count % count]};
+		Host b = {0};
+		start(&b, FALSE, TRUE);
+		b.world = a.world;
+		StateBuffer load = {.data = malloc(image.size), .size = image.size};
+		memcpy(load.data, image.data, image.size);
+		memcpy(load.data + 256 * 4 + 4 + 8 + 5 * 4 + 16 + 12 * ring, broken, sizeof(broken));
+		load.data[GFC] = (ring == 1) ? 0x14 : 0;	/* all frames to the FIFO of the ring */
+		check_image(&b, &load, NULL, 0);
+		load.position = 0;
+		AthrillStateIo io = state_io(&load, ATHRILL_STATE_LOAD);
+		model->state->fields(b.instance, &io);
+		if (model->state->loaded) {
+			model->state->loaded(b.instance);
+		}
+		b.restoring = FALSE;
+		for (uint32 round = 0; round < 4; round++) {
+			b.count = 0;
+			(void)read_at(&b, status[ring]);
+			write_at(&b, TXBAR, 7);
+			for (uint32 k = 0; k < 6; k++) {
+				AthrillDeviceTickResult result = {0};
+				b.world.clock += 5000;
+				TEST_CHECK(model->tick(b.instance, b.world.clock, &result) == 0);
+			}
+			TEST_CHECK(read_at(&b, TXBRP) == 0);
+			/* A sound ring stores all three. */
+			TEST_CHECK(round == 0 || (read_at(&b, status[ring]) & 0x100007f) == 0x1000003);
+			write_at(&b, ack[ring], round ? 0 : UINT32_MAX);
+			/* The acknowledge makes the ring sound again. */
+			TEST_CHECK((read_at(&b, status[ring]) & 0xffff) <= 0x0203);
+		}
+		free(load.data);
+		model->destroy(b.instance);
+	}
+	free(image.data);
+	model->destroy(a.instance);
+}
+
 int main(void)
 {
 	TEST_CHECK(model->state && model->state->version == 1);
@@ -646,6 +713,7 @@ int main(void)
 	RUN(FALSE, interrupted);
 	RUN(TRUE, late);
 	limits();
+	broken_rings();
 	RUN(TRUE, warnings);
 	registers();
 	return 0;
