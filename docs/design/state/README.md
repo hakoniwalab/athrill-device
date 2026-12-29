@@ -90,6 +90,10 @@ New here? Read this page up to *How to read a formula*, then [the UART](uart-165
 | [Motor output](pwm-actuator.md) | `pwm_actuator.c` | small: pulses to commands. It tells only what changed |
 | [u-blox M8](ublox-m8.md) | `ublox_m8.c` | small: a GNSS receiver. Half a message, and what it sends by itself |
 | [DShot ESC](dshot-esc.md) | `dshot_esc.c` | small: up to eight motors. Half a frame, and the charge |
+| [IMU filter](imu-filter.md) | `imu_filter.c` | small: the filters in the three IMUs, worked out only when somebody reads |
+| [ICM-20689](icm20689.md) | `icm20689.c` | medium: an IMU with a FIFO. The frames are not there before they are read |
+| [ICM-42688-P, IIM-42652](icm42688p.md) | `icm42688p.c` | medium: the same with five banks, two stages of filters and frames of two sizes |
+| [BMI055](bmi055.md) | `bmi055.c` | medium: two chips, each with a FIFO of whole frames |
 
 ### Other boards: specifications only, these controllers cannot be saved
 

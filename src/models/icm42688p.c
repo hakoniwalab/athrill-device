@@ -102,7 +102,7 @@ static sint32 saturate(float32 v, sint32 minimum, sint32 maximum)
 	if (v >= (float32)maximum) {
 		return maximum;
 	}
-	if (v <= (float32)minimum) {
+	if (!(v > (float32)minimum)) {	/* also what is not a number */
 		return minimum;
 	}
 	return (sint32)((v < 0.0F) ? (v - 0.5F) : (v + 0.5F));

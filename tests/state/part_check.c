@@ -11,7 +11,7 @@
 /* What happened in one event */
 typedef struct {
 	unsigned count, wakes;
-	struct { char kind; uint64 value; } entries[1024];
+	struct { char kind; uint64 value; } entries[4096];
 } Outputs;
 
 /* One saved value. Its name is without the index: values of one name follow in their order. */
