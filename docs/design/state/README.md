@@ -86,6 +86,8 @@ New here? Read this page up to *How to read a formula*, then [the UART](uart-165
 | [MS5611](ms5611.md) | `ms5611.c` | small: a barometer whose words depend on the temperature it measured before |
 | [FM25V02](fm25v02.md) | `fm25v02.c` | small: an F-RAM. All of its contents are saved |
 | [24LC64](eeprom-24lc64.md) | `eeprom_24lc64.c` | small: an EEPROM with a page that waits for the stop |
+| [Bench sensor](bench-sensor.md) | `bench_sensor.c` | small: a still vehicle on a bench. Only the seed of its noise is state |
+| [Motor output](pwm-actuator.md) | `pwm_actuator.c` | small: pulses to commands. It tells only what changed |
 
 ### Other boards: specifications only, these controllers cannot be saved
 
