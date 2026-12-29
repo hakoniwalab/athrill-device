@@ -10,3 +10,8 @@ hakoniwa,sensor-instance 0
 test-peripheral 0
 vendor,plugin 0
 vendor,range-source 0
+
+ti,da850-psc0 1 Control.registers Control.first_key Control.unlocked Control.warned
+ti,dm6441-gpio 1 Gpio.pairs[].direction Gpio.pairs[].output Gpio.pairs[].input Gpio.pairs[].rising Gpio.pairs[].falling Gpio.pairs[].status Gpio.bank_enable
+ti,da830-timer 1 Timer.last Timer.reg Timer.service_key
+athrill,register-block 1 RegisterBlock.windows[].data RegisterBlock.random

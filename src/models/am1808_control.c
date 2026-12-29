@@ -333,6 +333,22 @@ static sint32 control_tick(void *instance, uint64 now, AthrillDeviceTickResult *
 	return 0;
 }
 
+static void control_fields(void *instance, const AthrillStateIo *io)
+{
+	Control *c = instance;
+
+	for (unsigned i = 0; i < sizeof(c->registers) / sizeof(c->registers[0]); i++) {
+		ATHRILL_STATE_U32(io, c, registers[i], UINT32_MAX);
+	}
+	ATHRILL_STATE_BOOL(io, c, first_key);
+	ATHRILL_STATE_BOOL(io, c, unlocked);
+	ATHRILL_STATE_BOOL(io, c, warned);
+}
+
+static const AthrillDeviceStateOps control_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "ti,da850-psc0", 1, NULL, control_fields, NULL, NULL
+};
+
 static const AthrillDeviceMmioOps mmio = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceMmioOps), control_read, control_write
@@ -341,5 +357,6 @@ static const AthrillDeviceMmioOps mmio = {
 const AthrillDeviceModelOps athrill_device_am1808_control_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "am1808-control", "1", NULL,
-	control_create, free, &mmio, NULL, NULL, NULL, control_connect, control_reset, control_tick, NULL, NULL
+	control_create, free, &mmio, NULL, NULL, NULL, control_connect, control_reset, control_tick, NULL, NULL,
+	&control_state
 };

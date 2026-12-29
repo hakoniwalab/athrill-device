@@ -420,6 +420,22 @@ static sint32 timer_reset(void *instance)
 	return 0;
 }
 
+static void timer_fields(void *instance, const AthrillStateIo *io)
+{
+	Timer *t = instance;
+
+	/* The last accounted input clock can be behind the machine clock. */
+	ATHRILL_STATE_U64(io, t, last);
+	for (unsigned i = 0; i < sizeof(t->reg) / sizeof(t->reg[0]); i++) {
+		ATHRILL_STATE_U32(io, t, reg[i], UINT32_MAX);
+	}
+	ATHRILL_STATE_BOOL(io, t, service_key);
+}
+
+static const AthrillDeviceStateOps timer_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "ti,da830-timer", 1, NULL, timer_fields, NULL, NULL
+};
+
 static const AthrillDeviceMmioOps mmio = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceMmioOps), timer_read, timer_write
@@ -428,5 +444,5 @@ static const AthrillDeviceMmioOps mmio = {
 const AthrillDeviceModelOps athrill_device_am1808_timer_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "am1808-timer", "1", NULL,
-	timer_create, free, &mmio, NULL, NULL, NULL, timer_connect, timer_reset, timer_tick, NULL, NULL
+	timer_create, free, &mmio, NULL, NULL, NULL, timer_connect, timer_reset, timer_tick, NULL, NULL, &timer_state
 };

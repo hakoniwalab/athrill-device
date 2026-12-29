@@ -292,6 +292,26 @@ static sint32 gpio_tick(void *instance, uint64 now, AthrillDeviceTickResult *res
 	return 0;
 }
 
+static void gpio_fields(void *instance, const AthrillStateIo *io)
+{
+	Gpio *g = instance;
+
+	for (unsigned i = 0; i < PAIRS; i++) {
+		uint32 mask = i == PAIRS - 1 ? 0xffff : UINT32_MAX;
+		ATHRILL_STATE_U32(io, g, pairs[i].direction, mask);
+		ATHRILL_STATE_U32(io, g, pairs[i].output, mask);
+		ATHRILL_STATE_U32(io, g, pairs[i].input, mask);
+		ATHRILL_STATE_U32(io, g, pairs[i].rising, mask);
+		ATHRILL_STATE_U32(io, g, pairs[i].falling, mask);
+		ATHRILL_STATE_U32(io, g, pairs[i].status, mask);
+	}
+	ATHRILL_STATE_U32(io, g, bank_enable, 0x1ff);
+}
+
+static const AthrillDeviceStateOps gpio_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "ti,dm6441-gpio", 1, NULL, gpio_fields, NULL, NULL
+};
+
 static const AthrillDeviceMmioOps mmio = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceMmioOps), gpio_read, gpio_write
@@ -300,5 +320,5 @@ static const AthrillDeviceMmioOps mmio = {
 const AthrillDeviceModelOps athrill_device_am1808_gpio_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "am1808-gpio", "1", NULL,
-	gpio_create, free, &mmio, NULL, NULL, NULL, gpio_connect, gpio_reset, gpio_tick, NULL, NULL
+	gpio_create, free, &mmio, NULL, NULL, NULL, gpio_connect, gpio_reset, gpio_tick, NULL, NULL, &gpio_state
 };

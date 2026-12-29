@@ -186,3 +186,65 @@ test_plugin_range_scan.c TestRange.scan.range_min unused by the source
 test_plugin_range_scan.c TestRange.scan.range_max unused by the source
 test_plugin_range_scan.c TestRange.ranges unused by the source
 test_plugin_range_scan.c TestRange.result unused by the source
+
+am1808_control.c Control.device.node link made by create or connect
+am1808_control.c Control.device.target_ops link made by create or connect
+am1808_control.c Control.device.target link made by create or connect
+am1808_control.c Control.device.resources link made by create or connect
+am1808_control.c Control.device.context link made by create or connect
+am1808_control.c Control.device.base set up from reg
+am1808_gpio.c Gpio.device.node link made by create or connect
+am1808_gpio.c Gpio.device.target_ops link made by create or connect
+am1808_gpio.c Gpio.device.target link made by create or connect
+am1808_gpio.c Gpio.device.resources link made by create or connect
+am1808_gpio.c Gpio.device.context link made by create or connect
+am1808_gpio.c Gpio.device.base set up from reg
+am1808_timer.c Timer.device.node link made by create or connect
+am1808_timer.c Timer.device.target_ops link made by create or connect
+am1808_timer.c Timer.device.target link made by create or connect
+am1808_timer.c Timer.device.resources link made by create or connect
+am1808_timer.c Timer.device.context link made by create or connect
+am1808_timer.c Timer.device.base set up from reg
+am1808_control.c Control.kind set up from the device tree
+am1808_control.c Control.unit set up from the device tree
+am1808_control.c Control.enabled set up from the device tree
+am1808_control.c Control.kick_disabled set up from the device tree
+am1808_control.c Control.pwm set up by attaching PWM providers
+am1808_control.c Control.pwm_count set up by attaching PWM providers
+am1808_gpio.c Gpio.irq[].value link made by connect or watch
+am1808_gpio.c Gpio.lines[].value link made by connect or watch
+am1808_gpio.c Gpio.pins[].gpio link made by connect or watch
+am1808_gpio.c Gpio.pins[].changed link made by connect or watch
+am1808_gpio.c Gpio.pins[].listener link made by connect or watch
+am1808_gpio.c Gpio.pins[].number set up by connect
+am1808_timer.c Timer.rate.hz set up from the machine and timer clocks
+am1808_timer.c Timer.hz set up from the machine and timer clocks
+am1808_timer.c Timer.period[].value link made by connect
+am1808_timer.c Timer.compare[].value link made by connect
+am1808_timer.c Timer.compare_count set up from the interrupt wiring
+am1808_timer.c Timer.combined set up from the interrupt wiring
+register_block.c RegisterBlock.target_ops link made by create or connect
+register_block.c RegisterBlock.target link made by create or connect
+register_block.c RegisterBlock.resources link made by create or connect
+register_block.c RegisterBlock.resource_context link made by create or connect
+register_block.c RegisterBlock.adc_select.value link made by create or connect
+register_block.c RegisterBlock.windows[].base set up from reg
+register_block.c RegisterBlock.windows[].size set up from reg
+register_block.c RegisterBlock.window_count set up from reg
+register_block.c RegisterBlock.rules[].kind set up from the device tree
+register_block.c RegisterBlock.rules[].dst set up from the device tree
+register_block.c RegisterBlock.rules[].src set up from the device tree
+register_block.c RegisterBlock.rules[].mask set up from the device tree
+register_block.c RegisterBlock.rules[].shift set up from the device tree
+register_block.c RegisterBlock.rules[].src_lsb set up from the device tree
+register_block.c RegisterBlock.rules[].width set up from the device tree
+register_block.c RegisterBlock.rules[].dst_lsb set up from the device tree
+register_block.c RegisterBlock.rule_count set up from the device tree
+register_block.c RegisterBlock.resets set up from the device tree
+register_block.c RegisterBlock.reset_count set up from the device tree
+register_block.c RegisterBlock.seed set up from the device tree
+register_block.c RegisterBlock.adc_values[].channel set up from the device tree
+register_block.c RegisterBlock.adc_values[].high set up from the device tree
+register_block.c RegisterBlock.adc_values[].low set up from the device tree
+register_block.c RegisterBlock.adc_value_count set up from the device tree
+register_block.c RegisterBlock.adc_select_connected set up by connect
