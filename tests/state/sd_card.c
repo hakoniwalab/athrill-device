@@ -8,12 +8,19 @@
 #include "test_check.h"
 
 #include <string.h>
+#include <sys/stat.h>
+#ifdef _WIN32
+#include <direct.h>
+#define rmdir _rmdir
+#define mkdir(path, mode) _mkdir(path)
+#endif
 
 enum { N8 = 1 };
 enum { COMMAND, READ, WRITE, DONE, RESET };
 enum { IDLE, READY, IDENT, STBY, TRAN, DATA, RCV };
 enum { IMAGE, LARGER, ABSENT };
-enum { BLOCK = 512, UNIT = 512 * 1024, FIRST = 16, LAST = 2, RCA = 0x1234 };
+enum { BLOCK = 512, UNIT = 512 * 1024, FIRST = 16, LAST = 2, RCA = 0x1234,
+	PAGE = 4096, PAGES = 3 };
 
 static unsigned size_of(unsigned config)
 {
@@ -80,22 +87,41 @@ typedef struct {
 	void *card;
 	const AthrillSdCardOps *ops;
 	unsigned config, size;
-	char path[sizeof(TEST_TMP_DIR) + 48];
+	std_bool direct;		/* a run without snapshots writes into the image */
+	char path[sizeof(TEST_TMP_DIR) + 48], directory[sizeof(TEST_TMP_DIR) + 48];
 	FILE *file;
 } World;
 
 static const AthrillDeviceModelOps *const model = &athrill_device_sdcard_model;
 
+static const char *setting(const World *w)
+{
+	return w->config == LARGER ? "DEVICE_CONFIG_STM32_SDCARD_IMAGE" : "DEVICE_CONFIG_SDCARD_IMAGE";
+}
+
+enum { CHANGES_PATH = sizeof(TEST_TMP_DIR) + 96 };
+
+static void changes_path(const World *w, char *path)
+{
+	snprintf(path, CHANGES_PATH, "%s/%s", w->directory, setting(w));
+}
+
 static sint32 host_value(void *context, const char *key, const char **value)
 {
 	World *w = context;
 	part_touch();
-	const char *setting = w->config == LARGER ? "DEVICE_CONFIG_STM32_SDCARD_IMAGE" : "DEVICE_CONFIG_SDCARD_IMAGE";
-	if (!w->size || strcmp(key, setting) != 0) {
+	if (!w->size || strcmp(key, setting(w)) != 0) {
 		return -1;
 	}
 	*value = w->path;
 	return 0;
+}
+
+static const char *changes_directory(void *context)
+{
+	World *w = context;
+	part_touch();
+	return w->direct ? NULL : w->directory;
 }
 
 static sint32 provide(void *context, const void *ops, void *card)
@@ -125,17 +151,18 @@ static void get_image(World *w, Image *image)
 	TEST_CHECK(fread(&image->tail, 1, 1, w->file) == 1);
 }
 
-static void *open_world(unsigned config, std_bool restoring)
+static World *open_card(unsigned config, std_bool direct)
 {
 	static const AthrillDeviceTargetOps target = {
 		.abi_major = ATHRILL_DEVICE_ABI_MAJOR, .abi_minor = ATHRILL_DEVICE_ABI_MINOR, .struct_size = sizeof(target),
-		.host_value = host_value
+		.host_value = host_value, .changes_directory = changes_directory
 	};
 	static const AthrillDeviceResourceOps resources = { .struct_size = sizeof(resources), .sd_card_provide = provide };
 	static unsigned serial;
 	World *w = calloc(1, sizeof(*w));
 	TEST_CHECK(w != NULL);
 	w->config = config;
+	w->direct = direct;
 	w->size = size_of(config);
 	if (w->size) {
 		for (unsigned tries = 0; w->file == NULL && tries < 1000; tries++) {
@@ -143,11 +170,11 @@ static void *open_world(unsigned config, std_bool restoring)
 			w->file = fopen(w->path, "w+bx");
 		}
 		TEST_CHECK(w->file != NULL && setvbuf(w->file, NULL, _IONBF, 0) == 0);
-		Image image = {0};
-		if (!restoring) {
-			base(&image);
-		}
+		Image image;
+		base(&image);
 		put_image(w->file, w->size, &image);
+		snprintf(w->directory, sizeof(w->directory), "%s.d", w->path);
+		TEST_CHECK(direct || mkdir(w->directory, 0700) == 0);
 	}
 	AthrillDeviceCreateArgs create = {&target, w, NULL};
 	AthrillDeviceConnectArgs connect = {&resources, w};
@@ -157,10 +184,37 @@ static void *open_world(unsigned config, std_bool restoring)
 	return w;
 }
 
+/* F07. The image is byte for byte as before, and nothing was written into its hole. */
+static void check_base(World *w)
+{
+	static uint8 now[2 * UNIT + 1], before[2 * UNIT + 1];
+	const size_t length = w->size + 1U;
+	Image image;
+	base(&image);
+	memset(before, 0, length);
+	memcpy(before, image.first, sizeof(image.first));
+	memcpy(before + w->size - sizeof(image.last), image.last, sizeof(image.last));
+	before[w->size] = image.tail;
+	TEST_CHECK(fseek(w->file, 0, SEEK_SET) == 0 && fread(now, 1, length, w->file) == length);
+	TEST_CHECK(fgetc(w->file) == EOF && memcmp(now, before, length) == 0);
+}
+
+static void *open_world(unsigned config, std_bool restoring)
+{
+	(void)restoring;
+	return open_card(config, FALSE);
+}
+
 static void close_world(void *world)
 {
 	World *w = world;
 	model->destroy(w->card);
+	if (w->size && !w->direct) {
+		char changes[CHANGES_PATH];
+		changes_path(w, changes);
+		TEST_CHECK(remove(changes) == 0 && rmdir(w->directory) == 0);
+		check_base(w);
+	}
 	if (w->file != NULL) {
 		TEST_CHECK(fclose(w->file) == 0 && remove(w->path) == 0);
 	}
@@ -169,25 +223,33 @@ static void close_world(void *world)
 
 static void *instance(void *world) { return ((World *)world)->card; }
 
-static void carry(void *from, void *to)
-{
-	World *a = from, *b = to;
-	if (a->size) {
-		Image image;
-		get_image(a, &image);
-		put_image(b->file, b->size, &image);
-	}
-}
-
-/* D05. Make one read short, then put the image back before the next event. */
+/* D05. Make one read short, then put the file back */
 static void short_read(World *w, uint8 *data, unsigned n)
 {
-	Image image;
-	get_image(w, &image);
-	FILE *empty = fopen(w->path, "wb");
-	TEST_CHECK(empty != NULL && fclose(empty) == 0);
+	static uint8 all[2 * UNIT + 2 * PAGE];
+	char changes[CHANGES_PATH];
+	changes_path(w, changes);
+	const char *path = w->direct ? w->path : changes;
+	FILE *file = fopen(path, "rb");
+	TEST_CHECK(file != NULL);
+	size_t length = fread(all, 1, sizeof(all), file);
+	TEST_CHECK(length < sizeof(all) && fclose(file) == 0);
+	file = fopen(path, "wb");
+	TEST_CHECK(file != NULL && fclose(file) == 0);
 	TEST_CHECK(w->ops->read(w->card, data, n) == 0);
-	put_image(w->file, w->size, &image);
+	file = fopen(path, "r+b");
+	TEST_CHECK(file != NULL && fwrite(all, 1, length, file) == length && fclose(file) == 0);
+}
+
+/* What the card has now, without its commands */
+static void seen(World *w, uint64 offset, uint8 *data, unsigned n)
+{
+	DiskChanges *changes = ((SdCardModel *)w->card)->card.changes;
+	if (changes != NULL) {
+		disk_changes_read(changes, offset, data, n);
+	} else {
+		TEST_CHECK(fseek(w->file, (long)offset, SEEK_SET) == 0 && fread(data, 1, n, w->file) == n);
+	}
 }
 
 static uint64 apply(void *world, const PartEvent *e, uint64 clock)
@@ -215,8 +277,7 @@ static uint64 apply(void *world, const PartEvent *e, uint64 clock)
 		TEST_CHECK(w->ops->write(w->card, data, n) == 0);
 		unsigned bytes = changed(offset, n, w->size);
 		if (bytes) {
-			TEST_CHECK(fseek(w->file, (long)(offset / BLOCK * BLOCK), SEEK_SET) == 0);
-			TEST_CHECK(fread(data, 1, bytes, w->file) == bytes);
+			seen(w, offset / BLOCK * BLOCK, data, bytes);
 		}
 		if (w->size && offset + n > w->size) {
 			TEST_CHECK(fseek(w->file, w->size, SEEK_SET) == 0 && fgetc(w->file) == 0x1a);
@@ -508,6 +569,26 @@ static uint64 due(const void *context)
 	return PART_NO_CLOCK;
 }
 
+/* The parts of the image that events reach, in units of a snapshot: the first two and the last */
+static uint64 page_number(const F *f, unsigned i)
+{
+	return i < 2U ? i : f->size / PAGE - 1U;
+}
+
+/* TRUE: it is in written */
+static std_bool page(const F *f, unsigned i, uint8 *data)
+{
+	const unsigned in_page = PAGE / BLOCK;
+	unsigned from = i < 2U ? i * in_page : FIRST, n = i < 2U ? in_page : LAST;
+	std_bool written = FALSE;
+	memset(data, 0, PAGE);
+	memcpy(data + PAGE - n * BLOCK, i < 2U ? f->disk.first + i * PAGE : f->disk.last, n * BLOCK);
+	for (unsigned k = from; k < from + n; k++) {
+		written |= f->written[k];
+	}
+	return written;
+}
+
 static void conditions(const PartX *saved, const void *context, uint64 clock)
 {
 #define V(name) part_value(saved, name)
@@ -526,6 +607,20 @@ static void conditions(const PartX *saved, const void *context, uint64 clock)
 		count += f->written[i];
 	}
 	PART_CHECK(count == f->blocks_written, "C04");
+	PART_CHECK(V("count") <= f->size / PAGE, "C04");
+	uint64 next = 0;
+	uint8 data[PAGE];
+	unsigned pages = 0;
+	for (unsigned i = 0; i < PAGES; i++) {
+		pages += page(f, i, data);
+	}
+	for (unsigned i = 0; i < pages; i++) {
+		char name[16];
+		snprintf(name, sizeof(name), "unit[%u]", i);
+		uint64 number = part_value(saved, name);
+		PART_CHECK(number >= next && number < f->size / PAGE, "C04");
+		next = number + 1U;
+	}
 #undef V
 }
 
@@ -546,6 +641,19 @@ static void x(const void *context, PartX *to)
 	part_x(to, "reg_len", f->length);
 	part_x(to, "reg_pos", f->pos);
 	part_x(to, "multi", f->multi);
+	/* written */
+	uint8 data[PAGE];
+	unsigned count = 0;
+	for (unsigned i = 0; i < PAGES; i++) {
+		count += page(f, i, data);
+	}
+	part_x(to, "count", count);
+	for (unsigned i = 0; i < PAGES; i++) {
+		if (page(f, i, data)) {
+			part_x(to, "unit", page_number(f, i));
+			part_x_bytes(to, "data", data, sizeof(data));
+		}
+	}
 }
 
 static PartEvent event(PartRandom *random, const void *context)
@@ -582,7 +690,7 @@ static PartEvent event(PartRandom *random, const void *context)
 		if (f->switching && f->length == 64U) {
 			n = 32;
 		}
-		return (PartEvent){READ, n, f->size == 2 * UNIT && f->offset == f->size - BLOCK && !f->length};
+		return (PartEvent){READ, n, 0};
 	}
 	unsigned index = PART_PICK(random, commands);
 	uint32 a = byte;
@@ -619,7 +727,6 @@ static PartEvent event(PartRandom *random, const void *context)
 #define EMPTY 0xcbf29ce484222325ULL
 #define ZERO 0x7da144b97d054b25ULL
 #define B1 0x433327a89fdf0725ULL
-#define B5 0x8e94920b0484f125ULL
 #define B9 0xda813ca1f4de9325ULL
 #define B10 0xf29a99043dbbeb25ULL
 #define B20 0x2ddba69157417c25ULL
@@ -643,9 +750,9 @@ static const PartStep f06[] = {C_(17, 1023, IN(0x100)), R_(BLOCK, B9), DONE_, C_
 	C_(24, 1024, OUT(0x900)), W_(BLOCK, 10, EMPTY), DONE_, C_(17, 1023, IN(0x900)), R_(BLOCK, B9), DONE_};
 
 #define WRITES C_(24, 3, OUT(0x100)), W_(BLOCK, 10, B10), DONE_, C_(24, 9, OUT(0x900)), W_(BLOCK, 20, B20), DONE_, \
-	C_(24, 5, OUT(0x900)), W_(BLOCK, 5, B5), DONE_
+	C_(24, 1023, OUT(0x900)), W_(BLOCK, 9, B9), DONE_
 #define READS C_(17, 3, IN(0x900)), R_(BLOCK, B10), DONE_, C_(17, 9, IN(0x900)), R_(BLOCK, B20), DONE_, \
-	C_(17, 5, IN(0x900)), R_(BLOCK, B5), DONE_
+	C_(17, 1023, IN(0x900)), R_(BLOCK, B9), DONE_
 static const PartStep f07[] = {WRITES, READS};
 static const PartStep f08[] = {WRITES, RESET_, C_(13, 0, R1(0x100)), START, READS};
 static const PartStep split[] = {C_(25, 3, OUT(0x100)), W_(BLOCK, 30, B30), DONE_, W_(256, 40, HALF), W_(256, 41, WHOLE),
@@ -668,10 +775,79 @@ static void check_written(const PartStep *steps, size_t count)
 	for (size_t i = 0; i < count; i++) {
 		formula(&f, &steps[i].event, 0, 0);
 	}
-	TEST_CHECK(f.blocks_written == 3U && f.written[3] && f.written[9] && f.written[5]);
+	TEST_CHECK(f.blocks_written == 3U && f.written[3] && f.written[9] && f.written[FIRST + 1]);
 }
 
-/* S01 to S09 */
+/* A run without snapshots: the same answers, and what was written is in the image (ADV-SDMMC-B006) */
+static void check_direct(const PartScript *script)
+{
+	F f;
+	start(&f, script->config);
+	World *w = open_card(script->config, TRUE);
+	for (size_t i = 0; i < script->count; i++) {
+		TEST_CHECK(formula(&f, &script->steps[i].event, 0, N8) == apply(w, &script->steps[i].event, 0));
+	}
+	if (w->size) {
+		Image image;
+		get_image(w, &image);
+		TEST_CHECK(memcmp(&image, &f.disk, sizeof(image)) == 0);
+	}
+	close_world(w);
+}
+
+static uint64 read_block(World *w, uint32 number)
+{
+	AthrillSdResponse r;
+	TEST_CHECK(w->ops->command(w->card, 17, number, &r) == 0);
+	return apply(w, &(PartEvent){READ, BLOCK, 0}, 0);
+}
+
+static void write_block(World *w, uint32 number, uint8 seed)
+{
+	AthrillSdResponse r;
+	TEST_CHECK(w->ops->command(w->card, 24, number, &r) == 0);
+	apply(w, &(PartEvent){WRITE, BLOCK, seed}, 0);
+}
+
+static void more(void)
+{
+	check_written(f07, PART_COUNT(f07));
+	check_written(f08, PART_COUNT(f08));
+	for (size_t i = 0; i < PART_COUNT(scripts); i++) {
+		check_direct(&scripts[i]);
+	}
+	/* D05: the program goes on, but its state cannot be saved any more */
+	for (unsigned direct = 0; direct < 2U; direct++) {
+		static const PartEvent steps[] = {{COMMAND, 24, 0}, {WRITE, BLOCK, 10}, {DONE, 0, 0},
+			{COMMAND, 17, 0}, {READ, BLOCK, 1}, {DONE, 0, 0}, {COMMAND, 17, 0}, {READ, BLOCK, 0}};
+		F f;
+		start(&f, IMAGE);
+		World *w = open_card(IMAGE, direct);
+		for (size_t i = 0; i < PART_COUNT(steps); i++) {
+			TEST_CHECK(formula(&f, &steps[i], 0, 0) == apply(w, &steps[i], 0));
+		}
+		TEST_CHECK(part_save(w) == NULL);
+		close_world(w);
+	}
+	/* S09 */
+	World *first = open_card(IMAGE, FALSE), *a = open_card(IMAGE, FALSE), *b = open_card(IMAGE, FALSE);
+	write_block(first, 9, 10);
+	PartX *saved = part_save(first);
+	TEST_CHECK(saved != NULL);
+	part_load(a, saved);
+	part_load(b, saved);
+	write_block(a, 9, 20);
+	write_block(b, 3, 30);
+	TEST_CHECK(read_block(first, 9) == B10 && read_block(first, 3) == ZERO);
+	TEST_CHECK(read_block(a, 9) == B20 && read_block(a, 3) == ZERO);
+	TEST_CHECK(read_block(b, 9) == B10 && read_block(b, 3) == B30);
+	part_free(saved);
+	close_world(first);
+	close_world(a);
+	close_world(b);
+}
+
+/* S01 to S07. S08 is in tests/test_disk_changes.c, S09 above. */
 #define AT(name, condition) static std_bool name(const void *context, const PartEvent *last, uint64 T) \
 	{ const F *f = context; (void)last; (void)T; return (condition); }
 AT(s01, f->app)
@@ -679,14 +855,11 @@ AT(s02, f->state == RCV && f->multi && f->offset == f->start_offset + BLOCK + BL
 AT(s03, f->state == DATA && f->multi && f->offset == f->start_offset + BLOCK && last->op == READ)
 AT(s04, f->switching && f->length == 32 && last->op == READ)
 AT(s05, last->op == COMMAND && last->a == 24 && f->state == RCV)
-AT(s06, last->op == COMMAND && last->a == 0 && f->state == IDLE && f->blocks_written)
+AT(s06, last->op == COMMAND && last->a == 0 && f->blocks_written)
 AT(s07, last->op == WRITE && f->blocks_written >= 2U)
-AT(s08, f->size && last->op == COMMAND && last->a == 3)
-AT(s09, f->blocks_written && last->op == COMMAND && last->a == 24)
 
 static const PartMoment moments[] = {
-	{"S01", s01}, {"S02", s02}, {"S03", s03}, {"S04", s04}, {"S05", s05}, {"S06", s06}, {"S07", s07},
-	{"S08", s08}, {"S09", s09}
+	{"S01", s01}, {"S02", s02}, {"S03", s03}, {"S04", s04}, {"S05", s05}, {"S06", s06}, {"S07", s07}
 };
 
 static const PartKnown known_bugs[] = {{"N8", "hakoniwalab/athrill-device#274"}};
@@ -698,6 +871,7 @@ WHEN(present, f->size != 0)
 WHEN(no_register, f->size && !f->length && !f->pos)
 WHEN(full_register, f->length == 64)
 WHEN(read_register, f->pos == 64)
+WHEN(two_pages, f->written[3] && f->written[9])
 
 static const PartBad bad[] = {
 	{"C01", "state", TRAN, absent_card},
@@ -714,12 +888,20 @@ static const PartBad bad[] = {
 	{"C02", "reg_len", 1, read_register},
 	{"C05", "size", 0, present},
 	{"C05", "size", UNIT, absent_card},
+	{"C04", "count", 2 * UNIT / PAGE + 1, present},
+	{"C04", "unit", 1, two_pages},
+	{"C04", "unit", 2 * UNIT / PAGE, two_pages},
 	{"range", "state", 7, present},
 	{"range", "rca", 1, present}
 };
 
+/* The two checks of a number are written twice. Without both of them, or without the order, a second save or a read
+ * leaves the marks: tried by taking them out of disk_changes.c. */
 static const PartNeedless needless[] = {
-	{"limit reg_len", "the check of reg_pos and reg_len together refuses it too. It could go"}
+	{"limit count", "a second look at the same number refuses it too"},
+	{"limit unit", "a second look at the same number refuses it too"},
+	{"refuse invalid disk unit order or number", "the function returns there, so switching off the refusal alone loads nothing"},
+	{"refuse SD card image missing or wrong size", "another size is another card (S08). Reads and writes stay inside the image"}
 };
 
 int main(int argc, char **argv)
@@ -728,16 +910,15 @@ int main(int argc, char **argv)
 	static const char *const checks[] = {"size", NULL};
 	static const PartCheck check = {
 		.name = "sd-card", .configs = 3, .open = open_world, .close = close_world, .instance = instance,
-		.model = apply, .carry = carry, .formula_size = sizeof(F), .start = start, .formula = formula, .x = x, .due = due,
+		.model = apply, .formula_size = sizeof(F), .start = start, .formula = formula, .x = x, .due = due,
 		.conditions = conditions, .lines = line_names, .line_count = LINE_COUNT, .event = event,
 		.waits = waits, .wait_count = PART_COUNT(waits), .scripts = scripts, .script_count = PART_COUNT(scripts),
 		.moments = moments, .moment_count = PART_COUNT(moments), .known = known_bugs,
-		.known_count = PART_COUNT(known_bugs), .bad = bad, .bad_count = PART_COUNT(bad), .needless = needless,
-		.needless_count = PART_COUNT(needless), .checks = checks, .runs = 12, .steps = 120
+		.known_count = PART_COUNT(known_bugs), .bad = bad, .bad_count = PART_COUNT(bad),
+		.needless = needless,
+		.needless_count = PART_COUNT(needless), .checks = checks, .more = more, .runs = 12, .steps = 120
 	};
 	PartCheck with_state = check;
 	with_state.state = model->state;
-	check_written(f07, PART_COUNT(f07));
-	check_written(f08, PART_COUNT(f08));
 	return part_check_main(&with_state, argc, argv);
 }

@@ -109,6 +109,8 @@ typedef struct {
 	/* Arrays whose elements are state of their own, as registers. They are left out one by one, and in checks
 	 * an element is "reg[3]". NULL-terminated, or NULL */
 	const char *const *each;
+	/* Checks that do not fit into the tables. The lines of F that they apply count. NULL: none */
+	void (*more)(void);
 	/* The runs, 0: 60 of 400 events */
 	unsigned runs, steps;
 } PartCheck;
@@ -136,6 +138,11 @@ void part_x_bytes(PartX *x, const char *name, const void *data, size_t size);
 
 /* What was saved: "divisor", or "reg[8]" for one of several */
 uint64 part_value(const PartX *saved, const char *name);
+
+/* For more(). NULL: the part refused. part_load takes a new part, as after a restore. */
+PartX *part_save(void *world);
+void part_load(void *world, PartX *x);
+void part_free(PartX *x);
 
 /* Always the same numbers on every platform */
 uint32 part_random(PartRandom *random, uint32 below);

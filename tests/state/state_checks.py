@@ -12,10 +12,10 @@ BLOCK = 100
 SECONDS = 10    # of one block. Longer: the part does not stop.
 
 
-def run(program, *arguments):
+def run(program, *arguments, seconds=SECONDS):
     """(harm, output): harm is None if there was none."""
     try:
-        done = subprocess.run([program, *arguments], capture_output=True, text=True, errors="replace", timeout=SECONDS)
+        done = subprocess.run([program, *arguments], capture_output=True, text=True, errors="replace", timeout=seconds)
     except subprocess.TimeoutExpired:
         return "does not stop", ""
     if done.returncode == 0:
@@ -38,7 +38,7 @@ def find_harm(program, check=None):
 
 def main():
     program = sys.argv[1]
-    harm, output = run(program, "--checks")
+    harm, output = run(program, "--checks", seconds=60)
     if harm:
         print(f"--checks: {harm}")
         return 1

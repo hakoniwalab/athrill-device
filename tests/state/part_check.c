@@ -390,10 +390,17 @@ static void pass_outside(void *context, const char *kind, const char *need)
 	(void)need;
 }
 
+static void pass_disk(void *context, const char *setting, const char *path)
+{
+	if (setting == NULL || path == NULL) {
+		((Pass *)context)->refused = TRUE;
+	}
+}
+
 static void go_through(Pass *p, AthrillStateMode mode, void *world)
 {
 	AthrillStateIo io = {ATHRILL_STATE_ABI, sizeof(io), mode, p, pass_value, pass_bytes, pass_refuse, pass_outside,
-		pass_outside};
+		pass_disk};
 	void *instance = part->instance(world);
 	p->mode = mode;
 	p->at = 0;
@@ -448,6 +455,37 @@ static void *restore(void *old, unsigned config, PartX *x, const char *omit)
 	}
 	part->close(old);
 	return world;
+}
+
+PartX *part_save(void *world)
+{
+	PartX *x = room(NULL, sizeof(*x));
+	memset(x, 0, sizeof(*x));
+	Pass p = pass(x, NULL);
+	go_through(&p, ATHRILL_STATE_SAVE, world);
+	if (p.refused) {
+		part_free(x);
+		return NULL;
+	}
+	return x;
+}
+
+void part_load(void *world, PartX *x)
+{
+	for (AthrillStateMode mode = ATHRILL_STATE_CHECK; mode <= ATHRILL_STATE_LOAD; mode++) {
+		Pass p = pass(x, NULL);
+		go_through(&p, mode, world);
+		if (p.refused || p.misplaced || p.at != x->count) {
+			broken("what was saved is not taken", part->state->type);
+		}
+	}
+}
+
+void part_free(PartX *x)
+{
+	clear(x);
+	free(x->entries);
+	free(x);
 }
 
 /* wanted may leave open what has no meaning now */
@@ -894,6 +932,11 @@ static void go_on_broken(unsigned seed, Broken *b)
 			clock += part->waits[part_random(&r, (uint32)part->wait_count)];
 			part->model(world, part_random(&r, 4) == 0 ? &part->tick : &event, clock);
 		}
+		/* It can be saved again, or says that it cannot */
+		PartX again = {0};
+		p = pass(&again, NULL);
+		go_through(&p, ATHRILL_STATE_SAVE, world);
+		free_x(&again);
 	}
 	part->close(world);
 	done(m);
@@ -989,6 +1032,11 @@ int part_check_main(const PartCheck *check, int argc, char **argv)
 	}
 	for (unsigned seed = 0; seed < runs; seed++) {
 		has_to_agree(&(Run){ .seed = seed, .known = all, .formula = TRUE, .restore = TRUE });
+	}
+	if (part->more != NULL) {
+		snprintf(where, sizeof(where), "more");
+		past_count = 0;
+		part->more();
 	}
 	counting = FALSE;
 	printf("%s: F = code and restored = unbroken in %u runs and %zu scripts\n", part->name, runs, part->script_count);

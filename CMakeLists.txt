@@ -397,7 +397,7 @@ if(BUILD_TESTING)
   # The state specifications, docs/design/state. One tool, a table for each part.
   # The sources of each part's model, for the test with broken values. It needs the sanitizers in the model too.
   set(state_model_uart_16550 am1808_uart uart_16550)
-  set(state_model_sd_card sdcard sdcard_card)
+  set(state_model_sd_card sdcard sdcard_card disk_changes)
   set(state_model_am1808_timer am1808_timer)
   set(state_model_ads7957 ads7957 spi_bus)
   include(CheckCSourceCompiles)
