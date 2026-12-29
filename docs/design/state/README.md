@@ -72,6 +72,7 @@ New here? Read this page up to *How to read a formula*, then [the UART](uart-165
 | [SPI, F7](stm32-spi.md) | `stm32_spi.c` | what has been received and not read. A frame ends in the write that starts it |
 | [SPI, H7](stm32h7-spi.md) | `stm32h7_spi.c` | the same, and how many frames of a transfer are left |
 | [TIM](stm32-tim.md) | `stm32_tim.c` | the counter at the clock it was last worked out, the values that count now beside those that wait, and a DMA burst under way |
+| [UART](stm32-uart.md) | `stm32_uart.c` | when the character on the line has left, the one behind it, received bytes that wait, and how far an input file has been read |
 
 ### Other boards: specifications only, these controllers cannot be saved
 
