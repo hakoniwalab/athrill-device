@@ -14,6 +14,7 @@ Sources: `docs/device-tree-design.md`, `docs/device-bus.md`, `docs/design/tick-s
 | lines | device tree | each line that a part names in a `gpios` property or gets with `gpio_resolve` |
 | subscribers of l | parts | who hears of a line that is driven from outside the controller, in the order of registration |
 | watches | parts | (line, who) that hear of an output of the controller, in the order of registration |
+| follower of l | the STM32H7's interrupt controller | hears of a change of an output, as its pins sense outputs too. At most one for a line |
 | ports | device tree | connections to the buses between machines |
 | `skip` | host | ticks that by a part's promise do nothing are left out. Without it `promise`, `until` and `asked` do not exist |
 | events | parts, machine | drive, publish, read, ask for a tick, tick, reset |
@@ -50,7 +51,7 @@ D01  line[l] = v : nothing
 D02  line[l] := v;  -> each subscriber of l (v)
 
 P: publish(l1..ln, v1..vn), for each i from 1
-P01  line[li] := vi
+P01  line[li] := vi;  if it changed and li has a follower -> follower (vi)
 P02  for each watch w of li, told[w] != vi : told[w] := vi;  -> w (vi)
 
 Q: read(l)
@@ -123,6 +124,7 @@ of values does not fit and is refused by the host.
 | Member | Class | |
 |---|---|---|
 | `RuntimeGpioLine.level` | X | `line` |
+| `RuntimeGpioLine.follower`, `follower_instance` | P | made by `connect` |
 | `GpioWatch.level` | X | `told` |
 | `BusPort.line_busy_until` | X | `busy` |
 | `BusPort.frame_start` | not state | set only while a frame is given |
@@ -146,6 +148,8 @@ The bus module saves what waits on a bus. The levels of interrupt lines belong t
 | 2. saved and put into a new board | equal in all. S01 to S05 were all met |
 | 3. one member left out | each of the 10 values makes runs differ, `busy` and `until` in the fewest: 2 of 25 |
 | 4. broken values | 400, all accepted: no harm |
+
+The follower of P01 is not part of this test, as only the STM32H7's interrupt controller has one. `tests/test_stm32_pins.c` checks it there.
 
 ### Open
 

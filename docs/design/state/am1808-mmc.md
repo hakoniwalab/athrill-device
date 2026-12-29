@@ -61,7 +61,7 @@ The host still has read wait. The card's own state is in [sd-card.md](sd-card.md
 | C01 | Only send uses `sent_arg`. Only reply uses `answer`. A short answer has one word. No reply with TOR zero leaves the command idle |
 | C02 | `left > 0` means `1 <= left <= length`. Idle with bytes left is a stall. A trailer or program has `left = 0`. Program needs a write |
 | C03 | While a block is live, `nb > 0`, and `endless` gives `nb = 0xFFFF`. A finite count can also be 0xFFFF |
-| C04 | In payload `chunk <= left`. A timed read has room for the chunk and a timed write has its bytes. Keep the size even if FIFOLEV changes. With the wrong port direction a program can break the room or data rule (N6). A restore refuses such a state |
+| C04 | In payload `chunk <= left`. Keep the size even if FIFOLEV changes. The room or the bytes were there when it was armed. A program that turns FIFODIR and uses a data port can take them away before the edge (D11), and such a state can be saved too |
 | C05 | `requested` is independent of ready bits and DMA. A request can outlast data. Clearing a ready bit need not end it |
 | C06 | Only send, reply and command timeout have a command deadline. Only data timeout, payload, trailer, program and wait start have a data deadline. Waiting has no deadline |
 | C07 | The SD bus uses 1 or 4 bits. Width code 2 is for MMC. Keep the programmed length, direction and width fixed during normal data (26.4.8, tables 26-6 and 26-13) |
@@ -255,7 +255,8 @@ B03      writing and dma : ask for write
 B04      arm(t)
 B05  data timeout edge : stop data; set TOUTRD
 
-D01  payload edge : n := chunk; left := left-n; d := idle
+D01  payload edge : n := chunk; d := idle
+D11      read and free < n, or write and |fifo| < n : the clock waits as in W05, stop. Else left := left-n
 D02      read : append card.read(n) to fifo; request(|fifo|)
 D03      write : -> card.write(first n bytes); remove them; ask for write
 D04      left != 0 : arm(t); stop
@@ -354,6 +355,8 @@ they differ. A test of a chip signal needs a source for that signal.
 | F41 | V01, V04, V07, B01-B04, D01-D02, D05, D07-D08 | card stub returns 8 bytes, WIDTH1 alone, ACCWD 2, read one word | payload ends at 18, done at 52. DRR consumes 2 bytes. This is the MMC width, outside the SD board setup |
 | F42 | V12, L04-L06, L08, T01-T03 | as F21, clear RDWTRQ at 294 before the wait edge. Tick at 296 | no RWS or pulse, SDIOST0 1. Arm at 296, second done at 588 |
 | F43 | K01-K05, V04, T01-T03, W01-W03 | stop clock at 30 during CMD8, post CMD3 at 50 while still stopped, resume at 80 | only CMD3 goes out at 176. Reply at 272 |
+| F44 | D11, W04-W06, R02, R04-R05, V08-V09, V14-V15 | READ17. Before the first burst ends turn to send and fill 64 bytes. Tick at its edge. Turn back, take 32 | no card read, CLKSTP set, NBLC 1. The burst starts anew once 32 bytes are free, with its start bit: 130 clocks |
+| F45 | D11, W04-W06, R02, R04-R05, V08-V09, V14-V15 | CMD24 with 32 bytes ready. Turn to receive and take them. Tick at the edge. Turn back and fill 32 | no card write, CLKSTP set, NBLC 1. Then the 32 new bytes after 130 clocks |
 
 ### 2. Goes on the same
 
@@ -383,6 +386,7 @@ and the limits below. No call can be cut in the middle of an IRQ, card or DMA ca
 | S18 | F35 after changing BLEN, before stopping | 512-byte blocks despite 64 on readback |
 | S19 | F39 before the data timeout | TOUTRD, no card read |
 | S20 | F33 after two bursts, before trigger | two pulses, each with its own falling edge |
+| S21 | F44 and F45 with the FIFO turned, before the edge of the burst | the stall, then the whole burst |
 
 ### 3. Nothing too much
 
@@ -463,7 +467,6 @@ use it (O7).
 | N3 | `am1808_mmc.c:79–92` pulses only for fresh enabled flags. 512–514 and 558–560 change flags or mask without driving the line | I01, ADV-SDMMC-B005. IRQ stays high while any enabled flag is on. See O1 for the chip wording | A mask written after a flag gives no IRQ. A pulse ends before the flag is read. F27 gets two pulses instead of one high interval |
 | N4 | `am1808_mmc.c:163–170`, 235–237 suppress another request. 255–258 and 117–123 clear dma before 475–476 asks again | G08–G09, L02, 26.2.6.1 and the board guide, lines 261–263. The final bytes still need service after the first request ends | In F18 the last 32 bytes stay in the FIFO. DRRDY comes back but EDMA gets no second event |
 | N5 | `am1808_mmc.c:227–233`, 243–247 set TRNDNE only after writing the whole last burst to the card | D06, 26.2.9.7.8 and table 26-4. The last word entering the output shifter is the trigger | The program cannot see TRNDNE while that word is still going out. The exact lead in clocks depends on the shifter |
-| N6 | `payload` in `am1808_mmc.c` moves the burst without looking at the room again. It was checked only when the burst began (`next_chunk`) | C04. The 64 bytes of the FIFO are all there is. A burst never goes past them, whatever the program does (O7 leaves open which bytes it then has) | A program that turns FIFODIR during a burst and uses DXR or DRR makes the model write or read outside its FIFO. Shown by running, for both directions |
 
 ### Open
 
@@ -492,13 +495,13 @@ use it (O7).
 
 ## 6. Decisions
 
-A line changes only together with F. N6 is hakoniwalab/athrill-device#286. The other points are in hakoniwalab/athrill-device#288.
+A line changes only together with F. The points are in hakoniwalab/athrill-device#288.
 
 | | Considered | Decided, and why |
 |---|---|---|
 | N1 to N3, N5 | as the code, or as the manual and the board rules | as the sources, which are clear |
 | N4 | DMA ends with the block, or with its bytes | with its bytes. Otherwise the last ones stay in the FIFO |
-| N6 | trust the program, or look again | look again. A program must not reach past the FIFO. hakoniwalab/athrill-device#286 |
+| D11 | go on past the FIFO, or look again at the edge | look again. The 64 bytes are all there is, whatever the program does. The manual says nothing of this case, and O5 and O7 stay open |
 | O1 to O10 | a guess, or as the code | as the code, until a chip tells |
 | L1 to L5 | see each | left out on purpose |
 
@@ -518,5 +521,5 @@ None of the other points adds a value.
 
 ### Checked by running
 
-`tests/state/am1808_mmc.c` applied all 89 lines of F, 26 moments, 55 saved values: every line was used, every moment was met, and each value made a difference
-when left out. With broken values the restore took 1,726 of 2,000 states, and none did harm. The test does not use the FIFO in the wrong direction during a burst: that is N6 (#286), which harms an unbroken model too.
+`tests/state/am1808_mmc.c` applied all 90 lines of F, 28 moments, 55 saved values: every line was used, every moment was met, and each value made a difference
+when left out. With broken values the restore took 1,904 of 2,000 states, and none did harm. A burst that finds the FIFO turned is in F44, F45 and the random runs.

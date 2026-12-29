@@ -172,7 +172,6 @@ static unsigned size_of(unsigned op)
 
 /* The host and what is around it */
 
-static std_bool testing_omissions;
 
 typedef struct {
 	P p;
@@ -273,14 +272,6 @@ static sint32 get_card(void *context, const void **ops, void **instance)
 static uint64 port(World *w, const PartEvent *e)
 {
 	uint64 address = 0x01c40000 + e->a, value = 0;
-	/* N6, hakoniwalab/athrill-device#286. During a burst the model lets the program use the FIFO in the other
-	 * direction. The burst then goes past the FIFO's end. No event of the normal runs does that, but events that
-	 * follow broken values can. */
-	const Mmc *m = w->host;
-	if (m->data.phase == PAYLOAD && e->a / 4U >= DRR && e->a / 4U <= DXR &&
-			m->writing != ((m->registers[FCTL] & FIFODIR) != 0)) {
-		return 0;
-	}
 	unsigned size = size_of(e->op);
 	if (e->op == READ || e->op == READ_BYTE || e->op == READ_HALF) {
 		return model->mmio->read(w->host, address, size, &value) ? (uint64)-1 : value;
@@ -359,11 +350,6 @@ static uint64 apply(void *world, const PartEvent *e, uint64 T)
 {
 	World *w = world;
 	w->clock = T;
-	/* T3 can drop the FIFO count even with a timed write in flight. */
-	const Mmc *m = w->host;
-	if (testing_omissions && m->data.phase == PAYLOAD) {
-		PART_CHECK(m->chunk && m->chunk <= m->remaining && m->chunk <= (m->writing ? m->used : 64 - m->used), "C04");
-	}
 	switch (e->op) {
 	case TICK: {
 		AthrillDeviceTickResult result = {0};
@@ -392,7 +378,7 @@ static uint64 apply(void *world, const PartEvent *e, uint64 T)
 	X(R01) X(R02) X(R03) X(R04) X(R05) X(R06) X(R07) X(R08) \
 	X(V01) X(V02) X(V03) X(V04) X(V05) X(V06) X(V07) X(V08) X(V09) X(V10) X(V11) X(V12) X(V13) X(V14) X(V15) X(V16) X(V17) \
 	X(K01) X(K02) X(K03) X(K04) X(K05) X(K06) X(K07) X(K08) X(K09) X(K10) X(K11) X(K12) X(K13) X(K14) X(K15) X(K16) \
-	X(B01) X(B02) X(B03) X(B04) X(B05) X(D01) X(D02) X(D03) X(D04) X(D05) X(D06) X(D07) X(D08) X(D09) X(D10) \
+	X(B01) X(B02) X(B03) X(B04) X(B05) X(D01) X(D02) X(D03) X(D04) X(D05) X(D06) X(D07) X(D08) X(D09) X(D10) X(D11) \
 	X(L01) X(L02) X(L03) X(L04) X(L05) X(L06) X(L07) X(L08) X(L09) X(Z01) X(Z02) X(Z03)
 PART_LINES(LINES);
 
@@ -887,8 +873,12 @@ static void payload(F *f, uint64 t)
 {
 	L(D01);
 	unsigned n = f->chunk;
-	f->left -= n;
 	f->d.phase = IDLE;
+	if (n > (f->writing ? f->used : 64 - f->used)) {
+		L(D11);
+		return;
+	}
+	f->left -= n;
 	if (f->writing) {
 		L(D03);
 		write_card(&f->card, f->fifo, n);
@@ -1045,14 +1035,14 @@ static void conditions(const PartX *saved, const void *context, uint64 T)
 	const F *f = context;
 	uint64 command = V("command.phase"), data = V("data.phase"), left = V("remaining");
 	uint64 control = V("registers[0]"), clock = V("registers[1]"), blocks = V("registers[9]");
-	uint64 used = V("used"), chunk = V("chunk"), writing = V("writing");
+	uint64 chunk = V("chunk"), writing = V("writing");
 	PART_CHECK(command != RESPONSE || V("response.kind") != ATHRILL_SD_RESPONSE_NONE, "C01");
 	PART_CHECK(!left || left <= V("block_length"), "C02");
 	PART_CHECK(data != PROGRAM || writing, "C02");
 	PART_CHECK((data != TRAILER && data != PROGRAM) || !left, "C02");
 	PART_CHECK(!left || (blocks && (!V("streaming") || blocks == 0xffff)), "C03");
-	PART_CHECK(data != PAYLOAD || (chunk && chunk <= left && chunk <= (writing ? used : 64 - used)), "C04");
-	PART_CHECK(V("requested") <= 64 && used <= 64, "C05");
+	PART_CHECK(data != PAYLOAD || (chunk && chunk <= left), "C04");
+	PART_CHECK(V("requested") <= 64 && V("used") <= 64, "C05");
 	PART_CHECK(command <= RESPONSE_TIMEOUT && (data == IDLE || (data >= DATA_TIMEOUT && data <= READ_WAIT)), "C06");
 	PART_CHECK(!V("waiting") || data == IDLE, "C06");
 	PART_CHECK(!(control & ~0x7c7U) && !(clock & ~0x3ffU) && !(V("registers[2]") & ~0x161fU) &&
@@ -1269,6 +1259,11 @@ static const PartStep f41[] = {SETUP(8, 1), W(CTL, WIDTH8), W(FCTL, 16), W(CMD, 
 static const PartStep f42[] = {RX64, WAIT(2, IOCTL, 0), T(2, 258, ""), R(IOST, 1), R(ISTAT, 0), T(258, 34, NULL), T(34, NO, "d1")};
 static const PartStep f43[] = {ON, W(CMD, SHORT | 8), WAIT(30, CLK, 0), WAIT(20, CMD, SHORT | 3), WAIT(30, CLK, CLKEN),
 	T(96, 96, "c3 a0"), T(96, NO, ""), R(CIDX, 3)};
+static const PartStep f44[] = {READ17, W(FCTL, FIFODIR), FILL, FILL, R(ST1, 0x40), T(130, NO, ""), R(ST1, 0x42), R(NBLC, 1),
+	W(FCTL, 0), GET4, R(DRR, 0x04030201), R(DRR, 0x04030201), R(DRR, 0x04030201), T(0, NO, ""), R(DRR, 0x04030201), T(0, 130, ""),
+	T(130, NO, "r32"), GET, R(DRR, 0x03020100)};
+static const PartStep f45[] = {SETUP(512, 1), W(FCTL, FIFODIR), PUT, WRITE24, W(FCTL, 0), GET, R(ST1, 0x24), T(130, NO, ""),
+	R(ST1, 0x26), R(NBLC, 1), W(FCTL, FIFODIR), FILL, T(0, 130, ""), T(130, NO, WRITE32)};
 
 #define SCRIPT(n) PART_SCRIPT("F" #n, NORMAL, f##n)
 static const PartScript scripts[] = {
@@ -1277,7 +1272,8 @@ static const PartScript scripts[] = {
 	SCRIPT(15), SCRIPT(16), SCRIPT(17), SCRIPT(18), SCRIPT(19), SCRIPT(20), SCRIPT(21), SCRIPT(22), SCRIPT(23), SCRIPT(24),
 	SCRIPT(25), SCRIPT(26), SCRIPT(27), PART_SCRIPT("F28", THIRD, f28), SCRIPT(29), SCRIPT(30), PART_SCRIPT("F31", NO_IMAGE, f31),
 	PART_SCRIPT("F31, no data", NORMAL, f31b), PART_SCRIPT("F31, no child", ABSENT, absent), SCRIPT(32), SCRIPT(33), PART_SCRIPT("F34", FIFTH, f34), SCRIPT(35),
-	SCRIPT(36), SCRIPT(37), SCRIPT(38), SCRIPT(39), SCRIPT(40), SCRIPT(41), SCRIPT(42), SCRIPT(43)
+	SCRIPT(36), SCRIPT(37), SCRIPT(38), SCRIPT(39), SCRIPT(40), SCRIPT(41), SCRIPT(42), SCRIPT(43),
+	SCRIPT(44), SCRIPT(45)
 };
 
 #define AT(name, condition) static std_bool name(const void *context, const PartEvent *last, uint64 T) \
@@ -1308,12 +1304,15 @@ AT(s17, f->d.phase == PROGRAM)
 AT(s18, f->length == 512 && f->r[BLEN] == 64 && f->left && running(f))
 AT(s19, f->d.phase == DATA_TIMEOUT)
 AT(s20, f->left == 448 && f->used == 64 && !f->dma && f->card.service == BURST)
+AT(s21a, f->d.phase == PAYLOAD && !f->writing && f->used == 64)
+AT(s21b, f->d.phase == PAYLOAD && f->writing && !f->used)
 
 static const PartMoment moments[] = {
 	{"S01", s01}, {"S02", s02}, {"S03, before", s03a}, {"S03, after", s03b}, {"S04, before", s04a}, {"S04, after", s04b},
 	{"S05", s05}, {"S06", s06}, {"S07, half", s07a}, {"S07, due", s07b}, {"S08, half", s08a}, {"S08, done", s08b},
 	{"S09", s09}, {"S10", s10}, {"S11, first", s11a}, {"S11, stall", s11b}, {"S12", s12}, {"S13, start", s13a},
-	{"S13, waiting", s13b}, {"S14", s14}, {"S15", s15}, {"S16", s16}, {"S17", s17}, {"S18", s18}, {"S19", s19}, {"S20", s20}
+	{"S13, waiting", s13b}, {"S14", s14}, {"S15", s15}, {"S16", s16}, {"S17", s17}, {"S18", s18}, {"S19", s19}, {"S20", s20},
+	{"S21, read", s21a}, {"S21, write", s21b}
 };
 
 #define ISSUE "hakoniwalab/athrill-device#288"
@@ -1328,17 +1327,15 @@ static const PartNeedless needless[] = {
 	{"limit response.kind", "it is only compared"},
 	{"limit response.data", "it is only compared"},
 	{"limit block_length", "a burst is at most as long as the FIFO, whatever is left"},
-	{"limit chunk", "it matters in a burst only, and there the check of the payload refuses it too"},
+	{"limit chunk", "a burst larger than the FIFO never has its room or bytes, so it stalls"},
 	{"limit requested", "it is only counted down, not below 0"},
-	{"limit remaining", "a value above that of block_length, which has the same limit, is refused too"}
+	{"limit remaining", "as block_length"}
 };
 
 #define WHEN(name, condition) static std_bool name(const void *context) { const F *f = context; return (condition); }
 WHEN(always, f != NULL)
 WHEN(reply, f->c.phase == RESPONSE)
-WHEN(stalled, f->d.phase == IDLE && f->left && !f->waiting)
 WHEN(reading, f->d.phase == PAYLOAD && !f->writing)
-WHEN(writing, f->d.phase == PAYLOAD && f->writing)
 WHEN(late_data, f->d.phase == PAYLOAD && running(f) && f->T > 0)
 WHEN(last_block, f->left && f->r[NBLC] == 1)
 WHEN(late, f->c.phase == SEND && running(f) && f->T > 1)
@@ -1352,8 +1349,6 @@ static const PartBad bad[] = {
 	{"C03", "registers[9]", 0, ready},
 	{"C03", "streaming", 1, last_block},
 	{"C04", "chunk", 0, ready},
-	{"C04", "used", 64, reading},
-	{"C04", "used", 0, writing},
 	{"C05", "requested", 65, always},
 	{"C06", "data.phase", SEND, always},
 	{"C06", "waiting", 1, reading},
@@ -1372,8 +1367,7 @@ static const PartBad bad[] = {
 	{"C09", "data.rest", 5, always},
 	{"C10", "remaining", 1, timeout},
 	{"C11", "remaining", 1, no_card},
-	{"C11", "data.phase", TRAILER, no_card},
-	{"C04", "data.phase", PAYLOAD, stalled}
+	{"C11", "data.phase", TRAILER, no_card}
 };
 
 static PartEvent event(PartRandom *random, const void *context)
@@ -1447,6 +1441,5 @@ int main(int argc, char **argv)
 		.bad = bad, .bad_count = PART_COUNT(bad), .each = each, .needless = needless,
 		.needless_count = PART_COUNT(needless), .checks = checks, .runs = 3, .steps = 12
 	};
-	testing_omissions = argc == 1;
 	return part_check_main(&check, argc, argv);
 }

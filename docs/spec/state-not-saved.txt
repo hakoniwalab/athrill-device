@@ -19,6 +19,8 @@ athrill_device.c AthrillDeviceRuntime.gpio_line_count set up by GPIO registratio
 athrill_device.c AthrillDeviceRuntime.gpio_watch_count set up by GPIO registration
 athrill_device.c AthrillDeviceRuntime.gpio_subscriber_count set up by GPIO registration
 athrill_device.c AthrillDeviceRuntime.gpio_lines[].handle set up from the provider and pin
+athrill_device.c AthrillDeviceRuntime.gpio_lines[].follower link made by connect
+athrill_device.c AthrillDeviceRuntime.gpio_lines[].follower_instance link made by connect
 athrill_device.c AthrillDeviceRuntime.gpio_watches[].line.value set up by the watch registration
 athrill_device.c AthrillDeviceRuntime.gpio_watches[].owner set up by the watch registration
 athrill_device.c AthrillDeviceRuntime.gpio_watches[].callback link made by watch_gpio
