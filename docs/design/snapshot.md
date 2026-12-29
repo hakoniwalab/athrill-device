@@ -60,7 +60,7 @@ typedef struct {
 	void (*refuse)(void *context, const char *reason);
 	/* Something of the host is connected. need: what has to be there on restore. */
 	void (*outside)(void *context, const char *kind, const char *need);
-	/* The host's file with a disk's contents. setting: the key of its path in the device configuration. */
+	/* The read-only image that the changes refer to. Give the same setting in every mode. */
 	void (*disk)(void *context, const char *setting, const char *path);
 } AthrillStateIo;
 
@@ -86,6 +86,8 @@ typedef struct AthrillDeviceStateOps {
 
 /* AthrillDeviceTargetOps, after stable_read: the machine is being restored */
 	std_bool (*restoring)(void *target);
+	/* Private directory for changes to disks, or NULL without snapshots. */
+	const char *(*changes_directory)(void *target);
 
 /* For the target */
 void athrill_device_state(AthrillDeviceRuntime *runtime, const AthrillStateParts *parts);
@@ -140,10 +142,19 @@ void hako_step_worker_put(HakoStepWorker *worker, HakoStepFunction function, voi
 
 ## Disks
 
-The contents of an SD card, FRAM or EEPROM image are a `disk`, and what the chip is doing with it is in the model's
-values. The model names the file with `io->disk`. It has written everything out by then. On a restore the target answers
-`host_value` for that setting with a private copy, so models open it as usual. The copy disappears at the end of the
-run. The original image and the snapshot are not written to.
+A model checks the target's minor version (at least 36), struct size and callback before calling
+`changes_directory`. A NULL directory means ordinary reads and writes on the image. With a directory,
+the SD card opens the image read-only. **The run never writes the image. Keep it unchanged for restore.**
+
+`disk_changes_open` makes a sparse file named after the setting in the machine's private directory.
+The first write copies the 4096-byte unit from the image and marks it. Later accesses to that unit use
+the file. A reset keeps both the file and the marks. The target removes the directory at the end.
+
+After the card's small values, `disk_changes_state` calls `io->disk` with the setting and image path.
+The host checks the file on asking, records its size and SHA-256 on saving and compares them on checking.
+On loading the host does nothing. The model saves the count of marked units and each unit's number and
+4096 bytes in ascending order. Checking validates the count and numbers. Loading writes the units to the
+new file and marks them. A later save includes writes from before and after the restore.
 
 ## Forgotten members
 

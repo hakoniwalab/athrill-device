@@ -645,6 +645,8 @@ typedef struct AthrillDeviceTargetOps {
 	void (*stable_read)(void *target);
 	/* ABI 1.36. The machine is being restored. */
 	std_bool (*restoring)(void *target);
+	/* ABI 1.36. Private directory for changes to disks, or NULL without snapshots. */
+	const char *(*changes_directory)(void *target);
 } AthrillDeviceTargetOps;
 
 /*

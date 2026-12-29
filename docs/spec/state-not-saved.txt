@@ -277,6 +277,9 @@ am1808_mmc.c       Mmc.tx_event.active            derived   clear after a synchr
 am1808_mmc.c       Mmc.tx_event.repeat            derived   clear after a synchronous DMA call
 sdcard.c           SdCardModel.target_ops         link      made at start
 sdcard.c           SdCardModel.target             link      made at start
+sdcard.c           SdCardModel.setting            set up    configuration key at reset
+sdcard.c           SdCardModel.image              set up    configured path at reset
+sdcard.c           SdCardModel.card.changes       saved as count unit data
 sdcard.c           SdCardModel.card.fd            outside   opened at reset from the image setting
 sdcard.c           SdCardModel.card.size          saved by sdcard_state as SdcardType.size
 sdcard.c           SdCardModel.card.state         saved by sdcard_state as SdcardType.state
@@ -288,6 +291,7 @@ sdcard.c           SdCardModel.card.reg           saved by sdcard_state as Sdcar
 sdcard.c           SdCardModel.card.reg_len       saved by sdcard_state as SdcardType.reg_len
 sdcard.c           SdCardModel.card.reg_pos       saved by sdcard_state as SdcardType.reg_pos
 sdcard.c           SdCardModel.card.multi         saved by sdcard_state as SdcardType.multi
+sdcard.c           SdcardType.changes             saved as count unit data
 sdcard.c           SdcardType.fd                  outside   opened at reset from the image setting
 am1808_uart.c Uart.device.node link made at start
 am1808_uart.c Uart.device.target_ops link made at start

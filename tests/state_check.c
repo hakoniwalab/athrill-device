@@ -63,7 +63,11 @@ static uint64 value(void *context, const char *name, AthrillStateType type, void
 			bits |= (uint64)b->data[b->position++] << (8U * i);
 		}
 	}
-	TEST_CHECK(bits <= most);
+	if (bits > most) {
+		TEST_CHECK(b->expect_refusal);
+		b->refused = 1;
+		return 0;
+	}
 	if (b->mode == ATHRILL_STATE_LOAD && field != NULL) {
 		if (type == ATHRILL_STATE_TYPE_BOOL) {
 			*(int *)field = (int)bits;
@@ -89,15 +93,22 @@ static void refuse(void *context, const char *reason)
 	exit(EXIT_FAILURE);
 }
 
+static void disk(void *context, const char *setting, const char *path)
+{
+	(void)context;
+	TEST_CHECK(setting && path);
+}
+
 AthrillStateIo state_io(StateBuffer *buffer, AthrillStateMode mode)
 {
 	buffer->position = 0U;
+	buffer->refused = 0;
 	buffer->mode = mode;
 	if (mode == ATHRILL_STATE_SAVE) {
 		buffer->size = 0U;
 	}
 	return (AthrillStateIo){ATHRILL_STATE_ABI, sizeof(AthrillStateIo), mode, buffer,
-		value, bytes, refuse, NULL, NULL};
+		value, bytes, refuse, NULL, disk};
 }
 
 void state_check(const AthrillDeviceStateOps *state, void *original, void *restored)
@@ -112,16 +123,16 @@ void state_check(const AthrillDeviceStateOps *state, void *original, void *resto
 	state->fields(original, &io);
 	io = state_io(&first, ATHRILL_STATE_CHECK);
 	state->fields(restored, &io);
-	TEST_CHECK(first.position == first.size);
+	TEST_CHECK(!first.refused && first.position == first.size);
 	io = state_io(&first, ATHRILL_STATE_LOAD);
 	state->fields(restored, &io);
-	TEST_CHECK(first.position == first.size);
+	TEST_CHECK(!first.refused && first.position == first.size);
 	if (state->loaded != NULL) {
 		state->loaded(restored);
 	}
 	io = state_io(&second, ATHRILL_STATE_SAVE);
 	state->fields(restored, &io);
-	TEST_CHECK(first.size == second.size);
+	TEST_CHECK(!second.refused && first.size == second.size);
 	TEST_CHECK(first.size == 0U || memcmp(first.data, second.data, first.size) == 0);
 	free(first.data);
 	free(second.data);

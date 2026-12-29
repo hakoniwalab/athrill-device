@@ -63,6 +63,7 @@ add_library(athrill_device STATIC
   src/models/stm32_dma.c
   src/models/stm32_sdmmc.c
   src/models/stm32h7_sdmmc.c
+  src/models/disk_changes.c
   src/models/sdcard.c
   src/models/sdcard_card.c
   src/models/register_block.c
@@ -760,6 +761,11 @@ if(BUILD_TESTING)
   target_link_libraries(test_virtio_block PRIVATE athrill_device)
   add_test(NAME virtio-block COMMAND test_virtio_block)
 
+  add_executable(test_disk_changes tests/test_disk_changes.c tests/state_check.c)
+  target_compile_definitions(test_disk_changes PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_include_directories(test_disk_changes PRIVATE src/models)
+  target_link_libraries(test_disk_changes PRIVATE athrill_device)
+  add_test(NAME disk-changes COMMAND test_disk_changes)
   add_executable(test_sdcard_large tests/test_sdcard_large.c)
   target_compile_definitions(test_sdcard_large PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
   target_include_directories(test_sdcard_large PRIVATE src/models)

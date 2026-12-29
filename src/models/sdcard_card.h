@@ -15,6 +15,7 @@
 #define ATHRILL_STM32_SDCARD_H
 
 #include "athrill_device_if.h"
+#include "disk_changes.h"
 
 #define SDCARD_BLOCK	512U
 
@@ -38,7 +39,8 @@ typedef struct {
 } SdcardResponse;
 
 typedef struct {
-	int fd;			/* the image file, -1: no card */
+	int fd;			/* the image file in an ordinary run */
+	DiskChanges *changes;
 	uint64 size;		/* bytes, a multiple of 512 KiB */
 	uint32 state;		/* R1 CURRENT_STATE */
 	std_bool app_cmd;	/* the next command is an application command (after CMD55) */
@@ -54,14 +56,15 @@ typedef struct {
 typedef struct {
 	const AthrillDeviceTargetOps *target_ops;
 	void *target;
+	const char *setting, *image;
 	SdcardType card;
 } SdCardModel;
 
 /* Opens the image at path (NULL: no card); its size is rounded down to 512 KiB. */
 void sdcard_open(SdcardType *card, const char *path);
 std_bool sdcard_present(const SdcardType *card);
-/* Flush the open image and check that the snapshot store can copy it by path. */
-int sdcard_flush(const SdcardType *card, const char *path);
+void sdcard_open_changes(SdcardType *card, const char *image, const char *directory, const char *setting);
+void sdcard_reset(SdcardType *card);
 /* The card's answer to a command. */
 void sdcard_command(SdcardType *card, uint32 index, uint32 arg, SdcardResponse *response);
 /* Data of the last read command (blocks or a register), len bytes. */
@@ -83,7 +86,7 @@ static inline void sdcard_state(SdcardType *card, const AthrillStateIo *io)
 	ATHRILL_STATE_U16(io, card, rca, UINT16_MAX);
 	ATHRILL_STATE_U64(io, card, offset);
 	ATHRILL_STATE_BYTES(io, card, reg);
-	uint32 length = ATHRILL_STATE_U32(io, card, reg_len, sizeof(card->reg));
+	uint32 length = ATHRILL_STATE_U32(io, card, reg_len, UINT32_MAX);
 	uint32 pos = ATHRILL_STATE_U32(io, card, reg_pos, sizeof(card->reg));
 	if (length > sizeof(card->reg) - pos) {
 		io->refuse(io->context, "invalid SD register range");
