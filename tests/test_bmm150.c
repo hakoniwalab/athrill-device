@@ -233,14 +233,12 @@ static uint8 read_register(Fixture *fixture, uint8 address)
 
 static int16_t combine_xy(uint8 msb, uint8 lsb)
 {
-	return (int16_t)(((int16_t)(int8_t)msb << 5) |
-		((lsb & 0xf8U) >> 3));
+	return (int16_t)((int8_t)msb * 32 + ((lsb & 0xf8U) >> 3));
 }
 
 static int16_t combine_z(uint8 msb, uint8 lsb)
 {
-	return (int16_t)(((int16_t)(int8_t)msb << 7) |
-		((lsb & 0xfeU) >> 1));
+	return (int16_t)((int8_t)msb * 128 + ((lsb & 0xfeU) >> 1));
 }
 
 static uint16 combine_rhall(uint8 msb, uint8 lsb)

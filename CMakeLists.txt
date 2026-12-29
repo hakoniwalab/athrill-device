@@ -6,6 +6,12 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS ON)
 include(CTest)
 include(GNUInstallDirs)
+
+# Built with AddressSanitizer on macOS, a plugin that is loaded, closed and loaded again is reported as a
+# variable defined twice (odr-violation), though it is one variable. With an indicator per variable it is not.
+if(APPLE AND CMAKE_C_COMPILER_ID MATCHES "Clang" AND CMAKE_C_FLAGS MATCHES "-fsanitize=[a-z,-]*address")
+  add_compile_options(-fsanitize-address-use-odr-indicator)
+endif()
 set(HAKO_ROBOT_RUNTIME_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../hakoniwa-robot-runtime/include"
   CACHE PATH "Robot Runtime headers")
 
