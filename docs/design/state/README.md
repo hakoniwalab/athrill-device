@@ -34,6 +34,14 @@ next X, outputs = F(X, P, T)
 | [eHRPWM](am1808-ehrpwm.md) | `am1808_ehrpwm.c`, `am1808_pwm.c` | an output whose past is still asked for |
 | [eCAP](am1808-ecap.md) | `am1808_ecap.c`, `am1808_pwm.c` | the same, with one channel |
 | [ST7586S](st7586s.md) | `st7586s.c`, `screen_input.c` | a display with a viewer, whose session ends with a restore |
+| [GPIO of the AM1808](am1808-gpio.md) | `am1808_gpio.c`, `athrill_device.c` | levels from outside, which a line keeps |
+| [GPIO keys](gpio-keys.md) | `gpio_keys.c` | keys that several viewers press |
+| [Start-up registers of the AM1808](am1808-control.md) | `am1808_control.c`, `am1808_pwm.c` | many registers with little behind them |
+| [Register block](register-block.md) | `register_block.c` | registers that only keep what is written |
+| [PWM beeper](pwm-beeper.md) | `pwm_beeper.c` | a sound file that is being written |
+| [McASP of the AM1808](am1808-mcasp.md) | `am1808_mcasp.c` | bits in time, with edges between two processors |
+| [EV3 ports](ev3-ports.md) | `ev3_ports.c`, `ev3_config.c` | no state of its own: levels and voltages from the settings |
+| [EV3 UART sensors](ev3-uart-sensor.md) | `ev3_uart_sensor.c` | a talk of many steps, with values that a script changes |
 | [DMA of the STM32](stm32-dma.md) | `stm32_dma.c`, `protocol_dma.c`, `channel.c` | settings taken at the start, and requests that are served within a call |
 | [DMAMUX of the STM32H7](stm32-dmamux.md) | `stm32_dmamux.c` | it passes on only changes, so it has to know what it said last |
 | [SDMMC of the STM32](stm32-sdmmc.md) | `stm32_sdmmc.c`, `stm32h7_sdmmc.c`, `protocol_sd.c` | two hosts in one part, and data on the way to the card |
