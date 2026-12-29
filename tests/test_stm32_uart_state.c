@@ -689,6 +689,7 @@ static void links(void)
 	NetAddr addr = {NET_LOOPBACK, 0};
 	NetSocket peer;
 	uint8 byte = 0;
+	TEST_CHECK(net_init() == NET_OK);
 	TEST_CHECK(net_udp_open(&addr, &peer) == NET_OK);
 	snprintf(address, sizeof(address), "127.0.0.1@%u", addr.port);
 	Host a = {.link = "DEVICE_CONFIG_STM32_UART3_UDP_PEER_1", .address = address}, b = a;
