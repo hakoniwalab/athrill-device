@@ -1244,7 +1244,7 @@ static const PartMoment moments[] = {
 	{"S20, one shot", s20_once}
 };
 
-#define ISSUE "hakoniwalab/athrill-device: Timer64P, not opened yet"
+#define ISSUE "hakoniwalab/athrill-device#276"
 static const PartKnown known[] = {
 	{"N1", ISSUE}, {"N2", ISSUE}, {"N3", ISSUE}, {"N4", ISSUE}, {"N5", ISSUE}, {"N6", ISSUE}, {"N7", ISSUE},
 	{"N8", ISSUE}, {"N9", ISSUE}, {"N10", ISSUE}, {"N11", ISSUE}, {"N12", ISSUE}, {"N13", ISSUE}, {"N14", ISSUE},

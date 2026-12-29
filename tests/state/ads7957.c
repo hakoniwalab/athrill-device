@@ -701,9 +701,9 @@ static const PartMoment moments[] = {
 	{"S10, before", s10_before}, {"S10, after", s10_after}, {"S11", s11}, {"S12", s12}
 };
 
+#define ISSUE "hakoniwalab/athrill-device#277"
 static const PartKnown known[] = {
-	{"N1", "not opened yet"}, {"N2", "not opened yet"}, {"N3", "not opened yet"}, {"N4", "not opened yet"},
-	{"N5", "not opened yet"}
+	{"N1", ISSUE}, {"N2", ISSUE}, {"N3", ISSUE}, {"N4", ISSUE}, {"N5", ISSUE}
 };
 
 /* What the conditions have to see */
