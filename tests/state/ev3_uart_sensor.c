@@ -11,7 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { TICK, RX, RESET, QUERY, SAMPLE, SPEED, REJECT };
+enum { TICK, RX, RESET, QUERY, SAMPLE, SPEED, REJECT, ARRIVE };
 enum { N1 = 1, N2 = 2, N3 = 4 };
 enum { BREAK, ANNOUNCING, WAIT_ACK, RUNNING };
 enum { COLOR, TURN, RANGE, SLOW_CLOCK, NO_FLOW, NO_PIN, NO_HOOK, OPEN, TOUCH, TURN_100, ODD_CLOCK };
@@ -85,6 +85,7 @@ typedef struct {
 	Scene scene;
 	uint64 clock;
 	std_bool restoring, pin, reject;
+	int arriving;	/* the byte that comes while the next one is sent, or -1 */
 	unsigned polls;
 } World;
 
@@ -199,6 +200,12 @@ static sint32 send_byte(void *context, uint8 byte)
 	if (w->restoring) {
 		part_fail("byte sent on restore");
 	}
+	if (w->arriving >= 0) {
+		/* A controller that first runs up to now, and takes a byte of the EV3 on its way */
+		uint8 arrived = (uint8)w->arriving;
+		w->arriving = -1;
+		(void)model->uart->receive_byte(w->sensor, arrived);
+	}
 	if (w->reject) {
 		w->reject = FALSE;
 		return -1;
@@ -229,6 +236,7 @@ static void *open_world(unsigned config, std_bool restoring_now)
 	w->p = parameters(config);
 	w->restoring = restoring_now;
 	w->pin = TRUE;
+	w->arriving = -1;
 	if (config == TURN_100) {
 		change(&w->scene, 0, ANGLE);
 	}
@@ -268,6 +276,7 @@ static void carry(void *from, void *to)
 	b->flow = a->flow;
 	b->pin = a->pin;
 	b->reject = a->reject;
+	b->arriving = a->arriving;
 }
 
 static uint64 query(uint32 baud, std_bool active)
@@ -309,6 +318,9 @@ static uint64 apply(void *world, const PartEvent *e, uint64 T)
 		break;
 	case REJECT:
 		w->reject = TRUE;
+		break;
+	case ARRIVE:
+		w->arriving = (int)e->a;
 		break;
 	}
 	if (w->polls > 512) {
@@ -371,6 +383,7 @@ typedef struct {
 	Scene scene;
 	uint8 plan[361];
 	unsigned first[7], size, known, peer;
+	int arriving;
 	std_bool settled, started;
 	unsigned polls;
 	uint64 clock;
@@ -549,7 +562,7 @@ static void Z(F *f, uint64 t, std_bool timeout)
 static void start(void *context, unsigned config)
 {
 	F *f = context;
-	*f = (F){.p = parameters(config)};
+	*f = (F){.p = parameters(config), .arriving = -1};
 	if (config == TURN_100) {
 		change(&f->scene, 0, ANGLE);
 	}
@@ -633,6 +646,8 @@ static std_bool M(F *f, uint64 t)
 	return TRUE;
 }
 
+static uint64 receive(F *f, uint8 b, uint64 T);
+
 static std_bool D(F *f, uint64 T)
 {
 	uint64 t;
@@ -674,25 +689,32 @@ static std_bool D(F *f, uint64 T)
 			b = f->out[0];
 			memmove(f->out, f->out + 1, --f->nout);
 		}
-		if (fits(f)) {
-			L(D08); part_output('u', b);
-		}
 		if (f->phase == ANNOUNCING ? f->i < end_of(f) : f->nout != 0) {
-			L(D09); B01(f, t);
-			continue;
+			L(D08); B01(f, t);
+		} else {
+			L(D09); f->due = PART_NO_CLOCK;
+			if (f->phase == ANNOUNCING && f->mode) {
+				L(D10);
+				f->mode--;
+				f->i = end_of(f);
+				f->due = t + ms(f, 10);
+			} else if (f->phase == ANNOUNCING) {
+				L(D11);
+				f->phase = WAIT_ACK;
+				f->watch = t + ms(f, 80);
+			} else if (f->repeat) {
+				L(D12); B02(f, t);
+			}
 		}
-		L(D10); f->due = PART_NO_CLOCK;
-		if (f->phase == ANNOUNCING && f->mode) {
-			L(D11);
-			f->mode--;
-			f->i = end_of(f);
-			f->due = t + ms(f, 10);
-		} else if (f->phase == ANNOUNCING) {
-			L(D12);
-			f->phase = WAIT_ACK;
-			f->watch = t + ms(f, 80);
-		} else if (f->repeat) {
-			L(D13); B02(f, t);
+		if (fits(f)) {
+			L(D13); part_output('u', b);
+			if (f->arriving >= 0) {
+				uint8 arrived = (uint8)f->arriving;
+				f->arriving = -1;
+				if (D(f, T)) {
+					(void)receive(f, arrived, T);
+				}
+			}
 		}
 	}
 	return TRUE;
@@ -790,6 +812,8 @@ static uint64 formula(void *context, const PartEvent *e, uint64 T, unsigned know
 		Z(f, T, FALSE);
 	} else if (e->op == SAMPLE) {
 		change(&f->scene, T, (unsigned)e->a);
+	} else if (e->op == ARRIVE) {
+		f->arriving = (int)e->a;
 	} else if (e->op == SPEED) {
 		f->peer = (unsigned)e->a;
 	} else if (e->op == TICK || e->op == RX) {
@@ -947,6 +971,9 @@ static PartEvent event(PartRandom *random, const void *context)
 		return (PartEvent){REJECT, 0, 0};
 	}
 	if (k < 12) {
+		return (PartEvent){ARRIVE, f->phase == WAIT_ACK || f->phase == ANNOUNCING ? 4U : 2U, 0};
+	}
+	if (k < 14) {
 		return (PartEvent){QUERY, 0, 0};
 	}
 	if (k < 30) {
@@ -1273,6 +1300,15 @@ static const PartStep inactive[] = {
 	{0, {QUERY, 0, 0}, 0, "l0 b0"}, {0, {RESET, 0, 0}, 0, "l0 b0"}, R_(0, 4, "l0 b0"),
 	T_(300000000, -1, "l0 b0")
 };
+/* F29. A NACK while the last byte leaves: the check once, then the same word again. An ACK in the last byte of the plan. */
+#define ARRIVE_(byte) {0, {ARRIVE, byte, 0}, 0, NULL}
+static const PartStep f29[] = {
+	C_LIVE, SET(0, TEN), L_(0, 52084, "s565000000 "), L_(104167, 52083, "u192 u10 "), ARRIVE_(2), L_(52083, 52084, "u53 q1 "),
+	L_(156250, 287500, "u192 u10 s565300000 u53 ")
+};
+static const PartStep f29_ack[] = {
+	T_(563750000, 1250000, NULL), ARRIVE_(4), L_(1250000, 52084, "u4 v57600 q1 s565000000 ")
+};
 static const PartStep f27[] = {
 	C_LIVE, SET(0, TEN), L_(156250, 143750, "s565000000 " TEN_WORD), SET(0, TWENTY),
 	R_(143750, 2, "s565300000 q1 " FAST), L_(312500, 287500, TWENTY_WORD "u192 u20 s565600000 u43 ")
@@ -1353,6 +1389,7 @@ static const PartScript scripts[] = {
 	PART_SCRIPT("F26 open", OPEN, inactive), PART_SCRIPT("F26 touch", TOUCH, inactive), PART_SLOW_SCRIPT("F27", COLOR, f27),
 	PART_SLOW_SCRIPT("F27 RGB", COLOR, f27_rgb), PART_SLOW_SCRIPT("F28", COLOR, f28), PART_SCRIPT("S10 idle", COLOR, s10_idle),
 	PART_SCRIPT("S12", TURN, s12), PART_SCRIPT("S13", TURN, s13), PART_SCRIPT("S14", COLOR, s14),
+	PART_SCRIPT("F29", COLOR, f29), PART_SCRIPT("F29 ACK", COLOR, f29_ack),
 	PART_SCRIPT("nonzero prefix", TURN, prefix), PART_SCRIPT("white", COLOR, rgb_high)
 };
 
@@ -1459,9 +1496,7 @@ static void more(void)
 static const PartNeedless needless[] = {
 	{"limit line.baud", "the lower bound protects division, the upper bound guards meaning"},
 	{"limit phase", "only the known tags have a special meaning"},
-	{"refuse empty sensor transmission", "harm only with both counts at 128, which this test does not reach. Keep it"},
-	{"refuse invalid partial sensor command",
-		"harm only with equal counts and 32 more bytes, which this test does not reach. Keep it"}
+	{"refuse empty sensor transmission", "harm only with both counts at 128, which this test does not reach. Keep it"}
 };
 
 int main(int argc, char **argv)
