@@ -84,6 +84,8 @@ New here? Read this page up to *How to read a formula*, then [the UART](uart-165
 |---|---|---|
 | [IST8310](ist8310.md) | `ist8310.c`, `mount_rotation.c` | small: registers. A magnetometer that measures once for each command |
 | [MS5611](ms5611.md) | `ms5611.c` | small: a barometer whose words depend on the temperature it measured before |
+| [FM25V02](fm25v02.md) | `fm25v02.c` | small: an F-RAM. All of its contents are saved |
+| [24LC64](eeprom-24lc64.md) | `eeprom_24lc64.c` | small: an EEPROM with a page that waits for the stop |
 
 ### Other boards: specifications only, these controllers cannot be saved
 

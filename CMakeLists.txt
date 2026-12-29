@@ -448,6 +448,8 @@ if(BUILD_TESTING)
   set(state_link_stm32_fdcan athrill_device) # for the clock rates
   set(state_model_ist8310 ist8310 mount_rotation)
   set(state_model_ms5611 ms5611)
+  set(state_model_fm25v02 fm25v02)
+  set(state_model_eeprom_24lc64 eeprom_24lc64)
   set(state_model_stm32_sdmmc stm32_sdmmc stm32h7_sdmmc ../protocol_sd)
   set(state_model_stm32_tim stm32_tim)
   set(state_model_stm32_uart stm32_uart_link) # the test includes the model
@@ -466,7 +468,7 @@ if(BUILD_TESTING)
       channel st7586s spi_bus am1808_spi am1808_pruss
       am1808_gpio gpio_keys am1808_control register_block pwm_beeper am1808_mcasp ev3_ports ev3_uart_sensor
       stm32_iwdg stm32_gpio stm32_exti stm32_syscfg stm32_adc stm32_i2c stm32_spi stm32h7_spi stm32_tim stm32_uart stm32_dma
-      stm32_dmamux stm32_sdmmc stm32_fdcan ist8310 ms5611)
+      stm32_dmamux stm32_sdmmc stm32_fdcan ist8310 ms5611 fm25v02 eeprom_24lc64)
     add_executable(test_state_${part} tests/state/${part}.c tests/state/part_check.c)
     target_compile_definitions(test_state_${part} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
     target_include_directories(test_state_${part} PRIVATE tests tests/state src/models src/net)
