@@ -43,3 +43,5 @@ repro(repro_295_pm CASES time-left)
 
 repro(repro_285_bxcan CASES reset-cancelled reset-on-line)
 repro(repro_285_fdcan CASES late-delivery esi-length nbtp-without-cce tscc-without-cce ram-failure cancel-then-init)
+
+repro(repro_281_dma CASES service-limit over-32-bits)
