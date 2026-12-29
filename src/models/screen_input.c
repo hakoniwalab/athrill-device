@@ -232,3 +232,33 @@ void screen_input_tick(ScreenInputQueue *input)
 		}
 	}
 }
+
+void screen_input_state(ScreenInputQueue *input, const AthrillStateIo *io)
+{
+	/* The viewer can still enqueue while the machine is stopped. */
+	std_bool live = io->mode == ATHRILL_STATE_ASK || io->mode == ATHRILL_STATE_SAVE;
+	if (live) {
+		pthread_mutex_lock(&input->mutex);
+	}
+	uint32 count = ATHRILL_STATE_U32(io, input, count, SCREEN_INPUT_EVENTS);
+	if (count && !input->ops) {
+		io->refuse(io->context, "screen input has no provider");
+	}
+	for (uint32 i = 0; i < count; i++) {
+		ATHRILL_STATE_U8(io, input, events[i].usage, 0xe7);
+		ATHRILL_STATE_BOOL(io, input, events[i].down);
+		ATHRILL_STATE_U16(io, input, events[i].x, 32767);
+		ATHRILL_STATE_U16(io, input, events[i].y, 32767);
+		ATHRILL_STATE_U8(io, input, events[i].buttons, 7);
+		ATHRILL_STATE_S32(io, input, events[i].wheel);
+		ATHRILL_STATE_BOOL(io, input, events[i].move);
+	}
+	if (live) {
+		pthread_mutex_unlock(&input->mutex);
+	}
+}
+
+void screen_input_loaded(ScreenInputQueue *input)
+{
+	atomic_store(&input->pending, input->count != 0);
+}

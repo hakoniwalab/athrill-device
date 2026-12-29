@@ -428,6 +428,50 @@ static void destroy(void *instance)
 	free(s);
 }
 
+static void spi_fields(void *instance, const AthrillStateIo *io)
+{
+	Spi *s = instance;
+	uint32 formats[4];
+
+	ATHRILL_STATE_U64(io, s, due);
+	ATHRILL_STATE_U64(io, s, rest);
+	for (unsigned i = 0; i < sizeof(s->registers) / sizeof(s->registers[0]); i++) {
+		uint32 word = ATHRILL_STATE_U32(io, s, registers[i], UINT32_MAX);
+		if (i >= FORMAT / 4 && i < FORMAT / 4 + 4) {
+			formats[i - FORMAT / 4] = word;
+		}
+	}
+	ATHRILL_STATE_U32(io, s, shift, UINT32_MAX);
+	uint32 format = ATHRILL_STATE_U32(io, s, format, UINT32_MAX);
+	uint32 queued = ATHRILL_STATE_U32(io, s, queued, UINT32_MAX);
+	ATHRILL_STATE_U16(io, s, receive, UINT16_MAX);
+	ATHRILL_STATE_U16(io, s, backup, UINT16_MAX);
+	ATHRILL_STATE_U8(io, s, selects, UINT8_MAX);
+	std_bool busy = ATHRILL_STATE_BOOL(io, s, busy);
+	std_bool full = ATHRILL_STATE_BOOL(io, s, full);
+	ATHRILL_STATE_BOOL(io, s, backup_full);
+	ATHRILL_STATE_BOOL(io, s, irq_level);
+	ATHRILL_STATE_BOOL(io, s, releasing);
+	/* A third byte in MSB order would shift by a negative amount.
+	 * The queued word takes its format only when it starts. */
+	uint32 next = formats[(queued >> 24) & 3];
+	if ((busy && !(format & LSB_FIRST) && (format & 31) > 16) ||
+	    (full && !(next & LSB_FIRST) && (next & 31) > 16)) {
+		io->refuse(io->context, "SPI word too long for MSB first");
+	}
+	spi_bus_state(&s->bus, io);
+}
+
+static void spi_loaded(void *instance)
+{
+	Spi *s = instance;
+	spi_bus_loaded(&s->bus);
+}
+
+static const AthrillDeviceStateOps spi_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "ti,da830-spi", 1, NULL, spi_fields, spi_loaded, NULL
+};
+
 static const AthrillDeviceMmioOps mmio = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR, sizeof(mmio), read_register, write_register
 };
@@ -443,5 +487,6 @@ const AthrillDeviceModelOps athrill_device_am1808_spi_model = {
 	.mmio = &mmio,
 	.connect = connect,
 	.reset = reset,
-	.tick = tick
+	.tick = tick,
+	.state = &spi_state
 };

@@ -401,3 +401,91 @@ am1808_pruss.c Pruss.cores[].decoded[].offset derived by loaded from code
 am1808_pruss.c Pruss.cores[].decoded[].literal derived by loaded from code
 am1808_pruss.c Pruss.cores[].decoded[].load derived by loaded from code
 am1808_pruss.c Pruss.cores[].decoded[].constant derived by loaded from code
+am1808_spi.c AthrillChannel.config.burst set up by chip attachment
+am1808_spi.c AthrillChannel.config.capacity set up by chip attachment
+am1808_spi.c AthrillChannel.config.directions set up by chip attachment
+am1808_spi.c AthrillChannel.config.memory_width set up by chip attachment
+am1808_spi.c AthrillChannel.config.notifications set up by chip attachment
+am1808_spi.c AthrillChannel.config.notify link made at start
+am1808_spi.c AthrillChannel.config.notify_context link made at start
+am1808_spi.c AthrillChannel.config.peripheral_width set up by chip attachment
+am1808_spi.c AthrillChannel.config.protocol_context link made at start
+am1808_spi.c AthrillChannel.config.protocol_ops link made at start
+am1808_spi.c AthrillChannel.config.selection.kind set up by chip attachment
+am1808_spi.c AthrillChannel.config.selection.value set up by chip attachment
+am1808_spi.c AthrillChannel.config.threshold set up by chip attachment
+am1808_spi.c AthrillChannel.fifo[].head derived from live item order
+am1808_spi.c AthrillChannel.fifo[].ready derived from fill and threshold by loaded
+am1808_spi.c AthrillSpiProtocol.channel link made at start
+am1808_spi.c AthrillSpiProtocol.child_context link made at start
+am1808_spi.c AthrillSpiProtocol.child_ops link made at start
+am1808_spi.c Spi.device.base set up from the device tree and clocks
+am1808_spi.c Spi.device.context link made at start
+am1808_spi.c Spi.device.node link made at start
+am1808_spi.c Spi.device.resources link made at start
+am1808_spi.c Spi.device.target link made at start
+am1808_spi.c Spi.device.target_ops link made at start
+am1808_spi.c Spi.frequency set up from the device tree and clocks
+am1808_spi.c Spi.irq.value link made at start
+am1808_spi.c Spi.rate.hz set up from the device tree and clocks
+am1808_spi.c Spi.rx_event.active derived clear outside a DMA pulse
+am1808_spi.c Spi.rx_event.repeat derived clear outside a DMA pulse
+am1808_spi.c Spi.tx_event.active derived clear outside a DMA pulse
+am1808_spi.c Spi.tx_event.repeat derived clear outside a DMA pulse
+am1808_spi.c SpiBus.chips[].bus link made at start
+am1808_spi.c SpiBus.chips[].channel link made at start
+am1808_spi.c SpiBus.chips[].chip_select set up from the device tree and clocks
+am1808_spi.c SpiBus.chips[].gpio_select set up from the device tree and clocks
+am1808_spi.c SpiBus.chips[].instance link made at start
+am1808_spi.c SpiBus.chips[].line.value link made at start
+am1808_spi.c SpiBus.chips[].ops link made at start
+am1808_spi.c SpiBus.chips[].protocol link made at start
+am1808_spi.c SpiBus.target link made at start
+am1808_spi.c SpiBus.target_ops link made at start
+ads7957.c Converter.inputs[].channel set up from the device tree and clocks
+ads7957.c Converter.inputs[].instance link made at start
+ads7957.c Converter.inputs[].ops link made at start
+ads7957.c Converter.reference set up from the device tree and clocks
+st7586s.c Lcd.columns set up from the device tree and clocks
+st7586s.c Lcd.command_line.value link made at start
+st7586s.c Lcd.context link made at start
+st7586s.c Lcd.height set up from the device tree and clocks
+st7586s.c ScreenInputQueue.buttons outside new viewer session
+st7586s.c ScreenInputQueue.ends outside new viewer session
+st7586s.c ScreenInputQueue.height set up from the scaled view
+st7586s.c ScreenInputQueue.held outside new viewer session
+st7586s.c ScreenInputQueue.instance link made by screen_input_connect
+st7586s.c ScreenInputQueue.mutex outside new viewer session
+st7586s.c ScreenInputQueue.ops link made by screen_input_connect
+st7586s.c ScreenInputQueue.pending derived from count by loaded
+st7586s.c ScreenInputQueue.width set up from the scaled view
+st7586s.c ScreenInputQueue.x outside new viewer session
+st7586s.c ScreenInputQueue.y outside new viewer session
+st7586s.c Lcd.node link made at start
+st7586s.c Lcd.offset set up from the device tree and clocks
+st7586s.c Lcd.path outside opened for the new run
+st7586s.c Lcd.port outside opened for the new run
+st7586s.c Lcd.rate.hz set up from the device tree and clocks
+st7586s.c Lcd.reset_line.value link made at start
+st7586s.c Lcd.resources link made at start
+st7586s.c Lcd.restoring set up by create and cleared by loaded
+st7586s.c Lcd.screen outside opened for the new run
+st7586s.c Lcd.target link made at start
+st7586s.c Lcd.target_ops link made at start
+st7586s.c Lcd.view.address derived from the panel and screen scale at connect
+st7586s.c Lcd.view.alpha derived from the panel and screen scale at connect
+st7586s.c Lcd.view.blank derived from the panel and screen scale at connect
+st7586s.c Lcd.view.depth derived from the panel and screen scale at connect
+st7586s.c Lcd.view.height derived from the panel and screen scale at connect
+st7586s.c Lcd.view.order derived from the panel and screen scale at connect
+st7586s.c Lcd.view.overscan derived from the panel and screen scale at connect
+st7586s.c Lcd.view.pitch derived from the panel and screen scale at connect
+st7586s.c Lcd.view.pixels derived from the panel and screen scale at connect
+st7586s.c Lcd.view.scale derived from the panel and screen scale at connect
+st7586s.c Lcd.view.virtual_height derived from the panel and screen scale at connect
+st7586s.c Lcd.view.virtual_width derived from the panel and screen scale at connect
+st7586s.c Lcd.view.width derived from the panel and screen scale at connect
+st7586s.c Lcd.view.x derived from the panel and screen scale at connect
+st7586s.c Lcd.view.y derived from the panel and screen scale at connect
+st7586s.c Lcd.wait outside opened for the new run
+st7586s.c Lcd.width set up from the device tree and clocks

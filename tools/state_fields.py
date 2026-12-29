@@ -17,10 +17,16 @@ DEVICE_HELPERS = {
     "uart_16550_state": ("models/uart_16550.c", ("Uart16550",)),
     "athrill_channel_state": ("channel.c", ("AthrillChannel", "ChannelFifo")),
     "athrill_uart_protocol_state": ("protocol_uart.c", ("AthrillUartProtocol",)),
+    "spi_bus_state": ("models/spi_bus.c", ("SpiBus", "SpiBusChip")),
+    "athrill_spi_protocol_state": ("protocol_spi.c", ("AthrillSpiProtocol",)),
+    "screen_input_state": ("models/screen_input.c", ("ScreenInputQueue", "ScreenInputEvent")),
 }
 # These embedded objects are checked under their own types when their
 # state functions are reached, as opposed to a second copy under the model.
-DELEGATED = {"Uart.uart": "Uart16550", "Uart16550.flow": "UartFlow"}
+DELEGATED = {
+    "Uart.uart": "Uart16550", "Uart16550.flow": "UartFlow",
+    "Spi.bus": "SpiBus", "Lcd.input": "ScreenInputQueue",
+}
 
 # These pointers own tables. Other pointers are links, not embedded state.
 TABLES = {
@@ -80,7 +86,8 @@ def members(record, prefix, types, delegated=()):
         path = prefix + "." + name if name else prefix
         spelling = field["type"]["qualType"]
         pointer = "*" in spelling
-        child = types.get(base_type(field))
+        # A mutex is a host object. Its members differ between platforms.
+        child = None if base_type(field) == "pthread_mutex_t" else types.get(base_type(field))
         if not pointer and DELEGATED.get(path) == base_type(field) and base_type(field) in delegated:
             continue
         if not child and ("anonymous" in spelling or "unnamed" in spelling):
@@ -174,13 +181,15 @@ def schemas(tree, filename, clang, flags):
     # The model calls these helpers in other translation units. The opaque
     # records and the macros that describe them live with their definitions.
     calls = {reference(n) for n in walk(tree) if n.get("kind") == "CallExpr"}
-    for name in calls & DEVICE_HELPERS.keys():
+    while calls & DEVICE_HELPERS.keys() - functions.keys():
+        name = min(calls & DEVICE_HELPERS.keys() - functions.keys())
         path, names = DEVICE_HELPERS[name]
         helper = syntax_tree(clang, ROOT / "src" / path, flags, {})
         definitions = records(helper)
         types.update({record: definitions[record] for record in names})
         functions[name] = next(n for n in helper["inner"] if n.get("name") == name
                                and n.get("kind") == "FunctionDecl" and first(n, "CompoundStmt"))
+        calls.update(reference(n) for n in walk(functions[name]) if n.get("kind") == "CallExpr")
     columns = [f["name"] for f in types["AthrillDeviceModelOps"]["inner"] if f["kind"] == "FieldDecl"]
     creates = {reference(init[columns.index("state")]): reference(init[columns.index("create")])
                for _, init in initializers(tree, "AthrillDeviceModelOps") if len(init) == len(columns)}

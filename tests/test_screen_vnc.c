@@ -505,13 +505,25 @@ static void test_slow_viewer(void)
 	uint32 ticks;
 	NetSocket quiet;
 
-	TEST_CHECK(net_udp_open(NULL, &quiet) == NET_OK);
-	address.port = 0U;
-	screen = screen_vnc_open(&address.port, FALSE, 2048U, 2048U, NULL, NULL);
-	if (screen == NULL) {
-		return;				/* told above */
+#ifndef _WIN32
+	NetSocket peer = net_socket_invalid();
+	if (address.port == 0U) {
+		/* The listener was denied. Keep both streams local as above. */
+		peer = connected_stream(&quiet);
+		screen = screen_vnc_test_open(connected_stream(&client), 2048U, 2048U, NULL, NULL);
+		TEST_CHECK(screen != NULL);
+	} else
+#endif
+	{
+		TEST_CHECK(net_udp_open(NULL, &quiet) == NET_OK);
+		address.port = 0U;
+		screen = screen_vnc_open(&address.port, FALSE, 2048U, 2048U, NULL, NULL);
+		if (screen == NULL) {
+			net_close(&quiet);
+			return;			/* told above */
+		}
+		TEST_CHECK(net_tcp_connect(&address, NET_TCP_NODELAY, &client) == NET_OK);
 	}
-	TEST_CHECK(net_tcp_connect(&address, NET_TCP_NODELAY, &client) == NET_OK);
 	send_data("RFB 003.008\n", 12U);
 	send_data(answers, sizeof(answers));
 	send_data(whole, sizeof(whole));
@@ -530,6 +542,9 @@ static void test_slow_viewer(void)
 	screen_vnc_close(screen);
 	net_close(&client);
 	net_close(&quiet);
+#ifndef _WIN32
+	net_close(&peer);
+#endif
 }
 
 int main(void)

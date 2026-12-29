@@ -21,6 +21,8 @@ sint32 athrill_spi_protocol_create(AthrillChannel *channel,
 	const AthrillSpiChildOps *child_ops, void *child_context,
 	AthrillSpiProtocol **protocol);
 void athrill_spi_protocol_destroy(AthrillSpiProtocol *protocol);
+void athrill_spi_protocol_state(AthrillSpiProtocol *protocol, const AthrillStateIo *io);
+void athrill_spi_protocol_loaded(AthrillSpiProtocol *protocol);
 
 sint32 athrill_spi_select(AthrillSpiProtocol *protocol, uint32 chip_select,
 	uint64 time);

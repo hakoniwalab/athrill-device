@@ -627,6 +627,14 @@ if(BUILD_TESTING)
     add_test(NAME ${model} COMMAND test_${model})
   endforeach()
 
+  foreach(model IN ITEMS am1808_spi ads7957 st7586s)
+    add_executable(test_${model}_state tests/test_${model}_state.c tests/state_check.c)
+    target_compile_definitions(test_${model}_state PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+    target_include_directories(test_${model}_state PRIVATE src/models src/net)
+    target_link_libraries(test_${model}_state PRIVATE athrill_device)
+    add_test(NAME ${model}-state COMMAND test_${model}_state)
+  endforeach()
+
   foreach(model IN ITEMS am1808_spi am1808_mmc am1808_pruss am1808_mcasp am1808_pwm)
     target_compile_definitions(test_${model} PRIVATE
       EV3_DTB="${CMAKE_CURRENT_SOURCE_DIR}/boards/lego-ev3/ev3.dtb")

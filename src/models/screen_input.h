@@ -42,5 +42,7 @@ sint32 screen_input_connect(ScreenInputQueue *input, const AthrillDeviceNode *no
 void screen_input_close(ScreenInputQueue *input, ScreenVnc *screen);
 void screen_input_event(void *context, const ScreenEvent *event);
 void screen_input_tick(ScreenInputQueue *input);
+void screen_input_state(ScreenInputQueue *input, const AthrillStateIo *io);
+void screen_input_loaded(ScreenInputQueue *input);
 
 #endif

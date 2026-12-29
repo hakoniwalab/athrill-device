@@ -33,6 +33,9 @@ typedef struct {
 	ScreenVnc *screen;
 	ScreenInputQueue input;
 	ScreenFrame view;
+	std_bool restoring;
+	uint16 port;
+	std_bool wait;
 } Lcd;
 
 static void render(Lcd *lcd)
@@ -262,6 +265,16 @@ static const AthrillDeviceSpiPeripheralOps peripheral = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR, sizeof(peripheral), select_chip, exchange
 };
 
+static sint32 open_screen(Lcd *lcd)
+{
+	if (!lcd->port) {
+		return 0;
+	}
+	lcd->screen = screen_vnc_open(&lcd->port, lcd->wait, lcd->width * lcd->view.scale,
+		lcd->height * lcd->view.scale, lcd->input.ops ? screen_input_event : NULL, &lcd->input);
+	return lcd->screen ? 0 : -1;
+}
+
 static sint32 connect_screen(Lcd *lcd, const AthrillDeviceConnectArgs *args)
 {
 	const AthrillDeviceNode *node = lcd->node;
@@ -270,8 +283,6 @@ static sint32 connect_screen(Lcd *lcd, const AthrillDeviceConnectArgs *args)
 	const char *key = "DEVICE_CONFIG_SCREEN_SCALE";
 	const char *text = NULL;
 	uint32 scale = 4;
-	uint16 port;
-	std_bool wait;
 
 	if (ops->host_value && ops->host_value(target, key, &text) == 0) {
 		char *end;
@@ -289,15 +300,10 @@ static sint32 connect_screen(Lcd *lcd, const AthrillDeviceConnectArgs *args)
 	uint32 width = lcd->width * scale;
 	uint32 height = lcd->height * scale;
 	if (screen_input_connect(&lcd->input, node, args, width, height) != 0 ||
-	    screen_vnc_port(ops, target, node->path, &port, &wait) != 0) {
+	    screen_vnc_port(ops, target, node->path, &lcd->port, &lcd->wait) != 0) {
 		return -1;
 	}
-	if (!port) {
-		return 0;
-	}
-	lcd->screen = screen_vnc_open(&port, wait, width, height,
-		lcd->input.ops ? screen_input_event : NULL, &lcd->input);
-	return lcd->screen ? 0 : -1;
+	return lcd->restoring ? 0 : open_screen(lcd);
 }
 
 #if defined(ATHRILL_DEVICE_NET_TESTING) && !defined(_WIN32)
@@ -341,7 +347,7 @@ static sint32 reset(void *instance)
 void st7586s_finish(void *instance)
 {
 	Lcd *lcd = instance;
-	if (lcd->path && lcd->pixels && lcd->ram) {
+	if (!lcd->restoring && lcd->path && lcd->pixels && lcd->ram) {
 		render(lcd);
 		write_frame(lcd, lcd->target_ops->time_now(lcd->target));
 	}
@@ -368,6 +374,9 @@ static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 	lcd->node = args->node;
 	lcd->target_ops = args->target_ops;
 	lcd->target = args->target;
+	const AthrillDeviceTargetOps *ops = lcd->target_ops;
+	lcd->restoring = ops->abi_minor >= 36U && ops->struct_size >= sizeof(*ops) &&
+		ops->restoring != NULL && ops->restoring(lcd->target);
 	lcd->rate.hz = args->target_ops->time_frequency_hz(args->target);
 	const AthrillDeviceNode *node = args->node;
 	if (!lcd->rate.hz || !node->ops->get_u32 ||
@@ -404,6 +413,13 @@ static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 			return -1;
 		}
 		strcpy(lcd->path, path);
+	} else if (lcd->restoring) {
+		/* The new run may have no output file. Keep the last image either way. */
+		lcd->previous = malloc(lcd->width * lcd->height);
+		if (!lcd->previous) {
+			destroy(lcd);
+			return -1;
+		}
 	}
 	if (!lcd->ram || !lcd->pixels) {
 		destroy(lcd);
@@ -413,6 +429,58 @@ static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 	*instance = lcd;
 	return 0;
 }
+
+static void lcd_ask(void *instance, const AthrillStateIo *io)
+{
+	Lcd *lcd = instance;
+	if (lcd->screen) {
+		io->outside(io->context, "VNC screen", "DEVICE_CONFIG_SCREEN_VNC_PORT");
+	}
+}
+
+static void lcd_fields(void *instance, const AthrillStateIo *io)
+{
+	Lcd *lcd = instance;
+	size_t size = lcd->width * lcd->height;
+
+	io->bytes(io->context, "ram", lcd->ram, lcd->columns * lcd->height);
+	/* A partial frame has already changed RAM. */
+	io->bytes(io->context, "pixels", lcd->pixels, size);
+	ATHRILL_STATE_U8(io, lcd, command, UINT8_MAX);
+	ATHRILL_STATE_BYTES(io, lcd, parameters);
+	ATHRILL_STATE_U8(io, lcd, count, 4);
+	ATHRILL_STATE_U16(io, lcd, column.first, UINT16_MAX);
+	ATHRILL_STATE_U16(io, lcd, column.last, UINT16_MAX);
+	ATHRILL_STATE_U16(io, lcd, column.current, UINT16_MAX);
+	ATHRILL_STATE_U16(io, lcd, row.first, UINT16_MAX);
+	ATHRILL_STATE_U16(io, lcd, row.last, UINT16_MAX);
+	ATHRILL_STATE_U16(io, lcd, row.current, UINT16_MAX);
+	ATHRILL_STATE_BOOL(io, lcd, selected);
+	ATHRILL_STATE_BOOL(io, lcd, asleep);
+	ATHRILL_STATE_BOOL(io, lcd, visible);
+	ATHRILL_STATE_BOOL(io, lcd, inverted);
+	ATHRILL_STATE_BOOL(io, lcd, mono);
+	ATHRILL_STATE_BOOL(io, lcd, pending);
+	ATHRILL_STATE_BOOL(io, lcd, has_frame);
+	ATHRILL_STATE_U64(io, lcd, next_write);
+	uint32 frames = ATHRILL_STATE_U32(io, lcd, frames, UINT32_MAX);
+	if (frames) {
+		io->bytes(io->context, "previous", lcd->previous, size);
+	}
+	screen_input_state(&lcd->input, io);
+}
+
+static void lcd_loaded(void *instance)
+{
+	Lcd *lcd = instance;
+	screen_input_loaded(&lcd->input);
+	lcd->restoring = FALSE;
+	(void)open_screen(lcd);
+}
+
+static const AthrillDeviceStateOps lcd_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "sitronix,st7586s", 1, lcd_ask, lcd_fields, lcd_loaded, NULL
+};
 
 const AthrillDeviceModelOps athrill_device_st7586s_model = {
 	.abi_major = ATHRILL_DEVICE_ABI_MAJOR,
@@ -425,5 +493,6 @@ const AthrillDeviceModelOps athrill_device_st7586s_model = {
 	.spi = &peripheral,
 	.connect = connect,
 	.reset = reset,
-	.tick = tick
+	.tick = tick,
+	.state = &lcd_state
 };
