@@ -78,6 +78,9 @@ typedef struct {
 	void (*close)(void *world);
 	void *(*instance)(void *world);
 	uint64 (*model)(void *world, const PartEvent *event, uint64 clock);
+	/* For broken values: the part has done so much that more events show nothing new, only take long, as with a chain
+	 * without an end that is started by each of them. The rest is left out. NULL: never */
+	std_bool (*enough)(void *world);
 	/* What belongs to the world and not to the part, as a disk. NULL: nothing */
 	void (*carry)(void *from, void *to);
 	/* What a restore does on purpose, as ending a viewer's session. F and the unbroken model are told of each

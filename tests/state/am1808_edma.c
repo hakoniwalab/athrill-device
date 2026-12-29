@@ -162,6 +162,7 @@ typedef struct {
 	const AthrillDeviceDmaProviderOps *provider;
 	AthrillDeviceNode node;
 	Bus bus;
+	std_bool watched, reported;	/* the end of a chain, for enough() */
 } World;
 
 static const AthrillDeviceModelOps *const model = &athrill_device_am1808_edma_model;
@@ -1317,6 +1318,18 @@ static PartEvent event(PartRandom *random, const void *context)
 	return (PartEvent){WRITE, r, bit};
 }
 
+/* The model ends a chain that never ends itself after 65536 transfers, and reports it. Each further event would only
+ * start it again. A report that was there before the first event does not count. */
+static std_bool enough(void *world)
+{
+	World *w = world;
+	std_bool reported = (call_model(w, &(PartEvent){READ, ERR, 0}) & BIT(16)) != 0;
+	std_bool ended = w->watched && reported && !w->reported;
+	w->watched = TRUE;
+	w->reported = reported;
+	return ended;
+}
+
 int main(int argc, char **argv)
 {
 	static const uint32 waits[] = {0, 1};
@@ -1326,7 +1339,7 @@ int main(int argc, char **argv)
 		.name = "am1808-edma", .state = model->state, .configs = 4, .open = open_world, .close = close_world,
 		.instance = instance, .model = apply, .carry = carry, .formula_size = sizeof(F), .start = start,
 		.formula = formula, .x = saved, .due = due, .conditions = conditions, .lines = line_names, .line_count = LINE_COUNT,
-		.event = event, .waits = waits, .wait_count = PART_COUNT(waits), .scripts = scripts, .script_count = PART_COUNT(scripts),
+		.event = event, .enough = enough, .waits = waits, .wait_count = PART_COUNT(waits), .scripts = scripts, .script_count = PART_COUNT(scripts),
 		.moments = moments, .moment_count = PART_COUNT(moments), .known = known, .known_count = PART_COUNT(known),
 		.bad = bad, .bad_count = PART_COUNT(bad), .each = each, .needless = needless,
 		.needless_count = PART_COUNT(needless), .runs = 4, .steps = 16, .broken = 200

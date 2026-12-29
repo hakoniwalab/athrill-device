@@ -1076,7 +1076,7 @@ static void go_on_broken(unsigned seed, Broken *b)
 			part->model(world, &run.script->steps[i].event, clock);
 		}
 		unsigned events = part_random(&r, 10) == 0 ? 400 : 40;
-		for (unsigned i = 0; i < events; i++) {
+		for (unsigned i = 0; i < events && (part->enough == NULL || !part->enough(world)); i++) {
 			PartEvent event = part->event(&r, m->f);
 			clock += part->waits[part_random(&r, (uint32)part->wait_count)];
 			part->model(world, part_random(&r, 4) == 0 ? &part->tick : &event, clock);
