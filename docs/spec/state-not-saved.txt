@@ -1391,6 +1391,8 @@ hako_sensor_device_link_inproc.cpp InProcessLink.configured_step_usec set up fro
 hako_sensor_device_link_inproc.cpp InProcessLink.physics_step_usec saved as physics_step_usec
 hako_sensor_device_link_inproc.cpp InProcessLink.sensor_period_usec saved as sensor_period_usec
 hako_sensor_device_link_inproc.cpp InProcessLink.worker_enabled saved as worker_enabled
+hako_sensor_device_link_inproc.cpp InProcessLink.wind_list saved as input_list.entries until round_usec
+hako_sensor_device_link_inproc.cpp InProcessLink.wind set up from HAKO_AIRCRAFT_WIND
 hako_sensor_device_link_inproc.cpp InProcessLink.finished outside an ended aircraft prevents a save
 hako_sensor_device_link_inproc.cpp InProcessLink.failure outside a failed step prevents a save
 hako_sensor_device_link_inproc.cpp InProcessLink.spin_ready derived from worker_sample_ready

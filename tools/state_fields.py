@@ -323,7 +323,7 @@ def parts(sources, clang, flags, roots, omitted, used, errors):
     declared = {}
     entries = []
     for source in sources:
-        names = roots.pop(source.name)
+        names = roots.pop(source.name, {})  # {}: only helpers
         tree = syntax_tree(clang, source, flags, names)
         types = records(tree)
         for node in tree["inner"]:

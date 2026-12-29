@@ -149,9 +149,34 @@ The device configuration of the in-process library takes:
 | `HAKO_AIRCRAFT_CONFIG_PATH` | the airframe directory or `drone_config_0.json` of the Hakoniwa Drone, e.g. `x500-athrill-px4` |
 | `HAKO_AIRCRAFT_WORKER` | `1` (default) steps ahead on the aircraft worker; `0` uses the serial comparison path |
 | `HAKO_AIRCRAFT_WORKER_SPIN_USEC` | with the worker: spin up to this many us before waiting on the condition variable (`0`, default: wait at once); faster handoffs for one busy host core, the same samples |
+| `HAKO_AIRCRAFT_WIND` | the [wind over time](#wind-over-time); absent: the aircraft gets the same input as before |
 
 The channel and asset lines of the Hakoniwa link are not used. The airframe configuration gives the sensor period,
 the sensor models and the random seed (`simulation.randomSeed`), as for the aircraft service.
+
+### Wind over time
+
+`HAKO_AIRCRAFT_WIND` is a comma-separated list of `ms north east down`: whole milliseconds since reset, in increasing
+order, and the velocity of the air in m/s, so `3000 6 0 0` is a wind that pushes to the north. One space separates the
+values. Each wind blows until the next entry, and there is none before the first. It begins with the first sensor
+period that starts at its time or later, 4 ms with the X500.
+
+The configuration reader splits at spaces and commas, so pass the list through the environment:
+
+```sh
+export WIND='3000 6 0 0,5000 0 -3 0.5,8000 0 0 0'
+```
+
+```text
+HAKO_AIRCRAFT_WIND {WIND}
+```
+
+The airframe needs `components.droneDynamics.enable_disturbance` true. Without it, with an invalid entry, or in a build
+with an aircraft extension, which has the disturbance for itself, the aircraft is not created.
+
+After a restore from a [snapshot](#snapshots) the wind can go on differently, also from one that was saved without
+wind: change, add or remove any later entries. Those that the aircraft has taken have to stay as they were, or the
+restore is refused. With `--physics` the aircraft is up to one cycle ahead of the machine; the message says until when.
 
 ## Snapshots
 

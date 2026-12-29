@@ -305,10 +305,11 @@ hakoniwa,sensor-device-motor 1
 	HakoSensorModel.instance_gps[].time_usec HakoSensorModel.sequence HakoSensorModel.fault_count
 	HakoSensorModel.fault_scale HakoSensorModel.fault_file_next_usec HakoSensorModel.flight_started
 	HakoSensorModel.flight_next_usec
-link/hakoniwa,in-process-link 1
+link/hakoniwa,in-process-link 2
 	@worker_enabled @physics_step_usec @sensor_period_usec InProcessLink.actuator.time_usec
 	InProcessLink.actuator.controls InProcessLink.actuator.mode InProcessLink.actuator.flags InProcessLink.has_actuator
-	InProcessLink.gps_time_usec InProcessLink.worker_after_usec InProcessLink.worker_sample_ready @worker_motors
+	InProcessLink.gps_time_usec InProcessLink.worker_after_usec @input_list.until @input_list.entries
+	InProcessLink.round_usec InProcessLink.first_usec InProcessLink.worker_sample_ready @worker_motors
 	HakoMotorStatusSample.rpm HakoMotorStatusSample.current_a HakoMotorStatusSample.voltage_v HakoMotorStatusSample.duty
 	HakoMotorStatusSample.has_current @read_motors HakoMotorStatusSample.rpm HakoMotorStatusSample.current_a
 	HakoMotorStatusSample.voltage_v HakoMotorStatusSample.duty HakoMotorStatusSample.has_current InProcessLink.has_pose

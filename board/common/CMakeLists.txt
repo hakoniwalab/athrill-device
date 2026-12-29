@@ -350,7 +350,8 @@ if(HAKO_SENSOR_DEVICE_BUILD_INPROC)
       target_link_options(hako_sensor_inproc_state_test PRIVATE -Wl,--allow-shlib-undefined)
     endif()
     foreach(target IN LISTS snapshot_targets)
-      target_sources(${target} PRIVATE src/hako_runtime_state.c src/hako_sensor_physics_state.c)
+      target_sources(${target} PRIVATE src/hako_runtime_state.c src/hako_sensor_physics_state.c
+        ../../src/models/input_list.c)
       target_compile_definitions(${target} PRIVATE HAKO_SENSOR_DEVICE_SNAPSHOT)
       target_include_directories(${target} PRIVATE "${HAKO_ROBOT_RUNTIME_INCLUDE_DIR}")
       target_link_libraries(${target} PRIVATE ${CMAKE_DL_LIBS})
@@ -375,7 +376,7 @@ if(HAKO_SENSOR_DEVICE_BUILD_INPROC)
         list(APPEND link_flags "-DHAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION_NAME=${HAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION}")
       endif()
       add_test(NAME state-fields-inproc
-        COMMAND "${Python3_EXECUTABLE}" -B ../../tools/state_fields.py "src/${link_source}"
+        COMMAND "${Python3_EXECUTABLE}" -B ../../tools/state_fields.py "src/${link_source}" ../../src/models/input_list.c
           ${link_includes} -DATHRILL_DEVICE_STANDALONE_TYPES -DHAKO_ENABLE_SENSOR_MODEL_V2
           -DHAKO_SENSOR_DEVICE_DRONE -DHAKO_SENSOR_DEVICE_INPROC -DHAKO_SENSOR_DEVICE_MOTOR_STATUS
           -DHAKO_SENSOR_DEVICE_SNAPSHOT ${link_flags}
