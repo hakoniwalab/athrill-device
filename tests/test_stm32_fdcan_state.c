@@ -589,8 +589,10 @@ static void limits(void)
 	StateBuffer image = {0}, before = {0};
 	save(&a, &image);
 	save(&b, &before);
-	/* 256 words, state and normal_at, five error words and two timestamp clocks */
-	size_t rings = 256 * 4 + 4 + 8 + 5 * 4 + 16;
+	/* 192 words from 100h on, and 35 below. TXBC is behind 25 of them. Then state and normal_at, five error words
+	 * and two timestamp clocks */
+	const size_t txbc = 25 * 4;
+	size_t rings = (192 + 35) * 4 + 4 + 8 + 5 * 4 + 16;
 	size_t fifo = rings + 36;
 	size_t line = fifo + 8;
 	TEST_CHECK(image.size == line + 4 + 16 + 8 + 2 + 32);
@@ -608,7 +610,7 @@ static void limits(void)
 		check_image(&b, &image, &before, 0);
 	}
 	/* With 32 dedicated buffers there is no FIFO. */
-	image.data[TXBC + 2] = 32;
+	image.data[txbc + 2] = 32;
 	memset(image.data + fifo, 0, 8);
 	check_image(&b, &image, &before, 0);
 	image.data[fifo] = 1;
@@ -664,8 +666,8 @@ static void broken_rings(void)
 		b.world = a.world;
 		StateBuffer load = {.data = malloc(image.size), .size = image.size};
 		memcpy(load.data, image.data, image.size);
-		memcpy(load.data + 256 * 4 + 4 + 8 + 5 * 4 + 16 + 12 * ring, broken, sizeof(broken));
-		load.data[GFC] = (ring == 1) ? 0x14 : 0;	/* all frames to the FIFO of the ring */
+		memcpy(load.data + (192 + 35) * 4 + 4 + 8 + 5 * 4 + 16 + 12 * ring, broken, sizeof(broken));
+		load.data[12 * 4] = (ring == 1) ? 0x14 : 0;	/* GFC, behind 12 words: all frames to the FIFO of the ring */
 		check_image(&b, &load, NULL, 0);
 		load.position = 0;
 		AthrillStateIo io = state_io(&load, ATHRILL_STATE_LOAD);

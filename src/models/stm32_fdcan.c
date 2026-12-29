@@ -1422,12 +1422,30 @@ static void ring_fields(const AthrillStateIo *io, Ring *ring, uint32 most)
 	ATHRILL_STATE_U32(io, ring, count, UINT32_MAX);
 }
 
+/* The other words of regs are never written. */
+static std_bool is_kept(uint32 offset)
+{
+	uint32 i;
+
+	for (i = 0U; i < PLAIN_REGISTERS; i++) {
+		if (plain_registers[i].offset == offset) {
+			return TRUE;
+		}
+	}
+	return (offset >= FDCAN_TT) || (offset == FDCAN_CCCR) || (offset == FDCAN_TEST) || (offset == FDCAN_IR) ||
+		((offset >= FDCAN_HPMS) && (offset <= FDCAN_NDAT2)) || (offset == FDCAN_TXBRP) ||
+		((offset >= FDCAN_TXBCR) && (offset <= FDCAN_TXBCF));
+}
+
 static void fdcan_fields(void *instance, const AthrillStateIo *io)
 {
 	Fdcan *c = instance;
 	uint32 pending = 0U, first = 0U, i;
 
 	for (i = 0U; i < (FDCAN_BLOCK / 4U); i++) {
+		if (!is_kept(4U * i)) {
+			continue;
+		}
 		const uint32 value = ATHRILL_STATE_U32(io, c, regs[i], UINT32_MAX);
 
 		pending = (i == (FDCAN_TXBRP / 4U)) ? value : pending;

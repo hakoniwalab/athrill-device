@@ -73,14 +73,15 @@ New here? Read this page up to *How to read a formula*, then [the UART](uart-165
 | [SPI, H7](stm32h7-spi.md) | `stm32h7_spi.c` | the same, and how many frames of a transfer are left |
 | [TIM](stm32-tim.md) | `stm32_tim.c` | the counter at the clock it was last worked out, the values that count now beside those that wait, and a DMA burst under way |
 | [UART](stm32-uart.md) | `stm32_uart.c` | when the character on the line has left, the one behind it, received bytes that wait, and how far an input file has been read |
+| [DMA](stm32-dma.md) | `stm32_dma.c`, `protocol_dma.c`, `channel.c` | settings taken at the start, and requests that are served within a call |
+| [DMAMUX](stm32-dmamux.md) | `stm32_dmamux.c` | it passes on only changes, so it has to know what it said last |
+| [SDMMC](stm32-sdmmc.md) | `stm32_sdmmc.c`, `stm32h7_sdmmc.c`, `protocol_sd.c` | two hosts in one part, and data on the way to the card |
+| [FDCAN](stm32-fdcan.md) | `stm32_fdcan.c`, `stm32_fdcan_filter.c`, `can_frame.c` | frames that wait, are booked on a bus or on their way, and what the bus answers later |
 
 ### Other boards: specifications only, these controllers cannot be saved
 
 | Specification | Part | Why it is hard |
 |---|---|---|
-| [DMA of the STM32](stm32-dma.md) | `stm32_dma.c`, `protocol_dma.c`, `channel.c` | settings taken at the start, and requests that are served within a call |
-| [DMAMUX of the STM32H7](stm32-dmamux.md) | `stm32_dmamux.c` | it passes on only changes, so it has to know what it said last |
-| [SDMMC of the STM32](stm32-sdmmc.md) | `stm32_sdmmc.c`, `stm32h7_sdmmc.c`, `protocol_sd.c` | two hosts in one part, and data on the way to the card |
 | [SD host of the BCM2711](bcm2711-emmc2.md) | `bcm2711_emmc2.c`, `protocol_sd.c` | transfers that wait halfway; no time |
 
 ## Four levels
