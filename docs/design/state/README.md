@@ -22,6 +22,20 @@ next X, outputs = F(X, P, T)
 | [SD host of the BCM2711](bcm2711-emmc2.md) | `bcm2711_emmc2.c`, `protocol_sd.c` | transfers that wait halfway; no time |
 | [Timer64P of the AM1808](am1808-timer.md) | `am1808_timer.c` | time that is counted by division, and a watchdog |
 
+## Four levels
+
+Nothing is written twice. A level refers to the lines of the one above it.
+
+| Level | What it has | Its X |
+|---|---|---|
+| 1. Communication | SPI, I2C, UART, SD, DMA, channel | the byte under way, when it ends |
+| 2. Type | what similar parts have in common: SPI controllers, timers, IMUs, ... | queues, due times |
+| 3. Part | only what differs from its type; a part without a type has all of F | what the differences need |
+| 4. Connection | the runtime of a board, and the bus between boards: order within one clock, lines, ticks to come | due ticks and levels of lines |
+
+A value under way belongs to level 1 only where the code of the part uses the shared code for it. The AM1808's UART times its
+characters itself, so they are X of its type.
+
 ## How to read a formula
 
 - One block for each event: a register access, a due time, a change of a line. Each line has a number, and tests refer
@@ -74,7 +88,20 @@ The conditions of X are also what a restore checks before it takes a value.
 | **2. Goes on the same** | At `S` put X of `A` into a new `B`, made and reset as at a normal start. No output is allowed meanwhile. Give both the same further events | after each event the outputs, their order and clocks, the register values and X are equal |
 | **3. Nothing too much** | As 2, but leave one member of X at its reset value | the comparison fails at the moment named for the member. If it never fails, the member is not state, or a moment is missing |
 
+| **4. Refuses** | As 2, but change one value so that a condition or a range of X is broken | the restore refuses it |
+
 Test 2 runs at every step of the scenario. The moments listed in each specification have to be among them.
+
+One tool runs them for all parts: `tests/state/part_check.c`. A part gives F, its events, the moments and the conditions as tables,
+and `tests/state/uart_16550.c` is an example. The members of X come from the model's own state function. The tool also runs random events. A
+part is complete when
+
+1. every line of F was applied,
+2. every moment was met,
+3. every member of X, when left out, made a difference.
+
+An existing bug has a switch with the number of its issue. The formula then takes the code's way, and the tool tells when the bug no
+longer shows. `tests/state/check_lines.py` compares the numbers of the lines in the document and in the test.
 
 ## A proposal for the YAML files
 
