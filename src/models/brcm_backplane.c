@@ -277,3 +277,43 @@ sint32 brcm_backplane_byte(BrcmBackplane *chip, uint32 address, std_bool write, 
 	*value = (uint8)(word >> (8 * (offset & 3U)));
 	return 0;
 }
+
+static void brcm_boot_state(BrcmBackplane *chip, const AthrillStateIo *io)
+{
+	uint32 image = ATHRILL_STATE_U32(io, chip, boot.image_size, UINT32_MAX);
+	uint32 variables = ATHRILL_STATE_U32(io, chip, boot.variables, UINT32_MAX);
+
+	ATHRILL_STATE_U32(io, chip, boot.end, UINT32_MAX);
+	ATHRILL_STATE_BOOL(io, chip, boot.invalid);
+	ATHRILL_STATE_BOOL(io, chip, boot.ready);
+	if (variables && image >= variables) {
+		io->refuse(io->context, "the Wi-Fi image and its variables overlap");
+	}
+}
+
+void brcm_backplane_state(BrcmBackplane *chip, const AthrillStateIo *io)
+{
+	brcm_boot_state(chip, io);
+	ATHRILL_STATE_U32(io, chip, status, UINT32_MAX);
+	ATHRILL_STATE_U32(io, chip, mask, UINT32_MAX);
+	ATHRILL_STATE_U32(io, chip, mailbox, UINT32_MAX);
+	ATHRILL_STATE_U32(io, chip, host_mailbox, UINT32_MAX);
+	ATHRILL_STATE_U8(io, chip, watermark, UINT8_MAX);
+	ATHRILL_STATE_U8(io, chip, wakeup, UINT8_MAX);
+	ATHRILL_STATE_U32(io, chip, sr_control, UINT32_MAX);
+	ATHRILL_STATE_U32(io, chip, window, UINT32_MAX);
+	ATHRILL_STATE_U8(io, chip, clock, UINT8_MAX);
+	ATHRILL_STATE_U8(io, chip, device_control, UINT8_MAX);
+	ATHRILL_STATE_U8(io, chip, pulls, UINT8_MAX);
+	ATHRILL_STATE_U8(io, chip, sleep, UINT8_MAX);
+	ATHRILL_STATE_U32(io, chip, pmu_control, UINT32_MAX);
+	for (uint32 i = 0; i < BRCM_BANKS; i++) {
+		ATHRILL_STATE_U32(io, chip, bank_pda[i], UINT32_MAX);
+	}
+	ATHRILL_STATE_U8(io, chip, bank, BRCM_BANKS - 1U);
+	for (uint32 i = 0; i < 5; i++) {
+		ATHRILL_STATE_U32(io, chip, io[i], UINT32_MAX);
+		ATHRILL_STATE_U32(io, chip, reset[i], UINT32_MAX);
+	}
+	ATHRILL_STATE_BYTES(io, chip, ram);
+}

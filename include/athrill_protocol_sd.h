@@ -54,6 +54,9 @@ AthrillSdDataDirection athrill_sd_pending(const AthrillSdProtocol *protocol);
 void athrill_sd_protocol_resume(AthrillSdProtocol *protocol, AthrillSdDataDirection pending, std_bool data_moved);
 void athrill_sd_protocol_state(AthrillSdProtocol *protocol, const AthrillStateIo *io,
 	AthrillSdDataDirection pending);
+/* The same for a controller that moves the data and ends the transfer in different calls */
+void athrill_sd_protocol_transfer_state(AthrillSdProtocol *protocol, const AthrillStateIo *io,
+	AthrillSdDataDirection pending, std_bool data_moved);
 
 #ifdef __cplusplus
 }

@@ -51,6 +51,7 @@
 #define HEADER_NUM_BUFFERS 10U
 #define PACKET_MAX (HEADER_SIZE + ETHERNET_FRAME_MAX)
 #define POLLS_A_SECOND 10000U
+#define TCP_PORT_KEY "DEVICE_CONFIG_ETHERNET_TCP_PORT"
 
 typedef struct {
 	VirtioMmio mmio;
@@ -347,7 +348,7 @@ static sint32 plug_in(VirtioNet *n)
 	unsigned long port;
 
 	if ((n->mmio.target_ops->host_value == NULL) ||
-	    (n->mmio.target_ops->host_value(n->mmio.target, "DEVICE_CONFIG_ETHERNET_TCP_PORT", &text) != 0)) {
+	    (n->mmio.target_ops->host_value(n->mmio.target, TCP_PORT_KEY, &text) != 0)) {
 		return 0;
 	}
 	if (n->resources != NULL) {
@@ -404,9 +405,33 @@ static sint32 virtio_net_reset(void *instance)
 	return 0;
 }
 
+/* A new connection after a restore: the driver sees that the cable was pulled, and plugged in when a client comes. */
+static void virtio_net_ask(void *instance, const AthrillStateIo *io)
+{
+	const VirtioNet *n = instance;
+
+	if (n->link != NULL) {
+		io->outside(io->context, "Ethernet over TCP", TCP_PORT_KEY);
+	}
+}
+
+static void virtio_net_fields(void *instance, const AthrillStateIo *io)
+{
+	VirtioNet *n = instance;
+
+	virtio_mmio_state(&n->mmio, io);
+	ATHRILL_STATE_BOOL(io, n, link_up);
+	ATHRILL_STATE_U64(io, n, next_poll);
+	ATHRILL_STATE_U64(io, n, lost);
+}
+
+static const AthrillDeviceStateOps virtio_net_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "virtio,mmio-net", 1, virtio_net_ask, virtio_net_fields, NULL, NULL
+};
+
 const AthrillDeviceModelOps athrill_device_virtio_net_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "virtio-net", "1", NULL,
 	virtio_net_create, virtio_net_destroy, &virtio_mmio_ops, NULL, NULL, NULL,
-	virtio_net_connect, virtio_net_reset, virtio_net_tick
+	virtio_net_connect, virtio_net_reset, virtio_net_tick, NULL, NULL, &virtio_net_state
 };
