@@ -491,7 +491,8 @@ static const char *const structural_compatibles[] = {
 	/* the nucleo boards (Zephyr's board files) */
 	"st,stm32f767zi-nucleo", "st,stm32h743zi-nucleo",
 	/* the SoC nodes: their blocks are their children's models */
-	"st,stm32f765", "st,stm32f767", "st,stm32f7", "st,stm32h743", "st,stm32h7"
+	"st,stm32f765", "st,stm32f767", "st,stm32f7", "st,stm32h743", "st,stm32h7",
+	"espressif,esp32c3"
 };
 
 /* FMUv5 registrations are deliberately per model; there is no catch-all. */
@@ -540,6 +541,8 @@ static const char *const riscv_mtimer_compatibles[] = { "riscv,machine-timer" };
 static const char *const test_watchdog_compatibles[] = { "athrill,test-wdog" };
 static const char *const stm32_iwdg_compatibles[] = { "st,stm32-watchdog" };
 static const char *const shakti_uart_compatibles[] = { "openhwgroup,shakti-uart-v1" };
+/* ESP32-C3 */
+static const char *const esp32c3_uart_compatibles[] = { "espressif,esp32c3-uart" };
 /* Armv8-A (Raspberry Pi 4) */
 static const char *const pl011_uart_compatibles[] = { "arm,pl011" };
 static const char *const aux_compatibles[] = { "brcm,bcm2835-aux" };
@@ -651,6 +654,7 @@ static const AthrillDeviceModelRegistration builtin_models[] = {
 	{ test_watchdog_compatibles, 1U, &athrill_device_test_watchdog_model },
 	{ stm32_iwdg_compatibles, 1U, &athrill_device_stm32_iwdg_model },
 	{ shakti_uart_compatibles, 1U, &athrill_device_shakti_uart_model },
+	{ esp32c3_uart_compatibles, 1U, &athrill_device_esp32c3_uart_model },
 	{ pl011_uart_compatibles, 1U, &athrill_device_pl011_uart_model },
 	{ aux_compatibles, 1U, &athrill_device_bcm2835_aux_model },
 	{ bt_compatibles, 1U, &athrill_device_bcm_bt_model },
@@ -2070,14 +2074,18 @@ static sint32 resource_uart_send(void *context, uint8 data)
 			node->public_node.id, data) : -1;
 }
 
-sint32 athrill_uart_peer_set_baud(void *context, uint32 baud)
+sint32 athrill_uart_peer_set_baud(const AthrillDeviceNode *node, uint32 baud)
 {
-	NodeRecord *node = context;
-	if (!node || !node->uart_native || node->parent_index < 0 ||
-	    node->runtime->nodes[node->parent_index].model != &athrill_device_am1808_mcasp_model) {
+	const NodeRecord *peer;
+	if (!node || node->ops != &node_ops) {
 		return -1;
 	}
-	return mcasp_baud(node->uart_receive_instance, baud);
+	peer = node->context;
+	if (!peer->uart_native || peer->parent_index < 0 ||
+	    peer->runtime->nodes[peer->parent_index].model != &athrill_device_am1808_mcasp_model) {
+		return -1;
+	}
+	return mcasp_baud(peer->uart_receive_instance, baud);
 }
 
 static int specifier_count(NodeRecord *node, const char *property,

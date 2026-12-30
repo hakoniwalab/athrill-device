@@ -15,6 +15,7 @@ typedef struct {
 
 typedef struct {
 	void *chip;
+	AthrillDeviceNode node;
 	std_bool restoring, checking;
 	uint64 clock;
 	Event events[2048];

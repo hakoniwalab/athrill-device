@@ -64,6 +64,7 @@ typedef enum { BREAK, ANNOUNCING, WAIT_ACK, RUNNING } Phase;
 typedef struct {
 	const AthrillDeviceTargetOps *target_ops;
 	void *target;
+	const AthrillDeviceNode *node;
 	const AthrillDeviceResourceOps *resources;
 	void *context;
 	Ev3Source source;
@@ -329,7 +330,7 @@ static void set_break(Sensor *sensor, std_bool active)
 static void set_baud(Sensor *sensor, uint32 baud)
 {
 	sensor->line.baud = baud;
-	athrill_uart_peer_set_baud(sensor->context, baud);
+	athrill_uart_peer_set_baud(sensor->node, baud);
 }
 
 static void restart(Sensor *sensor, uint64 clock)
@@ -549,6 +550,7 @@ static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 	}
 	sensor->target_ops = args->target_ops;
 	sensor->target = args->target;
+	sensor->node = args->node;
 	sensor->rate.hz = sensor->target_ops->time_frequency_hz(sensor->target);
 	if (!sensor->rate.hz || identify(args, &sensor->kind) != 0) {
 		free(sensor);

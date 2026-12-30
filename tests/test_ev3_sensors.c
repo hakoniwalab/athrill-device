@@ -1,10 +1,11 @@
 /* SPDX-License-Identifier: MIT */
 #include "am1808_board.h"
+#include "athrill_protocol_uart.h"
 #include "uart_flow.h"
 
 #include <math.h>
 
-enum { SPI = 0x01c41000, GPIO = 0x01e26000, UART0 = 0x01c42000, UART1 = 0x01d0c000 };
+enum { SPI = 0x01c41000, GPIO = 0x01e26000, UART0 = 0x01c42000, UART1 = 0x01d0c000, MCASP = 0x01d00000 };
 enum { MS = 300000, START_CHAR = 1250000 };
 static const char *sensor1, *sensor2, *sensor3, *sensor4, *events, *motor, *manifest;
 
@@ -189,6 +190,7 @@ typedef struct {
 	uint64 times[512];
 	unsigned size, cursor;
 	uint64 due;
+	AthrillDeviceNode node;
 } Wire;
 
 static sint32 output_byte(void *instance, uint8 byte)
@@ -220,12 +222,31 @@ static sint32 get_source(void *context, const char *name, const AthrillDeviceEv3
 	return 0;
 }
 
+/* Only a node of a board has a serial line behind it. The context of another node is not read. */
+static void foreign_node(void)
+{
+	static const AthrillDeviceNodeOps other = { .struct_size = sizeof(other) };
+	static union {
+		AthrillDeviceNode node;
+		uint8 bytes[4096];
+	} foreign;
+	static uint8 context[4096];
+	memset(&foreign, 1, sizeof(foreign));
+	memset(context, 1, sizeof(context));
+	foreign.node.ops = &other;
+	foreign.node.context = context;
+	TEST_CHECK(athrill_uart_peer_set_baud(&foreign.node, 2400) == -1);
+	foreign.node.ops = NULL;
+	TEST_CHECK(athrill_uart_peer_set_baud(&foreign.node, 2400) == -1);
+	TEST_CHECK(athrill_uart_peer_set_baud(NULL, 2400) == -1);
+}
+
 static const AthrillDeviceModelOps *serial = &athrill_device_ev3_uart_sensor_model;
 
 static void *start(Wire *wire, const char *compatible)
 {
-	AthrillDeviceNode node = { .matched_compatible = compatible };
-	AthrillDeviceCreateArgs create = { &target, NULL, &node };
+	wire->node = (AthrillDeviceNode){ .matched_compatible = compatible };
+	AthrillDeviceCreateArgs create = { &target, NULL, &wire->node };
 	static const AthrillDeviceResourceOps resources = {
 		.abi_minor = ATHRILL_DEVICE_ABI_MINOR, .struct_size = sizeof(resources),
 		.get_ev3_input = get_source, .uart_send = output_byte
@@ -464,6 +485,49 @@ static void two_ports(void)
 	athrill_device_destroy(runtime);
 }
 
+/* Port 3 has only the pins of the McASP: 4 to the sensor, 2 from it. */
+static uint8 pin_byte(AthrillDeviceRuntime *runtime, unsigned bit_clocks)
+{
+	uint64 limit = clock_now + 2 * MS;
+	while (read_reg(MCASP + 0x1c) & 4) {
+		TEST_CHECK(clock_now < limit);
+		board_tick(runtime, clock_now + bit_clocks / 50);
+	}
+	uint64 start = clock_now;
+	uint8 byte = 0;
+	for (unsigned bit = 0; bit < 8; bit++) {
+		board_tick(runtime, start + (2 * bit + 3) * bit_clocks / 2);
+		byte |= (read_reg(MCASP + 0x1c) >> 2 & 1) << bit;
+	}
+	board_tick(runtime, start + 19 * bit_clocks / 2);
+	TEST_CHECK(read_reg(MCASP + 0x1c) & 4);
+	return byte;
+}
+
+static void pin_port(void)
+{
+	sensor3 = "colour";
+	AthrillDeviceRuntime *runtime = board();
+	write_reg(MCASP + 0x18, 0x10);
+	write_reg(MCASP + 0x10, 0x10);
+	write_reg(MCASP + 0x14, 0x10);
+	/* The McASP times each character of the sensor from the tick that offers it. */
+	for (unsigned ms = 1; ms <= 1900; ms++) {
+		board_tick(runtime, (uint64)ms * MS);
+	}
+	/* An ACK at 2400 baud: the start bit, 4 from its lowest bit, the stop bit. */
+	for (unsigned bit = 0; bit < 10; bit++) {
+		write_reg(MCASP + 0x18, 0x208 >> bit & 1 ? 0x10 : 0);
+		board_tick(runtime, clock_now + 125000);
+	}
+	/* The sensor goes on at 57600 baud. */
+	TEST_CHECK(pin_byte(runtime, 5208) == 0xc0);
+	TEST_CHECK(pin_byte(runtime, 5208) == 0);
+	TEST_CHECK(pin_byte(runtime, 5208) == 0x3f);
+	athrill_device_destroy(runtime);
+	sensor3 = NULL;
+}
+
 static void robot_ports(const char *path)
 {
 	manifest = "fake.json";
@@ -516,9 +580,11 @@ int main(int argc, char **argv)
 	open_ports();
 	scan();
 	converter_modes();
+	foreign_node();
 	sensor_protocol();
 	changes();
 	gyro_reset();
 	two_ports();
+	pin_port();
 	return 0;
 }
