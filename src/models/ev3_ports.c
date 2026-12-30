@@ -54,7 +54,7 @@ sint32 ev3_sensor_kind(const AthrillDeviceCreateArgs *args, unsigned port, Senso
 sint32 ev3_source(const AthrillDeviceConnectArgs *args, Ev3Source *source)
 {
 	const AthrillDeviceResourceOps *resources = args->resources;
-	if (resources->abi_minor < 35 || resources->struct_size < sizeof(*resources) ||
+	if (resources->abi_minor < 35 || resources->struct_size < offsetof(AthrillDeviceResourceOps, pci_function_provide) ||
 	    !resources->get_ev3_input ||
 	    resources->get_ev3_input(args->context, "value-source", &source->ops, &source->instance) != 0 ||
 	    source->ops->abi_minor < 35 || source->ops->struct_size < offsetof(AthrillDeviceEv3InputOps, next_change) ||
@@ -196,7 +196,8 @@ static sint32 create_script(const AthrillDeviceCreateArgs *args, void **instance
 static sint32 connect_script(void *instance, const AthrillDeviceConnectArgs *args)
 {
 	const AthrillDeviceResourceOps *resources = args->resources;
-	if (resources->abi_minor < 35 || resources->struct_size < sizeof(*resources) || !resources->ev3_input_provide) {
+	if (resources->abi_minor < 35 || resources->struct_size < offsetof(AthrillDeviceResourceOps, pci_function_provide) ||
+	    !resources->ev3_input_provide) {
 		return -1;
 	}
 	return resources->ev3_input_provide(args->context, &input_ops, instance);

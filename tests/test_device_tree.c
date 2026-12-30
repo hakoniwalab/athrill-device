@@ -584,6 +584,48 @@ static int build(const char *dtb, const AthrillDevicePluginPath *plugins,
 	return athrill_device_build(&options, ops, target, runtime);
 }
 
+static sint32 mip_irq(void *context, const AthrillDeviceSpecifier *spec, AthrillDeviceIrqLine *line)
+{
+	TestTarget *target = context;
+
+	TEST_CHECK(spec->provider == 2U && strcmp(spec->provider_path, "/gic") == 0);
+	TEST_CHECK(strcmp(spec->provider_compatible, "arm,gic-v3") == 0);
+	TEST_CHECK(spec->cell_count == 3U && spec->cells[0] == 0U && spec->cells[2] == 1U);
+	TEST_CHECK(spec->cells[1] == 100U + target->irq_resolved);
+	target->irq_resolved++;
+	line->value = spec->cells[1];
+	return 0;
+}
+
+static void test_pci(void)
+{
+	TestTarget target = {0};
+	AthrillDeviceRuntime *runtime = NULL;
+	AthrillDeviceTargetOps ops = target_ops;
+	char dtb[1024];
+	uint64 value;
+
+	path(dtb, sizeof(dtb), "pci-ranges.dtb");
+	TEST_CHECK(build(dtb, NULL, 0U, &ops, &target, &runtime) == 0);
+	TEST_CHECK(target.registered == 1U && target.addresses[0] == 0x8140U && target.sizes[0] == 0x20U);
+	athrill_device_destroy(runtime);
+	runtime = NULL;
+	memset(&target, 0, sizeof(target));
+	path(dtb, sizeof(dtb), "pcie-rp1.dtb");
+	TEST_CHECK(build(dtb, NULL, 0U, &ops, &target, &runtime) == 0);
+	TEST_CHECK(target.registered == 2U && target.addresses[1] == 0x80000000U);
+	TEST_CHECK(target.ops->write(target.instance, 0x5064U, 4U, 4U) == 0);
+	TEST_CHECK(target.ops->read(target.instance, 0x9000U, 4U, &value) == 0 && value == 0x00011DE4U);
+	athrill_device_destroy(runtime);
+	runtime = NULL;
+	memset(&target, 0, sizeof(target));
+	ops.irq_resolve = mip_irq;
+	path(dtb, sizeof(dtb), "mip.dtb");
+	TEST_CHECK(build(dtb, NULL, 0U, &ops, &target, &runtime) == 0);
+	TEST_CHECK(target.irq_resolved == 2U);
+	athrill_device_destroy(runtime);
+}
+
 static void check_pwm_timing(TestTarget *target, uint32 pulse_us,
 	uint64 target_frequency)
 {
@@ -743,11 +785,13 @@ int main(int argc, char **argv)
 		"overlap.dtb", "missing-provider.dtb", "disabled-provider.dtb",
 		"duplicate-phandle.dtb", "cycle.dtb", "duplicate-spi.dtb",
 		"duplicate-i2c.dtb", "bad-reg.dtb", "overflow-reg.dtb",
+		"bad-three-cells.dtb", "bad-four-cells.dtb", "mip-unknown.dtb", "mip-wrong-cells.dtb",
 		"overflow-ranges.dtb", "truncated.dtb", "bad-string-offset.dtb",
 	};
 	uint32 i;
 	TEST_CHECK(argc == 5);
 	test_state();
+	test_pci();
 
 	memset(&target, 0, sizeof(target));
 	path(dtb, sizeof(dtb), "valid.dtb");

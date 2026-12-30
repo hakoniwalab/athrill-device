@@ -36,10 +36,14 @@ static sint32 get_u32(void *context, const char *name, uint32 index, uint32 *val
 	return -1;
 }
 
-static sint32 resolve(void *context, const AthrillDeviceSpecifier *spec, AthrillDeviceIrqLine *line)
+static sint32 resolve(void *context, uint32 phandle, const uint32 *cells,
+	uint32 cell_count, AthrillDeviceIrqLine *line)
 {
 	(void)context;
-	line->value = spec->cells[1];
+	if (phandle != 7U || cell_count != 3U || cells[0] != 0U || cells[2] != 1U) {
+		return -1;
+	}
+	line->value = cells[1];
 	return 0;
 }
 
@@ -58,10 +62,13 @@ static void *open_world(unsigned config, std_bool restoring)
 	};
 	static const AthrillDeviceNode node = { .path = "/mip", .ops = &ops };
 	static const AthrillDeviceTargetOps target = {
-		.struct_size = sizeof(target), .irq_resolve = resolve, .irq_set = irq_set
+		.struct_size = sizeof(target), .irq_set = irq_set
 	};
 	AthrillDeviceCreateArgs create = { .node = &node, .target_ops = &target };
-	AthrillDeviceConnectArgs connect = {0};
+	static const AthrillDeviceResourceOps resources = {
+		.struct_size = sizeof(resources), .resolve_interrupt = resolve
+	};
+	AthrillDeviceConnectArgs connect = { &resources, NULL };
 	void *dev;
 
 	(void)config;

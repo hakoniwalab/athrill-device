@@ -34,7 +34,7 @@ typedef int std_bool; /* same size as Athrill std_types.h */
 #include "athrill_state.h"
 
 #define ATHRILL_DEVICE_ABI_MAJOR       1U
-#define ATHRILL_DEVICE_ABI_MINOR       36U
+#define ATHRILL_DEVICE_ABI_MINOR       37U
 #define ATHRILL_DEVICE_NO_EVENT        ((uint64)-1)
 #define ATHRILL_DEVICE_MAX_SPEC_CELLS  8U
 #define ATHRILL_DEVICE_PLUGIN_MAGIC    0x41544450U /* "ATDP" */
@@ -880,6 +880,13 @@ typedef struct AthrillDeviceResourceOps {
 	sint32 (*watch_gpio_drive)(void *context, const char *property, uint32 index,
 	                          void (*changed)(void *instance, std_bool output, std_bool level),
 	                          void *instance);
+	/* ABI 1.37. A PCI function offers its operations from connect.
+	 * The root takes its single enabled child's operations after connect. */
+	sint32 (*pci_function_provide)(void *context, const void *ops, void *instance);
+	sint32 (*get_pci_function)(void *context, const void **ops, void **instance);
+	/* Resolve a provider phandle and cells in host byte order. */
+	sint32 (*resolve_interrupt)(void *context, uint32 phandle, const uint32 *cells,
+	                            uint32 cell_count, AthrillDeviceIrqLine *line);
 } AthrillDeviceResourceOps;
 
 typedef struct {

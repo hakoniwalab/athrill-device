@@ -1348,7 +1348,8 @@ static sint32 fdcan_connect(void *instance, const AthrillDeviceConnectArgs *args
 			return -1;
 		}
 	}
-	if ((resources->struct_size < sizeof(AthrillDeviceResourceOps)) || (resources->bus_connect == NULL) ||
+	if ((resources->struct_size < offsetof(AthrillDeviceResourceOps, pci_function_provide)) ||
+	    (resources->bus_connect == NULL) ||
 	    (resources->bus_cancel == NULL)) {
 		fprintf(stderr, "%s: needs device resources with bus cancellation\n", c->path);
 		return -1;

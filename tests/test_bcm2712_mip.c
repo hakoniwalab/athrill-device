@@ -50,12 +50,13 @@ static sint32 get_u32(void *context, const char *name, uint32 index, uint32 *val
 	return 0;
 }
 
-static sint32 resolve(void *context, const AthrillDeviceSpecifier *spec, AthrillDeviceIrqLine *line)
+static sint32 resolve(void *context, uint32 phandle, const uint32 *cells,
+	uint32 cell_count, AthrillDeviceIrqLine *line)
 {
 	(void)context;
-	TEST_CHECK(spec->provider == 9U && spec->cell_count == 3U);
-	TEST_CHECK(spec->cells[0] == 0U && spec->cells[1] == FIRST + offset + resolved && spec->cells[2] == 1U);
-	line->value = 1000U + spec->cells[1];
+	TEST_CHECK(phandle == 9U && cell_count == 3U);
+	TEST_CHECK(cells[0] == 0U && cells[1] == FIRST + offset + resolved && cells[2] == 1U);
+	line->value = 1000U + cells[1];
 	resolved++;
 	return fail_resolve ? -1 : 0;
 }
@@ -83,7 +84,7 @@ static sint32 create(void)
 	};
 	static const AthrillDeviceNode node = { .path = "/mip", .ops = &ops };
 	static const AthrillDeviceTargetOps target = {
-		.struct_size = sizeof(target), .irq_resolve = resolve, .irq_set = set
+		.struct_size = sizeof(target), .irq_set = set
 	};
 	AthrillDeviceCreateArgs args = { .node = &node, .target_ops = &target };
 
@@ -91,10 +92,13 @@ static sint32 create(void)
 	return model->create(&args, &dev);
 }
 
+static const AthrillDeviceResourceOps resources = {
+	.struct_size = sizeof(resources), .resolve_interrupt = resolve
+};
+static const AthrillDeviceConnectArgs args = { &resources, NULL };
+
 static void test_configuration(void)
 {
-	AthrillDeviceConnectArgs args = {0};
-
 	size = 0xB0U;
 	TEST_CHECK(create() == -1);
 	size = 0xC0U;
@@ -191,8 +195,6 @@ static void test_registers(void)
 
 int main(void)
 {
-	AthrillDeviceConnectArgs args = {0};
-
 	test_configuration();
 	has_offset = FALSE;
 	offset = 0U;

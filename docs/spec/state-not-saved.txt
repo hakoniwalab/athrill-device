@@ -98,6 +98,8 @@ athrill_device.c AthrillDeviceRuntime.nodes[].dma_tuples[].line.cell_count deriv
 athrill_device.c AthrillDeviceRuntime.nodes[].dma_tuples[].line.cells derived from dmas on demand
 athrill_device.c AthrillDeviceRuntime.nodes[].dma_tuple_count derived from dmas on demand
 athrill_device.c AthrillDeviceRuntime.nodes[].dma_tuples_decoded derived from dmas on demand
+athrill_device.c AthrillDeviceRuntime.nodes[].pci_function_ops link made by connect
+athrill_device.c AthrillDeviceRuntime.nodes[].pci_function_instance link made by connect
 athrill_device.c AthrillDeviceRuntime.nodes[].sd_card_ops link made by provider registration
 athrill_device.c AthrillDeviceRuntime.nodes[].sd_card_instance link made by provider registration
 athrill_device.c AthrillDeviceRuntime.nodes[].esc_fault_ops link made by provider registration
@@ -1461,6 +1463,24 @@ brcmstb_gpio.c BrcmstbGpio.resources link made by connect
 brcmstb_reset.c Rescal.base set up from the device tree
 brcmstb_reset.c BrcmstbReset.base set up from the device tree
 brcmstb_reset.c BrcmstbReset.bank_count set up from the device tree
+bcm2712_pcie.c Pcie.node link made by create
+bcm2712_pcie.c Pcie.target_ops link made by create
+bcm2712_pcie.c Pcie.target link made by create
+bcm2712_pcie.c Pcie.resources link made by connect
+bcm2712_pcie.c Pcie.context link made by connect
+bcm2712_pcie.c Pcie.function link made at reset
+bcm2712_pcie.c Pcie.child link made at reset
+bcm2712_pcie.c Pcie.base set up from the device tree
+bcm2712_pcie.c Pcie.aperture set up from the device tree
+bcm2712_pcie.c Pcie.aperture_size set up from the device tree
+bcm2712_pcie.c Pcie.lanes set up from the device tree
+bcm2712_pcie.c Pcie.config.description set up from the fixed register layout
+rp1.c Rp1.node link made by create
+rp1.c Rp1.config.description set up from the fixed register layout
+rp1.c Rp1.msix.ops link made by attach
+rp1.c Rp1.msix.root link made by attach
+rp1.c Rp1.msix.count set up from the fixed vector count
+rp1.c Rp1.msix.capability set up from the fixed capability offset
 bcm2712_mip.c Mip.base set up from the device tree
 bcm2712_mip.c Mip.count set up from the device tree
 bcm2712_mip.c Mip.levels derived from pending, mask_host and cfg on load

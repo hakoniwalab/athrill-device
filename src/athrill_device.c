@@ -105,6 +105,8 @@ struct NodeRecord {
 	/* ABI 1.15: the SD card operations a card model offers */
 	const void *sd_card_ops;
 	void *sd_card_instance;
+	const void *pci_function_ops;
+	void *pci_function_instance;
 	/* ABI 1.20: the ESC fault operations a fault model offers */
 	const AthrillDeviceEscFaultOps *esc_fault_ops;
 	void *esc_fault_instance;
@@ -540,6 +542,8 @@ static const char *const bcm2835_gpio_compatibles[] = { "brcm,bcm2711-gpio", "br
 static const char *const brcmstb_gpio_compatibles[] = { "brcm,brcmstb-gpio" };
 static const char *const brcmstb_rescal_compatibles[] = { "brcm,bcm7216-pcie-sata-rescal" };
 static const char *const brcmstb_reset_compatibles[] = { "brcm,brcmstb-reset" };
+static const char *const bcm2712_pcie_compatibles[] = { "brcm,bcm2712-pcie" };
+static const char *const rp1_compatibles[] = { "pci1de4,1" };
 static const char *const bcm2712_mip_compatibles[] = { "brcm,bcm2712-mip" };
 static const char *const bcm2835_spi_compatibles[] = { "brcm,bcm2835-spi" };
 static const char *const bcm2835_pwm_compatibles[] = { "brcm,bcm2835-pwm" };
@@ -648,6 +652,8 @@ static const AthrillDeviceModelRegistration builtin_models[] = {
 	{ brcmstb_gpio_compatibles, 1U, &athrill_device_brcmstb_gpio_model },
 	{ brcmstb_rescal_compatibles, 1U, &athrill_device_brcmstb_rescal_model },
 	{ brcmstb_reset_compatibles, 1U, &athrill_device_brcmstb_reset_model },
+	{ bcm2712_pcie_compatibles, 1U, &athrill_device_bcm2712_pcie_model },
+	{ rp1_compatibles, 1U, &athrill_device_rp1_model },
 	{ bcm2712_mip_compatibles, 1U, &athrill_device_bcm2712_mip_model },
 	{ bcm2835_spi_compatibles, 1U, &athrill_device_bcm2835_spi_model },
 	{ bcm2835_pwm_compatibles, 1U, &athrill_device_bcm2835_pwm_model },
@@ -1347,10 +1353,9 @@ static const char *node_first_compatible(const NodeRecord *node)
 	return string_property_valid(compatible, length) ? compatible : NULL;
 }
 
-static int fill_specifier(AthrillDeviceRuntime *runtime, int provider,
-	const fdt32_t *cells, uint32 cell_count, AthrillDeviceSpecifier *spec)
+static int fill_provider(AthrillDeviceRuntime *runtime, int provider,
+	uint32 cell_count, AthrillDeviceSpecifier *spec)
 {
-	uint32 i;
 	NodeRecord *provider_node;
 	if (provider < 0 || (uint32)provider >= runtime->node_count ||
 	    !runtime->nodes[provider].enabled ||
@@ -1363,7 +1368,16 @@ static int fill_specifier(AthrillDeviceRuntime *runtime, int provider,
 	spec->provider_path = provider_node->path;
 	spec->provider_compatible = node_first_compatible(provider_node);
 	spec->cell_count = cell_count;
-	for (i = 0U; i < cell_count; i++) {
+	return 0;
+}
+
+static int fill_specifier(AthrillDeviceRuntime *runtime, int provider,
+	const fdt32_t *cells, uint32 cell_count, AthrillDeviceSpecifier *spec)
+{
+	if (fill_provider(runtime, provider, cell_count, spec) != 0) {
+		return -1;
+	}
+	for (uint32 i = 0U; i < cell_count; i++) {
 		spec->cells[i] = fdt32_to_cpu(cells[i]);
 	}
 	return 0;
@@ -1483,6 +1497,33 @@ static int inherited_phandle_provider(NodeRecord *node, const char *property)
 	return -1;
 }
 
+static sint32 resolve_interrupt(AthrillDeviceRuntime *runtime, const AthrillDeviceSpecifier *spec,
+	AthrillDeviceIrqLine *line)
+{
+	return runtime->target_ops->irq_resolve != NULL ?
+		runtime->target_ops->irq_resolve(runtime->target, spec, line) : -1;
+}
+
+static sint32 resource_resolve_interrupt(void *context, uint32 phandle, const uint32 *cells,
+	uint32 cell_count, AthrillDeviceIrqLine *line)
+{
+	NodeRecord *node = context;
+	AthrillDeviceRuntime *runtime = node->runtime;
+	AthrillDeviceSpecifier spec;
+	int provider = node_index_by_phandle(runtime, phandle);
+
+	if (phandle == 0U || provider < 0 || cells == NULL || line == NULL ||
+	    cell_count > ATHRILL_DEVICE_MAX_SPEC_CELLS ||
+	    provider_cells(runtime, provider, "#interrupt-cells") != (int)cell_count) {
+		return -1;
+	}
+	if (fill_provider(runtime, provider, cell_count, &spec) != 0) {
+		return -1;
+	}
+	memcpy(spec.cells, cells, cell_count * sizeof(*cells));
+	return resolve_interrupt(runtime, &spec, line);
+}
+
 static sint32 resource_get_interrupt(void *context, const char *name,
 	uint32 index, AthrillDeviceIrqLine *line)
 {
@@ -1514,8 +1555,7 @@ static sint32 resource_get_interrupt(void *context, const char *name,
 			return -1;
 		}
 	}
-	return runtime->target_ops->irq_resolve != NULL ?
-		runtime->target_ops->irq_resolve(runtime->target, &spec, line) : -1;
+	return resolve_interrupt(runtime, &spec, line);
 }
 
 /* ---- ABI 1.16: GPIO lines (ported from athrill-target-stm32's
@@ -2183,6 +2223,36 @@ static sint32 resource_get_sd_card(void *context, const void **ops, void **insta
 	return -1;
 }
 
+/* The parent connects first. Reserve its single link when the child connects. */
+static sint32 resource_pci_function_provide(void *context, const void *ops, void *instance)
+{
+	NodeRecord *node = context;
+	NodeRecord *parent;
+
+	if (node->parent_index < 0 || ops == NULL || instance == NULL) {
+		return -1;
+	}
+	parent = &node->runtime->nodes[node->parent_index];
+	if (parent->pci_function_ops != NULL) {
+		return -1;
+	}
+	parent->pci_function_ops = ops;
+	parent->pci_function_instance = instance;
+	return 0;
+}
+
+static sint32 resource_get_pci_function(void *context, const void **ops, void **instance)
+{
+	NodeRecord *node = context;
+
+	if (ops == NULL || instance == NULL || node->pci_function_ops == NULL) {
+		return -1;
+	}
+	*ops = node->pci_function_ops;
+	*instance = node->pci_function_instance;
+	return 0;
+}
+
 /* ABI 1.20: a fault model offers its operations (once, from connect). */
 static sint32 resource_esc_fault_provide(void *context,
 	const AthrillDeviceEscFaultOps *ops, void *instance)
@@ -2727,7 +2797,8 @@ static const AthrillDeviceResourceOps resource_ops = {
 	resource_input_provide, resource_get_input, resource_bus_cancel,
 	resource_bus_frame_start, resource_get_analog_channel,
 	resource_ev3_input_provide, resource_get_ev3_input,
-	resource_watch_gpio_drive
+	resource_watch_gpio_drive, resource_pci_function_provide,
+	resource_get_pci_function, resource_resolve_interrupt
 };
 
 static int add_spec_dependencies(AthrillDeviceRuntime *runtime, NodeRecord *node,
@@ -3033,13 +3104,11 @@ static int cells_value(const fdt32_t *cells, uint32 count, uint64 *value)
 {
 	uint32 i;
 	uint64 result = 0U;
-	if (count > 2U) {
+	/* Only PCI addresses have three cells. The first holds space and flags. */
+	if (count > 3U) {
 		return -1;
 	}
-	for (i = 0U; i < count; i++) {
-		if (result > UINT64_MAX >> 32) {
-			return -1;
-		}
+	for (i = count == 3U ? 1U : 0U; i < count; i++) {
 		result = (result << 32) | fdt32_to_cpu(cells[i]);
 	}
 	*value = result;
@@ -3257,6 +3326,14 @@ static int validate_bus_addresses(AthrillDeviceRuntime *runtime,
 	return 0;
 }
 
+static std_bool pci_bus(const NodeRecord *node)
+{
+	int length;
+	const char *type = fdt_getprop(node->runtime->dtb, node->offset, "device_type", &length);
+
+	return type != NULL && length == 4 && memcmp(type, "pci", 4U) == 0;
+}
+
 static int validate_common_properties(AthrillDeviceRuntime *runtime)
 {
 	uint32 i;
@@ -3290,8 +3367,9 @@ static int validate_common_properties(AthrillDeviceRuntime *runtime)
 					return -1;
 				}
 				value = fdt32_to_cpu(*(const fdt32_t *)property->data);
-				if (((strcmp(name, "#address-cells") == 0 ||
-				      strcmp(name, "#size-cells") == 0) && value > 2U) ||
+				if ((strcmp(name, "#address-cells") == 0 && value > 2U &&
+				     (value != 3U || !pci_bus(node))) ||
+				    (strcmp(name, "#size-cells") == 0 && value > 2U) ||
 				    value > ATHRILL_DEVICE_MAX_SPEC_CELLS) {
 					error_line("property", node->path, name, "unsupported-cell-count");
 					return -1;
@@ -3315,7 +3393,7 @@ static int validate_common_properties(AthrillDeviceRuntime *runtime)
 				size_cells = inherited_cells(runtime, node->parent_index,
 					"#size-cells", 1U);
 				tuple = address_cells + size_cells;
-				if (address_cells > 2U || size_cells > 2U || tuple == 0U ||
+				if (address_cells > 3U || size_cells > 2U || tuple == 0U ||
 				    length <= 0 || length % 4 != 0 ||
 				    (uint32)length / 4U % tuple != 0U) {
 					error_line("property", node->path, "reg", "invalid-tuples");
@@ -3366,7 +3444,7 @@ static int translate_address(AthrillDeviceRuntime *runtime, int bus,
 		parent_ac = inherited_cells(runtime, parent, "#address-cells", 2U);
 		size_cells = inherited_cells(runtime, bus, "#size-cells", 1U);
 		tuple = child_ac + parent_ac + size_cells;
-		if (child_ac > 2U || parent_ac > 2U || size_cells > 2U ||
+		if (child_ac > 3U || parent_ac > 3U || size_cells > 2U ||
 		    tuple == 0U || length < 0 || length % 4 != 0 ||
 		    (uint32)length / 4U % tuple != 0U) {
 			return -1;
@@ -3416,7 +3494,7 @@ static int reg_windows(AthrillDeviceRuntime *runtime, NodeRecord *node,
 	}
 	ac = inherited_cells(runtime, node->parent_index, "#address-cells", 2U);
 	sc = inherited_cells(runtime, node->parent_index, "#size-cells", 1U);
-	if (ac > 2U || sc > 2U || ac + sc == 0U || len <= 0 || len % 4 != 0) {
+	if (ac > 3U || sc > 2U || ac + sc == 0U || len <= 0 || len % 4 != 0) {
 		return -1;
 	}
 	tuple = ac + sc;

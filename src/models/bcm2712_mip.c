@@ -65,7 +65,7 @@ static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 
 	if (ops->struct_size < sizeof(*ops) || !ops->get_reg || !ops->get_u32 ||
 	    ops->get_reg(node->context, 0U, &base, &size) != 0 || (base & 3U) != 0U || size != WINDOW_SIZE ||
-	    !args->target_ops || !args->target_ops->irq_resolve || !args->target_ops->irq_set) {
+	    !args->target_ops || !args->target_ops->irq_set) {
 		return -1;
 	}
 	for (uint32 i = 0U; i < 5U; i++) {
@@ -102,17 +102,19 @@ static sint32 connect(void *instance, const AthrillDeviceConnectArgs *args)
 {
 	Mip *m = instance;
 	const AthrillDeviceNode *node = m->node;
-	AthrillDeviceSpecifier spec = { .cell_count = 3U, .cells = { 0U, 0U, 1U } };
+	uint32 cells[] = { 0U, 0U, 1U };
+	uint32 phandle;
 	uint32 first;
 
-	(void)args;
-	if (node->ops->get_u32(node->context, "msi-ranges", 0U, &spec.provider) != 0 ||
+	if (!args->resources || args->resources->struct_size < sizeof(*args->resources) ||
+	    !args->resources->resolve_interrupt ||
+	    node->ops->get_u32(node->context, "msi-ranges", 0U, &phandle) != 0 ||
 	    node->ops->get_u32(node->context, "msi-ranges", 2U, &first) != 0) {
 		return -1;
 	}
 	for (uint32 i = m->offset; i < m->offset + m->count; i++) {
-		spec.cells[1] = first + i;
-		if (m->ops->irq_resolve(m->target, &spec, &m->lines[i]) != 0) {
+		cells[1] = first + i;
+		if (args->resources->resolve_interrupt(args->context, phandle, cells, 3U, &m->lines[i]) != 0) {
 			return -1;
 		}
 	}

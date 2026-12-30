@@ -13,7 +13,7 @@ A PCIe device writes a message number to RAISE. The controller signals the corre
 | `base` | `reg` 0 | a word-aligned window of 0xC0 bytes |
 | `first`, `count` | `msi-ranges = <&gic 0 first 1 count>` | SPI base and number of messages, 1 to 64 |
 | `n` | `brcm,msi-offset` | first message, default 0. The node must have n + count ≤ 64 |
-| `line[m]` | target | the line resolved from `<0, first + m, 1>` for n ≤ m < n + count |
+| `line[m]` | target | the line resolved through the GIC phandle and `<0, first + m, 1>` for n ≤ m < n + count |
 | events | CPU, PCIe | read, write, reset |
 
 There is no time. The PCIe address in a second `reg` tuple is outside the model. Give the runtime one tuple.

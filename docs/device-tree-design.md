@@ -199,6 +199,10 @@ major, ABI minor, and structure size. A major mismatch is fatal. A consumer
 accepts the same major and a newer minor only up to the fields covered by
 `struct_size`; unknown tail fields are ignored.
 
+ABI 1.37 appends `pci_function_provide`, `get_pci_function` and `resolve_interrupt`
+to `AthrillDeviceResourceOps`. The last takes a phandle and host-order cells
+and supplies the target with the provider's node ID, path and compatible.
+
 ```c
 #ifndef ATHRILL_DEVICE_IF_H
 #define ATHRILL_DEVICE_IF_H
@@ -206,7 +210,7 @@ accepts the same major and a newer minor only up to the fields covered by
 #include "std_types.h"
 
 #define ATHRILL_DEVICE_ABI_MAJOR       1U
-#define ATHRILL_DEVICE_ABI_MINOR       0U
+#define ATHRILL_DEVICE_ABI_MINOR       37U
 #define ATHRILL_DEVICE_NO_EVENT        ((uint64)-1)
 #define ATHRILL_DEVICE_MAX_SPEC_CELLS  8U
 #define ATHRILL_DEVICE_PLUGIN_MAGIC    0x41544450U /* "ATDP" */

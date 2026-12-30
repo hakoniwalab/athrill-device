@@ -73,7 +73,7 @@ typedef struct {
 	void (*own_setting)(void *context, const char *setting);
 } AthrillStateIo;
 
-/* include/athrill_device_if.h, ABI 1.36 */
+/* include/athrill_device_if.h, added in ABI 1.36 */
 typedef struct AthrillDeviceStateOps {
 	uint32 abi;
 	uint32 struct_size;

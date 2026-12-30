@@ -32,6 +32,7 @@ PROPERTY_NAMES = [
     "athrill,usb-input", "athrill,screen-input", "athrill,framebuffer-memory",
     "athrill,framebuffer-size", "athrill,pinmux", "athrill,kick-disabled",
     "clock-frequency", "enable-gpios", "gpios",
+    "device_type", "msi-ranges", "num-lanes", "athrill,structural",
 ]
 STRING_BLOCK = strings(*PROPERTY_NAMES)
 STRING_OFFSETS: dict[str, int] = {}
@@ -497,7 +498,41 @@ def main() -> None:
         ("compatible", strings("athrill,test-mmio")),
         ("reg", be32(0, 0, 0, 0x100)),
     ], [])])])
+    pci = [("device_type", strings("pci")), ("#address-cells", be32(3))]
+    pci_ranges = board([node("bus", [
+        ("compatible", strings("simple-bus")),
+        ("#address-cells", be32(2)), ("#size-cells", be32(1)),
+        ("ranges", be32(2, 0x1000, 0x8000, 0x1000)),
+    ], [node("pci", pci + [
+        ("#size-cells", be32(2)),
+        ("ranges", be32(0x02000000, 1, 0x2000, 2, 0x1100, 0, 0x400)),
+    ], [node("device", [
+        ("compatible", strings("athrill,test-mmio")),
+        ("reg", be32(0x82001000, 1, 0x2040, 0, 0x20)),
+    ], [])])])])
+    root = node("pcie@1000", pci + [
+        ("compatible", strings("brcm,bcm2712-pcie")),
+        ("reg", be32(0x1000, 0x9310, 0x80000000, 0x1000000)),
+        ("num-lanes", be32(4)), ("#size-cells", be32(2)),
+    ], [node("rp1@0", [("compatible", strings("pci1de4,1")),
+                       ("reg", be32(0x10000, 0, 0, 0, 0))], [])])
+
+    def mip(phandle: int, count: int) -> bytes:
+        return board([node("gic", [
+            ("compatible", strings("arm,gic-v3")), ("phandle", be32(9)),
+            ("athrill,structural", b""),
+            ("#interrupt-cells", be32(count)), ("interrupt-controller", b""),
+        ], []), device("mip@1000", 0x1000, 0xC0, compatible="brcm,bcm2712-mip",
+                       extra=[("msi-ranges", be32(phandle, 0, 100, 1, 2))])])
+
     blobs = {
+        "pci-ranges.dtb": pci_ranges,
+        "bad-three-cells.dtb": board([node("bus", [("#address-cells", be32(3))], [])]),
+        "bad-four-cells.dtb": board([node("pci", [pci[0], ("#address-cells", be32(4))], [])]),
+        "pcie-rp1.dtb": board([root]),
+        "mip.dtb": mip(9, 3),
+        "mip-unknown.dtb": mip(7, 3),
+        "mip-wrong-cells.dtb": mip(9, 2),
         "valid.dtb": board([clock("clock", 1),
                             device("device@1000", 0x1000, 0x100, 1)]),
         "order.dtb": board([clock("clock", 1),
