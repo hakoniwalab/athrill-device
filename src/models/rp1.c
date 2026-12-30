@@ -179,6 +179,7 @@ static void fields(void *instance, const AthrillStateIo *io)
 	}
 	ATHRILL_STATE_BYTES(io, r, ram);
 	ATHRILL_STATE_BOOL(io, r, told_peripheral);
+	ATHRILL_STATE_BOOL(io, r, told_dma);
 	for (uint32 i = 0U; i < RP1_VECTORS; i++) {
 		ATHRILL_STATE_BOOL(io, r, interrupts[i].line);
 		uint32 cfg = ATHRILL_STATE_U32(io, r, interrupts[i].cfg, RP1_CFG_MASK);
@@ -194,7 +195,7 @@ static void fields(void *instance, const AthrillStateIo *io)
 }
 
 static const AthrillDeviceStateOps state = {
-	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "pci1de4,1", 2, NULL, fields, NULL, NULL
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "pci1de4,1", 3, NULL, fields, NULL, NULL
 };
 
 const AthrillDeviceModelOps athrill_device_rp1_model = {

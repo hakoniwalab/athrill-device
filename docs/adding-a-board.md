@@ -244,7 +244,8 @@ cells, one size cell and two interrupt cells. Use chip addresses in `reg`
 and point `interrupt-parent` at the RP1. The first interrupt cell selects
 vector 0 through 60. The model ignores the second cell. BAR 1 covers
 0xC040000000 through 0xC0403FFFFF and follows the guest's PCI configuration.
-The RP1 needs no `ranges`. For example, a PL011 on vector 25 uses
+The RP1 needs no `ranges`. This example puts the PL011 on vector 25 and
+the Cadence GEM on vector 6.
 
 ```dts
 rp1: rp1@0 {
@@ -272,6 +273,13 @@ rp1: rp1@0 {
 		interrupt-parent = <&rp1>;
 		interrupts = <25 4>;
 	};
+
+	ethernet@c040100000 {
+		compatible = "raspberrypi,rp1-gem", "cdns,macb";
+		reg = <0xc0 0x40100000 0x4000>;
+		interrupt-parent = <&rp1>;
+		interrupts = <6 4>;
+	};
 };
 ```
 
@@ -279,6 +287,12 @@ The GPIO windows give IO_BANK, SYS_RIO and PADS in that order. The three
 interrupts serve pins 0–27, 28–33 and 34–53 respectively. A consumer can
 use `gpios = <&gpio 12 0>` for pin 12. Set FUNCSEL to 5 for SYS_RIO and clear
 OD in PADS to allow the pad to drive. Set IE to sense the pin.
+
+For the GEM's descriptors and buffers, the RP1 uses the Raspberry Pi 5
+`dma-ranges` directly. It adds 0x10_00000000 to addresses below that base
+and passes addresses from 0x10_00000000 through 0x1F_FFFFFFFF unchanged.
+Enable bus mastering on both the RP1 and the root and program the root's
+inbound window for the PCI addresses in use. See [the network cable](configuration.md#network-card).
 
 The driver enables MSI-X and programs the vector's table entry in BAR 0.
 For a level interrupt, set bits 0 and 3 in BAR 1 at offset 0x108008 + 4n.

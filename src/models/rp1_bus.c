@@ -12,6 +12,7 @@
 #define CFG_SET 0x800U
 #define CFG_CLEAR 0xC00U
 #define CFG_SIZE (4U * RP1_VECTORS)
+#define DMA_BASE 0x1000000000ULL
 
 static std_bool overlaps(uint64 address, uint64 size, uint64 base, uint64 length)
 {
@@ -244,22 +245,45 @@ static sint32 clock_frequency_hz(void *target, AthrillDeviceNodeId node, const c
 		r->target_ops->clock_frequency_hz(r->target, node, name, frequency) : -1;
 }
 
+static std_bool dma_address(Rp1 *r, uint64 address, uint32 size, uint64 *pci)
+{
+	/* Both dma-ranges cover the same PCI window. Check the whole transfer
+	 * before adding the base so a crossing cannot wrap back into it. */
+	uint64 offset = address < DMA_BASE ? address : address - DMA_BASE;
+
+	if (r->msix.ops && r->msix.root && (pci_config_read(&r->config, PCI_COMMAND) & PCI_MASTER) &&
+	    size != 0U && offset < DMA_BASE && size <= DMA_BASE - offset) {
+		*pci = DMA_BASE + offset;
+		return TRUE;
+	}
+	if (!r->told_dma) {
+		r->told_dma = TRUE;
+		fprintf(stderr, "WARNING: %s: RP1 DMA refused at 0x%llx, size %u\n",
+			r->node->path, (unsigned long long)address, size);
+	}
+	return FALSE;
+}
+
 static sint32 memory_read(void *target, uint64 address, void *data, uint32 size)
 {
-	(void)target;
-	(void)address;
-	(void)data;
-	(void)size;
-	return -1;
+	Rp1 *r = target;
+	uint64 pci;
+
+	if (!dma_address(r, address, size, &pci)) {
+		return -1;
+	}
+	return r->msix.ops->memory_read(r->msix.root, pci, data, size);
 }
 
 static sint32 memory_write(void *target, uint64 address, const void *data, uint32 size)
 {
-	(void)target;
-	(void)address;
-	(void)data;
-	(void)size;
-	return -1;
+	Rp1 *r = target;
+	uint64 pci;
+
+	if (!dma_address(r, address, size, &pci)) {
+		return -1;
+	}
+	return r->msix.ops->memory_write(r->msix.root, pci, data, size);
 }
 
 static sint32 host_value(void *target, const char *key, const char **value)

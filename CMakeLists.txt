@@ -751,6 +751,7 @@ if(BUILD_TESTING)
       "${TEST_DTB_DIR}/bad-four-cells.dtb"
       "${TEST_DTB_DIR}/pcie-rp1.dtb"
       "${TEST_DTB_DIR}/rp1-uart.dtb"
+      "${TEST_DTB_DIR}/rp1-gem.dtb"
       "${TEST_DTB_DIR}/rp1-gpio.dtb"
       "${TEST_DTB_DIR}/rp1-outside.dtb"
       "${TEST_DTB_DIR}/rp1-bad-irq.dtb"
@@ -798,6 +799,7 @@ if(BUILD_TESTING)
   add_test(NAME runtime-rebuild COMMAND test_runtime_rebuild)
 
   add_executable(test_device_tree tests/test_device_tree.c tests/state_check.c)
+  target_include_directories(test_device_tree PRIVATE src/models)
   target_compile_definitions(test_device_tree PRIVATE
     ATHRILL_DEVICE_STANDALONE_TYPES TEST_DTB_DIR="${TEST_DTB_DIR}")
   target_link_libraries(test_device_tree PRIVATE athrill_device)
@@ -1842,6 +1844,7 @@ if(BUILD_TESTING)
     COMMAND test_range_scan $<TARGET_FILE:test_plugin_range_scan>)
 
   add_test(NAME rp1-gpio-runtime COMMAND test_device_tree rp1-gpio)
+  add_test(NAME rp1-gem-runtime COMMAND test_device_tree rp1-gem)
   add_test(NAME device-tree-framework
     COMMAND test_device_tree $<TARGET_FILE:test_plugin_good> $<TARGET_FILE:test_plugin_bad>
       $<TARGET_FILE:test_plugin_old_minor> $<TARGET_FILE:test_plugin_135>)
