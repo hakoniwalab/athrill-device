@@ -388,7 +388,7 @@ static uint32 irq(const F *f, uint32 line)
 	return bits(f, 0, offset) || (banks(f) == 2 && bits(f, 1, offset));
 }
 
-static void tell(F *f, const F *old, const PartEvent *event)
+static void notify_part(F *f, const F *old, const PartEvent *event)
 {
 	std_bool changed = FALSE;
 
@@ -577,7 +577,7 @@ static uint64 formula(void *context, const PartEvent *event, uint64 clock, unsig
 	}
 	if (event->op == RESET) {
 		reset(f);
-		tell(f, &old, event);
+		notify_part(f, &old, event);
 		return 0;
 	}
 	if (event->op == DRIVE) {
@@ -616,7 +616,7 @@ static uint64 formula(void *context, const PartEvent *event, uint64 clock, unsig
 	if (f->open) {
 		f->reg[0x38 / 4] = straps(f);
 	}
-	tell(f, &old, event);
+	notify_part(f, &old, event);
 	return 0;
 }
 

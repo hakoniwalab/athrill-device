@@ -316,7 +316,7 @@ static uint32 wm(uint32 config, uint32 rx, uint32 tx)
 	return (rx > config % 32) + 2 * (tx < config / 32 % 32);
 }
 
-static std_bool tell(F *f)
+static std_bool notify_part(F *f)
 {
 	L(I01);
 	f->word[8] |= wm(f->word[6], f->rx_n, f->tx_n);
@@ -589,7 +589,7 @@ static std_bool advance(F *f, uint64 t)
 	while (f->state != IDLE && !f->held && f->due <= t) {
 		step(f, f->due);
 	}
-	return tell(f);
+	return notify_part(f);
 }
 
 static uint32 read_word(F *f, uint32 offset)
@@ -617,7 +617,7 @@ static uint32 read_word(F *f, uint32 offset)
 		} else {
 			f->word[8] |= 4096;
 		}
-		tell(f);
+		notify_part(f);
 		return data;
 	}
 	if (offset >= 256 && offset < 512) {
@@ -730,7 +730,7 @@ static uint64 formula(void *context, const PartEvent *event, uint64 clock, unsig
 	std_bool changed = advance(f, clock);
 
 	write_word(f, offset, event->b, clock);
-	if (tell(f) || changed) {
+	if (notify_part(f) || changed) {
 		part_output('e', 0);
 	}
 	L(T02);
