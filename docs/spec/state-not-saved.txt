@@ -2107,6 +2107,8 @@ bcm2835_sdhci.c Host.ops link made by create or connect
 bcm2835_sdhci.c Host.resources link made by create or connect
 bcm2835_sdhci.c Host.target link made by create or connect
 bcm2835_sdhci.c Host.buffer saved by transfer_state, as far as it matters
+sdio_card.c BrcmBackplane.model selected from the device tree by create
+sdio_card.c BrcmFmac.model derived from the backplane at reset
 sdio_card.c SdioCard.context link made by create or connect
 sdio_card.c SdioCard.irq link made by create or connect
 sdio_card.c SdioCard.resources link made by create or connect

@@ -547,7 +547,8 @@ athrill,sdio-card 1
 	BrcmBackplane.status BrcmBackplane.mask BrcmBackplane.mailbox BrcmBackplane.host_mailbox BrcmBackplane.watermark
 	BrcmBackplane.wakeup BrcmBackplane.sr_control BrcmBackplane.window BrcmBackplane.clock BrcmBackplane.device_control
 	BrcmBackplane.pulls BrcmBackplane.sleep BrcmBackplane.pmu_control BrcmBackplane.bank_pda BrcmBackplane.bank
-	BrcmBackplane.io BrcmBackplane.reset BrcmBackplane.ram Sdpcm.count Sdpcm.position SdpcmFrame.length SdpcmFrame.bytes
+	BrcmBackplane.io BrcmBackplane.reset BrcmBackplane.vector BrcmBackplane.control_index BrcmBackplane.control
+	BrcmBackplane.ram Sdpcm.count Sdpcm.position SdpcmFrame.length SdpcmFrame.bytes
 	Sdpcm.incoming.length Sdpcm.incoming.bytes Sdpcm.rx_sequence Sdpcm.tx_sequence Sdpcm.tx_limit Sdpcm.synchronized
 	BrcmFmac.up BrcmFmac.clm_loaded BrcmFmac.clm_active BrcmFmac.clm_size BrcmFmac.clm_id BrcmFmac.scan.running
 	BrcmFmac.scan.sync BrcmFmac.scan.result_ms BrcmFmac.scan.end_ms BrcmFmac.scan.aborted BrcmFmac.scan.started

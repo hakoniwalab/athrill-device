@@ -9,9 +9,9 @@
 
 enum { TICK, RESET, COMMAND, GET, PUT, DONE, FRAME_IN, FRAME_OUT, ARRIVE };
 enum { MOST = 9216, BULK_BYTES = 7960 };
-enum { ALONE, CABLE, NAMED, CONFIG_COUNT };
+enum { ALONE, CABLE, NAMED, CR4, CONFIG_COUNT };
 static const struct { uint64 hz; std_bool cable; const char *ssid; const char *own; } configs[CONFIG_COUNT] = {
-	{1000000, FALSE, NULL, NULL}, {1000000, TRUE, NULL, NULL}, {32768, FALSE, "my net", "\6\1\2\3\4\5"}
+	{1000000, FALSE, NULL, NULL}, {1000000, TRUE, NULL, NULL}, {32768, FALSE, "my net", "\6\1\2\3\4\5"}, {1000000, FALSE, NULL, NULL}
 };
 
 /* What the driver sends. Each is a frame with one request or one Ethernet frame. */
@@ -245,9 +245,27 @@ void ethernet_link_send(EthernetLink *link, const uint8 *frame, uint32 size) { (
 static sint32 get_property(void *context, const char *name, const void **data, uint32 *size)
 {
 	unsigned config = ((World *)context)->config;
+	if (config == CR4 && strcmp(name, "athrill,chip") == 0) {
+		static const uint8 cell[] = {0, 0, 0xa9U, 0xbfU};
+		*data = cell;
+		*size = sizeof(cell);
+		return 0;
+	}
 	*data = strcmp(name, "athrill,ssid") == 0 ? configs[config].ssid : strcmp(name, "local-mac-address") == 0 ? configs[config].own : NULL;
 	*size = name[0] == 'l' ? 6U : 7U;
 	return *data == NULL ? -1 : 0;
+}
+
+static sint32 get_u32(void *context, const char *name, uint32 index, uint32 *value)
+{
+	const void *data;
+	uint32 size;
+	if (index || get_property(context, name, &data, &size) || size != 4U) {
+		return -1;
+	}
+	const uint8 *b = data;
+	*value = (uint32)b[0] << 24 | (uint32)b[1] << 16 | (uint32)b[2] << 8 | b[3];
+	return 0;
 }
 
 static uint64 frequency(void *context) { return configs[((World *)context)->config].hz; }
@@ -269,7 +287,7 @@ static void on_line(void *context, std_bool on) { part_touch(); level(&((World *
 
 static void *open_world(unsigned config, std_bool restoring)
 {
-	static const AthrillDeviceNodeOps node = { .struct_size = sizeof(node), .get_property = get_property };
+	static const AthrillDeviceNodeOps node = { .struct_size = sizeof(node), .get_property = get_property, .get_u32 = get_u32 };
 	static const AthrillDeviceTargetOps target = { .struct_size = sizeof(target), .time_frequency_hz = frequency, .host_value = host_value };
 	static const AthrillDeviceResourceOps resources = { .struct_size = sizeof(resources), .sd_card_provide = provide, .request_tick = request_tick };
 	World *w = calloc(1, sizeof(*w));
@@ -341,6 +359,7 @@ static void start(void *context, unsigned config)
 	f->ssid = (const uint8 *)(configs[config].ssid ? configs[config].ssid : "athrill");
 	f->ssid_size = (uint32)strlen((const char *)f->ssid);
 	memcpy(f->own, configs[config].own ? configs[config].own : "\2\0\0\0\0\3", 6);
+	f->cr4 = config == CR4;
 	f->hz = configs[config].hz;
 	f->cable = configs[config].cable;
 	f->world = &((Formula *)context)->around;
@@ -379,7 +398,8 @@ static void conditions(const PartX *saved, const void *context, uint64 clock)
 	PART_CHECK(at == 0U || (count != 0U && at < part_value(saved, "length[0]")), "C01");
 	PART_CHECK(!(part_value(saved, "cccr[1]") & 4U) || (part_value(saved, "cccr[0]") & 4U), "C02");
 	PART_CHECK(vars == 0U || image < vars, "C03");
-	PART_CHECK(!part_value(saved, "boot.ready") || !(part_value(saved, "reset[2]") & 1U), "C04");
+	PART_CHECK(!part_value(saved, "boot.ready") || (!(part_value(saved, "reset[2]") & 1U) &&
+		(!f->cr4 || !(part_value(saved, "io[2]") & 0x20U))), "C04");
 	PART_CHECK(((limit - mine) & 255U) <= FRAMES, "C05");
 	PART_CHECK(!part_value(saved, "joined") || part_value(saved, "up"), "C06");
 	PART_CHECK(f->cable || part_value(saved, "next_check") == 0U, "C07");
@@ -502,11 +522,32 @@ static const PartStep f13[] = {	/* two more settings, and events that the driver
 };
 static PartStep f14[2 * 133 + 40];	/* a table of more than a megabyte: made by main */
 
+#define CHIP_CONTROL(n) WB(1, 0x650, n), WB(1, 0x654, 0x80 + (n))
+#define CHIP_CONTROL_HAS(n) WB(1, 0x650, n), RB(1, 0x654, 0x80 + (n))
+static const PartStep f15[] = {
+	SELECT, RB(0, 0x1004, 0x45), RB(0, 0x1005, 0x43), WINDOW_AT(0x18010000), RB(1, 0x21, 0x3e),
+	RB(1, 0x37, 48), RB(1, 0x40, 15), WINDOW_AT(0x18000000), RB(1, 0, 0x45), RB(1, 0x2004, 4),
+	WB(1, 0x2040, 3), RB(1, 0x2040, 3), RB(1, 0x2044, 24), BADB(WRITES | 4, 1, 0x2040, RANGE),
+	CHIP_CONTROL(0), CHIP_CONTROL(1), CHIP_CONTROL(2), CHIP_CONTROL(3), CHIP_CONTROL(4), CHIP_CONTROL(5),
+	CHIP_CONTROL(6), CHIP_CONTROL(7), RB(1, 0x654, 0x87), BADB(WRITES | 8, 1, 0x650, RANGE),
+	CHIP_CONTROL_HAS(0), CHIP_CONTROL_HAS(1), CHIP_CONTROL_HAS(2), CHIP_CONTROL_HAS(3), CHIP_CONTROL_HAS(4),
+	CHIP_CONTROL_HAS(5), CHIP_CONTROL_HAS(6), CHIP_CONTROL_HAS(7), WINDOW_AT(0x18100000),
+	WB(1, 0x2408, 0x23), WB(1, 0x2800, 1), WB(1, 0x2408, 0x23), WB(1, 0x2800, 0), WB(1, 0x2408, 0x21),
+	WB(1, 0x3408, 0x0f), WB(1, 0x3800, 1), WB(1, 0x3800, 0), WB(1, 0x3408, 0x0d),
+	WINDOW_AT(0x198000), TO_CHIP(0, 2, 0x5678), TO_CHIP(2, 2, 0x1234),
+	WINDOW_AT(0x258000), TO_CHIP(0x7ff8, 8, 0xfffe000100007856), RB(1, 0x7fff, 0xff),
+	WINDOW_AT(0), TO_CHIP(0, 4, 0x12345678), RB(1, 0, 0x78), WINDOW_AT(0x18100000),
+	WB(1, 0x2408, 0x23), WB(1, 0x2800, 1), WB(1, 0x2408, 0x03), WB(1, 0x2800, 0), WB(1, 0x2408, 1),
+	WB(0, 2, 6), RB(0, 3, 6), WINDOW_AT(0x258000), RB(1, 0x7ffc, 4), RB(1, 0x7ffd, 0x80),
+	RB(1, 0x7ffe, 0x19), M(REVISION, 0), GETS(512), M(VERSION_, 1), GETS(512),
+	WINDOW_AT(0x18100000), TO_CHIP(0x2408, 4, 0x21), RB(0, 3, 2)
+};
+
 static const PartScript scripts[] = {
 	PART_SCRIPT("F01", ALONE, f01), PART_SCRIPT("F02", ALONE, f02), PART_SCRIPT("F03", ALONE, f03), PART_SCRIPT("F04", ALONE, f04), PART_SCRIPT("F05", ALONE, f05),
 	PART_SCRIPT("F06", ALONE, f06), PART_SCRIPT("F07", ALONE, f07), PART_SCRIPT("F08", ALONE, f08), PART_APART_SCRIPT("F09", CABLE, f09), PART_APART_SCRIPT("F10", CABLE, f10),
 	PART_SCRIPT("F11", ALONE, f11), PART_SCRIPT("F12", ALONE, f12), PART_SCRIPT("F13", ALONE, f13),
-	{"F14", ALONE, f14, PART_COUNT(f14), TRUE, TRUE}
+	{"F14", ALONE, f14, PART_COUNT(f14), TRUE, TRUE}, PART_SCRIPT("F15", CR4, f15)
 };
 
 static PartEvent any_event(PartRandom *random, const void *context)
@@ -561,16 +602,19 @@ NOW(s06, f->scan.on && f->scan.begun && !f->scan.hit)
 NOW(s07, f->tells > 1U && !f->cable)
 NOW(s08, f->joined && f->sent && f->set[AUTH] == 0U)
 NOW(s09, f->loading)
-NOW(s10, f->image && (f->rst[2] & 1U))
+NOW(s10, f->image && halted(f))
 NOW(s11, f->cable && f->joined && f->count > 1U)
 NOW(s12, f->loading && f->clm_size > 1024U * 1024U - BULK_BYTES)
+NOW(s13, f->cr4 && halted(f) && f->image == 2U)
+NOW(s14, f->cr4 && halted(f) && f->end == ram_size(f) && !f->vector)
+NOW(s15, f->cr4 && f->runs)
 static const PartMoment moments[] = {{"S01", s01}, {"S02", s02}, {"S03", s03}, {"S04", s04}, {"S05", s05}, {"S06", s06}, {"S07", s07}, {"S08", s08}, {"S09", s09}, {"S10", s10},
-	{"S11", s11}, {"S12", s12}};
+	{"S11", s11}, {"S12", s12}, {"S13", s13}, {"S14", s14}, {"S15", s15}};
 
 static std_bool empty(const void *context) { return ((const F *)context)->count == 0U; }
 static std_bool off(const void *context) { return !(((const F *)context)->enable & 4U); }
 static std_bool half(const void *context) { return ((const F *)context)->vars != 0U; }
-static std_bool stopped(const void *context) { return (((const F *)context)->rst[2] & 1U) != 0U; }
+static std_bool stopped(const void *context) { return halted(context); }
 static std_bool down(const void *context) { return ((const F *)context)->joined; }
 static std_bool alone(const void *context) { return !((const F *)context)->cable; }
 static const PartBad bad[] = {
@@ -579,7 +623,10 @@ static const PartBad bad[] = {
 };
 
 static const PartNeedless needless[] = {
-	{"limit bank", "it is an index of 8 words, which the random events seldom use"},
+	{"limit bank", "the few banks are seldom selected by random events"},
+	{"limit control_index", "the eight chip control words are seldom selected by random events"},
+	{"refuse invalid Wi-Fi download offsets", "random events seldom try to start an image"},
+	{"refuse the Wi-Fi processor is halted", "the halt bit is seldom changed by random events"},
 	{"limit count", "there are only 4 frames to go through"},
 	{"limit incoming.length", "a file can have that many bytes too, and the place for them has an end"},
 	{"limit preferences_size", "as incoming.length"},
@@ -590,7 +637,7 @@ static const PartNeedless needless[] = {
 int main(int argc, char **argv)
 {
 	static const uint32 waits[] = {0, 1, 100, 20000};
-	static const char *const each[] = {"cccr", "reset", "io", "bank_pda", "block_size", "scan_times", NULL};
+	static const char *const each[] = {"cccr", "reset", "io", "bank_pda", "control", "block_size", "scan_times", NULL};
 	static const PartStep begin[] = {OPEN}, boots[] = {BOOTS}, bulk[] = {MB(BULK_FIRST, 0, 0), GETS(512)}, last[] = {M(CLM_VERSION, 132), GETS(512)};
 	size_t at = PART_COUNT(boots);
 	memcpy(f14, boots, sizeof(boots));

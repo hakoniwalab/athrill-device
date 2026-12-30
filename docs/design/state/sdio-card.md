@@ -1,4 +1,4 @@
-# Wi-Fi chip of the Raspberry Pi Zero 2 W, on SDIO
+# Raspberry Pi Wi-Fi chips on SDIO
 
 Code: `src/models/sdio_card.c`, `brcm_backplane.c`, `brcm_boot.c`, `sdpcm.c`, `bcdc.c`, `brcm_fmac.c`, `brcm_events.c`, `brcm_data.c`,
 `virtual_ap.c`. What the chip does is described by the driver-side behaviour that `tests/test_brcm_*.c`, `test_sdio_*.c`, `test_sdpcm.c` and
@@ -12,10 +12,21 @@ A real program is not executed. The access point is a part of the chip here. Beh
 
 | Name | From | Meaning |
 |---|---|---|
+| `chip` | `athrill,chip` | 43430 by default, or 43455. Other values refuse creation |
 | `ssid`, `own` | `athrill,ssid`, `local-mac-address` | the name of the access point, "athrill" without it, and the address of the chip |
 | `rate` | the target | clocks in a second |
 | `cable` | `DEVICE_CONFIG_WIFI_TCP_PORT` | there is one behind the access point |
 | events | SDHCI, runtime | a command, data of a transfer, its end, tick, reset |
+
+| | BCM43430 | CYW43455 |
+|---|---|---|
+| Chipcommon word 0 | 0x1002a9a6 | 0x10064345 |
+| Cores in order, with revisions | 0x800 (40), 0x829 (12), 0x82a (7), 0x80e (23), 0x812 (48) | 0x800 (40), 0x829 (12), 0x83e (7), 0x812 (48) |
+| RAM base and size | 0, 512 KiB | 0x198000, 800 KiB |
+| CIS card ID | 0xa9a6 | 0x4345 |
+| Revision information at +4, +12, +44 | 0xa9a6, 2, 43430 | 0x4345, 6, 0x4345 |
+| Version text | BCM43430 | BCM43455 |
+| Snapshot version | 1 | 2 |
 
 The access point has channel 6, the address 02:00:00:00:00:06, no encryption, and the rates of 802.11g.
 
@@ -36,13 +47,16 @@ The access point has channel 6, the address 02:00:00:00:00:06, no encryption, an
 
 | Name | Type | Meaning |
 |---|---|---|
-| `ram` | 512 KB | |
+| `ram` | bytes | the length in P |
 | `image`, `vars`, `end`, `wrong` | u32, bit | how much of the program was written, where its variables begin and how far they are, a write in between |
 | `runs` | bit | the program works |
 | `status`, `mask`, `box`, `host` | u32 | the interrupts of the chip, and the mailboxes |
 | `window`, `hsi`, `dev`, `mark`, `wake`, `sleep`, `pulls`, `sr`, `pmu` | | registers |
-| `bank`, `pda[8]` | u3, u32 | |
-| `io[5]`, `rst[5]` | u32 | the control and the reset of each core |
+| `bank` | u3 | the selected RAM bank, 0 to 7 or 0 to 3 |
+| `pda[8]` | u32 | BCM43430 only |
+| `io`, `rst` | u32 | the control and reset of each core in P |
+| `vector` | u32 | CYW43455 only, the word at address 0 |
+| `control_index`, `chip_control[8]` | u3, u32 | CYW43455 only, the selected chip control word and all eight words |
 
 ### Frames
 
@@ -81,12 +95,15 @@ The access point has channel 6, the address 02:00:00:00:00:06, no encryption, an
 | C01 | `at` is 0 without a frame, and less than the size of the first one |
 | C02 | function 2 works only if it is wanted |
 | C03 | the image ends before the variables |
-| C04 | a program works only out of reset |
+| C04 | a program works only with the processor out of reset and, on CR4, out of halt |
 | C05 | the driver may send at most 4 frames |
 | C06 | a connection needs the interface |
 | C07 | `look` is 0 without a cable |
 
 ### Worked out
+
+The processor runs when bit 0 of `rst[2]` is clear. On CR4, bit 5 of `io[2]` must also be clear.
+The running condition is separate from `runs`, which says that the program passed the download checks.
 
 The interrupt line. The place in the ring of the frames: a restore begins at 0. The frames that came from the cable are counted for
 `sta_info`, but they are 0 without a cable, and with one a restore ends the connection (R01).
@@ -122,27 +139,28 @@ B02  4 : ints := v and 7, I02
 B03  6, v is 0 to 2 : 2 is B09 and B10. A transfer of that function ends
 B04  read 0 to 1F : 22 02 enable ready ints pend 0 bus 02, 13 : power, the rest 0
 B05  10, 11 of each function : piece, at most 32, 64, 512
-B06  the information about the chip from 1000 on : read only
+B06  the information about the chip from 1000 on : read only, with the card ID in P
 B07  function 1 up to FFFF : the chip's address window + 14:0, P01 to P13
 B08  1000A to 1000C : window 31:15
 B09  1000D bit 1 : in := nothing
 B10  1000D bit 0 : if a part of the first frame was read, S02. Then S03
 B11  10019, 1001A : the bytes in in. 1001B, 1001C : those left of a frame that was begun
 B12  the other registers. 1000E : the clocks asked for are there. 1001F : bit 0 gives 3
-P01  the RAM. Written while the processor (core 2) is in reset : P02 to P04
+P01  the RAM. Written while processor 2 is stopped : P02 to P04 with offsets from the base in P
 P02  no vars, at image : image + 1
 P03  no vars, above image : vars = end := the address, then P04
 P04  at end : end + 1. Everywhere else : wrong
-P05  out of reset : runs if not wrong, 4 bytes of image, and variables up to the end of the RAM with a correct size in the last word.
-     With room for them, 64 bytes after the image are cleared but for a 3, and the last word is their address
+P05  stopped to running : runs if not wrong, at least 4 bytes of image, and variables up to the end of RAM with a correct size.
+     On CR4 the vector must match the first word of the image. With room for them, 64 bytes after the aligned image
+     are cleared but for a 3, and the last word of RAM is their backplane address
 P06  status : write 1 to clear
 P07  the mailbox to the chip : bit 1 clears status bit 7. It reads 0
 P08  io[] and rst[] of a core
-P09  rst[2] bit 0 goes to 1 : no program, image, vars, end, wrong, status := 0
-P10  pda[bank]
-P11  bank, 0 to 7
-P12  a register that keeps what is written
-P13  constants : the kind of the chip, the list of its cores, the size of the RAM
+P09  running to stopped : no program, image, vars, end, wrong, status := 0
+P10  BCM43430 : pda[bank]
+P11  bank, 0 to 7 on BCM43430, 0 to 3 on CR4 at offset 40
+P12  a register that keeps what is written. On CR4 this includes the vector at 0 and chip control at 650 and 654
+P13  constants in P. CR4 offset 04 gives 4 banks of type A and 0 of type B. Offset 44 gives 24 for each bank
 S01  push : 12 bytes with the size and its complement, rx, the channel, limit, then the data. rx + 1, limit := tx + 4
 S02  the first frame is gone
 S03  a frame left, and somebody waits for room (a scan, told, or a cable at 3 frames) : look := 0, a tick
@@ -158,7 +176,7 @@ S12  else tx := its number + 1. Channel 2 : S08, then S05 or S06. Channel 0 : M0
 M01  a request of less than 16 bytes : -1
 M02  a request : command, size, flags with its number, data
 M03  -> push the answer, with the error, and without data if there is one or if it was a setting
-M04  1 : 2
+M04  1 : 2. Command 98 gives the revision information in P
 M05  a setting is asked for : set[i]
 M06  is set, with 4 bytes, and not over its limit : set[i]
 M07  262 and 263 : a name with a zero, then the value
@@ -176,7 +194,7 @@ V05  a wrong part : no clm, not loading, not up, J01
 V06  event_msgs : those that are not given are 0
 V07  sta_info : the counters
 V08  assoc_info, assoc_req_ies, assoc_resp_ies, wme_ac_sta : only while joined
-V09  clmver : with clm
+V09  clmver : with clm. ver gives the version text in P
 V10  chanspec : 6 while joined, else 1
 V11  escan 3 with the number of the scan : it stops
 V12  no time is given for a channel : what was set, or 40 ms, 110 ms if it only listens
@@ -204,6 +222,12 @@ K05  something was pushed : status bit 6 := 1, I01, I02
 R01  a restore, with a cable and joined : J02 with reason 3, then S07
 ```
 
+On CR4, the driver halts with IOCTL 0x23 or 0x03, RESET 1, IOCTL 0x23, RESET 0 and IOCTL 0x21.
+It resets D11, writes the image and variables, reads them back and copies the first word to address 0.
+It starts with IOCTL 0x23, RESET 1, IOCTL 0x03, RESET 0 and IOCTL 0x01. The second reset
+preserves the download because the processor is already stopped. Chipcommon 0x650 selects one
+of eight words at 0x654. All start at zero, including bit 2 of word 3 for save and restore support.
+
 ## 4. Test specifications
 
 ### As F says
@@ -222,6 +246,7 @@ R01  a restore, with a cable and joined : J02 with reason 3, then S07
 | F10 | R01, and a new connection |
 | F11 | a frame that was read in part |
 | F14 | a table of more than a megabyte |
+| F15 | CYW43455 identification, banks, chip control, download, vector, start, revision and stop |
 
 ### Goes on the same
 
@@ -238,16 +263,20 @@ Each script and the random runs, restored after each step and at these moments. 
 | S09, S12 | a part of the table has come |
 | S10 | a part of the program was written |
 | S11 | connected with a cable, and frames wait: R01 |
+| S13 | CR4 halted with two bytes of the image |
+| S14 | CR4 halted after the download and before the vector |
+| S15 | CR4 running |
 
 ### Nothing too much, and broken values
 
+T1 to T4 include both chips. The backplane and boot tests also check both ends of CR4 RAM, a wrong vector, bad NVRAM and a second download.
 Without any one of the values of X some run goes on differently. 2000 states with broken values do no harm.
 
 ## 5. Comparison with the code
 
 `SdioCard`, `BrcmBackplane`, `BrcmBoot`, `Sdpcm`, `BrcmFmac`, `BrcmScan`, `BrcmEvent`: as in section 2, with longer names.
 
-Not saved: the access point (P), `unknown`, `clm_failed` (which notes were made, so that they can come again), `roam_trigger`, `roam_delta` (nobody
+Not saved: the chip and the access point (P), `unknown`, `clm_failed` (which notes were made, so that they can come again), `roam_trigger`, `roam_delta` (nobody
 asks for them).
 
 ### Decisions
@@ -256,6 +285,8 @@ asks for them).
 |---|---|
 | E1 | With a cable the other end has not lived through the same time, so its connections cannot go on. A save tells that there is one. After a restore the driver is told that the connection to the access point ended. It connects again by itself, as after a real interruption (below) |
 | E2 | Without a cable nothing outside is there, and everything goes on as if nothing had happened |
+| E3 | The CYW43455 core revisions and RAM size in P are assumed. Four banks of 200 KiB give 800 KiB. |
+| E4 | The saved values of the BCM43430 stay as they are. With the CYW43455 those of the CR4 and its RAM take the place of the SOCRAM's, and a snapshot of the other chip is refused by their names. |
 
 Raspberry Pi OS with NetworkManager after such a restore, in the time of the guest: `wlan0` is disconnected at once. It scans and is connected again
 after 1.7 s, DHCP gives the same address, and 1 s later a ping gets its answer. What the guest had open to the outside, as TCP connections, is not

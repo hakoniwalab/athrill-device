@@ -401,6 +401,23 @@ or, for a node without registers of its own, add the empty property
 enabled node that matches nothing stops the start-up with
 `DEVICE_TREE_ERROR code=unmodelled`.
 
+### Raspberry Pi Wi-Fi
+
+Put an `athrill,sdio-card` child under the SDIO controller. The default chip
+is the BCM43430 on the Raspberry Pi Zero 2 W. For a Raspberry Pi 4 or 5,
+select the CYW43455 with a single decimal cell.
+
+```dts
+wifi {
+    compatible = "athrill,sdio-card";
+    athrill,chip = <43455>;
+};
+```
+
+The only supported values are `43430` and `43455`. The chip determines
+the RAM layout, boot sequence and snapshot version. See the
+[SDIO card specification](design/state/sdio-card.md).
+
 ### Raspberry Pi mailbox
 
 On the `brcm,bcm2835-mbox` node, give the firmware the revision, the Arm's

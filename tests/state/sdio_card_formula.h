@@ -19,7 +19,7 @@
 	X(J01) X(J02) X(J03) X(J04) X(J05) X(J06) X(J07) X(D01) X(D02) X(D03) X(D04) X(D05) X(K01) X(K02) X(K03) X(K04) X(K05) X(R01)
 PART_LINES(LINES);
 
-enum { RAM_SIZE = 512 * 1024, FRAME = 8204, FRAMES = 4, ETHERNET_MOST = 1518 };
+enum { RAM_SIZE = 800 * 1024, FRAME = 8204, FRAMES = 4, ETHERNET_MOST = 1518 };
 enum { AUTH, WSEC, WPA, MPC, ALLMULTI, SLEEP, ROAM, BEACON, BAND, PROMISC, BURST, POWER, TIMES, ALIGN = TIMES + 3, SETTINGS };
 typedef struct { uint32 type, status, reason, link; } Told;
 typedef struct { uint32 size; uint8 b[FRAME]; } Queued;
@@ -29,7 +29,7 @@ typedef struct {
 	uint32 ssid_size;
 	uint8 own[6];
 	uint64 hz;
-	std_bool cable;
+	std_bool cable, cr4;
 	void *world;
 
 	uint64 clock, look;
@@ -40,6 +40,7 @@ typedef struct {
 	uint32 image, vars, end;
 	std_bool wrong, runs;
 	uint32 status, mask, box, host, mark, wake, sr, window, hsi, dev, pulls, sleep, pmu, pda[8], bank, io[5], rst[5];
+	uint32 vector, control_index, chip_control[8];
 	uint8 ram[RAM_SIZE];
 
 	Queued q[FRAMES], in;
@@ -631,7 +632,7 @@ static int variable(F *f, uint32 id, Asked a)
 		return a.n < 4U || a.b[0] < 1U || a.b[0] > 11U ? -2 : number(&a, 3);
 	}
 	if (strcmp(name, "ver") == 0) {
-		return give(&a, "Athrill BCM43430 simulation 1.0\n", 33);
+		return give(&a, f->cr4 ? "Athrill BCM43455 simulation 1.0\n" : "Athrill BCM43430 simulation 1.0\n", 33);
 	}
 	if (strcmp(name, "cap") == 0) {
 		return give(&a, "sta", 4);
@@ -704,10 +705,10 @@ static int request(F *f, uint32 command, uint32 id, uint32 interface, Asked a)
 	case 85: case 86: return setting(f, &a, POWER, 2);
 	case 98:
 		put(b, 0, 4, 0x14e4);
-		put(b, 4, 4, 0xa9a6);
-		b[12] = 2;
+		put(b, 4, 4, f->cr4 ? 0x4345U : 0xa9a6U);
+		b[12] = f->cr4 ? 6U : 2U;
 		b[16] = 48;
-		put(b, 44, 4, 43430);
+		put(b, 44, 4, f->cr4 ? 0x4345U : 43430U);
 		return give(&a, b, 68);
 	case 121: case 122:
 		if (!a.set || a.n != 6U || !f->joined || !is_point(a.b)) {
@@ -936,6 +937,8 @@ static void reset(F *f)
 	f->image = f->vars = f->end = 0;
 	f->wrong = f->runs = FALSE;
 	f->status = f->mask = f->box = f->host = f->mark = f->wake = f->sr = f->window = f->hsi = f->dev = f->pulls = f->sleep = f->pmu = f->bank = 0;
+	f->vector = f->control_index = 0;
+	memset(f->chip_control, 0, sizeof(f->chip_control));
 	memset(f->pda, 0, sizeof(f->pda));
 	memset(f->rst, 0, sizeof(f->rst));
 	for (int i = 0; i < 5; i++) {
@@ -964,17 +967,23 @@ static void loads(F *f, uint32 p)
 	}
 }
 
+static uint32 ram_size(const F *f) { return f->cr4 ? 0xc8000U : 0x80000U; }
+static uint32 ram_base(const F *f) { return f->cr4 ? 0x198000U : 0U; }
+static std_bool halted(const F *f) { return (f->rst[2] & 1U) || (f->cr4 && (f->io[2] & 0x20U)); }
+
 static void release(F *f)
 {
-	const uint8 *last = f->ram + RAM_SIZE - 4;
+	uint32 size = ram_size(f);
+	const uint8 *last = f->ram + size - 4;
 	uint32 words = le(last, 2), shared = (f->image + 3U) & ~3U;
-	f->runs = !f->wrong && f->image >= 4U && f->end == RAM_SIZE && f->vars && RAM_SIZE - f->vars >= 8U && (words ^ le(last + 2, 2)) == 0xffffU &&
-		words * 4U == RAM_SIZE - f->vars - 4U && last[-1] == 0U;
+	f->runs = !f->wrong && f->image >= 4U && f->end == size && f->vars && size - f->vars >= 8U && (words ^ le(last + 2, 2)) == 0xffffU &&
+		words * 4U == size - f->vars - 4U && last[-1] == 0U &&
+		(!f->cr4 || le(f->ram, 4) == f->vector);
 	if (f->runs && f->vars - shared >= 64U) {
 		L(P05);
 		memset(f->ram + shared, 0, 64);
 		f->ram[shared] = 3;
-		put(f->ram, RAM_SIZE - 4, 4, shared);
+		put(f->ram, size - 4, 4, ram_base(f) + shared);
 	}
 }
 
@@ -983,20 +992,26 @@ static uint32 byte_of(uint32 v, uint32 byte) { return v >> 8U * byte & 255U; }
 /* An address inside the chip. The answer, or -1 */
 static int inside(F *f, uint32 p, std_bool w, uint8 v)
 {
-	static const uint32 id[] = {0x800, 0x829, 0x82a, 0x80e, 0x812}, revision[] = {40, 12, 7, 23, 48};
+	static const uint32 ids[] = {0x800U, 0x829U, 0x82aU, 0x80eU, 0x812U}, revision[] = {40U, 12U, 7U, 23U, 48U};
+	static const uint32 cr4_ids[] = {0x800U, 0x829U, 0x83eU, 0x812U}, cr4_rev[] = {40U, 12U, 7U, 48U};
+	uint32 cores = f->cr4 ? 4U : 5U;
+	const uint32 *id = f->cr4 ? cr4_ids : ids, *rev = f->cr4 ? cr4_rev : revision;
 	uint32 page = p >> 12, r = p & 0xffcU, i = p & 3U;
 	uint32 *reg = NULL;
-	if (p < RAM_SIZE) {
+	if (p - ram_base(f) < ram_size(f)) {
+		p -= ram_base(f);
 		L(P01);
 		if (w) {
-			if (f->rst[2] & 1U) {
+			if (halted(f)) {
 				loads(f, p);
 			}
 			f->ram[p] = v;
 		}
 		return f->ram[p];
 	}
-	if (page == 0x18001U) {
+	if (f->cr4 && p < 4U) {
+		reg = &f->vector;
+	} else if (page == 0x18001U) {
 		switch (r) {
 		case 0x20:
 			L(P06);
@@ -1011,7 +1026,7 @@ static int inside(F *f, uint32 p, std_bool w, uint8 v)
 		case 0x4c: reg = &f->host; break;
 		default: return -1;
 		}
-	} else if (page >= 0x18100U && page < 0x18105U) {
+	} else if (page >= 0x18100U && page < 0x18100U + cores) {
 		uint32 core = page - 0x18100U;
 		if (r == 0x804U && !w) {
 			return 0;
@@ -1021,8 +1036,13 @@ static int inside(F *f, uint32 p, std_bool w, uint8 v)
 		}
 		L(P08);
 		reg = r == 0x408U ? &f->io[core] : &f->rst[core];
-		if (w && r == 0x800U && core == 2U && i == 0U && ((v ^ f->rst[2]) & 1U)) {
-			if (v & 1U) {
+		L(P12);
+		std_bool before = halted(f);
+		if (w) {
+			pick(reg, i, v);
+		}
+		if (before != halted(f)) {
+			if (!before) {
 				L(P09);
 				f->image = f->vars = f->end = f->status = 0;
 				f->wrong = f->runs = FALSE;
@@ -1030,15 +1050,23 @@ static int inside(F *f, uint32 p, std_bool w, uint8 v)
 				release(f);
 			}
 		}
+		return (int)byte_of(*reg, i);
 	} else if (page == 0x18000U && r == 0x508U) {
 		reg = &f->sr;
 	} else if (page == 0x18000U && r == 0x600U) {
 		reg = &f->pmu;
-	} else if (page == 0x18003U && r == 0x44U) {
+	} else if (f->cr4 && page == 0x18000U && r == 0x650U) {
+		if (w && (i ? v != 0U : v >= 8U)) {
+			return -1;
+		}
+		reg = &f->control_index;
+	} else if (f->cr4 && page == 0x18000U && r == 0x654U) {
+		reg = &f->chip_control[f->control_index];
+	} else if (!f->cr4 && page == 0x18003U && r == 0x44U) {
 		L(P10);
 		reg = &f->pda[f->bank];
-	} else if (page == 0x18003U && r == 0x10U) {
-		if (w && (i ? v != 0U : v >= 8U)) {
+	} else if (f->cr4 ? page == 0x18002U && r == 0x40U : page == 0x18003U && r == 0x10U) {
+		if (w && (i ? v != 0U : v >= (f->cr4 ? 4U : 8U))) {
 			return -1;
 		}
 		L(P11);
@@ -1060,13 +1088,17 @@ static int inside(F *f, uint32 p, std_bool w, uint8 v)
 	L(P13);
 	if (page == 0x18010U) {
 		uint32 n = r / 4U, core = n / 4U;
-		const uint32 words[] = {core < 5U ? 0x4bf00001U | id[core] << 8 : 0U, core < 5U ? revision[core] << 24 | 0x80201U : 0U, 0x18000005U + 0x1000U * core,
+		const uint32 words[] = {core < cores ? 0x4bf00001U | id[core] << 8 : 0U, core < cores ? rev[core] << 24 | 0x80201U : 0U, 0x18000005U + 0x1000U * core,
 			0x18100085U + 0x1000U * core};
-		return (int)byte_of(core < 5U ? words[n % 4U] : 15U, i);
+		return (int)byte_of(core < cores ? words[n % 4U] : 15U, i);
 	}
 	if (page == 0x18000U) {
-		return r == 0U ? (int)byte_of(0x1002a9a6, i) : r == 4U ? (int)byte_of(0x10000000, i) : r == 0xacU ? 0 : r == 0xfcU ? (int)byte_of(0x18010000, i) :
+		return r == 0U ? (int)byte_of(f->cr4 ? 0x10064345U : 0x1002a9a6U, i) : r == 4U ? (int)byte_of(0x10000000, i) : r == 0xacU ? 0 : r == 0xfcU ? (int)byte_of(0x18010000, i) :
 			r == 0x604U ? (int)byte_of(17, i) : -1;
+	}
+	if (f->cr4) {
+		return page == 0x18002U && r == 4U ? (int)byte_of(4U, i) :
+			page == 0x18002U && r == 0x44U ? (int)byte_of(24U, i) : -1;
 	}
 	return page == 0x18003U && r == 0U ? (int)byte_of(128, i) : page == 0x18003U && r == 0x40U ? (int)byte_of(7, i) : -1;
 }
@@ -1210,6 +1242,9 @@ static uint32 one_byte(F *f, uint32 fn, uint32 a, std_bool w, uint8 v)
 		page -= 0x10U;
 		if (w) {
 			return WRONG;
+		}
+		if (f->cr4 && (r == 4U || r == 5U)) {
+			return byte_of(0x4345U, r - 4U);
 		}
 		if (r < (page ? 6U : 12U)) {
 			return start[r];
@@ -1448,15 +1483,24 @@ static void x(const void *context, PartX *to)
 	part_x(to, "pulls", f->pulls);
 	part_x(to, "sleep", f->sleep);
 	part_x(to, "pmu_control", f->pmu);
-	for (int i = 0; i < 8; i++) {
-		part_x(to, "bank_pda", f->pda[i]);
+	if (!f->cr4) {
+		for (int i = 0; i < 8; i++) {
+			part_x(to, "bank_pda", f->pda[i]);
+		}
 	}
 	part_x(to, "bank", f->bank);
-	for (int i = 0; i < 5; i++) {
+	for (int i = 0; i < (f->cr4 ? 4 : 5); i++) {
 		part_x(to, "io", f->io[i]);
 		part_x(to, "reset", f->rst[i]);
 	}
-	part_x_bytes(to, "ram", f->ram, RAM_SIZE);
+	if (f->cr4) {
+		part_x(to, "vector", f->vector);
+		part_x(to, "control_index", f->control_index);
+		for (uint32 i = 0; i < 8U; i++) {
+			part_x(to, "control", f->chip_control[i]);
+		}
+	}
+	part_x_bytes(to, "ram", f->ram, ram_size(f));
 	part_x(to, "count", f->count);
 	part_x(to, "position", f->at);
 	for (uint32 i = 0; i < f->count; i++) {
