@@ -85,6 +85,7 @@ extern const AthrillDeviceModelOps athrill_device_esp32c3_sha_model;
 extern const AthrillDeviceModelOps athrill_device_esp32c3_systimer_model;
 extern const AthrillDeviceModelOps athrill_device_esp32c3_timg_model;
 extern const AthrillDeviceModelOps athrill_device_esp32c3_rtc_cntl_model;
+extern const AthrillDeviceModelOps athrill_device_esp32c3_system_model;
 extern const AthrillDeviceModelOps athrill_device_pl011_uart_model;
 extern const AthrillDeviceModelOps athrill_device_bcm2835_aux_model;
 extern const AthrillDeviceModelOps athrill_device_bcm_bt_model;

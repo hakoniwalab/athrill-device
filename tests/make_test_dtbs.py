@@ -826,6 +826,17 @@ def main() -> None:
         nodes.append(device("rtc-cntl@60008000", 0x60008000, size, compatible="espressif,esp32c3-rtc-cntl",
                             extra=props))
         blobs[f"esp32c3-rtc-cntl-{name}.dtb"] = board(nodes)
+
+    for name, clocks in [
+        ("normal", [40000000, 17500000]), ("other", [24000000, 16000000]),
+        ("missing", []), ("short", [40000000]), ("zero-xtal", [0, 17500000]),
+        ("zero-rc", [40000000, 0]), ("long", [40000000, 17500000, 1]),
+    ]:
+        props = [("compatible", strings("espressif,esp32c3-system")),
+                 ("reg", be32(0x600c0000, 0x28, 0x600c0038, 0xfc8))]
+        if clocks:
+            props.append(("athrill,clock-frequencies", be32(*clocks)))
+        blobs[f"esp32c3-system-{name}.dtb"] = board([node("system@600c0000", props, [])])
     for name, size, frequency, irq in [
         ("plain", 0x100, be32(16000000), None), ("lines", 0x1000, be32(16000000), be32(7, 8, 9)),
         ("short", 0xfc, be32(16000000), None), ("missing", 0x100, None, None),

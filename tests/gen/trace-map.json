@@ -1683,7 +1683,7 @@
     {
       "board": "esp32c3/esp32c3.dtb",
       "derived_properties": {
-        "dtb_size": 4979
+        "dtb_size": 4839
       },
       "item_id": "ADV-DT-005",
       "known_defect": null,

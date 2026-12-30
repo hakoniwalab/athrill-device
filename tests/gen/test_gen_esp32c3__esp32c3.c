@@ -432,6 +432,7 @@ static const char *const target_compatibles[] = {
 	"espressif,esp32c3-intmtx",
 	"espressif,esp32c3-rtc-cntl",
 	"espressif,esp32c3-sha",
+	"espressif,esp32c3-system",
 	"espressif,esp32c3-systimer",
 	"espressif,esp32c3-timg",
 	"espressif,esp32c3-uart",

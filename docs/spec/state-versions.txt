@@ -407,6 +407,8 @@ espressif,esp32c3-timg 2
 	Timg.past Timg.cali Timg.limit Timg.value Timg.ends Timg.mode Timg.ena Timg.raw Timg.clk Timg.date Timg.irq Timg.waiting
 espressif,esp32c3-rtc-cntl 1
 	Rtc.reg Rtc.val Rtc.at Rtc.phase Rtc.alarm Rtc.stage Rtc.past Rtc.pending Rtc.irq Rtc.sleep_warned
+espressif,esp32c3-system 1
+	System.reg System.hz
 microchip,mcp2515 2
 	Chip.high Chip.reg Chip.command Chip.phase Chip.address Chip.mask Chip.status Chip.active Chip.request Chip.deadline
 	Chip.listening_since Chip.started Chip.cancelling Chip.giving_up Chip.single_shot Chip.waking

@@ -1786,6 +1786,11 @@ esp32c3_rtc_cntl.c Rtc.rate set up from the target clock
 esp32c3_rtc_cntl.c Rtc.resources link made by connect
 esp32c3_rtc_cntl.c Rtc.size set up from reg
 esp32c3_rtc_cntl.c Rtc.warned the diagnostic may be repeated after a restore
+esp32c3_system.c System.base set up from reg
+esp32c3_system.c System.clocks set up from clock-frequencies
+esp32c3_system.c System.ops link made by create
+esp32c3_system.c System.target link made by create
+esp32c3_system.c System.warned the diagnostic may be repeated after a restore
 esp32c3_timg.c Timg.base set up from reg
 esp32c3_timg.c Timg.boot set up from flash-boot-protection
 esp32c3_timg.c Timg.causes set up from reset-causes

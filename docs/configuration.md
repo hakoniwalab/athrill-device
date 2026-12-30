@@ -251,6 +251,18 @@ Without a name or matching key, every byte starts at `0xFF`. Programming and
 erasing affect only the simulated chip. Reset keeps its contents and clears
 the mappings. A snapshot includes the entire chip.
 
+## ESP32-C3 CPU clock
+
+The system node supplies the crystal and RC_FAST rates in Hz in
+`athrill,clock-frequencies = <40000000 17500000>`. Both cells are required
+and positive. Reset selects the crystal divided by two. Firmware selects the
+source and divider in SYSCLK_CONF and the PLL period in CPU_PER_CONF.
+
+With the optional ABI 1.39 `set_cpu_clock` hook, the target receives the rate
+at build, reset, restore and each change. A change ends the instruction batch
+and applies from the next instruction. Older targets can still read and write
+the registers. See the [system model](design/state/esp32c3-system.md).
+
 ## ESP32-C3 resets
 
 The board uses `espressif,esp32c3-rtc-cntl` with slow clocks

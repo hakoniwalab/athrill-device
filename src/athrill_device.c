@@ -547,6 +547,7 @@ static const char *const esp32c3_flash_compatibles[] = { "espressif,esp32c3-flas
 static const char *const esp32c3_sha_compatibles[] = { "espressif,esp32c3-sha" };
 static const char *const esp32c3_systimer_compatibles[] = { "espressif,esp32c3-systimer" };
 static const char *const esp32c3_rtc_cntl_compatibles[] = { "espressif,esp32c3-rtc-cntl" };
+static const char *const esp32c3_system_compatibles[] = { "espressif,esp32c3-system" };
 static const char *const esp32c3_timg_compatibles[] = { "espressif,esp32c3-timg" };
 /* Armv8-A (Raspberry Pi 4) */
 static const char *const pl011_uart_compatibles[] = { "arm,pl011" };
@@ -664,6 +665,7 @@ static const AthrillDeviceModelRegistration builtin_models[] = {
 	{ esp32c3_sha_compatibles, 1U, &athrill_device_esp32c3_sha_model },
 	{ esp32c3_systimer_compatibles, 1U, &athrill_device_esp32c3_systimer_model },
 	{ esp32c3_rtc_cntl_compatibles, 1U, &athrill_device_esp32c3_rtc_cntl_model },
+	{ esp32c3_system_compatibles, 1U, &athrill_device_esp32c3_system_model },
 	{ esp32c3_timg_compatibles, 1U, &athrill_device_esp32c3_timg_model },
 	{ pl011_uart_compatibles, 1U, &athrill_device_pl011_uart_model },
 	{ aux_compatibles, 1U, &athrill_device_bcm2835_aux_model },

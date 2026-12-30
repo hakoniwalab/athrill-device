@@ -218,6 +218,7 @@ not board interfaces.
 | ESP32-C3 on-chip models | `espressif,esp32c3-uart` requires APB, fast and crystal clocks in Hz in `athrill,clock-frequencies` and transmit and receive queue limits in `athrill,fifo-limits`. Use `<512 256>` for UART0 and `<384 128>` for UART1. Both limits must be positive multiples of 128, up to 512 for transmit and 256 for receive. `athrill,console-channel` and `interrupts` are optional. |
 | ESP32-C3 SPI flash | `espressif,esp32c3-flash` needs SPI1, SPI0, cache and table in `reg`, a 64 KiB aligned `athrill,window`, a power of two `size` from 64 KiB to 16 MiB, and three byte values in `jedec-id`. See [SPI flash](configuration.md#spi-flash) for `athrill,flash`. |
 | ESP32-C3 system timer | `espressif,esp32c3-systimer` needs a `reg` window of at least 0x100 bytes and a positive `clock-frequency` in Hz. Optional `interrupts` gives three lines in comparator order. |
+| ESP32-C3 system registers | `espressif,esp32c3-system` uses `reg = <0x600c0000 0x28>, <0x600c0038 0xfc8>` and two positive `athrill,clock-frequencies` in Hz for the crystal and RC_FAST. See [CPU clock](configuration.md#esp32-c3-cpu-clock). |
 | ESP32-C3 RTC controller | `espressif,esp32c3-rtc-cntl` needs at least 0x200 bytes in `reg` and three `athrill,clock-frequencies` in Hz for the slow RC, 32 kHz crystal and divided fast RC clocks. Zero marks an absent clock. Optional `interrupts` gives one line. |
 | ESP32-C3 timer group | `espressif,esp32c3-timg` needs a `reg` window of at least 0x100 bytes and five `athrill,clock-frequencies` in Hz. Give APB, crystal, slow clock, fast clock / 256 and 32 kHz crystal in order. Zero marks an absent slow source. Optional `interrupts` gives timer and watchdog lines. `athrill,flash-boot-protection` starts the watchdog at reset. For cause reporting add both `athrill,reset-controller` and `athrill,reset-causes` in CPU, core order. |
 | ESP32-C3 SHA | `espressif,esp32c3-sha` needs a `reg` window of at least 0x100 bytes. It processes one block per write to START or CONTINUE. |
@@ -513,6 +514,16 @@ whole run are tested in the target's repository.
 The test sees only that the three are there. Whether the specification is right,
 somebody has to check against the manual. It does not see plugins, nor models
 that settings add at the start.
+
+### Extend the target ABI
+
+Append new operations at the end of the table and increment the ABI minor.
+ABI 1.39 adds the optional `set_cpu_clock(void *target, uint64 hz)` to
+`AthrillDeviceTargetOps`. Check the minor version, the structure size through
+the end of the field and the pointer before calling it. The model may call it
+at the end of a successful build, on reset, after restore or during an MMIO
+write. The rate applies from the next instruction. The target's timebase
+continues at `time_frequency_hz`.
 
 ### Supply a model plugin
 

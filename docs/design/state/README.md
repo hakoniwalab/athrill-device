@@ -131,6 +131,7 @@ it, the board cannot be saved yet.
 | [SPI flash](esp32c3-flash.md) | `esp32c3_flash.c`, `spi_nor.c` | the chip contents and the table that maps them into target memory |
 | [SHA](esp32c3-sha.md) | `esp32c3_sha.c`, `sha256.c` | the message block and the hash between blocks |
 | [System timer](esp32c3-systimer.md) | `esp32c3_systimer.c` | two counters and three comparators with exact deadlines |
+| [System registers](esp32c3-system.md) | `esp32c3_system.c` | CPU clock selection and the last effective rate |
 | [RTC controller](esp32c3-rtc-cntl.md) | `esp32c3_rtc_cntl.c` | reset causes, clock changes, an alarm and the RTC watchdog |
 | [Timer group](esp32c3-timg.md) | `esp32c3_timg.c` | a 54-bit timer, a four-stage watchdog and a clock measurement |
 | [Interrupt controller](esp32c3-intmtx.md) | `esp32c3_intmtx.c` | shared inputs, latched rises and priority selection |

@@ -7,7 +7,7 @@ How to start: [README of athrill-target-riscv](https://github.com/hakoniwalab/at
 | File | What it is |
 |---|---|
 | `esp32c3.dtsi` | the chip: addresses from the ESP32-C3 Technical Reference Manual 1.4 |
-| `esp32c3-registers.dtsi` | the parts without a model: registers that keep what is written |
+| `esp32c3-registers.dtsi` | system registers and blocks that keep what is written |
 | `esp32c3.dts` | the board |
 | `esp32c3.dtb` | the same for Athrill |
 
@@ -30,9 +30,15 @@ The CPU, its memory and the interrupt matrix's registers are the target's.
 | [Flash](../../docs/design/state/esp32c3-flash.md) | a SPI NOR chip, SPI1, the cache registers and the MMU. The image is read from a file, and writes stay in memory |
 | [Interrupt matrix](../../docs/design/state/esp32c3-intmtx.md) | 62 sources, 31 interrupts with priorities |
 | [System timer](../../docs/design/state/esp32c3-systimer.md) | the tick of FreeRTOS and `esp_timer` |
+| [System registers](../../docs/design/state/esp32c3-system.md) | CPU clock selection and divider |
 | [RTC controller](../../docs/design/state/esp32c3-rtc-cntl.md) | 48-bit timer, alarm, RTC watchdog and reset causes |
 | [Timer groups](../../docs/design/state/esp32c3-timg.md) | timers, watchdogs, measurement of the slow clocks |
 | [SHA](../../docs/design/state/esp32c3-sha.md) | without DMA |
+
+The CPU starts at 20 MHz from the 40 MHz crystal. Firmware can select the
+divided crystal, the divided 17.5 MHz RC_FAST clock or the PLL at 80 or
+160 MHz. The optional ABI 1.39 target hook applies the rate from the next
+instruction. `DEVICE_CPU_FREQ` sets the timebase.
 
 The timer groups route their watchdog resets through RTC_CNTL. CPU restarts
 need the target's ABI 1.38 hook. Core resets keep RTC registers. The RTC
