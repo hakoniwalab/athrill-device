@@ -117,6 +117,12 @@ it, the board cannot be saved yet.
 | [CAN MCP2515](mcp2515.md) | `mcp2515.c` | a chip on SPI: a frame that is with the bus, and an instruction half read |
 | [Ethernet W5500](w5500.md) | `w5500.c` | a chip on SPI with two buffers, and a cable of the host |
 
+### Raspberry Pi 5
+
+| Specification | Part | Why it is hard |
+|---|---|---|
+| [GPIO of the BCM2712](brcmstb-gpio.md) | `brcmstb_gpio.c` | a latch and an external level for each pin, with gaps between banks |
+
 ### Other boards: specifications only, these controllers cannot be saved
 
 | Specification | Part | Why it is hard |

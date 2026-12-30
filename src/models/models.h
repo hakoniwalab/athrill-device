@@ -86,6 +86,7 @@ void athrill_device_pl011_release_console(void *instance);
 extern const AthrillDeviceModelOps athrill_device_virtio_net_model;
 extern const AthrillDeviceModelOps athrill_device_virtio_block_model;
 extern const AthrillDeviceModelOps athrill_device_bcm2835_gpio_model;
+extern const AthrillDeviceModelOps athrill_device_brcmstb_gpio_model;
 extern const AthrillDeviceModelOps athrill_device_bcm2835_spi_model;
 extern const AthrillDeviceModelOps athrill_device_bcm2835_pwm_model;
 extern const AthrillDeviceModelOps athrill_device_bcm2835_i2c_model;

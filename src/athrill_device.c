@@ -536,6 +536,7 @@ static const char *const pl011_uart_compatibles[] = { "arm,pl011" };
 static const char *const aux_compatibles[] = { "brcm,bcm2835-aux" };
 static const char *const bt_compatibles[] = { "brcm,bcm43438-bt" };
 static const char *const bcm2835_gpio_compatibles[] = { "brcm,bcm2711-gpio", "brcm,bcm2835-gpio" };
+static const char *const brcmstb_gpio_compatibles[] = { "brcm,brcmstb-gpio" };
 static const char *const bcm2835_spi_compatibles[] = { "brcm,bcm2835-spi" };
 static const char *const bcm2835_pwm_compatibles[] = { "brcm,bcm2835-pwm" };
 static const char *const bcm2835_i2c_compatibles[] = { "brcm,bcm2835-i2c" };
@@ -639,6 +640,7 @@ static const AthrillDeviceModelRegistration builtin_models[] = {
 	{ virtio_net_compatibles, 1U, &athrill_device_virtio_net_model },
 	{ virtio_block_compatibles, 1U, &athrill_device_virtio_block_model },
 	{ bcm2835_gpio_compatibles, 2U, &athrill_device_bcm2835_gpio_model },
+	{ brcmstb_gpio_compatibles, 1U, &athrill_device_brcmstb_gpio_model },
 	{ bcm2835_spi_compatibles, 1U, &athrill_device_bcm2835_spi_model },
 	{ bcm2835_pwm_compatibles, 1U, &athrill_device_bcm2835_pwm_model },
 	{ bcm2835_i2c_compatibles, 1U, &athrill_device_bcm2835_i2c_model },
