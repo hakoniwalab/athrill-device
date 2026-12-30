@@ -47,10 +47,10 @@
       "dma_controllers": 0,
       "dma_references": 0,
       "dt_boards": 1,
-      "dt_irq_nodes": 1,
-      "dt_mmio_nodes": 3,
+      "dt_irq_nodes": 2,
+      "dt_mmio_nodes": 4,
       "dt_negative_nodes": 1,
-      "dt_nodes": 5,
+      "dt_nodes": 6,
       "gpio_chip_selects": 0,
       "gpio_interrupt_consumers": 0,
       "pwm_entries": 0,
@@ -1093,6 +1093,7 @@
           "/",
           "/soc",
           "/soc/flash-controller@60002000",
+          "/soc/timer@60023000",
           "/soc/crypto@6003b000",
           "/soc/serial@60000000"
         ]
@@ -1140,6 +1141,24 @@
       "derived_properties": {
         "reg": [
           {
+            "address": 1610756096,
+            "size": 4096
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "esp32c3__esp32c3__soc__timer@60023000__ADV-DT-003.T1",
+      "node_path": "/soc/timer@60023000",
+      "source_file": "tests/gen/test_gen_esp32c3__esp32c3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32c3/esp32c3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
             "address": 1610854400,
             "size": 4096
           }
@@ -1177,6 +1196,38 @@
         "interrupts": [
           {
             "cells": [
+              37
+            ],
+            "provider_path": "/soc/interrupt-controller@600c2000"
+          },
+          {
+            "cells": [
+              38
+            ],
+            "provider_path": "/soc/interrupt-controller@600c2000"
+          },
+          {
+            "cells": [
+              39
+            ],
+            "provider_path": "/soc/interrupt-controller@600c2000"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "esp32c3__esp32c3__soc__timer@60023000__ADV-DT-004.T1",
+      "node_path": "/soc/timer@60023000",
+      "source_file": "tests/gen/test_gen_esp32c3__esp32c3.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32c3/esp32c3.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
               21
             ],
             "provider_path": "/soc/interrupt-controller@600c2000"
@@ -1194,7 +1245,7 @@
     {
       "board": "esp32c3/esp32c3.dtb",
       "derived_properties": {
-        "dtb_size": 1437
+        "dtb_size": 1597
       },
       "item_id": "ADV-DT-005",
       "known_defect": null,

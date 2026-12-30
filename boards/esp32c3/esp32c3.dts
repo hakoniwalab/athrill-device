@@ -18,6 +18,10 @@
 	status = "okay";
 };
 
+&systimer {
+	status = "okay";
+};
+
 &sha {
 	status = "okay";
 };

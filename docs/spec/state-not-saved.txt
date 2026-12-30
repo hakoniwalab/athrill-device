@@ -1701,3 +1701,13 @@ device_bus.cpp AthrillDeviceBusFrame.data link to the bytes
 esp32c3_sha.c Sha.base set up from reg
 esp32c3_sha.c Sha.size set up from reg
 esp32c3_sha.c Sha.told_dma the diagnostic may be repeated after a restore
+esp32c3_systimer.c Systimer.base set up from reg
+esp32c3_systimer.c Systimer.context link made by connect
+esp32c3_systimer.c Systimer.has_lines set up from interrupts
+esp32c3_systimer.c Systimer.hz set up from clock-frequency
+esp32c3_systimer.c Systimer.lines[].value link made by connect
+esp32c3_systimer.c Systimer.machine link made by create
+esp32c3_systimer.c Systimer.ops link made by create
+esp32c3_systimer.c Systimer.rate.hz set up from the target clock
+esp32c3_systimer.c Systimer.resources link made by connect
+esp32c3_systimer.c Systimer.size set up from reg

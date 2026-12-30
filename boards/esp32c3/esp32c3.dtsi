@@ -41,6 +41,14 @@
 			status = "disabled";
 		};
 
+		systimer: timer@60023000 {
+			compatible = "espressif,esp32c3-systimer";
+			reg = <0x60023000 0x1000>;
+			clock-frequency = <16000000>;
+			interrupts = <37>, <38>, <39>;
+			status = "disabled";
+		};
+
 		sha: crypto@6003b000 {
 			compatible = "espressif,esp32c3-sha";
 			reg = <0x6003b000 0x1000>;

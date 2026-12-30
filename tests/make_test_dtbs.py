@@ -699,6 +699,21 @@ def main() -> None:
         props = [("compatible", strings("espressif,esp32c3-flash"))]
         props.extend((key, value) for key, value in {**flash, **changes}.items() if value is not None)
         blobs[f"esp32c3-flash-{name}.dtb"] = board([node("flash-controller@60002000", props, [])])
+    for name, size, frequency, irq in [
+        ("plain", 0x100, be32(16000000), None), ("lines", 0x1000, be32(16000000), be32(7, 8, 9)),
+        ("short", 0xfc, be32(16000000), None), ("missing", 0x100, None, None),
+        ("zero", 0x100, be32(0), None), ("two", 0x100, be32(1, 2), None),
+        ("irq", 0x100, be32(16000000), be32(7, 8)),
+    ]:
+        props = []
+        if frequency is not None:
+            props.append(("clock-frequency", frequency))
+        if irq is not None:
+            props.extend([("interrupt-parent", be32(2)), ("interrupts", irq)])
+        blobs[f"esp32c3-systimer-{name}.dtb"] = board([
+            provider("intc", 2, "#interrupt-cells", 1),
+            device("timer@60023000", 0x60023000, size, compatible="espressif,esp32c3-systimer", extra=props),
+        ])
     for name, size in [("sha", 0x1000), ("sha-min", 0x100), ("sha-short", 0xfc)]:
         blobs[f"esp32c3-{name}.dtb"] = board([
             device("crypto@6003b000", 0x6003b000, size, compatible="espressif,esp32c3-sha"),

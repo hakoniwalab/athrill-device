@@ -383,6 +383,9 @@ espressif,esp32c3-flash 1
 	Flash.chip.mem Flash.chip.sr Flash.addr Flash.status Flash.w Flash.k1 Flash.k0 Flash.kc Flash.autoload Flash.freeze Flash.map
 espressif,esp32c3-sha 1
 	Sha.mode Sha.blocks Sha.ena Sha.date Sha.h Sha.m
+espressif,esp32c3-systimer 1
+	Systimer.conf Systimer.load Systimer.kept Systimer.off Systimer.target Systimer.tconf Systimer.alarm Systimer.step
+	Systimer.armed Systimer.ena Systimer.raw Systimer.date Systimer.irq
 microchip,mcp2515 1
 	Chip.high Chip.reg Chip.command Chip.phase Chip.address Chip.mask Chip.status Chip.active Chip.request Chip.deadline
 	Chip.listening_since Chip.started Chip.cancelling Chip.single_shot Chip.waking
