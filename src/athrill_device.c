@@ -578,10 +578,14 @@ static const char *const brcmstb_reset_compatibles[] = { "brcm,brcmstb-reset" };
 static const char *const bcm2712_pcie_compatibles[] = { "brcm,bcm2712-pcie" };
 static const char *const rp1_compatibles[] = { "pci1de4,1" };
 static const char *const rp1_gpio_compatibles[] = { "raspberrypi,rp1-gpio" };
+static const char *const rp1_pwm_compatibles[] = { "raspberrypi,rp1-pwm" };
 static const char *const bcm2712_mip_compatibles[] = { "brcm,bcm2712-mip" };
 static const char *const bcm2835_spi_compatibles[] = { "brcm,bcm2835-spi" };
 static const char *const bcm2835_pwm_compatibles[] = { "brcm,bcm2835-pwm" };
 static const char *const bcm2835_i2c_compatibles[] = { "brcm,bcm2835-i2c" };
+static const char *const dw_i2c_compatibles[] = { "snps,designware-i2c" };
+static const char *const dw_ssi_compatibles[] = { "snps,dw-apb-ssi" };
+static const char *const dw_axi_dmac_compatibles[] = { "snps,axi-dma-1.01a" };
 static const char *const bcm2835_mailbox_compatibles[] = { "brcm,bcm2835-mbox" };
 static const char *const bcm2835_dma_compatibles[] = { "brcm,bcm2835-dma" };
 static const char *const bcm2835_sdhost_compatibles[] = { "brcm,bcm2835-sdhost" };
@@ -716,10 +720,14 @@ static const AthrillDeviceModelRegistration builtin_models[] = {
 	{ bcm2712_pcie_compatibles, 1U, &athrill_device_bcm2712_pcie_model },
 	{ rp1_compatibles, 1U, &athrill_device_rp1_model },
 	{ rp1_gpio_compatibles, 1U, &athrill_device_rp1_gpio_model },
+	{ rp1_pwm_compatibles, 1U, &athrill_device_rp1_pwm_model },
 	{ bcm2712_mip_compatibles, 1U, &athrill_device_bcm2712_mip_model },
 	{ bcm2835_spi_compatibles, 1U, &athrill_device_bcm2835_spi_model },
 	{ bcm2835_pwm_compatibles, 1U, &athrill_device_bcm2835_pwm_model },
 	{ bcm2835_i2c_compatibles, 1U, &athrill_device_bcm2835_i2c_model },
+	{ dw_i2c_compatibles, 1U, &athrill_device_dw_i2c_model },
+	{ dw_ssi_compatibles, 1U, &athrill_device_dw_ssi_model },
+	{ dw_axi_dmac_compatibles, 1U, &athrill_device_dw_axi_dmac_model },
 	{ bcm2835_mailbox_compatibles, 1U, &athrill_device_bcm2835_mailbox_model },
 	{ bcm2835_dma_compatibles, 1U, &athrill_device_bcm2835_dma_model },
 	{ bcm2835_sdhost_compatibles, 1U, &athrill_device_bcm2835_sdhost_model },
@@ -3049,6 +3057,7 @@ static int is_spi_controller(const NodeRecord *node)
 		node_has_compatible(node, "st,stm32-spi-fifo") ||
 		node_has_compatible(node, "st,stm32-spi") ||
 		node_has_compatible(node, "brcm,bcm2835-spi") ||
+		node_has_compatible(node, "snps,dw-apb-ssi") ||
 		node_has_compatible(node, "ti,da830-spi") ||
 		node_has_compatible(node, "athrill,test-spi-controller");
 }
@@ -3057,6 +3066,7 @@ static int is_i2c_controller(const NodeRecord *node)
 {
 	return node_has_compatible(node, "st,stm32-i2c-v2") ||
 		node_has_compatible(node, "brcm,bcm2835-i2c") ||
+		node_has_compatible(node, "snps,designware-i2c") ||
 		node_has_compatible(node, "espressif,esp32c3-i2c") ||
 		node_has_compatible(node, "athrill,test-i2c-controller");
 }

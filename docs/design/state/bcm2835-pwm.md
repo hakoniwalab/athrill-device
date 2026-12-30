@@ -1,6 +1,6 @@
 # PWM controller of the BCM2835
 
-Code: `src/models/bcm2835_pwm.c`. Manual: Broadcom "BCM2711 ARM Peripherals", chapter 8 (the controller) and 5.4 (its clock). Tests:
+Code: `src/models/bcm2835_pwm.c` and `src/models/mark_space.c`. Manual: Broadcom "BCM2711 ARM Peripherals", chapter 8 (the controller) and 5.4 (its clock). Tests:
 `tests/state/bcm2835_pwm.c`, `tests/test_bcm2835_pwm.c`.
 
 Two channels that are high for DAT of each RNG clocks. Their clock comes from a divider in the clock manager. What the manual leaves open is
@@ -109,7 +109,7 @@ Edges follow each other without losing a part of a clock. While `hz = 0` a level
 
 ### Goes on the same
 
-Each script and the random runs, restored after each step and at these moments:
+Each script and the random runs, restored after each event and at these moments:
 
 | | |
 |---|---|
@@ -127,7 +127,7 @@ Without any one of the values of X, some run goes on differently. 2000 states wi
 
 ## 5. Comparison with the code
 
-`Bcm2835Pwm`: X `ctl`, `dmac`, `clock_ctl`, `clock_div`, `told_unsupported`, and of each channel `rng`, `dat`, `period`, `mark`, `high`, `start`,
+`Bcm2835Pwm`: X `ctl`, `dmac`, `clock_ctl`, `clock_div`, `told_unsupported`, and in each channel’s `wave` the fields `rng`, `dat`, `period`, `mark`, `high`, `start`,
 `start_fraction`. Worked out after loading: `clock_hz`, `sending`.
 
 ### Existing bugs

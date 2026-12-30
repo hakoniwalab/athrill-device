@@ -24,7 +24,7 @@
  * SPDX-License-Identifier: MIT
  */
 #include "models.h"
-#include "athrill_clock_rate.h"
+#include "mark_space.h"
 
 #include <stddef.h>
 #include <stdio.h>
@@ -73,14 +73,8 @@
 #define CHANNELS 2U
 
 typedef struct {
-	uint32 rng;			/* as written */
-	uint32 dat;
-	uint32 period;			/* of the period under way */
-	uint32 mark;
+	MarkSpace wave;
 	std_bool sending;
-	std_bool high;			/* before POLA */
-	uint64 start;			/* of the period under way, in the target's clocks */
-	uint64 start_fraction;		/* and this many parts of a clock_hz-th */
 	AthrillDeviceGpioLine line;
 } Channel;
 
@@ -116,7 +110,7 @@ static void output(Bcm2835Pwm *p, uint32 index)
 	uint32 level;
 
 	if (c->sending) {
-		level = c->high ? 1U : 0U;
+		level = c->wave.high ? 1U : 0U;
 		if ((control & CTL_POLA) != 0U) {
 			level ^= 1U;
 		}
@@ -126,93 +120,31 @@ static void output(Bcm2835Pwm *p, uint32 index)
 	(void)p->resources->publish_gpio_outputs(p->resource_context, &c->line, 1U, level);
 }
 
-/* The level does not change during a period. */
-static std_bool is_constant(const Channel *c)
-{
-	return (c->mark == 0U) || (c->mark >= c->period);
-}
-
-/* The target's clock when so many clocks of the period under way are over */
-static uint64 time_of(const Bcm2835Pwm *p, const Channel *c, uint32 clocks)
-{
-	AthrillClockRate rate = { p->target_ops->time_frequency_hz(p->target) };
-	uint64_t rest = c->start_fraction;
-	uint64 whole = athrill_clocks_of_counts_rest(rate, clocks, p->clock_hz, &rest);
-
-	return c->start + whole + ((rest != 0U) ? 1U : 0U);
-}
-
-/* A period starts, with the values as they are now. */
-static void begin_period(Channel *c)
-{
-	c->period = c->rng;
-	c->mark = c->dat;
-	c->high = ((c->mark != 0U) && (c->period != 0U)) ? TRUE : FALSE;
-}
-
-/* The next period starts where this one ends. */
-static void next_period(const Bcm2835Pwm *p, Channel *c)
-{
-	AthrillClockRate rate = { p->target_ops->time_frequency_hz(p->target) };
-	uint64_t rest = c->start_fraction;
-
-	c->start += athrill_clocks_of_counts_rest(rate, c->period, p->clock_hz, &rest);
-	c->start_fraction = rest;
-	begin_period(c);
-}
-
-/* A channel sends what is due until now. */
-static void advance_channel(Bcm2835Pwm *p, uint32 index, uint64 now)
-{
-	Channel *c = &p->channels[index];
-
-	while (c->sending && !is_constant(c)) {
-		if (c->high) {
-			if (now < time_of(p, c, c->mark)) {
-				return;
-			}
-			c->high = FALSE;
-		} else {
-			if (now < time_of(p, c, c->period)) {
-				return;
-			}
-			next_period(p, c);
-		}
-		output(p, index);
-	}
-}
-
-/* A period of a broken snapshot can lie far away. It starts now, as all periods since then would take too long. */
-static void check_start(const Bcm2835Pwm *p, Channel *c, uint64 now)
-{
-	if (c->sending && !is_constant(c) && ((c->start > now) || ((now - c->start) >
-	    (time_of(p, c, c->period) - c->start + p->target_ops->time_frequency_hz(p->target))))) {
-		c->start = now;
-	}
-}
-
 static void advance(Bcm2835Pwm *p, uint64 now)
 {
+	AthrillClockRate rate = { p->target_ops->time_frequency_hz(p->target) };
 	uint32 i;
 
 	if (p->restored) {
 		p->restored = FALSE;
 		for (i = 0U; i < CHANNELS; i++) {
-			check_start(p, &p->channels[i], now);
+			if (p->channels[i].sending) {
+				mark_space_check_start(&p->channels[i].wave, rate, p->clock_hz, now);
+			}
 		}
 	}
 	for (i = 0U; i < CHANNELS; i++) {
-		advance_channel(p, i, now);
+		Channel *c = &p->channels[i];
+
+		while (c->sending && mark_space_advance(&c->wave, rate, p->clock_hz, now)) {
+			output(p, i);
+		}
 	}
 }
 
 static void start_channel(Bcm2835Pwm *p, uint32 index, uint64 now)
 {
-	Channel *c = &p->channels[index];
-
-	c->start = now;
-	c->start_fraction = 0U;
-	begin_period(c);
+	mark_space_start(&p->channels[index].wave, now);
 	output(p, index);
 }
 
@@ -298,7 +230,7 @@ static void values_changed(Bcm2835Pwm *p, uint32 index, uint64 now)
 {
 	Channel *c = &p->channels[index];
 
-	if (c->sending && is_constant(c)) {
+	if (c->sending && mark_space_constant(&c->wave)) {
 		start_channel(p, index, now);
 	}
 }
@@ -315,12 +247,12 @@ static void write_register(Bcm2835Pwm *p, uint32 offset, uint32 value, uint64 no
 		break;
 	case PWM_RNG1:
 	case PWM_RNG2:
-		p->channels[(offset - PWM_RNG1) / 0x10U].rng = value;
+		p->channels[(offset - PWM_RNG1) / 0x10U].wave.rng = value;
 		values_changed(p, (offset - PWM_RNG1) / 0x10U, now);
 		break;
 	case PWM_DAT1:
 	case PWM_DAT2:
-		p->channels[(offset - PWM_DAT1) / 0x10U].dat = value;
+		p->channels[(offset - PWM_DAT1) / 0x10U].wave.dat = value;
 		values_changed(p, (offset - PWM_DAT1) / 0x10U, now);
 		break;
 	default:
@@ -348,10 +280,10 @@ static uint32 read_register(const Bcm2835Pwm *p, uint32 offset)
 		return p->dmac;
 	case PWM_RNG1:
 	case PWM_RNG2:
-		return p->channels[(offset - PWM_RNG1) / 0x10U].rng;
+		return p->channels[(offset - PWM_RNG1) / 0x10U].wave.rng;
 	case PWM_DAT1:
 	case PWM_DAT2:
-		return p->channels[(offset - PWM_DAT1) / 0x10U].dat;
+		return p->channels[(offset - PWM_DAT1) / 0x10U].wave.dat;
 	default:
 		return 0U;
 	}
@@ -489,8 +421,8 @@ static sint32 pwm_reset(void *instance)
 	p->clock_div = 0U;
 	p->clock_hz = 0U;
 	for (i = 0U; i < CHANNELS; i++) {
-		p->channels[i].rng = RNG_RESET;
-		p->channels[i].dat = 0U;
+		p->channels[i].wave.rng = RNG_RESET;
+		p->channels[i].wave.dat = 0U;
 		p->channels[i].sending = FALSE;
 		output(p, i);
 	}
@@ -512,8 +444,9 @@ static sint32 pwm_tick(void *instance, uint64 now, AthrillDeviceTickResult *resu
 	for (i = 0U; i < CHANNELS; i++) {
 		const Channel *c = &p->channels[i];
 
-		if (c->sending && !is_constant(c)) {
-			uint64 interval = time_of(p, c, c->high ? c->mark : c->period) - now;
+		if (c->sending && !mark_space_constant(&c->wave)) {
+			AthrillClockRate rate = { p->target_ops->time_frequency_hz(p->target) };
+			uint64 interval = mark_space_edge(&c->wave, rate, p->clock_hz) - now;
 
 			if (interval < result->next_event_interval) {
 				result->next_event_interval = interval;
@@ -523,7 +456,7 @@ static sint32 pwm_tick(void *instance, uint64 now, AthrillDeviceTickResult *resu
 	return 0;
 }
 
-static void channel_fields(Channel *c, const AthrillStateIo *io)
+static void channel_fields(MarkSpace *c, const AthrillStateIo *io)
 {
 	ATHRILL_STATE_U32(io, c, rng, UINT32_MAX);
 	ATHRILL_STATE_U32(io, c, dat, UINT32_MAX);
@@ -545,7 +478,7 @@ static void pwm_fields(void *instance, const AthrillStateIo *io)
 	ATHRILL_STATE_U32(io, p, clock_div, UINT32_MAX);
 	ATHRILL_STATE_BOOL(io, p, told_unsupported);
 	for (i = 0U; i < CHANNELS; i++) {
-		channel_fields(&p->channels[i], io);
+		channel_fields(&p->channels[i].wave, io);
 	}
 }
 

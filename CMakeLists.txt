@@ -121,8 +121,13 @@ add_library(athrill_device STATIC
   src/models/rp1.c
   src/models/rp1_bus.c
   src/models/rp1_gpio.c
+  src/models/rp1_pwm.c
+  src/models/mark_space.c
   src/models/bcm2835_spi.c
   src/models/bcm2835_i2c.c
+  src/models/dw_i2c.c
+  src/models/dw_ssi.c
+  src/models/dw_axi_dmac.c
   src/models/bcm2835_pwm.c
   src/models/bcm2835_mailbox.c
   src/models/screen_input.c
@@ -478,7 +483,7 @@ if(BUILD_TESTING)
   set(state_model_ev3_uart_sensor ev3_uart_sensor)
   set(state_model_stm32_iwdg stm32_iwdg)
   set(state_model_bcm2835_pm bcm2835_pm)
-  set(state_model_bcm2835_pwm bcm2835_pwm)
+  set(state_model_bcm2835_pwm bcm2835_pwm mark_space)
   set(state_model_w5500 w5500)
   set(state_model_bcm2835_usb bcm2835_usb usb_input)
   set(state_model_bcm2835_sdhci bcm2835_sdhci ../protocol_sd)
@@ -515,9 +520,13 @@ if(BUILD_TESTING)
   set(state_model_esp32s3_system esp32c3_system)
   set(state_model_bcm2835_spi bcm2835_spi spi_bus)
   set(state_model_bcm2835_i2c bcm2835_i2c)
+  set(state_model_dw_i2c dw_i2c)
+  set(state_model_dw_ssi dw_ssi spi_bus)
+  set(state_model_dw_axi_dmac dw_axi_dmac)
   set(state_model_bcm2835_gpio bcm2835_gpio)
   set(state_model_brcmstb_gpio brcmstb_gpio)
   set(state_model_rp1_gpio rp1_gpio)
+  set(state_model_rp1_pwm rp1_pwm mark_space)
   set(state_model_brcmstb_rescal brcmstb_reset)
   set(state_model_brcmstb_reset brcmstb_reset)
   set(state_model_bcm2712_mip bcm2712_mip)
@@ -572,7 +581,8 @@ if(BUILD_TESTING)
       bcm2835_pm bcm2835_gpio bcm2835_dma bcm2835_sdhost bcm2835_mailbox pl011_uart bcm2835_pwm bcm2835_i2c bcm2835_spi bcm2835_aux mcp2515 w5500 virtio_block virtio_net cadence_gem bcm2835_usb bcm2835_sdhci sdio_card bcm_bt bcm2711_emmc2
       mcp3204 raspimouse_light_sensors raspimouse_pulse_counter brcmstb_gpio esp32c3_uart brcmstb_rescal brcmstb_reset bcm2712_mip
       rp1_gpio esp32c3_flash esp32c3_sha esp32c3_systimer esp32c3_rtc_cntl esp32c3_system esp32c3_timg esp32c3_intmtx esp32_gpio esp32_spi esp32_gdma esp32_adc esp32_ledc esp32_i2c
-      esp32s3_uart esp32s3_systimer esp32s3_timg esp32s3_flash esp32s3_sha esp32s3_rtc_cntl esp32s3_system esp32s3_intmtx esp32s3_core1)
+      esp32s3_uart esp32s3_systimer esp32s3_timg esp32s3_flash esp32s3_sha esp32s3_rtc_cntl esp32s3_system esp32s3_intmtx esp32s3_core1
+      rp1_pwm dw_i2c dw_ssi dw_axi_dmac)
     add_executable(test_state_${part} tests/state/${part}.c tests/state/part_check.c)
     target_compile_definitions(test_state_${part} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
     target_include_directories(test_state_${part} PRIVATE tests tests/state src/models src/net)
@@ -794,6 +804,10 @@ if(BUILD_TESTING)
       "${TEST_DTB_DIR}/rp1-uart.dtb"
       "${TEST_DTB_DIR}/rp1-gem.dtb"
       "${TEST_DTB_DIR}/rp1-gpio.dtb"
+      "${TEST_DTB_DIR}/rp1-pwm.dtb"
+      "${TEST_DTB_DIR}/rp1-ssi-dma.dtb"
+      "${TEST_DTB_DIR}/dw-i2c.dtb"
+      "${TEST_DTB_DIR}/dw-ssi.dtb"
       "${TEST_DTB_DIR}/rp1-outside.dtb"
       "${TEST_DTB_DIR}/rp1-bad-irq.dtb"
       "${TEST_DTB_DIR}/rp1-bad-provider.dtb"
@@ -1161,7 +1175,7 @@ if(BUILD_TESTING)
   set_tests_properties(screen-vnc PROPERTIES TIMEOUT 30)
   foreach(model bcm2835_sdhost bcm2835_sdhci bcm2711_emmc2 sdio_card sdio_transfer sdhci_dma brcm_backplane brcm_boot
       sdpcm bcdc brcm_scan brcm_join brcm_data brcmstb_rescal brcmstb_reset bcm2712_mip bcm2712_pcie pci_config rp1
-      rp1_gpio esp32_gpio esp32_spi esp32_gdma esp32_adc esp32_ledc esp32_i2c)
+      rp1_gpio esp32_gpio esp32_spi esp32_gdma esp32_adc esp32_ledc esp32_i2c rp1_pwm dw_i2c dw_ssi dw_axi_dmac)
     string(REPLACE "_" "-" test_name ${model})
     add_executable(test_${model} tests/test_${model}.c)
     target_compile_definitions(test_${model} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
@@ -1941,7 +1955,11 @@ if(BUILD_TESTING)
     COMMAND test_range_scan $<TARGET_FILE:test_plugin_range_scan>)
 
   add_test(NAME rp1-gpio-runtime COMMAND test_device_tree rp1-gpio)
+  add_test(NAME rp1-pwm-runtime COMMAND test_device_tree rp1-pwm)
   add_test(NAME rp1-gem-runtime COMMAND test_device_tree rp1-gem)
+  add_test(NAME rp1-ssi-dma-runtime COMMAND test_device_tree rp1-ssi-dma)
+  add_test(NAME dw-i2c-runtime COMMAND test_device_tree dw-i2c)
+  add_test(NAME dw-ssi-runtime COMMAND test_device_tree dw-ssi)
   add_test(NAME device-tree-framework
     COMMAND test_device_tree $<TARGET_FILE:test_plugin_good> $<TARGET_FILE:test_plugin_bad>
       $<TARGET_FILE:test_plugin_old_minor> $<TARGET_FILE:test_plugin_135> $<TARGET_FILE:test_plugin_137>

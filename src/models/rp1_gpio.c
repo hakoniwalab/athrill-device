@@ -21,6 +21,7 @@
 #define IRQRESET (1U << 28)
 #define CTRL_MASK 0xCFF3FFFFU
 #define FUNC_RIO 5U
+#define SIGNALS_MAX 16U
 #define OD 0x80U
 #define IE 0x40U
 #define PUE 8U
@@ -38,12 +39,20 @@ typedef struct {
 	struct Rp1Gpio *gpio;
 	uint32 bank;
 	uint32 bit;
+	uint32 number;
 	uint32 ctrl;
 	uint8 pad;
 	uint8 edges;
 	uint8 outside;
 	std_bool level;
 } Pin;
+
+typedef struct {
+	struct Rp1Gpio *gpio;
+	uint32 pin;
+	uint32 function;
+	std_bool level;
+} Signal;
 
 typedef struct Rp1Gpio {
 	const AthrillDeviceNode *node;
@@ -55,6 +64,8 @@ typedef struct Rp1Gpio {
 	AthrillDeviceGpioLine lines[PINS];
 	AthrillDeviceIrqLine irqs[BANKS];
 	Pin pins[PINS];
+	uint32 signal_count;
+	Signal signals[SIGNALS_MAX];
 	uint32 out[BANKS];
 	uint32 oe[BANKS];
 	uint32 voltage[BANKS];
@@ -82,19 +93,28 @@ static uint32 override(uint32 ctrl, uint32 shift, uint32 value)
 }
 
 /* The two pairs of peripheral and pad signals occupy the same bits in STATUS. */
-static uint32 outputs(const Pin *p, uint32 out, uint32 oe)
+static uint32 outputs(const Pin *p, uint32 out, uint32 oe, const Signal *signals)
 {
 	std_bool rio = (p->ctrl & 31U) == FUNC_RIO;
 	uint32 data = rio && (out & p->bit);
 	uint32 enable = rio && (oe & p->bit);
 
+	if (!rio) {
+		for (uint32 i = 0U; i < p->gpio->signal_count; i++) {
+			if (signals[i].pin == p->number && signals[i].function == (p->ctrl & 31U)) {
+				data = signals[i].level;
+				enable = 1U;
+				break;
+			}
+		}
+	}
 	return (data << 8) | (override(p->ctrl, 12U, data) << 9) |
 		(enable << 12) | (override(p->ctrl, 14U, enable) << 13);
 }
 
-static std_bool pin_level(const Pin *p, uint32 out, uint32 oe)
+static std_bool pin_level(const Pin *p, uint32 out, uint32 oe, const Signal *alternate)
 {
-	uint32 signals = outputs(p, out, oe);
+	uint32 signals = outputs(p, out, oe, alternate);
 
 	if ((signals & (1U << 13)) && !(p->pad & OD)) {
 		return (signals >> 9) & 1U;
@@ -123,7 +143,7 @@ static uint32 status(const Rp1Gpio *g, const Pin *p)
 
 	return result | (combined << 28) | (override(p->ctrl, 30U, combined) << 29) |
 		(override(p->ctrl, 16U, input) << 19) | (input << 18) | (input << 17) |
-		outputs(p, g->out[p->bank], g->oe[p->bank]);
+		outputs(p, g->out[p->bank], g->oe[p->bank], g->signals);
 }
 
 static uint32 intr(const Rp1Gpio *g, uint32 bank)
@@ -242,7 +262,7 @@ static void sample(Pin *p, uint32 before)
 {
 	Rp1Gpio *g = p->gpio;
 
-	p->level = pin_level(p, g->out[p->bank], g->oe[p->bank]);
+	p->level = pin_level(p, g->out[p->bank], g->oe[p->bank], g->signals);
 	if (filtered(p) != before) {
 		p->edges |= 1U << filtered(p);
 	}
@@ -391,6 +411,63 @@ static void line_driven(void *context, std_bool level)
 	update_irq(g, p->bank, before);
 }
 
+static void signal_changed(void *context, std_bool level)
+{
+	Signal *signal = context;
+	Rp1Gpio *g = signal->gpio;
+	Pin *p = &g->pins[signal->pin];
+	std_bool before;
+	std_bool previous = p->level;
+
+	signal->level = level;
+	if ((p->ctrl & 31U) != signal->function) {
+		return;
+	}
+	before = ints(g, p->bank, PCIE) != 0U;
+	sample(p, filtered(p));
+	if (p->level != previous) {
+		(void)publish(g, signal->pin);
+	}
+	update_irq(g, p->bank, before);
+}
+
+static sint32 connect_signals(Rp1Gpio *g)
+{
+	const AthrillDeviceNode *node = g->node;
+	const AthrillDeviceResourceOps *ops = g->resources;
+	AthrillDeviceGpioLine line;
+	uint32 pin;
+
+	for (uint32 i = 0U; node->ops->get_u32(node->context, "athrill,alternate-pins", 2U * i, &pin) == 0; i++) {
+		Signal *signal;
+
+		if (i >= SIGNALS_MAX || pin >= PINS || !ops->get_gpio || !ops->watch_gpio) {
+			return -1;
+		}
+		signal = &g->signals[i];
+		signal->gpio = g;
+		signal->pin = pin;
+		if (node->ops->get_u32(node->context, "athrill,alternate-pins", 2U * i + 1U, &signal->function) != 0 ||
+		    signal->function > 8U || signal->function == FUNC_RIO ||
+		    ops->get_gpio(g->context, "athrill,alternate-gpios", i, &line) != 0) {
+			return -1;
+		}
+		for (uint32 j = 0U; j < i; j++) {
+			if (g->signals[j].pin == pin && g->signals[j].function == signal->function) {
+				return -1;
+			}
+		}
+		g->signal_count = i + 1U;
+		if (ops->watch_gpio(g->context, line, signal_changed, signal) != 0) {
+			return -1;
+		}
+	}
+	if (ops->get_gpio && ops->get_gpio(g->context, "athrill,alternate-gpios", g->signal_count, &line) == 0) {
+		return -1;
+	}
+	return 0;
+}
+
 static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 {
 	const AthrillDeviceNode *node = args->node;
@@ -446,6 +523,7 @@ static sint32 connect(void *instance, const AthrillDeviceConnectArgs *args)
 
 			p->gpio = g;
 			p->bank = bank;
+			p->number = i;
 			p->bit = 1U << (i - first[bank]);
 			spec.cells[0] = i;
 			if (ops->gpio_resolve(g->context, &spec, &g->lines[i]) != 0 ||
@@ -454,12 +532,16 @@ static sint32 connect(void *instance, const AthrillDeviceConnectArgs *args)
 			}
 		}
 	}
-	return 0;
+	return connect_signals(g);
 }
 
 static sint32 reset(void *instance)
 {
 	Rp1Gpio *g = instance;
+
+	for (uint32 i = 0U; i < g->signal_count; i++) {
+		g->signals[i].level = FALSE;
+	}
 
 	for (uint32 bank = 0U; bank < BANKS; bank++) {
 		std_bool before = ints(g, bank, PCIE) != 0U;
@@ -478,7 +560,7 @@ static sint32 reset(void *instance)
 			p->ctrl = 0x9FU;
 			p->pad = 0x92U | (i < 9U ? PUE : PDE);
 			p->edges = 0U;
-			p->level = pin_level(p, 0U, 0U);
+			p->level = pin_level(p, 0U, 0U, g->signals);
 			if (p->level) {
 				levels |= p->bit;
 			}
@@ -505,6 +587,13 @@ static sint32 tick(void *instance, uint64 now, AthrillDeviceTickResult *result)
 static void fields(void *instance, const AthrillStateIo *io)
 {
 	Rp1Gpio *g = instance;
+	Signal signals[SIGNALS_MAX];
+
+	/* Check the incoming pin levels against the incoming signals, even on CHECK. */
+	for (uint32 i = 0U; i < g->signal_count; i++) {
+		signals[i] = g->signals[i];
+		signals[i].level = ATHRILL_STATE_BOOL(io, g, signals[i].level);
+	}
 
 	for (uint32 bank = 0U; bank < BANKS; bank++) {
 		uint32 mask = (1U << width(bank)) - 1U;
@@ -527,7 +616,7 @@ static void fields(void *instance, const AthrillStateIo *io)
 			if (p.ctrl & ~CTRL_MASK) {
 				io->refuse(io->context, "invalid GPIO control bits");
 			}
-			if (p.level != pin_level(&p, out, oe)) {
+			if (p.level != pin_level(&p, out, oe, signals)) {
 				io->refuse(io->context, "GPIO level disagrees with its drivers");
 			}
 		}
@@ -535,7 +624,7 @@ static void fields(void *instance, const AthrillStateIo *io)
 }
 
 static const AthrillDeviceStateOps state = {
-	ATHRILL_STATE_ABI, sizeof(state), "raspberrypi,rp1-gpio", 1, NULL, fields, NULL, NULL
+	ATHRILL_STATE_ABI, sizeof(state), "raspberrypi,rp1-gpio", 2, NULL, fields, NULL, NULL
 };
 
 const AthrillDeviceModelOps athrill_device_rp1_gpio_model = {
