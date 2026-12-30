@@ -16,13 +16,13 @@ Nothing is outside of the machine: the radio is a bus between machines ([device-
 | `bus` | the board | there is a radio bus |
 | events | UART, GPIO, bus, runtime | a byte and its speed, RTS, the power line, a frame and when it started, tick, reset |
 
-The chip number selects the reset name and two answers. Read Local Version returns eight bytes in the order shown,
-in hexadecimal. The remaining five bytes of 0xfc79 are zero.
+The chip number selects the reset name and three answers. Read Local Version returns eight bytes in the order shown,
+in hexadecimal. The rest of the answers to 0xfc79 and 0xfc6e is zero.
 
-| Chip | Reset name | Read Local Version | First byte of 0xfc79 |
-|---|---|---|---|
-| 43430 | BCM43430A1 | 06 00 10 06 0f 00 09 22 | 42 |
-| 43455 | BCM4345C0 | 07 10 00 07 0f 00 19 61 | 6b |
+| Chip | Reset name | Read Local Version | First byte of 0xfc79 | First byte of 0xfc6e |
+|---|---|---|---|---|
+| 43430 | BCM43430A1 | 06 00 10 06 0f 00 09 22 | 42 | 00 |
+| 43455 | BCM4345C0 | 07 00 00 07 0f 00 19 61 | 6b | 2f |
 
 ## 2. Hidden state X
 
@@ -227,7 +227,7 @@ of lost frames and the note about the speed are only for a person.
 |---|---|
 | E1 | A connection goes on. Both ends are machines that are saved together with the bus, so nobody missed anything |
 | E2 | The UART saves the speed and RTS, that are its own |
-| E3 | For BCM4345C0 the HCI version 7, revision 0x0010 and first byte 0x6b of 0xfc79 are assumptions. The LMP subversion 0x6119 comes from `hciconfig` on a Raspberry Pi with this chip |
+| E3 | For BCM4345C0 the name, revision 0, the LMP subversion 0x6119 and the first bytes of 0xfc79 and 0xfc6e are those that Linux 6.18.65 read on a Raspberry Pi 5 Model B Rev 1.0 before it loaded the firmware. The HCI version 7 is assumed. After the firmware the real chip gives the name and the revision of that firmware; the model does not run it and stays with those of the ROM |
 
 ### Existing bugs
 

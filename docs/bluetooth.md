@@ -18,6 +18,7 @@ and get notifications.
 It is not the whole chip:
 
 - It reports "BR/EDR not supported". The real chip has Classic Bluetooth too. The model only reports what works.
+- The name and the revision stay those of the chip's ROM after the firmware is loaded, as the firmware is not run.
 - No second connection, no encryption and so no pairing, no data length extension: a packet has up to 27 bytes.
 - No directed advertising, no accept list, no resolvable private addresses made by the controller.
 - The signal strength in the reports is always -50 dBm.

@@ -1093,7 +1093,7 @@ static int inside(F *f, uint32 p, std_bool w, uint8 v)
 		return (int)byte_of(core < cores ? words[n % 4U] : 15U, i);
 	}
 	if (page == 0x18000U) {
-		return r == 0U ? (int)byte_of(f->cr4 ? 0x10064345U : 0x1002a9a6U, i) : r == 4U ? (int)byte_of(0x10000000, i) : r == 0xacU ? 0 : r == 0xfcU ? (int)byte_of(0x18010000, i) :
+		return r == 0U ? (int)byte_of(f->cr4 ? 0x15264345U : 0x1002a9a6U, i) : r == 4U ? (int)byte_of(0x10000000, i) : r == 0xacU ? 0 : r == 0xfcU ? (int)byte_of(0x18010000, i) :
 			r == 0x604U ? (int)byte_of(17, i) : -1;
 	}
 	if (f->cr4) {

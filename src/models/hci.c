@@ -10,10 +10,10 @@ static const struct {
 	uint32 number;
 	char name[11];
 	uint8 version[8];
-	uint8 vendor;
+	uint8 vendor, features;	/* the first bytes of the answers to 0xfc79 and 0xfc6e */
 } identities[] = {
-	{43430U, "BCM43430A1", {6U, 0U, 0x10U, 6U, 15U, 0U, 9U, 0x22U}, 0x42U},
-	{43455U, "BCM4345C0", {7U, 0x10U, 0U, 7U, 15U, 0U, 0x19U, 0x61U}, 0x6bU}
+	{43430U, "BCM43430A1", {6U, 0U, 0x10U, 6U, 15U, 0U, 9U, 0x22U}, 0x42U, 0U},
+	{43455U, "BCM4345C0", {7U, 0U, 0U, 7U, 15U, 0U, 0x19U, 0x61U}, 0x6bU, 0x2fU}
 };
 
 std_bool hci_select_chip(Hci *hci, uint32 number)
@@ -115,6 +115,7 @@ static void information(Hci *hci, uint16 opcode, HciReply *reply)
 		break;
 	case 0xfc6e:
 		reply->length = 8U;
+		reply->data[0] = identities[hci->identity].features;
 		break;
 	default:
 		reply->status = HCI_UNKNOWN;

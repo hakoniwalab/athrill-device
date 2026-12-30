@@ -55,7 +55,7 @@ static void cr4(void)
 	chip.model = brcm_chip(43455U);
 	brcm_backplane_reset(&chip);
 	window(0x18000000U);
-	TEST_CHECK(word(0) == 0x10064345U);
+	TEST_CHECK(word(0) == 0x15264345U);
 	uint32 erom = word(0xfcU);
 	window(erom);
 	for (uint32 i = 0; i < 4U; i++) {

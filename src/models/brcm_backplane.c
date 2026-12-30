@@ -24,7 +24,7 @@ static const BrcmChip chips[] = {
 		.ram_size = BRCM_RAM_SIZE, .banks = BRCM_BANKS
 	},
 	{
-		.number = 43455U, .chip_id = 0x10064345U, .card_id = 0x4345U, .revision = 6U, .part = 0x4345U,
+		.number = 43455U, .chip_id = 0x15264345U, .card_id = 0x4345U, .revision = 6U, .part = 0x4345U,
 		.version = "Athrill BCM43455 simulation 1.0\n",
 		.core_count = 4U,
 		.cores = {{0x800U, 40U}, {0x829U, 12U}, {0x83eU, 7U}, {0x812U, 48U}},

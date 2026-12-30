@@ -20,7 +20,7 @@ A real program is not executed. The access point is a part of the chip here. Beh
 
 | | BCM43430 | CYW43455 |
 |---|---|---|
-| Chipcommon word 0 | 0x1002a9a6 | 0x10064345 |
+| Chipcommon word 0 | 0x1002a9a6 | 0x15264345 |
 | Cores in order, with revisions | 0x800 (40), 0x829 (12), 0x82a (7), 0x80e (23), 0x812 (48) | 0x800 (40), 0x829 (12), 0x83e (7), 0x812 (48) |
 | RAM base and size | 0, 512 KiB | 0x198000, 800 KiB |
 | CIS card ID | 0xa9a6 | 0x4345 |
@@ -285,7 +285,7 @@ asks for them).
 |---|---|
 | E1 | With a cable the other end has not lived through the same time, so its connections cannot go on. A save tells that there is one. After a restore the driver is told that the connection to the access point ended. It connects again by itself, as after a real interruption (below) |
 | E2 | Without a cable nothing outside is there, and everything goes on as if nothing had happened |
-| E3 | The CYW43455 core revisions and RAM size in P are assumed. Four banks of 200 KiB give 800 KiB. |
+| E3 | The CYW43455 core revisions and RAM size in P are assumed. Chipcommon word 0 is the one that Linux 6.18.65 read on a Raspberry Pi 5 Model B Rev 1.0. Four banks of 200 KiB give 800 KiB. |
 | E4 | The saved values of the BCM43430 stay as they are. With the CYW43455 those of the CR4 and its RAM take the place of the SOCRAM's, and a snapshot of the other chip is refused by their names. |
 
 Raspberry Pi OS with NetworkManager after such a restore, in the time of the guest: `wlan0` is disconnected at once. It scans and is connected again

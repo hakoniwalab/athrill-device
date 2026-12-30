@@ -363,7 +363,7 @@ static void command(Link *link, uint16 opcode, const uint8 *reply, unsigned size
 	TEST_CHECK(read_reg(link, MSR) & 0x10U);
 }
 
-static void bluetooth(uint32 number, const uint8 *version, uint8 vendor)
+static void bluetooth(uint32 number, const uint8 *version, uint8 vendor, uint8 features)
 {
 	Link link = {.number = number};
 	open_link(&link);
@@ -375,6 +375,7 @@ static void bluetooth(uint32 number, const uint8 *version, uint8 vendor)
 	command(&link, 0x0c03U, NULL, 0U);
 	command(&link, 0x1001U, version, 8U);
 	command(&link, 0xfc79U, (uint8[6]){vendor}, 6U);
+	command(&link, 0xfc6eU, (uint8[8]){features}, 8U);
 	close_link(&link);
 }
 
@@ -388,7 +389,7 @@ int main(void)
 	capacity(16U);
 	triggers();
 	transmit();
-	bluetooth(43430U, (uint8[]){6U, 0U, 0x10U, 6U, 15U, 0U, 9U, 0x22U}, 0x42U);
-	bluetooth(43455U, (uint8[]){7U, 0x10U, 0U, 7U, 15U, 0U, 0x19U, 0x61U}, 0x6bU);
+	bluetooth(43430U, (uint8[]){6U, 0U, 0x10U, 6U, 15U, 0U, 9U, 0x22U}, 0x42U, 0U);
+	bluetooth(43455U, (uint8[]){7U, 0U, 0U, 7U, 15U, 0U, 0x19U, 0x61U}, 0x6bU, 0x2fU);
 	return 0;
 }
