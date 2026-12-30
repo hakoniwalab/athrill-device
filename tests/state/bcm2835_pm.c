@@ -10,7 +10,6 @@
 
 enum { TICK, READ, WRITE, RESET };
 enum { RSTC = 0x1c, RSTS = 0x20, WDOG = 0x24, SPARE = 0x10c, LAST = 0x110, END = 0x114 };
-enum { N1 = 1 };
 #define BASE 0x3f100000U
 #define PASSWORD 0x5a000000U
 #define RUN (PASSWORD | 0x122U)
@@ -161,13 +160,9 @@ static void start(void *context, unsigned config)
 	reset(f);
 }
 
-static uint64 left(const F *f, unsigned known)
+static uint64 left(const F *f)
 {
 	uint64 clocks = f->due > f->now ? f->due - f->now : 0U;
-	if (known & N1) {
-		uint64 count = f->p.rate / 65536U;
-		return clocks / (count != 0U ? count : 1U);
-	}
 	return (clocks * 65536U + f->p.rate - 1U) / f->p.rate;
 }
 
@@ -214,6 +209,7 @@ static uint64 formula(void *context, const PartEvent *e, uint64 clock, unsigned 
 {
 	F *f = context;
 	uint64 offset = offset_of(e);
+	(void)known;
 	f->now = clock;
 	if (e->op == TICK) {
 		return tick(f);
@@ -238,7 +234,7 @@ static uint64 formula(void *context, const PartEvent *e, uint64 clock, unsigned 
 		return f->reg[WDOG / 4] & 0xfffffU;
 	}
 	L(Q03);
-	return left(f, known);
+	return left(f);
 }
 
 static void x(const void *context, PartX *to)
@@ -327,7 +323,7 @@ static const PartStep f07[] = {COUNTS(10), W(0, RSTC, RUN, "e0"), T(1000, NONE, 
 static const PartStep f08_board[] = {
 	COUNTS(0xfffff), W(0, RSTC, RUN, "e0"), R(0, WDOG, 0xfffff), T(0, 4799995422, ""), R(2400000000, WDOG, 0x7ffff)
 };
-static const PartStep f08_slow[] = {COUNTS(65536), W(0, RSTC, RUN, "e0"), T(0, 100000, ""), R(50000, WDOG, 32768)};
+static const PartStep f08_slow[] = {COUNTS(65536), W(0, RSTC, RUN, "e0"), T(0, 100000, ""), R(50000, WDOG, 32768), R(49999, WDOG, 1), R(1, WDOG, 0)};
 static const PartScript scripts[] = {
 	PART_SCRIPT("F01", PLAIN, f01), PART_SCRIPT("F02", PLAIN, f02), PART_SCRIPT("F03", PLAIN, f03), PART_SCRIPT("F04", PLAIN, f04),
 	PART_SCRIPT("F05", PLAIN, f05), PART_SCRIPT("F06", PLAIN, f06), PART_SCRIPT("F06 restart", PLAIN, f06_restart),
@@ -344,7 +340,6 @@ AT(s02, f->runs && t >= f->due)
 AT(s03, !f->runs && (f->reg[RSTC / 4] >> 4 & 3U) == 2U && last->op == TICK)
 AT(s04, last->op == WRITE && (uint32)last->a == LAST)
 static const PartMoment moments[] = {{"S01", s01}, {"S02", s02}, {"S03", s03}, {"S04", s04}};
-static const PartKnown known[] = {{"N1", "draft 39"}};
 
 static std_bool running(const void *context) { return ((const F *)context)->runs; }
 static const PartBad bad[] = {{"C01", "registers[7]", 0x102, running}, {"C02", "registers[9]", 0x1000000, running}};
@@ -376,7 +371,7 @@ int main(int argc, char **argv)
 		.instance = instance, .model = call, .formula_size = sizeof(F), .start = start, .formula = formula, .x = x, .due = due,
 		.conditions = conditions, .lines = line_names, .line_count = LINE_COUNT, .event = event, .tick = {TICK, 0, 0},
 		.waits = waits, .wait_count = PART_COUNT(waits), .scripts = all, .script_count = PART_COUNT(all),
-		.moments = moments, .moment_count = PART_COUNT(moments), .known = known, .known_count = PART_COUNT(known),
+		.moments = moments, .moment_count = PART_COUNT(moments),
 		.bad = bad, .bad_count = PART_COUNT(bad), .each = each, .more = more, .runs = 2 * CONFIG_COUNT, .steps = 200
 	};
 	return part_check_main(&check, argc, argv);

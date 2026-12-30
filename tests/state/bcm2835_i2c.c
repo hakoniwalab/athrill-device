@@ -11,7 +11,6 @@ enum { TICK, READ, WRITE, RESET, ANSWER };	/* ANSWER: the chip that can refuse d
 enum { C = 0, S = 4, DLEN = 8, A = 0xc, FIFO = 0x10, DIV = 0x14, DEL = 0x18, CLKT = 0x1c, END = 0x20 };
 enum { RD = 1, CLEAR = 0x30, ST = 0x80, INTD = 0x100, INTT = 0x200, INTR = 0x400, EN = 0x8000, WR = EN | ST, RE = EN | ST | RD };
 enum { TA = 1, DONE = 2, TXW = 4, RXR = 8, TXD = 0x10, RXD = 0x20, TXE = 0x40, RXF = 0x80, ERR = 0x100, CLK = 0x200, EMPTY = TXD | TXE };
-enum { N1 = 1, N2 = 2, N3 = 4 };
 #define BASE 0x3f804000U
 #define IRQ 53U
 
@@ -246,12 +245,12 @@ static void end_well(F *f)
 	f->flags |= DONE;
 }
 
-static void begin(F *f, unsigned known)
+static void begin(F *f)
 {
 	std_bool read = (f->c & RD) != 0U;
 	uint32 before = f->bus != IDLE ? f->chip : 0U;
 	std_bool there = f->a == SMALL || f->a == OTHER;
-	if (before != 0U && before != f->a && !((known & N2) && f->a == WHOLE && before == SMALL)) {
+	if (before != 0U && before != f->a) {
 		L(B03);
 		part_output('p', before);
 		before = 0;
@@ -263,7 +262,7 @@ static void begin(F *f, unsigned known)
 		part_output('s', f->a * 2U + (read ? 1U : 0U));
 		if (!c->refuses) {
 			f->chip = f->a;
-		} else if (before != 0U && !(known & N2)) {
+		} else if (before != 0U) {
 			L(B05);
 			part_output('p', before);
 		}
@@ -272,7 +271,7 @@ static void begin(F *f, unsigned known)
 	f->bus = read ? READING : WRITING;
 }
 
-static void go(F *f, unsigned known)
+static void go(F *f)
 {
 	if (f->bus == WRITING && f->chip == 0U && (f->count > 0U || f->left == 0U)) {
 		L(B06);
@@ -291,7 +290,7 @@ static void go(F *f, unsigned known)
 		L(B08);
 		f->bus = WRITTEN;
 	}
-	if (f->bus == READING && f->chip == 0U && !((known & N3) && f->count == 16U && f->left != 0U)) {
+	if (f->bus == READING && f->chip == 0U) {
 		L(B06);
 		f->flags |= ERR;
 		end_well(f);
@@ -332,7 +331,7 @@ static void start(void *context, unsigned config)
 	reset(f);
 }
 
-static uint64 read_register(F *f, uint32 offset, unsigned known)
+static uint64 read_register(F *f, uint32 offset)
 {
 	uint64 value;
 	switch (offset) {
@@ -347,11 +346,11 @@ static uint64 read_register(F *f, uint32 offset, unsigned known)
 		return status(f);
 	case DLEN:
 		L(Q04);
-		return f->bus != IDLE || ((f->flags & DONE) && !(known & N1)) ? f->left : f->dlen;
+		return f->bus != IDLE || (f->flags & DONE) ? f->left : f->dlen;
 	case FIFO:
 		L(Q05);
 		value = (f->c & RD) && f->count > 0U ? take(f) : 0U;
-		go(f, known);
+		go(f);
 		return value;
 	default:
 		L(Q01);
@@ -359,7 +358,7 @@ static uint64 read_register(F *f, uint32 offset, unsigned known)
 	}
 }
 
-static void write_register(F *f, uint32 offset, uint32 value, unsigned known)
+static void write_register(F *f, uint32 offset, uint32 value)
 {
 	switch (offset) {
 	case C:
@@ -376,9 +375,9 @@ static void write_register(F *f, uint32 offset, uint32 value, unsigned known)
 		}
 		if (value & ST) {
 			L(W04);
-			begin(f, known);
+			begin(f);
 		}
-		go(f, known);
+		go(f);
 		break;
 	case S:
 		L(W05);
@@ -389,7 +388,7 @@ static void write_register(F *f, uint32 offset, uint32 value, unsigned known)
 		if (f->bus != READING && f->count < 16U) {
 			f->queue[f->count++] = (uint8)value;
 		}
-		go(f, known);
+		go(f);
 		break;
 	default:
 		L(W07);
@@ -412,6 +411,7 @@ static uint64 formula(void *context, const PartEvent *e, uint64 clock, unsigned 
 {
 	F *f = context;
 	uint64 offset = offset_of(e), value = 0;
+	(void)known;
 	(void)clock;
 	if (e->op == TICK) {
 		L(D01);
@@ -430,9 +430,9 @@ static uint64 formula(void *context, const PartEvent *e, uint64 clock, unsigned 
 		return UINT64_MAX;
 	}
 	if (e->op == READ) {
-		value = read_register(f, (uint32)offset, known);
+		value = read_register(f, (uint32)offset);
 	} else {
-		write_register(f, (uint32)offset, (uint32)e->b, known);
+		write_register(f, (uint32)offset, (uint32)e->b);
 	}
 	interrupt(f);
 	return value;
@@ -547,7 +547,9 @@ static const PartStep f05[] = {	/* a read of 2, and FIFO without a byte */
 static const PartStep f06[] = {	/* a read of 18: the FIFO is full on the way */
 	TO(SMALL, 18), W(C, RE | INTR | INTD, "s65 r32 r32 r32 r32 r32 r32 r32 r32 r32 r32 r32 r32 r32 r32 r32 r32 i1"), R(DLEN, 2, ""),
 	R(S, TA | RXR | RXD | RXF | EMPTY, ""), W(FIFO, 5, ""), R(FIFO, 0x20, "r32"), R(FIFO, 0x21, "r32 p32"), R(S, DONE | RXD | RXF | EMPTY, ""),
-	W(S, DONE, "i0"), R(FIFO, 0x22, ""), W(C, EN | RD | CLEAR, ""), R(S, EMPTY, "")
+	W(S, DONE, "i0"), R(FIFO, 0x22, ""), W(C, EN | RD | CLEAR, ""), R(S, EMPTY, ""),
+	TO(SMALL, 16), W(C, RE, "s65 r32 r32 r32 r32 r32 r32 r32 r32 r32 r32 r32 r32 r32 r32 r32 r32 p32"),
+	W(S, DONE, ""), TO(NOBODY, 2), W(C, RE, ""), R(S, ERR | DONE | RXD | RXF | EMPTY, ""), R(DLEN, 2, "")
 };
 static const PartStep f07[] = {	/* a repeated START, also to another chip */
 	TO(SMALL, 1), W(C, WR, "s64"), W(FIFO, 7, "w7"), W(DLEN, 1, ""), W(C, RE, "s65 r32 p32"), R(FIFO, 0x20, ""), W(C, WR | CLEAR, "s64"),
@@ -560,7 +562,8 @@ static const PartStep f08[] = {	/* nobody is there: with the first byte, or at o
 };
 static const PartStep f09[] = {	/* a chip refuses, also at a repeated START */
 	REFUSES(1), TO(OTHER, 1), W(C, RE, "s67"), R(S, ERR | DONE | EMPTY, ""), REFUSES(0), W(C, WR, "s66"), W(FIFO, 1, "w1"), REFUSES(1),
-	W(C, RE, "s67 p33"), R(S, ERR | DONE | EMPTY, "")
+	W(C, RE, "s67 p33"), R(S, ERR | DONE | EMPTY, ""), W(S, ERR | DONE, ""), TO(SMALL, 1), W(C, WR, "s64"),
+	W(A, WHOLE, ""), W(C, RE, "p32"), R(S, ERR | DONE | EMPTY, "")
 };
 static const PartStep f10[] = {	/* DLEN after the end: what was not sent */
 	TO(SMALL, 2), W(FIFO, 1, ""), W(FIFO, 2, ""), W(C, WR, "s64 w1 w2"), R(S, DONE | EMPTY, "p32"), R(DLEN, 0, ""), W(S, DONE, ""), R(DLEN, 2, "")
@@ -594,7 +597,6 @@ AT(s08, f->bus != IDLE && f->chip != 0U && f->chip != f->a)
 static const PartMoment moments[] = {
 	{"S01", s01}, {"S02", s02}, {"S03", s03}, {"S04", s04}, {"S05", s05}, {"S06", s06}, {"S07", s07}, {"S08", s08}
 };
-static const PartKnown known[] = {{"N1", "draft 47"}, {"N2", "draft 47"}, {"N3", "draft 47"}};
 
 static std_bool reading(const void *context) { return ((const F *)context)->bus == READING; }
 static std_bool writing(const void *context) { const F *f = context; return f->bus == WRITING && f->chip != 0U; }
@@ -623,7 +625,7 @@ int main(int argc, char **argv)
 		.instance = instance, .model = call, .carry = carry, .formula_size = sizeof(F), .start = start, .formula = formula, .x = x, .due = due,
 		.conditions = conditions, .lines = line_names, .line_count = LINE_COUNT, .event = event, .tick = {TICK, 0, 0},
 		.waits = waits, .wait_count = PART_COUNT(waits), .scripts = scripts, .script_count = PART_COUNT(scripts),
-		.moments = moments, .moment_count = PART_COUNT(moments), .known = known, .known_count = PART_COUNT(known),
+		.moments = moments, .moment_count = PART_COUNT(moments),
 		.bad = bad, .bad_count = PART_COUNT(bad), .more = more
 	};
 	return part_check_main(&check, argc, argv);

@@ -13,13 +13,13 @@
  *   athrill,alternate-pins = <pin function>... the pin and the function (as in
  *                                              GPFSEL) of each of them
  *
- * An event is an edge or a level of an input that firmware enables (GPREN to
+ * An event is an edge of an input or a level that firmware enables (GPREN to
  * GPAFEN); it stays in GPEDS until a 1 is written there. The node's interrupts
  * are, as far as they are given, those of the pins 0 to 27, 28 to 45, from 46
  * on, and of all. Without any there are no events, and a message tells when
  * firmware enables one.
  *
- * There are not: events of outputs, and an effect of the pull-up and pull-down
+ * There are not: edges of outputs, and an effect of the pull-up and pull-down
  * resistors, whose registers keep what is written.
  *
  * Copyright 2026 Hakoniwa Laboratory
@@ -187,6 +187,11 @@ static uint32 read_levels(const Bcm2835Gpio *g, uint32 bank)
 	return (g->set[bank] & outputs) | signal_levels | (g->driven[bank] & ~(outputs | signals));
 }
 
+static uint32 existing_pins(const Bcm2835Gpio *g, uint32 bank)
+{
+	return (bank == 0U) ? 0xFFFFFFFFU : ((1U << (g->pin_count - PINS_PER_BANK)) - 1U);
+}
+
 /* The levels that are events are detected for as long as they last. */
 static void update_irqs(Bcm2835Gpio *g)
 {
@@ -199,7 +204,8 @@ static void update_irqs(Bcm2835Gpio *g)
 		if (enabled != 0U) {
 			uint32 levels = read_levels(g, bank);
 
-			g->detected[bank] |= (g->events[HIGH + bank] & levels) | (g->events[LOW + bank] & ~levels);
+			g->detected[bank] |= (g->events[HIGH + bank] & levels) |
+				(g->events[LOW + bank] & ~levels & existing_pins(g, bank));
 		}
 	}
 	for (i = 0U; i < g->irq_count; i++) {
@@ -211,6 +217,17 @@ static void update_irqs(Bcm2835Gpio *g)
 			(void)g->target_ops->irq_set(g->target, g->irqs[i], level);
 		}
 	}
+}
+
+/* Tells the levels of a bank's outputs, which can be events too. */
+static sint32 update_outputs(Bcm2835Gpio *g, uint32 bank)
+{
+	sint32 result = publish(g, bank);
+
+	if (g->irq_count != 0U) {
+		update_irqs(g);
+	}
+	return result;
 }
 
 static uint32 register_read(const Bcm2835Gpio *g, uint32 offset)
@@ -255,21 +272,21 @@ static sint32 register_write(Bcm2835Gpio *g, uint32 offset, uint32 value)
 	if (offset < (GPFSEL0 + (4U * FSEL_REGISTERS))) {
 		g->fsel[offset / 4U] = value & 0x3FFFFFFFU;
 		bank = ((offset / 4U) * PINS_PER_FSEL) / PINS_PER_BANK;
-		if (publish(g, bank) != 0) {
+		/* GPFSEL3 has pins of both banks. */
+		if (((offset / 4U) == 3U) && (publish(g, 0U) != 0)) {
 			return -1;
 		}
-		/* GPFSEL3 has pins of both banks. */
-		return ((offset / 4U) == 3U) ? publish(g, 1U) : 0;
+		return update_outputs(g, ((offset / 4U) == 3U) ? 1U : bank);
 	}
 	if ((offset == GPSET0) || (offset == (GPSET0 + 4U))) {
 		bank = (offset - GPSET0) / 4U;
 		g->set[bank] |= value;
-		return publish(g, bank);
+		return update_outputs(g, bank);
 	}
 	if ((offset == GPCLR0) || (offset == (GPCLR0 + 4U))) {
 		bank = (offset - GPCLR0) / 4U;
 		g->set[bank] &= ~value;
-		return publish(g, bank);
+		return update_outputs(g, bank);
 	}
 	if ((offset == GPEDS0) || (offset == (GPEDS0 + 4U))) {
 		g->detected[(offset - GPEDS0) / 4U] &= ~value;
@@ -357,6 +374,9 @@ static void signal_changed(void *context, std_bool level)
 	signal->level = level;
 	if (pin_function(g, signal->pin) == signal->function) {
 		(void)g->resources->publish_gpio_outputs(g->resource_context, &g->lines[signal->pin], 1U, level ? 1U : 0U);
+		if (g->irq_count != 0U) {
+			update_irqs(g);
+		}
 	}
 }
 
@@ -449,10 +469,14 @@ static sint32 gpio_connect(void *instance, const AthrillDeviceConnectArgs *args)
 	return connect_signals(g);
 }
 
-/* The levels that others drive stay: they may have come before. */
+/*
+ * The levels that others drive stay: they may have come before. The runtime forgets at a reset what it told of the
+ * signals, and tells only those that are high.
+ */
 static sint32 gpio_reset(void *instance)
 {
 	Bcm2835Gpio *g = instance;
+	uint32 i;
 
 	memset(g->fsel, 0, sizeof(g->fsel));
 	memset(g->set, 0, sizeof(g->set));
@@ -460,6 +484,9 @@ static sint32 gpio_reset(void *instance)
 	memset(g->detected, 0, sizeof(g->detected));
 	memset(g->pud, 0, sizeof(g->pud));
 	memcpy(g->pull, pull_reset, sizeof(g->pull));
+	for (i = 0U; i < g->signal_count; i++) {
+		g->signals[i].level = FALSE;
+	}
 	update_irqs(g);
 	return 0;
 }

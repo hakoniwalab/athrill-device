@@ -42,7 +42,7 @@ Z01  reset : reg := 0, RSTC := 0x102, runs := 0
 A01  z is not 4, D outside 0..0x113 or not a multiple of 4 : return -1
 Q01  read another register than WDOG : reg[D / 4]
 Q02  read WDOG, runs = 0 : its bits 19:0
-Q03  read WDOG, runs = 1 : what is left of the count, max(0, due - T) * 65536 / rate, rounded up (N1)
+Q03  read WDOG, runs = 1 : what is left of the count, max(0, due - T) * 65536 / rate, rounded up
 W01  write without 0x5A in bits 31:24 : nothing
 W02  write : reg[D / 4] := bits 23:0
 W03  bits 5:4 of RSTC are not 2 then : runs := 0
@@ -69,7 +69,7 @@ W04: a write of RSTC while it runs does not start it anew.
 | F05 | the count ends | a restart once, at 1000 and not at 999, and it can be started again |
 | F06 | RSTS 0x555, 0x554 | switched off, restart |
 | F07 | a target that cannot restart | it ends with a note |
-| F08 | 300 MHz, 100 kHz | what is left is right over the whole range |
+| F08 | 300 MHz, 100 kHz | what is left is right over the whole range, and rounded up for the last clock |
 
 ### Goes on the same
 
@@ -90,12 +90,6 @@ written are in use, and the length of the registers is not saved.
 ## 5. Comparison with the code
 
 `Bcm2835Pm`: X `registers`, `runs`, `deadline`. P `node`, `target_ops`, `target`, `base`, `rate`.
-
-### Existing bugs
-
-| | Code | F | What a program sees | X may change |
-|---|---|---|---|---|
-| N1 | `remaining` divides by the clocks of one count, rounded down | Q03 | WDOG reads too large: by 0.005 % at 300 MHz, 100000 for 65536 at 100 kHz | no |
 
 ### Open
 

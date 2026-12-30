@@ -151,7 +151,6 @@ static std_bool load_block(Bcm2835Dma *d, uint32 channel)
 		return FALSE;
 	}
 	c->block.length &= LENGTH_MASK;
-	c->loaded = TRUE;
 	if ((c->block.ti & TI_TDMODE) != 0U) {
 		if (!d->told_2d) {
 			d->told_2d = TRUE;
@@ -159,6 +158,7 @@ static std_bool load_block(Bcm2835Dma *d, uint32 channel)
 		}
 		return FALSE;
 	}
+	c->loaded = TRUE;
 	return TRUE;
 }
 
@@ -221,7 +221,7 @@ static std_bool work_on(Bcm2835Dma *d, uint32 channel)
 	Channel *c = &d->channels[channel];
 	std_bool moved = FALSE;
 
-	while ((c->cs & CS_ACTIVE) != 0U) {
+	while (((c->cs & CS_ACTIVE) != 0U) && ((d->enable & (1U << channel)) != 0U)) {
 		if (!c->loaded && !load_block(d, channel)) {
 			stop_with_error(d, channel);
 			return moved;
@@ -414,6 +414,7 @@ static sint32 dma_mmio_write(void *instance, uint64 address, uint32 size, uint64
 		write_channel(d, offset / CHANNEL_SIZE, offset % CHANNEL_SIZE, (uint32)value);
 	} else if (offset == DMA_ENABLE) {
 		d->enable = (uint32)value;
+		work(d);
 	}
 	return 0;
 }
