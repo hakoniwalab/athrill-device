@@ -447,6 +447,9 @@ athrill,sdio-card 1
 brcm,bcm2711-emmc2 1
 	Host.reg Host.data.mode Host.data.index Host.data.argument Host.data.size Host.data.remaining Host.data.sdma_paused
 	Host.data.position
+brcm,bcm2712-sdhci 1
+	Host.reg Host.data.mode Host.data.index Host.data.argument Host.data.size Host.data.remaining Host.data.sdma_paused
+	Host.data.position Configuration.config
 microchip,mcp3204 1
 	Mcp3204.clock Mcp3204.command Mcp3204.result
 athrill,raspimouse-pulse-counter 1

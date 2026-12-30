@@ -1783,12 +1783,15 @@ sdio_card.c Sdpcm.frames[].length saved by sdpcm_state
 sdio_card.c Sdpcm.head derived set to 0 on load, only the order matters
 bcm2711_emmc2.c Host.base set up from the device tree
 bcm2711_emmc2.c Host.card link made by reset
+bcm2711_emmc2.c Host.config_base set up from the device tree
+bcm2711_emmc2.c Host.configuration link made by create for the BCM2712
 bcm2711_emmc2.c Host.context link made by create or connect
 bcm2711_emmc2.c Host.irq.value link made by create or connect
 bcm2711_emmc2.c Host.level derived from the status on load
 bcm2711_emmc2.c Host.ops link made by create or connect
 bcm2711_emmc2.c Host.resources link made by create or connect
 bcm2711_emmc2.c Host.target link made by create or connect
+bcm2711_emmc2.c Host.variant set up from the compatible
 bcm2711_emmc2.c Host.data.direction derived from active and the mode on load
 bcm2711_emmc2.c Host.data.open derived from the mode on load
 bcm2711_emmc2.c Host.data.buffer saved by transfer_state, as far as it matters
