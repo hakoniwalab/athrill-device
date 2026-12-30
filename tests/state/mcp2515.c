@@ -15,7 +15,6 @@ enum { ABTF = 0x40, MLOA = 0x20, TXERR = 0x10, TXREQ = 8 };
 enum { ERRIF = 0x20, WAKIF = 0x40, MERRF = 0x80 };
 enum { DO_RESET = 0xc0, READ = 3, WRITE = 2, MODIFY = 5, READ_STATUS = 0xa0, RX_STATUS = 0xb0 };
 enum { STARTED = ATHRILL_DEVICE_BUS_STARTED, SENT, MISSED, CANCELLED, LOST };
-enum { N1 = 1, N2 = 2 };
 
 /* P: on a bus; without one; on the bus of an old runtime, which does not tell when a frame began */
 enum { BUS, ALONE, OLD, CONFIG_COUNT };
@@ -202,7 +201,7 @@ static uint64 call(void *world, const PartEvent *e, uint64 clock)
 PART_LINES(LINES);
 
 typedef struct {
-	unsigned config, known;
+	unsigned config;
 	uint64 now, tag;		/* tag: the bus's next number */
 	uint8 r[128];
 	std_bool high;
@@ -211,8 +210,7 @@ typedef struct {
 	int slot;			/* the transmit buffer under way, or -1 */
 	uint64 booked, end, since;
 	std_bool started, withdrawn, once, waking;
-	std_bool give_up;		/* without N1: to be aborted if it fails */
-	std_bool stray;			/* with N2: end is that of a frame that is gone */
+	std_bool give_up;		/* to be aborted if it fails */
 } F;
 
 static unsigned mode(const F *f) { return f->r[CANSTAT] & MODE; }
@@ -356,7 +354,7 @@ static void result(F *f, uint64 kind)
 			L(E05);
 			*c &= (uint8)~TXREQ;
 		}
-		if (f->give_up && !(f->known & N1)) {
+		if (f->give_up) {
 			L(E08);
 			*c = (uint8)((*c & ~TXREQ) | ABTF);
 		}
@@ -578,7 +576,6 @@ static void reset(F *f)
 	f->slot = -1;
 	f->started = f->withdrawn = f->waking = f->give_up = FALSE;
 	f->end = PART_NO_CLOCK;
-	f->stray = FALSE;
 	f->count = 0;
 	f->high = FALSE;
 	f->r[CANCTRL] = CONFIG | 7;
@@ -734,8 +731,6 @@ static uint64 tick(F *f)
 			f->r[CANCTRL] = (uint8)((f->r[CANCTRL] & ~MODE) | LISTEN);
 			go_to(f, LISTEN);
 			line(f);
-		} else if (f->stray) {
-			f->stray = FALSE;
 		} else if (mode(f) == LOOPBACK) {
 			Form m = in_buffer(f, f->slot);
 			L(D02);
@@ -761,7 +756,7 @@ static uint64 formula(void *context, const PartEvent *e, uint64 clock, unsigned 
 {
 	F *f = context;
 	f->now = clock;
-	f->known = known;
+	(void)known;
 	switch (e->op) {
 	case TICK:
 		return tick(f);
@@ -780,8 +775,7 @@ static uint64 formula(void *context, const PartEvent *e, uint64 clock, unsigned 
 		return 0;
 	}
 	case REPLY:
-		if (f->slot >= 0 && f->booked == e->a && (on_bus(f) || (known & N2))) {
-			f->stray = !on_bus(f) && e->b != STARTED && (e->b != LOST || f->once);
+		if (f->slot >= 0 && f->booked == e->a && on_bus(f)) {
 			result(f, e->b);
 		}
 		return 0;
@@ -818,6 +812,7 @@ static void x(const void *context, PartX *to)
 	maybe(to, "listening_since", hears(mode(f)), f->since);
 	part_x(to, "started", f->started);
 	part_x(to, "cancelling", f->withdrawn);
+	part_x(to, "giving_up", f->give_up);
 	maybe(to, "single_shot", f->slot >= 0, f->once);
 	part_x(to, "waking", f->waking);
 }
@@ -831,9 +826,9 @@ static void conditions(const PartX *saved, const void *context, uint64 clock)
 	(void)clock;
 	PART_CHECK(V("phase") != 0U || V("high") == ((f.r[CANINTF] & f.r[CANINTE]) == 0U), "C01");
 	PART_CHECK(slot >= -1 && slot <= 2 && (slot < 0 || (*control(&f, slot) & TXREQ)), "C02");
-	PART_CHECK(slot >= 0 || (V("started") == 0U && V("cancelling") == 0U), "C03");
+	PART_CHECK(slot >= 0 || (V("started") == 0U && V("cancelling") == 0U && V("giving_up") == 0U), "C03");
 	PART_CHECK(slot < 0 || (mode(&f) == NORMAL && f.config != ALONE) == (end == PART_NO_CLOCK), "C04");
-	PART_CHECK(end == PART_NO_CLOCK || slot >= 0 || V("waking") != 0U || f.stray, "C05");
+	PART_CHECK(end == PART_NO_CLOCK || slot >= 0 || V("waking") != 0U, "C05");
 	PART_CHECK(V("waking") == 0U || (slot < 0 && mode(&f) == SLEEP && end != PART_NO_CLOCK), "C06");
 	PART_CHECK(V("phase") <= 4U, "C07");
 #undef V
@@ -1035,7 +1030,6 @@ AT(s09, (f->r[CANINTF] & 3U) == 3U)
 static const PartMoment moments[] = {
 	{"S01", s01}, {"S02", s02}, {"S03", s03}, {"S04", s04}, {"S05", s05}, {"S06", s06}, {"S07", s07}, {"S08", s08}, {"S09", s09}
 };
-static const PartKnown known[] = {{"N1", "draft 49"}, {"N2", "draft 50"}};
 
 static std_bool quiet(const void *context) { const F *f = context; return f->count == 0U && f->high; }
 static std_bool idle(const void *context) { const F *f = context; return f->slot < 0 && !f->waking; }
@@ -1070,8 +1064,7 @@ int main(int argc, char **argv)
 		.instance = instance, .model = call, .carry = carry, .formula_size = sizeof(F), .start = start, .formula = formula, .x = x, .due = due,
 		.conditions = conditions, .lines = line_names, .line_count = LINE_COUNT, .event = event, .tick = {TICK, 0, 0},
 		.waits = waits, .wait_count = PART_COUNT(waits), .scripts = all, .script_count = PART_COUNT(all),
-		.moments = moments, .moment_count = PART_COUNT(moments), .known = known, .known_count = PART_COUNT(known),
-		.bad = bad, .bad_count = PART_COUNT(bad), .more = more, .steps = 400
+		.moments = moments, .moment_count = PART_COUNT(moments), .bad = bad, .bad_count = PART_COUNT(bad), .more = more, .steps = 400
 	};
 	return part_check_main(&check, argc, argv);
 }
