@@ -40,6 +40,7 @@ PROPERTY_NAMES = [
     "athrill,full-scale-microvolt", "io-channels", "#io-channel-cells", "led-gpios",
     "athrill,ambient-microvolt", "athrill,reflection-microvolt",
     "athrill,alternate-gpios", "athrill,alternate-pins",
+    "athrill,usb2-ports", "athrill,usb3-ports",
 ]
 STRING_BLOCK = strings(*PROPERTY_NAMES)
 STRING_OFFSETS: dict[str, int] = {}
@@ -1205,6 +1206,27 @@ def main() -> None:
         blobs[f"esp32c3-{name}.dtb"] = board([
             device("crypto@6003b000", 0x6003b000, size, compatible="espressif,esp32c3-sha"),
         ])
+    for host, compatible, window in [("xhci", "generic-xhci", 0x1000), ("dwc3", "snps,dwc3", 0xd000)]:
+        usb2, usb3 = "athrill,usb2-ports", "athrill,usb3-ports"
+        for name, size, irq, extra in [
+            ("input", window, be32(9), [("athrill,usb-input", b"")]),
+            ("empty", window + 0x1000, be32(9), [(usb2, be32(3)), (usb3, be32(5))]),
+            ("short", window - 4, be32(9), []),
+            ("no-irq", window, None, []),
+            ("two-irqs", window, be32(9, 10), []),
+            ("zero", window, be32(9), [(usb2, be32(0)), (usb3, be32(1))]),
+            ("many", window, be32(9), [(usb2, be32(8)), (usb3, be32(1))]),
+            ("overflow", window, be32(9), [(usb3, be32(0xffffffff))]),
+            ("bad-usb2", window, be32(9), [(usb2, be32(1, 2))]),
+            ("bad-usb3", window, be32(9), [(usb3, b"")]),
+            ("bad-input", window, be32(9), [("athrill,usb-input", be32(1))]),
+        ]:
+            if irq is not None:
+                extra.extend([("interrupt-parent", be32(2)), ("interrupts", irq)])
+            blobs[f"{host}-{name}.dtb"] = board([
+                provider("intc", 2, "#interrupt-cells", 1),
+                device("usb@100000", 0x100000, size, compatible=compatible, extra=extra),
+            ])
     (output / "flash-short.bin").write_bytes(b"\x12\x34\x56")
     (output / "flash-full.bin").write_bytes(b"\x5a" * 0x40000)
     (output / "flash-long.bin").write_bytes(bytes(0x40001))

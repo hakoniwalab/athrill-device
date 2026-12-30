@@ -537,6 +537,34 @@ brcm,bcm2835-usb 1
 	UsbInput.keys Hid.current Hid.count Hid.queue Hid.move Hid.last Hid.idle Hid.halted UsbInput.type UsbInput.request
 	UsbInput.value UsbInput.index UsbInput.sent UsbInput.left UsbInput.data UsbInput.status_in UsbInput.status_out
 	UsbInput.expect_leds
+generic-xhci 1
+	Xhci.x.cmd Xhci.x.sts Xhci.x.notify Xhci.x.config Xhci.x.dcbaa Xhci.x.cr Xhci.x.cr_cycle Xhci.x.cr_runs
+	Xhci.x.cr_rung Xhci.x.mf0 Xhci.x.start Xhci.line Xhci.told Xhci.x.ip Xhci.x.ie Xhci.x.imod Xhci.x.ersz
+	Xhci.x.erst Xhci.x.erdp Xhci.x.ehb Xhci.x.seg Xhci.x.at Xhci.x.pcs Xhci.x.ports[].on Xhci.x.ports[].link
+	Xhci.x.ports[].changes Xhci.x.ports[].wake Xhci.x.ports[].pm Xhci.x.ports[].hlpm
+	Xhci.x.ports[].owed Xhci.x.slots[].state Xhci.x.slots[].port Xhci.x.slots[].address
+	Xhci.x.slots[].endpoints[].state Xhci.x.slots[].endpoints[].type Xhci.x.slots[].endpoints[].mps
+	Xhci.x.slots[].endpoints[].interval Xhci.x.slots[].endpoints[].trb Xhci.x.slots[].endpoints[].cycle
+	Xhci.x.slots[].endpoints[].done Xhci.x.slots[].endpoints[].sum
+	Xhci.x.slots[].endpoints[].dir Xhci.x.slots[].endpoints[].skip Xhci.x.slots[].endpoints[].left
+	Xhci.x.slots[].endpoints[].rung Xhci.x.slots[].endpoints[].next UsbInput.address UsbInput.configured UsbInput.protocol
+	UsbInput.leds UsbInput.keys Hid.current Hid.count Hid.queue Hid.move Hid.last Hid.idle Hid.halted UsbInput.type UsbInput.request
+	UsbInput.value UsbInput.index UsbInput.sent UsbInput.left UsbInput.data UsbInput.status_in UsbInput.status_out
+	UsbInput.expect_leds
+snps,dwc3 1
+	Xhci.x.cmd Xhci.x.sts Xhci.x.notify Xhci.x.config Xhci.x.dcbaa Xhci.x.cr Xhci.x.cr_cycle Xhci.x.cr_runs
+	Xhci.x.cr_rung Xhci.x.mf0 Xhci.x.start Xhci.line Xhci.told Xhci.x.ip Xhci.x.ie Xhci.x.imod Xhci.x.ersz
+	Xhci.x.erst Xhci.x.erdp Xhci.x.ehb Xhci.x.seg Xhci.x.at Xhci.x.pcs Xhci.x.ports[].on Xhci.x.ports[].link
+	Xhci.x.ports[].changes Xhci.x.ports[].wake Xhci.x.ports[].pm Xhci.x.ports[].hlpm
+	Xhci.x.ports[].owed Xhci.x.slots[].state Xhci.x.slots[].port Xhci.x.slots[].address
+	Xhci.x.slots[].endpoints[].state Xhci.x.slots[].endpoints[].type Xhci.x.slots[].endpoints[].mps
+	Xhci.x.slots[].endpoints[].interval Xhci.x.slots[].endpoints[].trb Xhci.x.slots[].endpoints[].cycle
+	Xhci.x.slots[].endpoints[].done Xhci.x.slots[].endpoints[].sum
+	Xhci.x.slots[].endpoints[].dir Xhci.x.slots[].endpoints[].skip Xhci.x.slots[].endpoints[].left
+	Xhci.x.slots[].endpoints[].rung Xhci.x.slots[].endpoints[].next UsbInput.address UsbInput.configured UsbInput.protocol
+	UsbInput.leds UsbInput.keys Hid.current Hid.count Hid.queue Hid.move Hid.last Hid.idle Hid.halted UsbInput.type UsbInput.request
+	UsbInput.value UsbInput.index UsbInput.sent UsbInput.left UsbInput.data UsbInput.status_in UsbInput.status_out
+	UsbInput.expect_leds Dwc3.global
 brcm,bcm2835-sdhci 1
 	Host.level Host.dat1 Host.dreq Host.deadline Host.reg Host.length Host.position Host.block_size Host.reading
 athrill,sdio-card 1

@@ -195,6 +195,7 @@ MMIO_MODEL_COMPATIBLES = {
     "espressif,esp32s3-flash", "espressif,esp32s3-sha", "espressif,esp32s3-rtc-cntl", "espressif,esp32s3-system",
     "brcm,bcm2711-gpio", "brcm,bcm2835-gpio", "brcm,bcm2835-spi", "brcm,bcm2835-i2c", "brcm,bcm2835-pwm",
     "virtio,mmio", "cdns,macb", "cdns,gem",
+    "generic-xhci", "snps,dwc3",
     "athrill,virtio-block",
     "hakoniwa,sensor-registers",
     "ti,da830-timer", "ti,da830-uart", "ti,dm6441-gpio", "ti,da830-spi", "ti,da830-mmc", "ti,edma3-tpcc",

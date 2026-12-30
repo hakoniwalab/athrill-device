@@ -147,6 +147,8 @@ add_library(athrill_device STATIC
   src/models/virtual_ap.c
   src/models/bcm2835_pm.c
   src/models/bcm2835_usb.c
+  src/models/xhci.c
+  src/models/dwc3.c
   src/models/usb_input.c
   src/can_frame.c
   src/models/mcp2515.c
@@ -486,6 +488,7 @@ if(BUILD_TESTING)
   set(state_model_bcm2835_pwm bcm2835_pwm mark_space)
   set(state_model_w5500 w5500)
   set(state_model_bcm2835_usb bcm2835_usb usb_input)
+  set(state_model_xhci xhci dwc3 usb_input)
   set(state_model_bcm2835_sdhci bcm2835_sdhci ../protocol_sd)
   set(state_model_bcm2711_emmc2 bcm2711_emmc2 ../protocol_sd)
   set(state_model_mcp3204 mcp3204)
@@ -578,7 +581,7 @@ if(BUILD_TESTING)
       stm32_iwdg stm32_gpio stm32_exti stm32_syscfg stm32_adc stm32_i2c stm32_spi stm32h7_spi stm32_tim stm32_uart stm32_dma
       stm32_dmamux stm32_sdmmc stm32_fdcan ist8310 ms5611 fm25v02 eeprom_24lc64
       bench_sensor pwm_actuator ublox_m8 dshot_esc imu_filter icm20689 icm42688p bmi055
-      bcm2835_pm bcm2835_gpio bcm2835_dma bcm2835_sdhost bcm2835_mailbox pl011_uart bcm2835_pwm bcm2835_i2c bcm2835_spi bcm2835_aux mcp2515 w5500 virtio_block virtio_net cadence_gem bcm2835_usb bcm2835_sdhci sdio_card bcm_bt bcm2711_emmc2
+      bcm2835_pm bcm2835_gpio bcm2835_dma bcm2835_sdhost bcm2835_mailbox pl011_uart bcm2835_pwm bcm2835_i2c bcm2835_spi bcm2835_aux mcp2515 w5500 virtio_block virtio_net cadence_gem bcm2835_usb xhci bcm2835_sdhci sdio_card bcm_bt bcm2711_emmc2
       mcp3204 raspimouse_light_sensors raspimouse_pulse_counter brcmstb_gpio esp32c3_uart brcmstb_rescal brcmstb_reset bcm2712_mip
       rp1_gpio esp32c3_flash esp32c3_sha esp32c3_systimer esp32c3_rtc_cntl esp32c3_system esp32c3_timg esp32c3_intmtx esp32_gpio esp32_spi esp32_gdma esp32_adc esp32_ledc esp32_i2c
       esp32s3_uart esp32s3_systimer esp32s3_timg esp32s3_flash esp32s3_sha esp32s3_rtc_cntl esp32s3_system esp32s3_intmtx esp32s3_core1
@@ -1214,6 +1217,14 @@ if(BUILD_TESTING)
   add_dependencies(test_bcm2835_usb generate-test-dtbs)
   add_test(NAME bcm2835-usb COMMAND test_bcm2835_usb)
   set_tests_properties(bcm2835-usb PROPERTIES TIMEOUT 30)
+  add_executable(test_xhci tests/test_xhci.c)
+  target_compile_definitions(test_xhci PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES TEST_DTB_DIR="${TEST_DTB_DIR}")
+  target_include_directories(test_xhci PRIVATE src/models)
+  target_link_libraries(test_xhci PRIVATE athrill_device)
+  add_dependencies(test_xhci generate-test-dtbs)
+  add_test(NAME xhci COMMAND test_xhci)
+  set_tests_properties(xhci PROPERTIES TIMEOUT 10)
+
   # The helper alone, as a target with CAN controllers of its own uses it.
   add_executable(test_can_frame tests/test_can_frame.c src/can_frame.c)
   target_include_directories(test_can_frame PRIVATE include)

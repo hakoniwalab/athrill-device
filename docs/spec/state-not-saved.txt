@@ -2097,6 +2097,45 @@ bcm2835_usb.c UsbInput.device.out link made by create or connect
 bcm2835_usb.c UsbInput.device.reset link made by create or connect
 bcm2835_usb.c UsbInput.device.setup link made by create or connect
 bcm2835_usb.c UsbInput.reply derived from the request on load
+xhci.c Xhci.base set up from the device tree
+xhci.c Xhci.size set up from the device tree
+xhci.c Xhci.n2 set up from the device tree
+xhci.c Xhci.n3 set up from the device tree
+xhci.c Xhci.node link made by create
+xhci.c Xhci.ops link made by create
+xhci.c Xhci.target link made by create
+xhci.c Xhci.context link made by connect
+xhci.c Xhci.resources link made by connect
+xhci.c Xhci.irq.value link made by connect
+xhci.c Xhci.rate.hz derived from the rate by create
+xhci.c Xhci.device link made by create
+dwc3.c Dwc3.host link made by create
+dwc3.c Xhci.base set up from the device tree
+dwc3.c Xhci.size set up from the device tree
+dwc3.c Xhci.n2 set up from the device tree
+dwc3.c Xhci.n3 set up from the device tree
+dwc3.c Xhci.node link made by create
+dwc3.c Xhci.ops link made by create
+dwc3.c Xhci.target link made by create
+dwc3.c Xhci.context link made by connect
+dwc3.c Xhci.resources link made by connect
+dwc3.c Xhci.irq.value link made by connect
+dwc3.c Xhci.rate.hz derived from the rate by create
+dwc3.c Xhci.device link made by create
+dwc3.c Hid.head derived set to 0 on load, only the order matters
+dwc3.c UsbInput.device.address link made by create or connect
+dwc3.c UsbInput.device.in link made by create or connect
+dwc3.c UsbInput.device.out link made by create or connect
+dwc3.c UsbInput.device.reset link made by create or connect
+dwc3.c UsbInput.device.setup link made by create or connect
+dwc3.c UsbInput.reply derived from the request on load
+xhci.c Hid.head derived set to 0 on load, only the order matters
+xhci.c UsbInput.device.address link made by create or connect
+xhci.c UsbInput.device.in link made by create or connect
+xhci.c UsbInput.device.out link made by create or connect
+xhci.c UsbInput.device.reset link made by create or connect
+xhci.c UsbInput.device.setup link made by create or connect
+xhci.c UsbInput.reply derived from the request on load
 bcm2835_sdhci.c Host.base set up from the device tree
 bcm2835_sdhci.c Host.card link made by reset
 bcm2835_sdhci.c Host.context link made by create or connect

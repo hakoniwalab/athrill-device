@@ -446,6 +446,20 @@ Use `commands` for the list and `version` to identify the model.
 The tag layouts follow the [Mailbox property interface](https://github.com/raspberrypi/firmware/wiki/Mailbox-property-interface).
 See also [Raspberry Pi revision codes](https://www.raspberrypi.com/documentation/computers/raspberry-pi.html#raspberry-pi-revision-codes).
 
+### xHCI and DWC3 USB hosts
+
+Use `generic-xhci` for an xHCI host with a register window of at least 0x1000 bytes.
+Use `snps,dwc3` for the same host with DWC3 global registers and a window of at least
+0xD000 bytes. Give the node one level interrupt. The controller uses guest memory
+addresses directly for its rings, contexts and buffers.
+
+The default is one USB 2 port and no USB 3 ports. Set `athrill,usb2-ports` and
+`athrill,usb3-ports` as single cells for other counts. There must be at least one
+USB 2 port and at most eight ports in total. USB 2 ports come first.
+The boolean `athrill,usb-input` attaches a full-speed keyboard and absolute pointer
+to port 1. See the [xHCI state specification](design/state/xhci.md) for the supported
+commands and transfers.
+
 ### Raspberry Pi USB
 
 Use `brcm,bcm2835-usb` for the DWC2 host. On the Zero 2 W the register
