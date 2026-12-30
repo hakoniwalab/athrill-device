@@ -1,12 +1,14 @@
 # ESP32-S3
 
 Espressif's ESP32-S3 with a terminal on UART0, for the Xtensa target of Athrill.
-Programs that start at the reset vector run on it with both cores. The chip's mask ROM and the flash are not there yet, so no image of ESP-IDF starts.
+The chip's mask ROM loads a program from the flash and starts it. The ROM is Espressif's and not part of this repository; the target's README says how to get it.
+No image of ESP-IDF was tried yet. Programs that start at the reset vector run, too, with both cores.
 How to start: [README of athrill-target-xtensa](https://github.com/hakoniwalab/athrill-target-xtensa#readme).
 
 | File | What it is |
 |---|---|
 | `esp32s3.dtsi` | the chip: addresses from the ESP32-S3 Technical Reference Manual 1.8 |
+| `esp32s3-registers.dtsi` | register blocks that only keep what is written |
 | `esp32s3.dts` | the board |
 | `esp32s3.dtb` | the same for Athrill |
 
@@ -14,11 +16,12 @@ How to start: [README of athrill-target-xtensa](https://github.com/hakoniwalab/a
 
 ```text
 DEVICE_CONFIG_DEVICE_TREE <path>/esp32s3.dtb
+DEVICE_CONFIG_FLASH_main <image, at most 8 MiB>
 DEVICE_CPU_FREQ 240
 DEBUG_FUNC_ENABLE_SKIP_CLOCK 1
 ```
 
-The CPU, its memory, the registers of the interrupt matrix and the control of core 1 are the target's.
+Without `DEVICE_CONFIG_FLASH_main` the flash is empty. The CPU, its memory with 32 MiB at 0x42000000 for the window of the flash, the registers of the interrupt matrix and the control of core 1 are the target's.
 
 ## What is there
 
@@ -35,9 +38,12 @@ The CPU, its memory, the registers of the interrupt matrix and the control of co
 | [SPI2](../../docs/design/state/esp32-spi.md) | the master, with DMA. Chips are children of the node `spi2`. Without one a read gives FF |
 | [ADC](../../docs/design/state/esp32-adc.md) | single conversions of a voltage that another model gives, `io-channels` of the node `adc`. Without one an input has 0 V |
 | [I2C0, I2C1](../../docs/design/state/esp32-i2c.md) | the masters, for chips that are children of the nodes `i2c0` and `i2c1`. Their signals are not on the pins |
+| [Flash](../../docs/design/state/esp32c3-flash.md#6-the-esp32-s3) | 8 MiB behind SPI1, and a window of 32 MiB through the address table. There is no cache |
+| [RTC controller](../../docs/design/state/esp32c3-rtc-cntl.md#6-the-esp32-s3) | reset causes, the slow timer with its alarm, the RTC watchdog, registers that keep their value over a core reset |
+| [SHA](../../docs/design/state/esp32c3-sha.md#6-the-esp32-s3) | SHA-1, SHA-224 and SHA-256, without DMA |
 | SYSTEM | clocks, resets and power of the peripherals: the registers keep what is written and change nothing |
 
-Each specification says what is not modelled. SPI3 is not there. Every other register is missing: an access to it stops the simulator with the address.
+Each specification says what is not modelled. eFuses, RTC GPIO and I2C, APB_CTRL, SPI3, USB, the memory protection and the stack guard are register blocks. Every other register is missing: an access to it stops the simulator with the address.
 
 ## Making the DTB
 

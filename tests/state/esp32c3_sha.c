@@ -1,4 +1,6 @@
 /* docs/design/state/esp32c3-sha.md
+ *
+ * esp32s3_sha.c includes this file for the ESP32-S3, with ESP32S3 defined.
  * Copyright 2026 Hakoniwa Laboratory
  * SPDX-License-Identifier: MIT
  */
@@ -12,7 +14,19 @@ enum { READ, WRITE, RESET };
 #define WINDOW 0x1000U
 #define ACCESS(offset, size) ((uint32)(offset) | ((uint64)(size) << 32))
 
-static const AthrillDeviceModelOps *const model = &athrill_device_esp32c3_sha_model;
+#ifdef ESP32S3
+#define MODEL athrill_device_esp32s3_sha_model
+#define HASH_WORDS 16
+#define BLOCK_WORDS 32
+#define DATE_VALUE 0x20190402U
+#else
+#define MODEL athrill_device_esp32c3_sha_model
+#define HASH_WORDS 8
+#define BLOCK_WORDS 16
+#define DATE_VALUE 0x20200616U
+#endif
+
+static const AthrillDeviceModelOps *const model = &MODEL;
 
 static sint32 get_reg(void *context, uint32 index, uint64 *address, uint64 *size)
 {
@@ -63,7 +77,10 @@ PART_LINES(LINES);
 
 typedef struct {
 	uint32 mode, blocks, ena, date;
-	uint32 h[8], m[16];
+	uint32 h[HASH_WORDS], m[BLOCK_WORDS];
+#ifdef ESP32S3
+	uint32 t_string, t_length;
+#endif
 } F;
 
 static void start(void *context, unsigned config)
@@ -71,7 +88,7 @@ static void start(void *context, unsigned config)
 	F *f = context;
 
 	(void)config;
-	*f = (F){.date = 0x20200616U};
+	*f = (F){.date = DATE_VALUE};
 }
 
 static uint64 due(const void *context)
@@ -225,9 +242,16 @@ static uint64 formula(void *context, const PartEvent *event, uint64 clock, unsig
 	} else if (d == 44) {
 		place = &f->date;
 		bits = 30;
-	} else if (d >= 64 && d < 96) {
+#ifdef ESP32S3
+	} else if (d == 4) {
+		place = &f->t_string;
+	} else if (d == 8) {
+		place = &f->t_length;
+		bits = 6;
+#endif
+	} else if (d >= 64 && d < 64 + 4 * HASH_WORDS) {
 		place = &f->h[(d - 64) / 4];
-	} else if (d >= 128 && d < 192) {
+	} else if (d >= 128 && d < 128 + 4 * BLOCK_WORDS) {
 		place = &f->m[(d - 128) / 4];
 	}
 	if (event->op == READ) {
@@ -264,12 +288,16 @@ static void x(const void *context, PartX *to)
 	part_x(to, "blocks", f->blocks);
 	part_x(to, "ena", f->ena);
 	part_x(to, "date", f->date);
-	for (unsigned i = 0; i < 8; i++) {
+	for (unsigned i = 0; i < HASH_WORDS; i++) {
 		part_x(to, "h", f->h[i]);
 	}
-	for (unsigned i = 0; i < 16; i++) {
+	for (unsigned i = 0; i < BLOCK_WORDS; i++) {
 		part_x(to, "m", f->m[i]);
 	}
+#ifdef ESP32S3
+	part_x(to, "t_string", f->t_string);
+	part_x(to, "t_length", f->t_length);
+#endif
 }
 
 static void conditions(const PartX *saved, const void *context, uint64 clock)
@@ -280,6 +308,9 @@ static void conditions(const PartX *saved, const void *context, uint64 clock)
 	PART_CHECK(part_value(saved, "blocks") < 64, "blocks");
 	PART_CHECK(part_value(saved, "ena") < 2, "ena");
 	PART_CHECK(part_value(saved, "date") < (1U << 30), "date");
+#ifdef ESP32S3
+	PART_CHECK(part_value(saved, "t_length") < 64, "t_length");
+#endif
 }
 
 static std_bool any(const void *context)
@@ -289,6 +320,9 @@ static std_bool any(const void *context)
 }
 
 static const PartBad bad[] = {
+#ifdef ESP32S3
+	{"t_length", "t_length", 64, any},
+#endif
 	{"mode", "mode", 8, any}, {"blocks", "blocks", 64, any},
 	{"ena", "ena", 2, any}, {"date", "date", 1U << 30, any}
 };
@@ -392,7 +426,7 @@ static void fill_scripts(void)
 
 	f01[0] = (PartStep){0, {RESET, 0, 0}, 0};
 	for (unsigned i = 0; i < WINDOW / 4; i++) {
-		f01[1 + i] = (PartStep){0, {READ, ACCESS(4 * i, 4), 0}, i == 11 ? 0x20200616 : 0};
+		f01[1 + i] = (PartStep){0, {READ, ACCESS(4 * i, 4), 0}, i == 11 ? DATE_VALUE : 0};
 	}
 	for (unsigned i = 0; i < 0x100 / 4; i++) {
 		f02[2 * i] = write_word(4 * i, UINT32_MAX);
@@ -476,7 +510,12 @@ int main(int argc, char **argv)
 	static const uint32 waits[] = {0};
 	static const char *const each[] = {"h", "m", NULL};
 	const PartCheck check = {
-		.name = "esp32c3-sha", .state = model->state, .configs = 1, .open = open_world, .close = model->destroy,
+#ifndef ESP32S3
+		.name = "esp32c3-sha",
+#else
+		.name = "esp32s3-sha",
+#endif
+		.state = model->state, .configs = 1, .open = open_world, .close = model->destroy,
 		.instance = instance, .model = call, .formula_size = sizeof(F), .start = start, .formula = formula,
 		.x = x, .due = due, .conditions = conditions, .lines = line_names, .line_count = LINE_COUNT,
 		.event = event, .tick = {READ, ACCESS(24, 4), 0}, .waits = waits, .wait_count = PART_COUNT(waits),

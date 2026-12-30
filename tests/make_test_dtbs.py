@@ -1139,6 +1139,12 @@ def main() -> None:
             provider("intc", 2, "#interrupt-cells", 1),
             device(f"{kind}@{base:x}", base, 0x1000, compatible=f"espressif,esp32s3-{kind}", extra=properties),
         ])
+    for name, table, window in [("flash", 0x800, 0x42000000), ("flash-short-table", 0x7fc, 0x42000000),
+                                ("flash-overflow", 0x800, 0xfe010000)]:
+        values = {**flash, "reg": windows[:-4] + be32(table), "athrill,window": be32(window)}
+        blobs[f"esp32s3-{name}.dtb"] = board([
+            node("flash-controller@60002000", [("compatible", strings("espressif,esp32s3-flash")), *values.items()], []),
+        ])
     for name, size in [("sha", 0x1000), ("sha-min", 0x100), ("sha-short", 0xfc)]:
         blobs[f"esp32c3-{name}.dtb"] = board([
             device("crypto@6003b000", 0x6003b000, size, compatible="espressif,esp32c3-sha"),

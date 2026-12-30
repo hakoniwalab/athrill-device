@@ -5,13 +5,20 @@
 #include "athrill_device_if.h"
 #include "test_check.h"
 
+#include <string.h>
+
 #define UART0 0x60000000U
 #define UART1 0x60010000U
 #define UART2 0x6002e000U
 #define TIMG0 0x6001f000U
 #define TIMG1 0x60020000U
 #define SYSTIMER 0x60023000U
-#define WINDOWS 20U
+#define RTC 0x60008000U
+#define SHA 0x6003b000U
+#define SPI1 0x60002000U
+#define TABLE 0x600c5000U
+#define FLASH 0x42000000U
+#define WINDOWS 50U
 
 typedef struct {
 	uint64 base, size;
@@ -26,6 +33,9 @@ static __uint128_t levels;	/* a bit for each source */
 static uint32 batches;
 static char printed[64];
 static size_t printed_count;
+static uint32 shown;		/* the first word at FLASH */
+static uint32 blocks;		/* written to the flash window */
+static uint32 reset_cause;
 
 static sint32 register_window(void *target, uint64 address, uint64 size,
 	const AthrillDeviceMmioOps *ops, void *instance, AthrillDeviceMmioToken *token)
@@ -102,13 +112,22 @@ static sint32 no_read(void *target, uint64 address, void *data, uint32 size)
 	return -1;
 }
 
-static sint32 no_write(void *target, uint64 address, const void *data, uint32 size)
+/* Only the window of the flash is written */
+static sint32 write_memory(void *target, uint64 address, const void *data, uint32 size)
 {
 	(void)target;
-	(void)address;
-	(void)data;
-	(void)size;
-	return -1;
+	TEST_CHECK(address >= FLASH && address + size <= FLASH + 0x2000000U);
+	blocks++;
+	if (address == FLASH) {
+		memcpy(&shown, data, sizeof(shown));
+	}
+	return 0;
+}
+
+static void reset_system(void *target, uint32 reason)
+{
+	(void)target;
+	reset_cause = reason;
 }
 
 static sint32 build(const char *path)
@@ -117,7 +136,7 @@ static sint32 build(const char *path)
 		.abi_major = ATHRILL_DEVICE_ABI_MAJOR, .abi_minor = ATHRILL_DEVICE_ABI_MINOR,
 		.struct_size = sizeof(ops), .mmio_register = register_window, .mmio_unregister = unregister_window,
 		.irq_resolve = resolve, .irq_set = set_irq, .time_now = clock_now, .time_frequency_hz = rate,
-		.memory_read = no_read, .memory_write = no_write, .console_write = console, .end_batch = end_batch
+		.memory_read = no_read, .memory_write = write_memory, .request_system_reset = reset_system, .console_write = console, .end_batch = end_batch
 	};
 	static const char *const target_parts[] = {"cdns,tensilica-xtensa-lx7", "espressif,esp32s3-intmtx"};
 	static const AthrillDeviceHostValue skip = {ATHRILL_DEVICE_TICK_SKIP_HOST_VALUE, "1"};
@@ -189,6 +208,9 @@ static void construction(void)
 	TEST_CHECK(try_build("timg-four") == -1);
 	TEST_CHECK(try_build("systimer-three") == 0);
 	TEST_CHECK(try_build("systimer-two") == -1);
+	TEST_CHECK(try_build("flash") == 0);
+	TEST_CHECK(try_build("flash-short-table") == -1);
+	TEST_CHECK(try_build("flash-overflow") == -1);
 }
 
 /* 80 MHz / 694 is 115274 baud: a character takes 10 * 694 * 240 / 80 clocks. */
@@ -302,18 +324,72 @@ static void timg(void)
 	TEST_CHECK(!levels);
 }
 
+/* The empty chip in a window of 512 entries, and one word programmed through SPI1 */
+static void flash(void)
+{
+	TEST_CHECK(blocks == 512U && shown == 0U && get(TABLE + 0x7fc) == 0x4000U);
+	put(TABLE, 1U);
+	TEST_CHECK(blocks == 513U && shown == UINT32_MAX);
+	put(SPI1, 1U << 30);
+	put(SPI1 + 0x04, (4U << 24) | 0x10000U);
+	put(SPI1 + 0x58, 0x12345678U);
+	put(SPI1, 1U << 25);
+	TEST_CHECK(blocks == 514U && shown == 0x12345678U);
+	put(TABLE, 0x8001U);	/* the external RAM */
+	TEST_CHECK(shown == 0U);
+}
+
+/* FIPS 180-4's example "abc" */
+static void sha(void)
+{
+	put(SHA, 2U);
+	put(SHA + 0x80, 0x80636261U);
+	put(SHA + 0xbc, 0x18000000U);
+	put(SHA + 0x10, 1U);
+	TEST_CHECK(get(SHA + 0x40) == 0xbf1678baU && get(SHA + 0x5c) == 0xad1500f2U);
+}
+
+/* The last stage of each group's watchdog resets the chip, and the cause is that of both cores */
+static void resets(void)
+{
+	static const uint32 bases[] = {TIMG0, TIMG1};
+	static const uint32 causes[] = {7U, 8U};
+
+	for (uint32 i = 0; i < 2U; i++) {
+		reset_cause = 0U;
+		put(bases[i] + 0x64, 0x50d83aa1U);
+		put(bases[i] + 0x4c, 1U << 16);
+		put(bases[i] + 0x50, 10U);
+		put(bases[i] + 0x48, 0xe0000000U);
+		for (uint32 n = 0; n < 4U && !reset_cause; n++) {
+			tick(now + 100U);
+		}
+		TEST_CHECK(reset_cause == causes[i]);
+		put(RTC + 0x50, 0x1234U + i);
+		TEST_CHECK(athrill_device_reset(runtime) == 0);
+		TEST_CHECK((get(RTC + 0x38) & 0xfffU) == causes[i] * 65U && get(RTC + 0x50) == 0x1234U + i);
+	}
+}
+
 int main(void)
 {
 	construction();
 	TEST_CHECK(build(BOARD_DTB) == 0);
+	blocks = 0;
 	TEST_CHECK(athrill_device_reset(runtime) == 0);
-	/* Flash boot protection: only the first group's watchdog counts. */
+	flash();
+	sha();
+	/* Flash boot protection: the watchdogs of the first group and of the RTC count. */
+	TEST_CHECK(get(RTC + 0x38) == 0x3041U);
 	TEST_CHECK(tick(0) != ATHRILL_DEVICE_NO_EVENT);
 	put(TIMG0 + 0x48, 0U);
+	TEST_CHECK(tick(0) != ATHRILL_DEVICE_NO_EVENT);
+	put(RTC + 0x98, 0U);
 	TEST_CHECK(tick(0) == ATHRILL_DEVICE_NO_EVENT);
 	uart();
 	systimer();
 	timg();
+	resets();
 	athrill_device_destroy(runtime);
 	for (uint32 i = 0; i < WINDOWS; i++) {
 		TEST_CHECK(!windows[i].ops);

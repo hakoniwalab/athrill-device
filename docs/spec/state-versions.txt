@@ -460,6 +460,12 @@ espressif,esp32s3-systimer 1
 espressif,esp32s3-timg 1
 	Timer.conf Timer.val Timer.at Timer.kept Timer.alarm Timer.load Timg.wconf Timg.pre Timg.hold Timg.key Timg.stage Timg.from
 	Timg.past Timg.cali Timg.limit Timg.value Timg.ends Timg.mode Timg.ena Timg.raw Timg.clk Timg.date Timg.irq Timg.waiting
+espressif,esp32s3-flash 1
+	Flash.chip.mem Flash.chip.sr Flash.addr Flash.status Flash.w Flash.k1 Flash.k0 Flash.kc Flash.autoload Flash.freeze Flash.map
+espressif,esp32s3-sha 1
+	Sha.mode Sha.blocks Sha.ena Sha.date Sha.h Sha.m Esp32s3Sha.t_string Esp32s3Sha.t_length
+espressif,esp32s3-rtc-cntl 1
+	Rtc.reg Rtc.val Rtc.at Rtc.phase Rtc.alarm Rtc.stage Rtc.past Rtc.pending Rtc.irq Rtc.sleep_warned
 microchip,mcp2515 2
 	Chip.high Chip.reg Chip.command Chip.phase Chip.address Chip.mask Chip.status Chip.active Chip.request Chip.deadline
 	Chip.listening_since Chip.started Chip.cancelling Chip.giving_up Chip.single_shot Chip.waking

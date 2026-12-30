@@ -32,3 +32,12 @@
 &systimer {
 	status = "okay";
 };
+
+&flash {
+	athrill,flash = "main";
+	status = "okay";
+};
+
+&sha {
+	status = "okay";
+};

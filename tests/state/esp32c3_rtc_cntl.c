@@ -1,4 +1,6 @@
 /* docs/design/state/esp32c3-rtc-cntl.md
+ *
+ * esp32s3_rtc_cntl.c includes this file for the ESP32-S3, with ESP32S3 defined.
  * Copyright 2026 Hakoniwa Laboratory
  * SPDX-License-Identifier: MIT
  */
@@ -13,8 +15,23 @@ enum { READ, WRITE, TICK, RESET, REQUEST };
 enum { FAST, FRACTIONAL, PLAIN, CONFIG_COUNT };
 enum {
 	OPTIONS, LO, HI, UPDATE, LOW0, HIGH0, STATE, CAUSE = 14, ENA = 16, RAW, ST, CLR, STORE,
+#ifdef ESP32S3
+	CLK = 29, WC = 38, H0, H1, H2, H3, FEED, KEY, LOW1 = 59, HIGH1, SET = 78, CLEAR, WORDS = 128
+#else
 	CLK = 28, WC = 36, H0, H1, H2, H3, FEED, KEY, LOW1 = 55, HIGH1, SET = 64, CLEAR, WORDS = 128
+#endif
 };
+
+/* RESET_STATE after a reset of all, and after one of core 0 only, that one after a chip reset */
+#ifdef ESP32S3
+#define MODEL athrill_device_esp32s3_rtc_cntl_model
+#define EACH_CORE 65U
+#else
+#define MODEL athrill_device_esp32c3_rtc_cntl_model
+#define EACH_CORE 1U
+#endif
+#define ALL(cause) (0x3000U + (cause) * EACH_CORE)
+#define CORE0(cause) (ALL(1U) - 1U + (cause))
 
 #define BASE 0x60008000U
 #define WRAP (1ULL << 48)
@@ -24,7 +41,7 @@ enum {
 
 static const uint32 clocks[] = {1, 0, 3};
 static const uint64 rates[] = {4, 10, 4};
-static const AthrillDeviceModelOps *const model = &athrill_device_esp32c3_rtc_cntl_model;
+static const AthrillDeviceModelOps *const model = &MODEL;
 
 typedef struct {
 	void *rtc;
@@ -198,6 +215,19 @@ static uint64 call(void *world, const PartEvent *event, uint64 clock)
 PART_LINES(LINES);
 
 static const uint32 initial[WORDS] = {
+#ifdef ESP32S3
+	[0] = 0x1c00a000U, [7] = 0x28140403U, [8] = 0x1080000U, [9] = 0x14160a08U,
+	[10] = 0x10200a08U, [11] = 0x8000U, [12] = 0x10200a08U, [13] = 0x440000U,
+	[14] = 0x3000U, [15] = 0x60000U, [24] = 0x66c80U, [29] = 0x1158321cU,
+	[30] = 0x400000U, [31] = 0xab0be0aU, [32] = 0x10800U, [33] = 0xa0000000U,
+	[34] = 0x925U, [36] = 0x545010U, [37] = 0xaa805080U, [38] = 0x13214U,
+	[39] = 0x30d40U, [40] = 0x13880U, [41] = 0xfffU, [42] = 0xfffU,
+	[44] = 0x50d83aa1U, [45] = 0x4b00000U, [46] = 0x8f1d312aU, [58] = 0x43ff0010U,
+	[62] = 0xff00000U, [64] = 0x100200U, [65] = 0x8a0810U, [66] = 0x10000100U,
+	[67] = 0x840ccU, [68] = 0xf0000102U, [69] = 0x78000000U, [70] = 0x50000000U,
+	[71] = 0x96aa8800U, [73] = 0x7fffffU, [77] = 0xc800U, [80] = 0x28340000U,
+	[82] = 0x7U, [127] = 0x2101271U,
+#else
 	[0] = 0x1c00a000U,
 	[7] = 0x28140403U,
 	[8] = 0x1000000U, [9] = 0xa080a08U, [10] = 0x10200a08U, [11] = 0x8000U,
@@ -212,9 +242,30 @@ static const uint32 initial[WORDS] = {
 	[63] = 0xc800U,
 	[66] = 0xa0d00000U, [67] = 0x7U,
 	[127] = 0x2007270U,
+#endif
 };
 
 static const uint32 writable[WORDS] = {
+#ifdef ESP32S3
+	[0] = 0x7f83ffcfU, [1] = 0xffffffffU, [2] = 0xffffU, [3] = 0x38000000U,
+	[6] = 0xe0400000U, [7] = 0xffffffffU, [8] = 0xffff8000U, [9] = 0xffffffffU,
+	[10] = 0xffffffffU, [11] = 0xff00U, [12] = 0xffffffffU, [13] = 0xdfdc0000U,
+	[14] = 0x30c3000U, [15] = 0xffff8000U, [16] = 0x1fffffU, [20] = 0xffffffffU,
+	[21] = 0xffffffffU, [22] = 0xffffffffU, [23] = 0xffffffffU, [24] = 0xc08fffffU,
+	[25] = 0xe0000000U, [26] = 0xfffff000U, [27] = 0xe0000000U, [28] = 0xffc00000U,
+	[29] = 0xfffff7feU, [30] = 0xffc00000U, [31] = 0xfefffeffU, [32] = 0x3ffffc00U,
+	[33] = 0xf03fc080U, [34] = 0x3c0fffU, [35] = 0xfffffffU, [36] = 0xf87e7818U,
+	[37] = 0xffc0f980U, [38] = 0xffffffffU, [39] = 0xffffffffU, [40] = 0xffffffffU,
+	[41] = 0xffffffffU, [42] = 0xffffffffU, [44] = 0xffffffffU, [45] = 0xcffe0000U,
+	[46] = 0xffffffffU, [47] = 0xfff00000U, [48] = 0xffffffffU, [49] = 0xffffffffU,
+	[50] = 0xffffffffU, [51] = 0xffffffffU, [54] = 0x3fffffU, [55] = 0xffffffffU,
+	[56] = 0x3fffffU, [58] = 0x5ffffff0U, [61] = 0xffffffffU, [62] = 0xffffffffU,
+	[63] = 0xa00007ffU, [64] = 0xf03fffffU, [65] = 0xbffffffU, [66] = 0xffffffffU,
+	[67] = 0xfffffffcU, [68] = 0xffffff07U, [69] = 0xfc3fffffU, [70] = 0xff000000U,
+	[71] = 0xffffff80U, [72] = 0x1fffffU, [73] = 0x7fffffU, [75] = 0x1U,
+	[77] = 0xffffff00U, [80] = 0xfffffc00U, [81] = 0xfc000000U, [82] = 0x7U,
+	[83] = 0xfffffffcU, [84] = 0xfffe0000U, [85] = 0x80000000U, [127] = 0xfffffffU,
+#else
 	[0] = 0x7ff3ffcfU, [1] = 0xffffffffU, [2] = 0xffffU, [3] = 0x38000000U,
 	[6] = 0xe0400000U, [7] = 0xffffffffU,
 	[8] = 0xff000000U, [9] = 0xffffffffU, [10] = 0xffffffffU, [11] = 0xff00U,
@@ -235,6 +286,7 @@ static const uint32 writable[WORDS] = {
 	[68] = 0xffffffc0U, [69] = 0xfffffffeU, [70] = 0xfffffffcU, [71] = 0xf8000000U,
 	[72] = 0xf8000000U, [73] = 0xfc000000U,
 	[127] = 0xfffffffU,
+#endif
 };
 
 typedef struct {
@@ -281,7 +333,7 @@ static void reset(F *f)
 		L(Z02);
 	}
 	f->pending = 0;
-	f->reg[CAUSE] = f->reg[CAUSE] / 64 * 64 + cause;
+	f->reg[CAUSE] = f->reg[CAUSE] / (EACH_CORE * 64U - EACH_CORE + 1U) * (EACH_CORE * 64U - EACH_CORE + 1U) + cause * EACH_CORE;
 	signal_line(f);
 	part_output('e', 0);
 }
@@ -564,6 +616,9 @@ static void conditions(const PartX *saved, const void *context, uint64 clock)
 	PART_CHECK(part_value(saved, "irq") == ((part_value(saved, "reg[16]") & part_value(saved, "reg[17]")) != 0), "C02");
 	PART_CHECK(strength(part_value(saved, "reg[14]") & 63U) &&
 	           (!part_value(saved, "pending") || strength(part_value(saved, "pending")) >= 2), "C03");
+#ifdef ESP32S3
+	PART_CHECK(strength(part_value(saved, "reg[14]") / 64U % 64U), "C03");
+#endif
 	PART_CHECK(part_value(saved, "past") < duration(f, part_value(saved, "stage")), "C04");
 	PART_CHECK(!part_value(saved, "alarm") || distance(f), "C05");
 }
@@ -623,9 +678,13 @@ static void scripts_for_registers(void)
 
 	f02[0] = (PartStep)W(KEY, UNLOCK);
 	for (unsigned i = 0; i < WORDS; i++) {
-		f01[i] = (PartStep)R(i, initial[i] + (i == CAUSE));
+		f01[i] = (PartStep)R(i, i == CAUSE ? ALL(1U) : initial[i]);
 		f02[2 * i + 1] = (PartStep)W(i, UINT32_MAX);
-		f02[2 * i + 2] = (PartStep)R(i, writable[i] + (i == CAUSE));
+		f02[2 * i + 2] = (PartStep)R(i, writable[i] + (i == CAUSE ? EACH_CORE : 0U));
+		if (initial[i] == writable[i] && writable[i]) {	/* so that the reset value is not what is written */
+			f02[2 * i + 1].event.b = 0;
+			f02[2 * i + 2].result = 0;
+		}
 		if (!writable[i] && i != RAW && i != LOW0 && i != HIGH0 && i != LOW1 && i != HIGH1) {
 			snprintf(reserved[i], sizeof(reserved[i]), "reg[%u]", i);
 			checks[n++] = reserved[i];
@@ -633,9 +692,6 @@ static void scripts_for_registers(void)
 	}
 	checks[n] = "sleep_warned";
 	f02[1].outputs = "e0 r3";
-	f02[2 * CAUSE + 2].result = writable[CAUSE] + 1;
-	f02[2 * 67 + 1].event.b = 0;
-	f02[2 * 67 + 2].result = 0;
 }
 
 static void scripts_for_actions(void)
@@ -663,24 +719,24 @@ static void scripts_for_actions(void)
 static const PartStep access[] = {
 	{0, {READ, ACCESS(0, 2), 0}, -1, ""}, {0, {WRITE, ACCESS(WORDS, 4), 0}, -1, ""},
 	{0, {READ, ACCESS(0, 4) + 1, 0}, -1, ""}, {0, {REQUEST, 2, 0}, -1, ""},
-	WI(OPTIONS, 0x20, "e0 c12"), R(OPTIONS, 0), R(CAUSE, 0x300c),
-	WI(OPTIONS, RUN, "e0 r3"), Z(0), R(CAUSE, 0x3003)
+	WI(OPTIONS, 0x20, "e0 c12"), R(OPTIONS, 0), R(CAUSE, CORE0(12)),
+	WI(OPTIONS, RUN, "e0 r3"), Z(0), R(CAUSE, ALL(3))
 };
 
 static const PartStep core[] = {
 	STOP, W(STORE, 99), T(13, -1, ""), LATCH(3), ASK(7, "e0 r7"), Z(3),
-	R(STORE, 99), R(LOW0, 3), R(CAUSE, 0x3007), LATCH(4), R(LOW1, 3)
+	R(STORE, 99), R(LOW0, 3), R(CAUSE, ALL(7)), LATCH(4), R(LOW1, 3)
 };
 
 static const PartStep system_time[] = {
-	STOP, T(15, -1, ""), ASK(16, "e0 r16"), Z(1), LATCH(4), R(CAUSE, 0x3010),
+	STOP, T(15, -1, ""), ASK(16, "e0 r16"), Z(1), LATCH(4), R(CAUSE, ALL(16)),
 	ASK(13, "e0 c13"), T(4, 1599996, ""), LATCH(5), Z(0), LATCH(0)
 };
 
 static const PartStep priority[] = {
-	ASK(7, "e0 r7"), ASK(9, "e0"), Z(0), R(CAUSE, 0x3007),
-	ASK(3, "e0 r3"), ASK(16, "e0 r16"), Z(0), R(CAUSE, 0x3010),
-	ASK(16, "e0 r16"), ASK(3, "e0"), Z(0), R(CAUSE, 0x3010)
+	ASK(7, "e0 r7"), ASK(9, "e0"), Z(0), R(CAUSE, ALL(7)),
+	ASK(3, "e0 r3"), ASK(16, "e0 r16"), Z(0), R(CAUSE, ALL(16)),
+	ASK(16, "e0 r16"), ASK(3, "e0"), Z(0), R(CAUSE, ALL(16))
 };
 
 static const PartStep timer[] = {
@@ -703,20 +759,20 @@ static const PartStep alarm[] = {
 };
 
 static const PartStep boot[] = {
-	W(WC, 0), W(H0, 1), W(FEED, 1), T(1599999, 1, ""), T(1, -1, "e0 r16"), Z(0),
+	W(KEY, 0), W(WC, 0), W(H0, 1), W(FEED, 1), T(1599999, 1, ""), T(1, -1, "e0 r16"), Z(0),
 	T(0, 1600000, ""), W(KEY, UNLOCK), W(WC, 0), T(1600000, -1, "")
 };
 
 static const PartStep feed[] = {
 	W(KEY, UNLOCK), W(H0, 3), W(WC, 0x90000000), T(9, 15, ""), W(KEY, 0), W(FEED, 1),
 	T(0, 15, ""), W(KEY, UNLOCK), W(FEED, 0), T(0, 23, ""), T(23, 352784, ""), R(RAW, 8),
-	W(FEED, 1), W(WC, 0xa0000000), T(24, -1, ""), R(CAUSE, 0x3001)
+	W(FEED, 1), W(WC, 0xa0000000), T(24, -1, ""), R(CAUSE, ALL(1))
 };
 
 static const PartStep late[] = {
 	W(KEY, UNLOCK), W(H0, 1), W(H1, 1), W(H2, 1), W(H3, 1), W(WC, 0x84e00800),
-	T(1000, 4, "e0 c13"), T(4, -1, "e0 r9"), Z(0), R(CAUSE, 0x3009),
-	T(4, -1, "e0 r16"), Z(0), R(CAUSE, 0x3010)
+	T(1000, 4, "e0 c13"), T(4, -1, "e0 r9"), Z(0), R(CAUSE, ALL(9)),
+	T(4, -1, "e0 r16"), Z(0), R(CAUSE, ALL(16))
 };
 
 static const PartStep clock_watchdog[] = {
@@ -787,7 +843,11 @@ static std_bool always(const void *context)
 
 static const PartBad bad[] = {
 	{"C01", "at", UINT64_MAX, always}, {"C01", "phase", UINT64_MAX, always},
-	{"C02", "irq", 2, always}, {"C03", "pending", 11, always}, {"C03", "reg[14]", 0, always}, {"C04", "past", UINT64_MAX, always}
+	{"C02", "irq", 2, always}, {"C03", "pending", 11, always}, {"C03", "reg[14]", 0, always},
+#ifdef ESP32S3
+	{"C03", "reg[14]", 1, always},
+#endif
+	 {"C04", "past", UINT64_MAX, always}
 };
 
 static const PartNeedless needless[] = {
@@ -807,7 +867,12 @@ int main(int argc, char **argv)
 	static const char *const each[] = {"reg", NULL};
 	static const uint32 waits[] = {0, 1, 2, 3, 4, 5, 7, 12, 21, 50, 123, 1000, 1000000};
 	const PartCheck check = {
-		.name = "esp32c3-rtc-cntl", .state = model->state, .configs = CONFIG_COUNT, .open = open_world,
+#ifndef ESP32S3
+		.name = "esp32c3-rtc-cntl",
+#else
+		.name = "esp32s3-rtc-cntl",
+#endif
+		.state = model->state, .configs = CONFIG_COUNT, .open = open_world,
 		.close = close_world, .instance = instance, .model = call, .formula_size = sizeof(F), .start = start,
 		.formula = formula, .x = x, .due = due, .conditions = conditions, .lines = line_names, .line_count = LINE_COUNT,
 		.event = event, .tick = {TICK, 0, 0}, .waits = waits, .wait_count = PART_COUNT(waits),

@@ -144,7 +144,7 @@ it, the board cannot be saved yet.
 
 ### ESP32-S3
 
-Its UARTs, system timer and timer groups are in the specifications of the ESP32-C3, each with a section on the differences.
+Its UARTs, system timer, timer groups, flash, RTC controller and SHA accelerator are in the specifications of the ESP32-C3, each with a section on the differences.
 
 | Specification | Part | Why it is hard |
 |---|---|---|

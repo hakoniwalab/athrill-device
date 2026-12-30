@@ -41,11 +41,36 @@
 			#interrupt-cells = <1>;
 		};
 
+		/* The target has the window at 0x42000000 and at 0x3c000000 in the same memory */
+		flash: flash-controller@60002000 {
+			compatible = "espressif,esp32s3-flash";
+			reg = <0x60002000 0x400>, <0x60003000 0x400>, <0x600c4000 0x400>, <0x600c5000 0x800>;
+			athrill,window = <0x42000000>;
+			size = <0x800000>;
+			jedec-id = <0xc8 0x40 0x17>;
+			status = "disabled";
+		};
+
+		rtc_cntl: rtc-cntl@60008000 {
+			compatible = "espressif,esp32s3-rtc-cntl";
+			reg = <0x60008000 0x400>;
+			athrill,clock-frequencies = <136000 0 68359>;
+			interrupts = <39>;
+		};
+
+		sha: sha@6003b000 {
+			compatible = "espressif,esp32s3-sha";
+			reg = <0x6003b000 0x1000>;
+			status = "disabled";
+		};
+
 		timg0: timer@6001f000 {
 			compatible = "espressif,esp32s3-timg";
 			reg = <0x6001f000 0x1000>;
 			athrill,clock-frequencies = <80000000 40000000 136000 68359 0>;
 			athrill,flash-boot-protection;
+			athrill,reset-controller = <&rtc_cntl>;
+			athrill,reset-causes = <0x0b 0x07>;
 			interrupts = <50>, <51>, <52>;
 			status = "disabled";
 		};
@@ -54,6 +79,8 @@
 			compatible = "espressif,esp32s3-timg";
 			reg = <0x60020000 0x1000>;
 			athrill,clock-frequencies = <80000000 40000000 136000 68359 0>;
+			athrill,reset-controller = <&rtc_cntl>;
+			athrill,reset-causes = <0x11 0x08>;
 			interrupts = <53>, <54>, <55>;
 			status = "disabled";
 		};
@@ -176,5 +203,7 @@
 				<0x54 0x1>, <0x58 0x1>, <0x5c 0x3>, <0x60 0x3>,
 				<0x64 0x3>, <0x68 0x3>, <0xff4 0x2101220>;
 		};
+
+#include "esp32s3-registers.dtsi"
 	};
 };

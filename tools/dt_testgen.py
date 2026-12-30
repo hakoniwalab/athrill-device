@@ -192,6 +192,7 @@ MMIO_MODEL_COMPATIBLES = {
     "espressif,esp32c3-ledc", "espressif,esp32s3-ledc",
     "espressif,esp32c3-i2c", "espressif,esp32s3-i2c",
     "espressif,esp32s3-uart", "espressif,esp32s3-systimer", "espressif,esp32s3-timg",
+    "espressif,esp32s3-flash", "espressif,esp32s3-sha", "espressif,esp32s3-rtc-cntl",
     "brcm,bcm2711-gpio", "brcm,bcm2835-gpio", "brcm,bcm2835-spi", "brcm,bcm2835-i2c", "brcm,bcm2835-pwm",
     "virtio,mmio", "cdns,macb", "cdns,gem",
     "athrill,virtio-block",
