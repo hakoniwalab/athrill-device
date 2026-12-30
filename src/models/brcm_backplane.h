@@ -33,5 +33,6 @@ typedef struct {
 
 void brcm_backplane_reset(BrcmBackplane *chip);
 sint32 brcm_backplane_byte(BrcmBackplane *chip, uint32 address, std_bool write, uint8 *value);
+void brcm_backplane_state(BrcmBackplane *chip, const AthrillStateIo *io);
 
 #endif

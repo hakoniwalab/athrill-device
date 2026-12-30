@@ -127,9 +127,22 @@ static sint32 counter_tick(void *instance, uint64 now, AthrillDeviceTickResult *
 	return 0;
 }
 
+static void counter_fields(void *instance, const AthrillStateIo *io)
+{
+	PulseCounter *p = instance;
+
+	ATHRILL_STATE_U16(io, p, count, UINT16_MAX);
+	ATHRILL_STATE_U8(io, p, selected, UINT8_MAX);
+	ATHRILL_STATE_BOOL(io, p, number_received);
+}
+
+static const AthrillDeviceStateOps counter_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "athrill,raspimouse-pulse-counter", 1, NULL, counter_fields, NULL, NULL
+};
+
 const AthrillDeviceModelOps athrill_device_raspimouse_pulse_counter_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "raspimouse-pulse-counter", "1", NULL,
 	counter_create, free, NULL, NULL, &counter_i2c, NULL,
-	counter_connect, counter_reset, counter_tick
+	counter_connect, counter_reset, counter_tick, NULL, NULL, &counter_state
 };

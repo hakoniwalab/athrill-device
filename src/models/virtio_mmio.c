@@ -377,3 +377,35 @@ void virtio_mmio_reset(VirtioMmio *mmio)
 	(void)mmio->target_ops->irq_set(mmio->target, mmio->irq, FALSE);
 	mmio->generation = 0U;
 }
+
+static void virtio_queue_state(VirtioQueue *q, const AthrillStateIo *io)
+{
+	uint32 num = ATHRILL_STATE_U32(io, q, num, UINT32_MAX);
+	std_bool ready = ATHRILL_STATE_BOOL(io, q, ready);
+
+	if ((io->mode == ATHRILL_STATE_CHECK) && ready && ((num == 0U) || (num > QUEUE_MAX))) {
+		io->refuse(io->context, "a queue that is ready has a wrong size");
+	}
+	ATHRILL_STATE_U64(io, q, desc);
+	ATHRILL_STATE_U64(io, q, driver);
+	ATHRILL_STATE_U64(io, q, device);
+	ATHRILL_STATE_U16(io, q, next, UINT16_MAX);
+	ATHRILL_STATE_U16(io, q, used, UINT16_MAX);
+}
+
+void virtio_mmio_state(VirtioMmio *mmio, const AthrillStateIo *io)
+{
+	uint32 i;
+
+	ATHRILL_STATE_BOOL(io, mmio, irq_level);
+	ATHRILL_STATE_U32(io, mmio, device_features_sel, UINT32_MAX);
+	ATHRILL_STATE_U32(io, mmio, driver_features_sel, UINT32_MAX);
+	ATHRILL_STATE_U64(io, mmio, driver_features);
+	ATHRILL_STATE_U32(io, mmio, queue_sel, UINT32_MAX);
+	ATHRILL_STATE_U32(io, mmio, interrupts, UINT32_MAX);
+	ATHRILL_STATE_U32(io, mmio, status, UINT32_MAX);
+	ATHRILL_STATE_U32(io, mmio, generation, UINT32_MAX);
+	for (i = 0U; i < mmio->queue_count; i++) {
+		virtio_queue_state(&mmio->queues[i], io);
+	}
+}

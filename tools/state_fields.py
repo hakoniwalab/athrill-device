@@ -34,6 +34,16 @@ DEVICE_HELPERS = {
     "athrill_uart_protocol_state": ("protocol_uart.c", ("AthrillUartProtocol",)),
     "spi_bus_state": ("models/spi_bus.c", ("SpiBus", "SpiBusChip")),
     "athrill_spi_protocol_state": ("protocol_spi.c", ("AthrillSpiProtocol",)),
+    "virtio_mmio_state": ("models/virtio_mmio.c", ("VirtioMmio",)),
+    "virtio_queue_state": ("models/virtio_mmio.c", ("VirtioQueue",)),
+    "usb_input_state": ("models/usb_input.c", ("UsbInput",)),
+    "usb_hid_state": ("models/usb_input.c", ("Hid",)),
+    "brcm_backplane_state": ("models/brcm_backplane.c", ("BrcmBackplane", "BrcmBoot")),
+    "brcm_boot_state": ("models/brcm_backplane.c", ("BrcmBackplane",)),
+    "brcm_scan_state": ("models/brcm_fmac.c", ("BrcmFmac",)),
+    "brcm_connection_state": ("models/brcm_fmac.c", ("BrcmFmac",)),
+    "sdpcm_state": ("models/sdpcm.c", ("Sdpcm", "SdpcmFrame")),
+    "brcm_fmac_state": ("models/brcm_fmac.c", ("BrcmFmac", "BrcmScan", "BrcmEvent")),
     "screen_input_state": ("models/screen_input.c", ("ScreenInputQueue", "ScreenInputEvent")),
 }
 # These embedded objects are checked under their own types when their
@@ -41,6 +51,10 @@ DEVICE_HELPERS = {
 DELEGATED = {
     "Uart.uart": "Uart16550", "Uart16550.flow": "UartFlow",
     "Spi.bus": "SpiBus", "Lcd.input": "ScreenInputQueue",
+    "VirtioBlock.mmio": "VirtioMmio", "VirtioBlock.queue": "VirtioQueue",
+    "VirtioNet.mmio": "VirtioMmio", "VirtioNet.queues": "VirtioQueue",
+    "UsbInput.hid": "Hid",
+    "SdioCard.chip": "BrcmBackplane", "SdioCard.port": "Sdpcm", "SdioCard.fmac": "BrcmFmac",
     "Body.motors": "Ev3Motor", "Body.runtime": "Ev3Runtime",
     "ParallelStep.sample": "AthrillDeviceEv3Sample",
 }

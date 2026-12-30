@@ -28,7 +28,7 @@ def main():
         # Formulas that several tests use are in headers.
         for header in re.findall(r'#include "(\w+_formula\.h)"', text):
             text += (tests / header).read_text(encoding="utf-8")
-        used = set(re.findall(r"\b(?:L|IMU_LINE)\((\w\d\d)\)", text))
+        used = set(re.findall(r"\b(?:L|\w+_LINE)\((\w\d\d)\)", text))
         for what, difference in (
                 (f"in {document.name}, not in {test.name}", written - listed),
                 (f"in {test.name}, not in {document.name}", listed - written),
