@@ -1791,6 +1791,21 @@ esp32_gpio.c Esp32Gpio.pins[].gpio link made by connect
 esp32_gpio.c Esp32Gpio.pins[].number set up from the pin number
 esp32_gpio.c Esp32Gpio.signals[].gpio link made by connect
 esp32_gpio.c Esp32Gpio.signals[].number set up from athrill,output-signals
+esp32_adc.c Esp32Adc.chip set up from compatible
+esp32_adc.c Esp32Adc.ops link made by create
+esp32_adc.c Esp32Adc.target link made by create
+esp32_adc.c Esp32Adc.resources link made by connect
+esp32_adc.c Esp32Adc.context link made by connect
+esp32_adc.c Esp32Adc.base set up from reg
+esp32_adc.c Esp32Adc.size set up from reg
+esp32_adc.c Esp32Adc.rate.hz set up from the target clock
+esp32_adc.c Esp32Adc.src set up from athrill,clock-frequencies
+esp32_adc.c Esp32Adc.full set up from athrill,full-scale-microvolt
+esp32_adc.c Esp32Adc.has_line set up from interrupts
+esp32_adc.c Esp32Adc.line.value link made by connect
+esp32_adc.c Esp32Adc.inputs[].ops link made by connect
+esp32_adc.c Esp32Adc.inputs[].instance link made by connect
+esp32_adc.c Esp32Adc.inputs[].channel set up from io-channels
 esp32_ledc.c Esp32Ledc.chip set up from compatible
 esp32_ledc.c Esp32Ledc.node link made by create
 esp32_ledc.c Esp32Ledc.ops link made by create

@@ -548,6 +548,8 @@ static const char *const esp32c3_sha_compatibles[] = { "espressif,esp32c3-sha" }
 static const char *const esp32c3_systimer_compatibles[] = { "espressif,esp32c3-systimer" };
 static const char *const esp32c3_gpio_compatibles[] = { "espressif,esp32c3-gpio" };
 static const char *const esp32s3_gpio_compatibles[] = { "espressif,esp32s3-gpio" };
+static const char *const esp32c3_saradc_compatibles[] = { "espressif,esp32c3-saradc" };
+static const char *const esp32s3_sens_adc_compatibles[] = { "espressif,esp32s3-sens-adc" };
 static const char *const esp32c3_ledc_compatibles[] = { "espressif,esp32c3-ledc" };
 static const char *const esp32s3_ledc_compatibles[] = { "espressif,esp32s3-ledc" };
 static const char *const esp32_i2c_compatibles[] = { "espressif,esp32c3-i2c" };
@@ -668,6 +670,8 @@ static const AthrillDeviceModelRegistration builtin_models[] = {
 	{ esp32c3_systimer_compatibles, 1U, &athrill_device_esp32c3_systimer_model },
 	{ esp32c3_gpio_compatibles, 1U, &athrill_device_esp32c3_gpio_model },
 	{ esp32s3_gpio_compatibles, 1U, &athrill_device_esp32s3_gpio_model },
+	{ esp32c3_saradc_compatibles, 1U, &athrill_device_esp32c3_saradc_model },
+	{ esp32s3_sens_adc_compatibles, 1U, &athrill_device_esp32s3_sens_adc_model },
 	{ esp32c3_ledc_compatibles, 1U, &athrill_device_esp32c3_ledc_model },
 	{ esp32s3_ledc_compatibles, 1U, &athrill_device_esp32s3_ledc_model },
 	{ esp32_i2c_compatibles, 1U, &athrill_device_esp32_i2c_model },

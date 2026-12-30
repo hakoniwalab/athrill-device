@@ -36,6 +36,8 @@ PROPERTY_NAMES = [
     "athrill,clock-frequencies", "athrill,console-channel", "athrill,fifo-limits",
     "athrill,window", "jedec-id", "athrill,flash", "athrill,flash-boot-protection",
     "athrill,output-signals", "athrill,output-gpios", "label", "linux,code",
+    "athrill,full-scale-microvolt", "io-channels", "#io-channel-cells", "led-gpios",
+    "athrill,ambient-microvolt", "athrill,reflection-microvolt",
 ]
 STRING_BLOCK = strings(*PROPERTY_NAMES)
 STRING_OFFSETS: dict[str, int] = {}
@@ -852,6 +854,62 @@ def main() -> None:
         if name == "button":
             children.append(button)
         blobs[f"esp32-gpio-{name}.dtb"] = board(children)
+    lights = node("lights", [
+        ("compatible", strings("athrill,raspimouse-light-sensors")),
+        ("phandle", be32(4)), ("#io-channel-cells", be32(1)),
+        ("led-gpios", b"".join(be32(3, i, 0) for i in range(4))),
+        ("athrill,ambient-microvolt", be32(275000, 550000, 825000, 1100000)),
+        ("athrill,reflection-microvolt", be32(275000, 0, 0, 0)),
+    ], [])
+    apb = be32(80000000, 240000000)
+    rtc = be32(17500000)
+    first = be32(4, 0, 0, 4, 1)
+    for name, chip, size, freq, irq, inputs in [
+        ("c3", "c3", 0x400, apb, be32(7), first + be32(0, 4, 9, 4, 2)),
+        ("plain", "c3", 0x1000, apb, None, None),
+        ("s3", "s3", 0x40, rtc, None, first + be32(*([0] * 16), 4, 3)),
+        ("short", "c3", 0x3fc, apb, None, None),
+        ("short-s3", "s3", 0x3c, rtc, None, None),
+        ("long-s3", "s3", 0x44, rtc, None, None),
+        ("no-reg", "c3", None, apb, None, None),
+        ("extra-reg", "c3", 0x400, apb, None, None),
+        ("unaligned", "s3", 0x40, rtc, None, None),
+        ("missing", "c3", 0x400, None, None, None),
+        ("one", "c3", 0x400, rtc, None, None),
+        ("two", "s3", 0x40, apb, None, None),
+        ("zero-apb", "c3", 0x400, be32(0, 240000000), None, None),
+        ("zero-pll", "c3", 0x400, be32(80000000, 0), None, None),
+        ("zero-rtc", "s3", 0x40, be32(0), None, None),
+        ("empty-irq", "c3", 0x400, apb, b"", None),
+        ("extra-irq", "c3", 0x400, apb, be32(7, 8), None),
+        ("s3-irq", "s3", 0x40, rtc, be32(7), None),
+        ("extra-input", "c3", 0x400, apb, None, be32(*([0] * 7))),
+        ("extra-input-s3", "s3", 0x40, rtc, None, be32(*([0] * 21))),
+        ("bad-input", "c3", 0x400, apb, None, be32(4)),
+        ("unknown-input", "s3", 0x40, rtc, None, be32(5, 0)),
+        ("scale", "c3", 0x400, apb, None, None), ("scale-short", "c3", 0x400, apb, None, None),
+        ("scale-zero", "s3", 0x40, rtc, None, None),
+    ]:
+        compatible = "espressif,esp32c3-saradc" if chip == "c3" else "espressif,esp32s3-sens-adc"
+        props = [("compatible", strings(compatible))]
+        if size is not None:
+            reg = be32(0x60040001 if name == "unaligned" else 0x60040000, size)
+            if name == "extra-reg":
+                reg += be32(0x60041000, 0x400)
+            props.append(("reg", reg))
+        if freq is not None:
+            props.append(("athrill,clock-frequencies", freq))
+        if irq is not None:
+            props.extend([("interrupt-parent", be32(2)), ("interrupts", irq)])
+        scale = {"scale": be32(550000, 1, 2, 3), "scale-short": be32(1, 2, 3), "scale-zero": be32(1, 2, 0, 3)}.get(name)
+        if scale is not None:
+            props.append(("athrill,full-scale-microvolt", scale))
+        if inputs is not None:
+            props.append(("io-channels", inputs))
+        children = [provider("intc", 2, "#interrupt-cells", 1), node("adc@60040000", props, [])]
+        if inputs is not None:
+            children.extend([source, lights])
+        blobs[f"esp32-adc-{name}.dtb"] = board(children)
     clocks = be32(80000000, 17500000, 40000000)
     for name, chip, size, freq, irq, gpio, pwm in [
         ("c3", "c3", 0x100, clocks, be32(7), 2, 3),

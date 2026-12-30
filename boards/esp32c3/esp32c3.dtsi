@@ -121,6 +121,16 @@
 			interrupts = <29>;
 		};
 
+		/* io-channels: GPIO 0 to 4, then the input of the second converter */
+		adc: adc@60040000 {
+			compatible = "espressif,esp32c3-saradc";
+			reg = <0x60040000 0x400>;
+			athrill,clock-frequencies = <80000000 240000000>;
+			/* A chip as ESP-IDF's calibration expects it with empty eFuses, 2000 at 0.4, 0.55, 0.75 and 1.37 V */
+			athrill,full-scale-microvolt = <819200 1126400 1536000 2805760>;
+			interrupts = <43>;
+		};
+
 #include "esp32c3-registers.dtsi"
 	};
 };
