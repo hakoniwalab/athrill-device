@@ -142,6 +142,15 @@ it, the board cannot be saved yet.
 | [LEDC](esp32-ledc.md) | `esp32_ledc.c` | four fractional timers, channel settings that wait for an overflow and fades |
 | [I2C](esp32-i2c.md) | `esp32_i2c.c` | a command list, two RAMs and a transfer that can wait for the clock or hold the bus across END |
 
+### ESP32-S3
+
+Its UARTs, system timer and timer groups are in the specifications of the ESP32-C3, each with a section on the differences.
+
+| Specification | Part | Why it is hard |
+|---|---|---|
+| [Interrupt matrix](esp32s3-intmtx.md) | `esp32s3_intmtx.c` | 99 sources, a table for each of two cores |
+| [Control of core 1](esp32s3-core1.md) | `esp32s3_core1.c` | reset, clock and stall make three states of a core |
+
 ### Raspberry Pi 4
 
 What it has beside the parts of the Zero 2 W. Its interrupt controller and its timers belong to the cores, in the target's repository.

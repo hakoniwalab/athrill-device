@@ -1,6 +1,8 @@
 /* docs/design/state/esp32c3-timg.md
  * Copyright 2026 Hakoniwa Laboratory
  * SPDX-License-Identifier: MIT
+ *
+ * esp32s3_timg.c includes this file for the ESP32-S3, with ESP32S3 defined.
  */
 #include "part_check.h"
 #include "models.h"
@@ -11,10 +13,36 @@
 enum { READ, WRITE, TICK, RESET };
 enum { FAST, FRACTIONAL, BOOT, PLAIN, CRYSTAL, LONG, LINKED, CONFIG_COUNT };
 enum {
-	CONF, LO, HI, UPDATE, ALARM, ALARM_HI, LOAD, LOAD_HI, APPLY,
+	CONF, LO, HI, UPDATE, ALARM, ALARM_HI, LOAD, LOAD_HI, APPLY, SECOND,	/* the second timer has the same ones */
 	WC = 18, PRE, H0, H1, H2, H3, FEED, KEY, CAL, CAL1, ENA, RAW, ST, CLR, CAL2,
 	DATE = 62, CLK
 };
+
+#ifdef ESP32S3
+#define MODEL athrill_device_esp32s3_timg_model
+enum { TIMERS = 2 };
+#define DATE_RESET 0x2003071U
+#define CLK_RESET 0U
+#define CLK_MASK 0x80000000U
+#define GATED 0
+#define DIVIDER_RESET 0U
+#define WC_MASK 0xff9ff000U
+#define WL "c"		/* the watchdog's line */
+#define FIRST(name) name "[0]"
+#else
+#define MODEL athrill_device_esp32c3_timg_model
+enum { TIMERS = 1 };
+#define DATE_RESET 0x2006191U
+#define CLK_RESET 0x60000000U
+#define CLK_MASK 0xe0000000U
+#define GATED 1		/* REGCLK switches the clocks */
+#define DIVIDER_RESET 0x1000U
+#define WC_MASK 0xffbff000U
+#define WL "b"
+#define FIRST(name) name
+#endif
+#define WDT (1U << TIMERS)
+#define ALL (2U * WDT - 1U)
 
 #define BASE 0x6001f000U
 #define WRAP (1ULL << 54)
@@ -27,7 +55,7 @@ enum {
 
 static const uint64 rates[] = {160000000, 100000000, 160000000, 160000000, 160000000, 1000000000, 160000000};
 static const uint32 clocks[] = {80000000, 40000000, 136000, 68359, 32768};
-static const AthrillDeviceModelOps *const model = &athrill_device_esp32c3_timg_model;
+static const AthrillDeviceModelOps *const model = &MODEL;
 
 typedef struct {
 	AthrillDeviceTargetOps ops;
@@ -51,7 +79,7 @@ static uint64 rate(void *context)
 static sint32 set_irq(void *context, AthrillDeviceIrqLine line, std_bool level)
 {
 	(void)context;
-	part_output(line.value < 2 ? 'a' + line.value : 'x', level);
+	part_output(line.value <= TIMERS ? 'a' + line.value : 'x', level);
 	return 0;
 }
 
@@ -106,7 +134,7 @@ static sint32 property(void *context, const char *name, const void **data, uint3
 		return 0;
 	}
 	if (w->config != PLAIN && !strcmp(name, "interrupts")) {
-		*size = 8;
+		*size = 4 * (TIMERS + 1);
 		return 0;
 	}
 	return -1;
@@ -132,7 +160,7 @@ static sint32 interrupt(void *context, const char *name, uint32 index, AthrillDe
 	World *w = context;
 
 	line->value = index;
-	return name || index >= 2 || w->config == PLAIN ? -1 : 0;
+	return name || index > TIMERS || w->config == PLAIN ? -1 : 0;
 }
 
 static sint32 request(void *context, uint32 cause)
@@ -229,7 +257,7 @@ PART_LINES(LINES);
  * their own starting clocks, even when reads come after a deadline. */
 typedef struct {
 	uint32 reg[64], irq, stage, past, mode, value;
-	uint64 val, at, from, ends, clock;
+	uint64 val[TIMERS], at[TIMERS], from, ends, clock;
 	unsigned config;
 	std_bool waiting;
 	std_bool asked;	/* the last update asked for a reset */
@@ -240,9 +268,15 @@ static uint64 pair(const F *f, unsigned index)
 	return f->reg[index] + ((uint64)f->reg[index + 1] << 32);
 }
 
-static std_bool runs(const F *f)
+/* The word of timer i */
+static uint32 word_of(const F *f, unsigned i, unsigned index)
 {
-	return (f->reg[CONF] >> 31) && (f->reg[CLK] & UP);
+	return f->reg[SECOND * i + index];
+}
+
+static std_bool runs(const F *f, unsigned i)
+{
+	return (word_of(f, i, CONF) >> 31) && (!GATED || (f->reg[CLK] & UP));
 }
 
 static std_bool protected_boot(const F *f)
@@ -252,31 +286,34 @@ static std_bool protected_boot(const F *f)
 
 static std_bool wruns(const F *f)
 {
-	return !f->waiting && ((f->reg[WC] >> 31) || protected_boot(f)) && (f->reg[CLK] & 0x20000000);
+	return !f->waiting && ((f->reg[WC] >> 31) || protected_boot(f)) && (!GATED || (f->reg[CLK] & 0x20000000));
 }
 
-static uint32 frequency(const F *f, std_bool watchdog)
+/* Which counter: a timer, or this */
+enum { WATCHDOG = TIMERS };
+
+static uint32 frequency(const F *f, unsigned which)
 {
-	return clocks[watchdog ? (f->reg[WC] >> 21) % 2 : (f->reg[CONF] >> 9) % 2];
+	return clocks[which == WATCHDOG ? (f->reg[WC] >> 21) % 2 : (word_of(f, which, CONF) >> 9) % 2];
 }
 
-static uint32 divisor(const F *f, std_bool watchdog)
+static uint32 divisor(const F *f, unsigned which)
 {
-	uint32 d = watchdog ? f->reg[PRE] >> 16 : (f->reg[CONF] >> 13) % 65536;
+	uint32 d = which == WATCHDOG ? f->reg[PRE] >> 16 : (word_of(f, which, CONF) >> 13) % 65536;
 
 	if (!d) {
 		return 65536;
 	}
-	return d == 1 && !watchdog ? 2 : d;
+	return d == 1 && which != WATCHDOG ? 2 : d;
 }
 
 /* Each block of d seconds contributes exactly frequency counts.
  * The reference rates are at most 1 GHz. */
-static uint64 n(const F *f, uint64 elapsed, std_bool watchdog)
+static uint64 n(const F *f, uint64 elapsed, unsigned which)
 {
 	uint64 rate = rates[f->config];
-	uint64 d = divisor(f, watchdog);
-	uint64 hz = frequency(f, watchdog);
+	uint64 d = divisor(f, which);
+	uint64 hz = frequency(f, which);
 	uint64 block = rate * d;
 	uint64 tail = elapsed % block;
 	uint64 units = (tail / rate) * hz + (tail % rate) * hz / rate;
@@ -285,10 +322,10 @@ static uint64 n(const F *f, uint64 elapsed, std_bool watchdog)
 }
 
 /* Search the first clock with the required number of counts. */
-static uint64 first(const F *f, uint64 start, uint64 k, std_bool watchdog)
+static uint64 first(const F *f, uint64 start, uint64 k, unsigned which)
 {
-	uint64 block = rates[f->config] * divisor(f, watchdog);
-	uint64 hz = frequency(f, watchdog);
+	uint64 block = rates[f->config] * divisor(f, which);
+	uint64 hz = frequency(f, which);
 	uint64 whole = k / hz;
 
 	if (whole > (UINT64_MAX - start) / block) {
@@ -297,16 +334,16 @@ static uint64 first(const F *f, uint64 start, uint64 k, std_bool watchdog)
 	uint64 low = whole * block;
 	uint64 high = low + (block < UINT64_MAX - start - low ? block : UINT64_MAX - start - low);
 
-	if (n(f, low, watchdog) == k) {
+	if (n(f, low, which) == k) {
 		return start + low;
 	}
-	if (n(f, high, watchdog) < k) {
+	if (n(f, high, which) < k) {
 		return PART_NO_CLOCK;
 	}
 	while (high - low > 1) {
 		uint64 mid = low + (high - low) / 2;
 
-		if (n(f, mid, watchdog) < k) {
+		if (n(f, mid, which) < k) {
 			low = mid;
 		} else {
 			high = mid;
@@ -315,21 +352,21 @@ static uint64 first(const F *f, uint64 start, uint64 k, std_bool watchdog)
 	return start + high;
 }
 
-static uint64 current(const F *f)
+static uint64 current(const F *f, unsigned i)
 {
-	if (!runs(f)) {
-		return f->val;
+	if (!runs(f, i)) {
+		return f->val[i];
 	}
-	uint64 delta = n(f, f->clock - f->at, FALSE) % WRAP;
+	uint64 delta = n(f, f->clock - f->at[i], i) % WRAP;
 
-	return (f->val + ((f->reg[CONF] & UP) ? delta : WRAP - delta)) % WRAP;
+	return (f->val[i] + ((word_of(f, i, CONF) & UP) ? delta : WRAP - delta)) % WRAP;
 }
 
-static uint64 passed(const F *f, uint64 count)
+static uint64 passed(const F *f, unsigned i, uint64 count)
 {
-	uint64 alarm = pair(f, ALARM);
+	uint64 alarm = pair(f, SECOND * i + ALARM);
 
-	return (WRAP + ((f->reg[CONF] & UP) ? count - alarm : alarm - count)) % WRAP;
+	return (WRAP + ((word_of(f, i, CONF) & UP) ? count - alarm : alarm - count)) % WRAP;
 }
 
 static uint64 c1(const F *f)
@@ -347,7 +384,7 @@ static void tell(F *f)
 	uint32 old = f->irq;
 
 	f->irq = f->reg[ENA] & f->reg[RAW];
-	for (unsigned i = 0; i < 2; i++) {
+	for (unsigned i = 0; i <= TIMERS; i++) {
 		if (f->config != PLAIN && ((old ^ f->irq) & (1U << i))) {
 			part_output('a' + i, (f->irq >> i) % 2);
 		}
@@ -358,7 +395,9 @@ static void reset(F *f)
 {
 	L(Z01);
 	*f = (F){.config = f->config, .irq = f->irq, .clock = f->clock, .from = f->clock};
-	f->reg[CONF] = 0x60002000;
+	for (unsigned i = 0; i < TIMERS; i++) {
+		f->reg[SECOND * i + CONF] = 0x60002000;
+	}
 	f->reg[WC] = 0x4c000;
 	f->reg[PRE] = 0x10000;
 	f->reg[H0] = 0x18cba80;
@@ -368,8 +407,8 @@ static void reset(F *f)
 	f->reg[KEY] = UNLOCK;
 	f->reg[CAL] = 0x13000;
 	f->reg[CAL2] = 0xffffff98;
-	f->reg[CLK] = 0x60000000;
-	f->reg[DATE] = 0x2006191;
+	f->reg[CLK] = CLK_RESET;
+	f->reg[DATE] = DATE_RESET;
 	f->mode = 2;
 	f->value = c1(f);
 	tell(f);
@@ -386,10 +425,11 @@ static void start(void *context, unsigned config)
 
 static uint32 read_word(const F *f, unsigned index)
 {
+	if (index < SECOND * TIMERS && index % SECOND >= LO && index % SECOND <= UPDATE) {
+		L(Q01);
+		return f->reg[index];
+	}
 	switch (index) {
-	case LO:
-	case HI:
-	case UPDATE:
 	case RAW:
 		L(Q01);
 		return f->reg[index];
@@ -426,31 +466,53 @@ static void measure(F *f)
 	f->ends = delay > UINT64_MAX - f->clock ? PART_NO_CLOCK : f->clock + delay;
 }
 
-static void write_word(F *f, unsigned index, uint32 value)
+static void stand(F *f, unsigned i)
 {
-	/* bits 31, 30, 28:13 and 9 of CONF, bit 30 of CLK */
-	if ((index == CONF && ((value >> 12) % 2 || (value ^ f->reg[CONF]) & 0xdfffe200)) ||
-	    (index == CLK && (value ^ f->reg[CLK]) & 0x40000000)) {
-		f->val = current(f);
-		f->at = f->clock;
-	}
+	f->val[i] = current(f, i);
+	f->at[i] = f->clock;
+}
+
+static void write_timer(F *f, unsigned i, unsigned index, uint32 value)
+{
+	uint32 *reg = &f->reg[SECOND * i];
+
 	if (index == CONF) {
 		L(W01);
-		f->reg[CONF] = value & 0xffffe600;
-	} else if (index == UPDATE || index == APPLY) {
-		L(W02);
-		if (index == UPDATE) {
-			uint64 kept = current(f);
-
-			f->reg[LO] = kept;
-			f->reg[HI] = kept >> 32;
-		} else {
-			f->val = pair(f, LOAD);
-			f->at = f->clock;
+		/* bits 31, 30, 28:13 and 9 */
+		if ((value & DIVIDER_RESET) || (value ^ reg[CONF]) & 0xdfffe200) {
+			stand(f, i);
 		}
-	} else if (index >= ALARM && index <= LOAD_HI) {
+		reg[CONF] = value & 0xffffe600;
+	} else if (index == UPDATE) {
+		L(W02);
+		uint64 kept = current(f, i);
+
+		reg[LO] = kept;
+		reg[HI] = kept >> 32;
+	} else if (index == APPLY) {
+		L(W02);
+		f->val[i] = pair(f, SECOND * i + LOAD);
+		f->at[i] = f->clock;
+	} else if (index >= ALARM) {
 		L(W03);
-		f->reg[index] = index % 2 ? value % (1U << 22) : value;
+		reg[index] = index % 2 ? value % (1U << 22) : value;
+	} else {
+		L(W10);
+	}
+}
+
+static void write_word(F *f, unsigned index, uint32 value)
+{
+	if (GATED && index == CLK && (value ^ f->reg[CLK]) & 0x40000000) {
+		for (unsigned i = 0; i < TIMERS; i++) {
+			stand(f, i);
+		}
+	}
+	if (index < SECOND * TIMERS) {
+		write_timer(f, index / SECOND, index % SECOND, value);
+	} else if (!GATED && index == CLK) {
+		L(W04);
+		f->reg[CLK] = value & CLK_MASK;
 	} else if (index == CLK || (index >= WC && index <= FEED)) {
 		L(W07);
 		if (index == CLK) {
@@ -458,7 +520,7 @@ static void write_word(F *f, unsigned index, uint32 value)
 		}
 		if (f->reg[KEY] != UNLOCK) {
 			if (index == CLK) {
-				f->reg[CLK] = value & 0xe0000000;
+				f->reg[CLK] = value & CLK_MASK;
 			}
 			return;
 		}
@@ -467,15 +529,15 @@ static void write_word(F *f, unsigned index, uint32 value)
 			std_bool was_running = wruns(f);
 
 			if (was_running) {
-				uint64 total = f->past + n(f, f->clock - f->from, TRUE);
+				uint64 total = f->past + n(f, f->clock - f->from, WATCHDOG);
 
 				f->past = total > UINT32_MAX ? UINT32_MAX : total;
 			}
 			f->from = f->clock;
 			if (index == CLK) {
-				f->reg[CLK] = value & 0xe0000000;
+				f->reg[CLK] = value & CLK_MASK;
 			} else if (index == WC) {
-				f->reg[WC] = value & 0xffbff000;
+				f->reg[WC] = value & WC_MASK;
 			} else {
 				f->reg[PRE] = value & 0xffff0000;
 			}
@@ -518,7 +580,7 @@ static void write_word(F *f, unsigned index, uint32 value)
 	} else {
 		L(W10);
 		if (index == ENA) {
-			f->reg[ENA] = value % 4;
+			f->reg[ENA] = value & ALL;
 		} else if (index == CLR) {
 			f->reg[RAW] &= ~value;
 		} else if (index == DATE) {
@@ -540,21 +602,26 @@ static uint32 hold(const F *f, unsigned stage)
 	return f->reg[H0 + stage] ? f->reg[H0 + stage] : 1;
 }
 
-static void update(F *f, std_bool changed_alarm)
+/* changed_alarms: a bit for each timer */
+static void update(F *f, uint32 changed_alarms)
 {
 	L(T01);
-	if (runs(f) && (f->reg[CONF] & ALARM_ON) && passed(f, current(f)) < HALF) {
-		f->reg[RAW] |= 1;
-		f->reg[CONF] &= ~ALARM_ON;
-		if (f->reg[CONF] & 0x20000000) {
-			uint64 distance = (WRAP - passed(f, f->val)) % WRAP;
+	for (unsigned i = 0; i < TIMERS; i++) {
+		uint32 *conf = &f->reg[SECOND * i + CONF];
 
-			if (changed_alarm) {
-				f->at = f->clock;
-			} else if (distance <= HALF) {
-				f->at = first(f, f->at, distance, FALSE);
+		if (runs(f, i) && (*conf & ALARM_ON) && passed(f, i, current(f, i)) < HALF) {
+			f->reg[RAW] |= 1U << i;
+			*conf &= ~ALARM_ON;
+			if (*conf & 0x20000000) {
+				uint64 distance = (WRAP - passed(f, i, f->val[i])) % WRAP;
+
+				if (changed_alarms >> i & 1) {
+					f->at[i] = f->clock;
+				} else if (distance <= HALF) {
+					f->at[i] = first(f, f->at[i], distance, i);
+				}
+				f->val[i] = pair(f, SECOND * i + LOAD);
 			}
-			f->val = pair(f, LOAD);
 		}
 	}
 	L(T02);
@@ -562,11 +629,11 @@ static void update(F *f, std_bool changed_alarm)
 	std_bool resets = FALSE;
 	unsigned steps = 0;
 
-	while (wruns(f) && f->past + n(f, f->clock - f->from, TRUE) >= hold(f, f->stage)) {
+	while (wruns(f) && f->past + n(f, f->clock - f->from, WATCHDOG) >= hold(f, f->stage)) {
 		unsigned act = action(f, f->stage);
 
 		if (act == 1) {
-			f->reg[RAW] |= 2;
+			f->reg[RAW] |= WDT;
 		} else if (act >= 2 && f->config == LINKED) {
 			f->asked = TRUE;
 			f->waiting = act == 3;
@@ -582,7 +649,7 @@ static void update(F *f, std_bool changed_alarm)
 			resets = TRUE;
 		}
 		if (f->past < hold(f, f->stage)) {
-			f->from = first(f, f->from, hold(f, f->stage) - f->past, TRUE);
+			f->from = first(f, f->from, hold(f, f->stage) - f->past, WATCHDOG);
 		}
 		f->past = 0;
 		f->stage = (f->stage + 1) % 4;
@@ -613,13 +680,15 @@ static uint64 due(const void *context)
 	const F *f = context;
 	uint64 next = f->mode == 1 ? f->ends : PART_NO_CLOCK;
 
-	if (runs(f) && (f->reg[CONF] & ALARM_ON)) {
-		uint64 distance = WRAP - passed(f, current(f));
-		uint64 k = n(f, f->clock - f->at, FALSE) + distance;
-		uint64 time = first(f, f->at, k, FALSE);
+	for (unsigned i = 0; i < TIMERS; i++) {
+		if (runs(f, i) && (word_of(f, i, CONF) & ALARM_ON)) {
+			uint64 distance = WRAP - passed(f, i, current(f, i));
+			uint64 k = n(f, f->clock - f->at[i], i) + distance;
+			uint64 time = first(f, f->at[i], k, i);
 
-		if (time < next) {
-			next = time;
+			if (time < next) {
+				next = time;
+			}
 		}
 	}
 	if (wruns(f)) {
@@ -630,7 +699,7 @@ static uint64 due(const void *context)
 			unsigned stage = (i + f->stage) % 4;
 
 			if (past < hold(f, stage)) {
-				time = first(f, time, hold(f, stage) - past, TRUE);
+				time = first(f, time, hold(f, stage) - past, WATCHDOG);
 			}
 			if (action(f, stage)) {
 				return time < next ? time : next;
@@ -653,7 +722,7 @@ static uint64 formula(void *context, const PartEvent *event, uint64 t, unsigned 
 		return 0;
 	}
 	if (event->op == TICK) {
-		update(f, FALSE);
+		update(f, 0);
 		L(T05);
 		uint64 next = due(f);
 
@@ -668,12 +737,18 @@ static uint64 formula(void *context, const PartEvent *event, uint64 t, unsigned 
 	if (event->op == READ) {
 		return read_word(f, index);
 	}
-	uint64 old_alarm = pair(f, ALARM);
-	uint32 was_on = f->reg[CONF] & ALARM_ON;
+	uint32 changed = 0;
+	F old = *f;
 
 	write_word(f, index, event->b);
+	for (unsigned i = 0; i < TIMERS; i++) {
+		if (pair(f, SECOND * i + ALARM) != pair(&old, SECOND * i + ALARM) ||
+		    (word_of(f, i, CONF) & ALARM_ON) > (word_of(&old, i, CONF) & ALARM_ON)) {
+			changed |= 1U << i;
+		}
+	}
 	f->asked = FALSE;
-	update(f, pair(f, ALARM) != old_alarm || (f->reg[CONF] & ALARM_ON) > was_on);
+	update(f, changed);
 	if (!f->asked) {
 		part_output('e', 0);
 	}
@@ -684,16 +759,18 @@ static void x(const void *context, PartX *to)
 {
 	const F *f = context;
 
-	part_x(to, "conf", f->reg[CONF]);
-	part_x(to, "val", f->val);
-	if (runs(f)) {
-		part_x(to, "at", f->at);
-	} else {
-		part_x_any(to, "at");
+	for (unsigned i = 0; i < TIMERS; i++) {
+		part_x(to, "conf", word_of(f, i, CONF));
+		part_x(to, "val", f->val[i]);
+		if (runs(f, i)) {
+			part_x(to, "at", f->at[i]);
+		} else {
+			part_x_any(to, "at");
+		}
+		part_x(to, "kept", pair(f, SECOND * i + LO));
+		part_x(to, "alarm", pair(f, SECOND * i + ALARM));
+		part_x(to, "load", pair(f, SECOND * i + LOAD));
 	}
-	part_x(to, "kept", pair(f, LO));
-	part_x(to, "alarm", pair(f, ALARM));
-	part_x(to, "load", pair(f, LOAD));
 	part_x(to, "wconf", f->reg[WC]);
 	part_x(to, "pre", f->reg[PRE] >> 16);
 	for (unsigned i = 0; i < 4; i++) {
@@ -729,11 +806,18 @@ static void conditions(const PartX *saved, const void *context, uint64 clock)
 	const F *f = context;
 	uint32 clk = part_value(saved, "clk");
 	uint32 wc = part_value(saved, "wconf");
-	std_bool running = (clk & UP) && (part_value(saved, "conf") & RUN);
-	std_bool watching = !part_value(saved, "waiting") && (clk & 0x20000000) && ((wc & RUN) || (f->config == BOOT && (wc & 0x4000)));
+	std_bool watching = !part_value(saved, "waiting") && (!GATED || (clk & 0x20000000)) &&
+	                    ((wc & RUN) || (f->config == BOOT && (wc & 0x4000)));
 
 	PART_CHECK(part_value(saved, "irq") == (part_value(saved, "raw") & part_value(saved, "ena")), "C01");
-	PART_CHECK(!running || part_value(saved, "at") <= clock, "C02");
+	static const char *const conf[] = {FIRST("conf"), "conf[1]"};
+	static const char *const at[] = {FIRST("at"), "at[1]"};
+
+	for (unsigned i = 0; i < TIMERS; i++) {
+		std_bool running = (!GATED || (clk & UP)) && (part_value(saved, conf[i]) & RUN);
+
+		PART_CHECK(!running || part_value(saved, at[i]) <= clock, "C02");
+	}
 	PART_CHECK(!watching || part_value(saved, "from") <= clock, "C02");
 	PART_CHECK(!part_value(saved, "waiting") || f->config == LINKED, "C03");
 }
@@ -748,6 +832,7 @@ static PartEvent event(PartRandom *random, const void *context)
 	unsigned choice = part_random(random, 100);
 	unsigned word = part_random(random, 64);
 	uint32 value = PART_PICK(random, values);
+	unsigned i = part_random(random, TIMERS);
 
 	if (choice < 12) {
 		return (PartEvent){TICK, 0, 0};
@@ -756,15 +841,15 @@ static PartEvent event(PartRandom *random, const void *context)
 		return (PartEvent){READ, ACCESS(word, 4), 0};
 	}
 	if (choice < 35) {
-		word = CONF;
+		word = SECOND * i + CONF;
 		value = PART_PICK(random, conf);
 	} else if (choice < 40) {
-		word = UPDATE;
+		word = SECOND * i + UPDATE;
 	} else if (choice < 45) {
-		word = ALARM;
-		value = current(f) + part_random(random, 100);
+		word = SECOND * i + ALARM;
+		value = current(f, i) + part_random(random, 100);
 	} else if (choice < 50) {
-		word = LOAD + part_random(random, 3);
+		word = SECOND * i + LOAD + part_random(random, 3);
 	} else if (choice < 58) {
 		word = WC;
 		value = PART_PICK(random, wc);
@@ -809,21 +894,30 @@ static PartStep f01[80], f02[128];
 static void register_scripts(void)
 {
 	static const uint32 initial[64] = {
-		[CONF] = 0x60002000, [WC] = 0x4c000, [PRE] = 0x10000,
+		[CONF] = 0x60002000,
+#ifdef ESP32S3
+		[SECOND] = 0x60002000,
+#endif
+		[WC] = 0x4c000, [PRE] = 0x10000,
 		[H0] = 0x18cba80, [H1] = 0x7ffffff, [H2] = 0xfffff, [H3] = 0xfffff,
 		[KEY] = UNLOCK, [CAL] = 0x1b000, [CAL1] = 585 * 128 + 1,
-		[CAL2] = 0xffffff98, [DATE] = 0x2006191, [CLK] = 0x60000000
+		[CAL2] = 0xffffff98, [DATE] = DATE_RESET, [CLK] = CLK_RESET
 	};
 	static const uint32 written[64] = {
 		[CONF] = 0xffffe200, [ALARM] = UINT32_MAX, [ALARM_HI] = 0x3fffff,
-		[LOAD] = UINT32_MAX, [LOAD_HI] = 0x3fffff, [WC] = 0xffbff000, [PRE] = 0xffff0000,
+		[LOAD] = UINT32_MAX, [LOAD_HI] = 0x3fffff,
+#ifdef ESP32S3
+		[SECOND + CONF] = 0xffffe200, [SECOND + ALARM] = UINT32_MAX, [SECOND + ALARM_HI] = 0x3fffff,
+		[SECOND + LOAD] = UINT32_MAX, [SECOND + LOAD_HI] = 0x3fffff,
+#endif
+		[WC] = WC_MASK, [PRE] = 0xffff0000,
 		[H0] = UINT32_MAX, [H1] = UINT32_MAX, [H2] = UINT32_MAX, [H3] = UINT32_MAX,
-		[KEY] = UINT32_MAX, [CAL] = 0xffff7000, [ENA] = 3, [RAW] = 1, [ST] = 1,
-		[CAL2] = 0xfffffff8, [DATE] = 0xfffffff, [CLK] = 0xe0000000
+		[KEY] = UINT32_MAX, [CAL] = 0xffff7000, [ENA] = ALL, [RAW] = WDT - 1, [ST] = WDT - 1,
+		[CAL2] = 0xfffffff8, [DATE] = 0xfffffff, [CLK] = CLK_MASK
 	};
 	static const PartStep before[] = {
-		W(ENA, 3), WI(CONF, 0xc0004400, "a1 e0"), W(H0, 1), W(WC, 0xa0000000),
-		T(2, 272629756, "b1"), {0, {RESET, 0, 0}, 0, "a0 b0 e0"},
+		W(ENA, ALL), WI(CONF, 0xc0004400, "a1 e0"), W(H0, 1), W(WC, 0xa0000000),
+		T(2, 272629756, WL "1"), {0, {RESET, 0, 0}, 0, "a0 " WL "0 e0"},
 		BAD(READ, 0, 0), BAD(READ, 0, 1), BAD(WRITE, 0, 2), BAD(READ, 0, 3), BAD(WRITE, 0, 8),
 		BAD(READ, 1, 4), BAD(WRITE, 2, 4), BAD(READ, 3, 4), BAD(READ, -4, 4), BAD(WRITE, 0x100, 4)
 	};
@@ -834,8 +928,8 @@ static void register_scripts(void)
 		f02[2 * i] = (PartStep)W(i, UINT32_MAX);
 		f02[2 * i + 1] = (PartStep)R(i, written[i]);
 	}
-	f02[2 * ENA].outputs = "a1 e0";
-	f02[2 * CLR].outputs = "a0 e0";
+	f02[2 * ENA].outputs = TIMERS == 1 ? "a1 e0" : "a1 b1 e0";
+	f02[2 * CLR].outputs = TIMERS == 1 ? "a0 e0" : "a0 b0 e0";
 }
 
 static const PartStep f03[] = {
@@ -843,8 +937,12 @@ static const PartStep f03[] = {
 	W(CONF, 0x800a0000), T(160, -1, ""), LATCH(9),
 	W(CONF, 0xc0000200), T(262144, -1, ""), LATCH(10),
 	W(CONF, 0x80002200), T(8, -1, ""), LATCH(9),
+#ifdef ESP32S3
+	W(CLK, UINT32_MAX), T(8, -1, ""), LATCH(8), W(CLK, 0),
+#else
 	W(CLK, 0x20000000), T(80, -1, ""), LATCH(9),
 	W(CLK, 0x60000000), T(8, -1, ""), LATCH(8),
+#endif
 	W(CONF, 0x40000000), T(40, -1, ""), LATCH(8),
 	W(CONF, 0xc00a0200), T(320, -1, ""), LATCH(9),
 	W(CONF, 0x80004000), T(40, -1, ""), LATCH(WRAP - 1)
@@ -897,17 +995,24 @@ static const PartStep f08[] = {
 	R(WC, 0x4c000), R(PRE, 0x10000), R(H0, 0x18cba80), W(KEY, UNLOCK),
 	W(H0, 0), W(H1, 2), W(H2, 3), W(H3, 4), W(WC, 0x97800000),
 	T(0, 6, ""), T(6, 6, "r1"), T(6, 8, "r1"), T(8, 6, "r1"),
-	W(WC, 0xa0000000), T(0, 2, ""), T(2, 20, ""), R(RAW, 2),
+	W(WC, 0xa0000000), T(0, 2, ""), T(2, 20, ""), R(RAW, WDT),
 	W(FEED, 0), T(0, 2, ""), W(H0, 10), T(6, 14, ""),
+#ifdef ESP32S3
+	W(CLK, 0), T(0, 14, ""), W(PRE, 0x10000), T(0, 14, ""),
+	W(WC, 0), T(100, -1, ""), W(WC, 0xa0000000), T(0, 20, ""),
+	W(PRE, 0x20000), T(8, 32, ""), W(WC, 0xa0200000), T(0, 32, ""),
+	W(PRE, 0), T(0, 1048576, ""), W(FEED, 1), T(0, 1310720, "")
+#else
 	W(CLK, 0x40000000), T(100, -1, ""), W(CLK, 0x60000000), T(0, 20, ""),
 	W(PRE, 0x20000), T(8, 32, ""), W(WC, 0xa0200000), T(0, 64, ""),
 	W(PRE, 0), T(0, 2097152, ""), W(FEED, 1), T(0, 2621440, "")
+#endif
 };
 
 static const PartStep late_watchdog[] = {
 	W(H0, 1), W(H1, 1), W(H2, 1), W(H3, 1), W(WC, 0xc0000000), T(0, 2, ""),
 	T(19, 7, "r1"), W(WC, RUN), T(8000000000ULL, -1, ""),
-	W(WC, 0xa0000000), T(0, 8, ""), T(8, 8, ""), R(RAW, 2)
+	W(WC, 0xa0000000), T(0, 8, ""), T(8, 8, ""), R(RAW, WDT)
 };
 
 /* A program makes the stages short late in a long one: 2^32 - 1 counts are left. */
@@ -939,11 +1044,11 @@ static void action_scripts(void)
 		for (unsigned j = 0; j < 4; j++) {
 			actions[i][j] = (PartStep)W(H0 + j, 1);
 		}
-		actions[i][4] = (PartStep)W(ENA, 2);
+		actions[i][4] = (PartStep)W(ENA, WDT);
 		actions[i][5] = (PartStep)W(WC, conf);
 		actions[i][6] = (PartStep)T(0, 2 * (stage + 1), "");
-		actions[i][7] = (PartStep)T(2 * (stage + 1), 8, act == 1 ? "b1" : "r1");
-		actions[i][8] = (PartStep)R(RAW, act == 1 ? 2 : 0);
+		actions[i][7] = (PartStep)T(2 * (stage + 1), 8, act == 1 ? WL "1" : "r1");
+		actions[i][8] = (PartStep)R(RAW, act == 1 ? WDT : 0);
 	}
 }
 
@@ -975,13 +1080,13 @@ static const PartStep f11[] = {
 };
 
 static const PartStep f12[] = {
-	W(CONF, 0xc0004400), W(H0, 1), W(WC, 0xa0000000), T(2, 272629756, ""), R(RAW, 3),
-	WI(ENA, 3, "a1 b1 e0"), R(ST, 3), WI(CLR, 1, "a0 e0"), R(ST, 2), WI(ENA, 0, "b0 e0"),
-	R(RAW, 2), WI(ENA, 2, "b1 e0"), WI(CLR, 2, "b0 e0")
+	W(CONF, 0xc0004400), W(H0, 1), W(WC, 0xa0000000), T(2, 272629756, ""), R(RAW, WDT | 1),
+	WI(ENA, ALL, "a1 " WL "1 e0"), R(ST, WDT | 1), WI(CLR, 1, "a0 e0"), R(ST, WDT), WI(ENA, 0, WL "0 e0"),
+	R(RAW, WDT), WI(ENA, WDT, WL "1 e0"), WI(CLR, WDT, WL "0 e0")
 };
 
 static const PartStep f13[] = {
-	W(ENA, 3), W(CONF, 0xc0004400), W(H0, 1), W(WC, 0xe0000000), T(2, 272629756, ""),
+	W(ENA, ALL), W(CONF, 0xc0004400), W(H0, 1), W(WC, 0xe0000000), T(2, 272629756, ""),
 	W(FEED, 1), T(2, 272629756, ""), R(ST, 1)
 };
 
@@ -1016,8 +1121,28 @@ static const PartStep linked[] = {
 	W(H0, 1), W(H1, 1), W(WC, 0xf0000000), T(10, -1, "e0 r7"), T(10, -1, "")
 };
 
+#ifdef ESP32S3
+/* Both timers at once, up and down, from both clocks. Bit 12 does nothing: the divider goes on. */
+static const PartStep f16[] = {
+	W(ENA, ALL), W(ALARM, 10), W(SECOND + LOAD, 6), W(SECOND + APPLY, 1), W(SECOND + ALARM, 1),
+	W(CONF, 0xc0004400), W(SECOND + CONF, 0x80004600), T(0, 40, ""), T(20, 20, ""),
+	W(SECOND + UPDATE, 1), R(SECOND + LO, 4), W(UPDATE, 1), R(LO, 5),
+	T(20, -1, "a1 b1"), R(ST, 3), R(CONF, 0xc0004000), R(SECOND + CONF, 0x80004200),
+	WI(CLR, 2, "b0 e0"), R(RAW, 1), WI(CLR, 1, "a0 e0"),
+	W(SECOND + LOAD_HI, 0x12345), W(SECOND + LOAD, 7), W(SECOND + APPLY, 1), T(3, -1, ""),
+	W(SECOND + CONF, 0x80005200), T(5, -1, ""), W(SECOND + UPDATE, 1), R(SECOND + LO, 6), R(SECOND + HI, 0x12345),
+	R(LO, 5), W(UPDATE, 0), R(LO, 12), W(SECOND + CONF, 0), T(80, -1, ""), W(SECOND + UPDATE, 1), R(SECOND + LO, 6),
+	W(SECOND + ALARM_HI, 0), W(SECOND + ALARM, 3), W(SECOND + LOAD_HI, 0), W(SECOND + LOAD, 0), W(SECOND + APPLY, 1),
+	W(SECOND + CONF, 0xe0004400), T(0, 12, ""), T(13, -1, "b1"), WI(CLR, 2, "b0 e0"),
+	W(SECOND + CONF, 0xe0004400), T(0, 11, "")
+};
+#endif
+
 static const PartScript scripts[] = {
 	PART_SCRIPT("F15 linked", LINKED, linked),
+#ifdef ESP32S3
+	PART_SCRIPT("F16", FAST, f16),
+#endif
 	PART_SCRIPT("F01", FAST, f01), PART_SCRIPT("F02", FAST, f02),
 	PART_SCRIPT("F03", FAST, f03), PART_SCRIPT("F04", FAST, f04),
 	PART_SCRIPT("F05 up", FAST, f05_up), PART_SCRIPT("F05 down", FAST, f05_down),
@@ -1044,7 +1169,7 @@ static std_bool timer_up(const void *context, const PartEvent *last, uint64 t)
 
 	(void)last;
 	(void)t;
-	return runs(f) && (f->reg[CONF] & UP);
+	return runs(f, 0) && (f->reg[CONF] & UP);
 }
 
 static std_bool timer_down(const void *context, const PartEvent *last, uint64 t)
@@ -1053,7 +1178,7 @@ static std_bool timer_down(const void *context, const PartEvent *last, uint64 t)
 
 	(void)last;
 	(void)t;
-	return runs(f) && !(f->reg[CONF] & UP);
+	return runs(f, 0) && !(f->reg[CONF] & UP);
 }
 
 static std_bool stopped(const void *context, const PartEvent *last, uint64 t)
@@ -1062,7 +1187,7 @@ static std_bool stopped(const void *context, const PartEvent *last, uint64 t)
 
 	(void)last;
 	(void)t;
-	return !runs(f) && f->val;
+	return !runs(f, 0) && f->val[0];
 }
 
 static std_bool alarm_pending(const void *context, const PartEvent *last, uint64 t)
@@ -1071,7 +1196,7 @@ static std_bool alarm_pending(const void *context, const PartEvent *last, uint64
 
 	(void)last;
 	(void)t;
-	return runs(f) && (f->reg[CONF] & ALARM_ON);
+	return runs(f, 0) && (f->reg[CONF] & ALARM_ON);
 }
 
 static std_bool stage_zero(const void *context, const PartEvent *last, uint64 t)
@@ -1144,8 +1269,22 @@ static std_bool waiting(const void *context, const PartEvent *last, uint64 t)
 	return ((const F *)context)->waiting;
 }
 
+#ifdef ESP32S3
+static std_bool both(const void *context, const PartEvent *last, uint64 t)
+{
+	const F *f = context;
+
+	(void)last;
+	(void)t;
+	return runs(f, 0) && runs(f, 1) && f->val[0] != f->val[1] && (word_of(f, 1, CONF) & ALARM_ON);
+}
+#endif
+
 static const PartMoment moments[] = {
 	{"Waiting for reset", waiting},
+#ifdef ESP32S3
+	{"Both timers", both},
+#endif
 	{"Up", timer_up}, {"Down", timer_down}, {"Stopped", stopped}, {"Alarm armed", alarm_pending},
 	{"Stage 0", stage_zero}, {"Stage 1", stage_one}, {"Stage 2", stage_two}, {"Stage 3", stage_three},
 	{"Paused watchdog", paused}, {"Measuring", measuring}, {"Timeout pending", timing_out}
@@ -1158,7 +1297,7 @@ static std_bool idle(const void *context)
 
 static std_bool running(const void *context)
 {
-	return runs(context);
+	return runs(context, 0);
 }
 
 static std_bool watching(const void *context)
@@ -1171,15 +1310,26 @@ static const PartNeedless needless[] = {
 };
 
 static const PartBad bad[] = {
-	{"C01", "irq", 1, idle}, {"C02", "at", UINT64_MAX, running}, {"C02", "from", UINT64_MAX, watching}
+	{"C01", "irq", 1, idle}, {"C02", FIRST("at"), UINT64_MAX, running}, {"C02", "from", UINT64_MAX, watching}
 };
 
 int main(int argc, char **argv)
 {
-	static const char *const each[] = {"hold", NULL};
+	static const char *const each[] = {
+		"hold",
+#ifdef ESP32S3
+		"conf", "val", "at", "kept", "alarm", "load",
+#endif
+		NULL
+	};
 	static const uint32 waits[] = {0, 1, 2, 3, 4, 5, 7, 12, 21, 50, 123, 1000, 1000000};
 	const PartCheck check = {
-		.name = "esp32c3-timg", .state = model->state, .configs = CONFIG_COUNT, .open = open_world,
+#ifndef ESP32S3
+		.name = "esp32c3-timg",
+#else
+		.name = "esp32s3-timg",
+#endif
+		.state = model->state, .configs = CONFIG_COUNT, .open = open_world,
 		.close = close_world, .instance = instance, .model = call, .formula_size = sizeof(F), .start = start,
 		.formula = formula, .x = x, .due = due, .conditions = conditions, .lines = line_names, .line_count = LINE_COUNT,
 		.event = event, .tick = {TICK, 0, 0}, .waits = waits, .wait_count = PART_COUNT(waits),
