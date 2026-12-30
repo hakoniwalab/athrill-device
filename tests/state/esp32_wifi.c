@@ -12,7 +12,8 @@
 
 #include <stdlib.h>
 
-enum { EMPTY, OPEN, ECHO, CABLE };
+enum { EMPTY, OPEN, ECHO, CABLE, S3, CONFIGURATIONS };	/* S3: OPEN on the other chip */
+#define MAC_SIZE(config) ((config) == S3 ? 0x2000U : 0x3000U)
 enum { READ, WRITE, RESET, TICK, POKE, SEND, RELINK, ARRIVE, CUT, TUNE_HOME };
 enum { PROBE, WILDCARD, WRONG_NAME, AUTH, BAD_AUTH, AUTH_TWO, ASSOC, REASSOC, SECURE, BAD_NAME,
 	SHORT_ASSOC, LEAVE, DEAUTH, ACTION, BEACON, RESPONSE, DATA, PRIORITY, GROUP,
@@ -181,9 +182,8 @@ void ethernet_link_send(EthernetLink *link, const uint8 *frame, uint32 size)
 
 static sint32 get_reg(void *context, uint32 index, uint64 *base, uint64 *size)
 {
-	(void)context;
 	*base = index ? ANALOG : MAC;
-	*size = index ? 0x1000 : 0x3000;
+	*size = index ? 0x1000 : MAC_SIZE(((World *)context)->config);
 	return index > 1 ? -1 : 0;
 }
 
@@ -328,7 +328,7 @@ static void *open_world(unsigned config, std_bool restoring)
 	}
 	w->config = config;
 	prepare(&w->memory);
-	w->node = (AthrillDeviceNode){.path = "/wifi", .matched_compatible = "espressif,esp32c3-wifi",
+	w->node = (AthrillDeviceNode){.path = "/wifi", .matched_compatible = config == S3 ? "espressif,esp32s3-wifi" : "espressif,esp32c3-wifi",
 		.ops = &node, .context = w};
 	AthrillDeviceCreateArgs create = {&target, w, &w->node};
 	AthrillDeviceConnectArgs connect = {&resources, w};
@@ -1110,6 +1110,12 @@ static uint32 read_word(F *f, uint32 offset)
 	case 0x3050:
 		L(R03);
 		return UINT32_MAX;
+	case 0x3040:
+		if (f->config == S3) {
+			L(R03);
+			return f->synthesizer[0x40 / 4] | 0x1000000;
+		}
+		return f->synthesizer[0x40 / 4];
 	case 0x304c:
 		L(R03);
 		return f->synthesizer[0x4c / 4] | 0x1000000;
@@ -1195,7 +1201,7 @@ static uint64 formula(void *context, const PartEvent *e, uint64 clock, unsigned 
 	case TICK:
 		return tick(f);
 	case READ: case WRITE:
-		if (size != 4 || (address & 3) || (address - MAC >= 0x3000 && address - ANALOG >= 0x1000)) {
+		if (size != 4 || (address & 3) || (address - MAC >= MAC_SIZE(f->config) && address - ANALOG >= 0x1000)) {
 			L(R01);
 			return UINT64_MAX;
 		}
@@ -1347,16 +1353,17 @@ static const PartStep begin[] = {
 	{0, {TUNE_HOME, 0, 0}, 0, NULL}, RX_ON, W(0xc34, TX_DONE | RX_DONE), T(0)
 };
 
-static PartStep f01[3 * (0x4000 / 4) + 32];
+static PartStep f01_chips[2][3 * (0x4000 / 4) + 32];
 
-static size_t registers(void)
+static size_t registers(unsigned config)
 {
+	PartStep *f01 = f01_chips[config == S3];
 	size_t k = 0;
 	F f;
 
-	start(&f, EMPTY);
+	start(&f, config);
 	f01[k++] = (PartStep)BAD(READ, MAC - 4, 4);
-	f01[k++] = (PartStep)BAD(WRITE, MAC + 0x3000, 4);
+	f01[k++] = (PartStep)BAD(WRITE, MAC + MAC_SIZE(config), 4);
 	f01[k++] = (PartStep)BAD(READ, ANALOG - 4, 4);
 	f01[k++] = (PartStep)BAD(WRITE, ANALOG + 0x1000, 4);
 	f01[k++] = (PartStep)BAD(READ, MAC + 1, 4);
@@ -1368,6 +1375,9 @@ static size_t registers(void)
 		}
 	}
 	for (unsigned i = 0; i < 0x4000; i += 4) {
+		if (i >= MAC_SIZE(config) && i < 0x3000) {
+			continue;
+		}
 		uint32 address = i < 0x3000 ? MAC + i : ANALOG + i - 0x3000;
 		uint32 value = 0xa5a50000 | i;
 
@@ -1573,8 +1583,10 @@ int main(int argc, char **argv)
 	};
 	static const char *const checks[] = {"told", "noted", "asked", NULL};	/* only for notes */
 	const PartScript scripts[] = {
-		{"F01", EMPTY, f01, registers(), TRUE, FALSE}, {"F07 numbers", OPEN, f07_numbers, beacons(), TRUE, FALSE},
+		{"F01", EMPTY, f01_chips[0], registers(EMPTY), TRUE, FALSE},
+		{"F01 S3", S3, f01_chips[1], registers(S3), TRUE, FALSE}, {"F07 numbers", OPEN, f07_numbers, beacons(), TRUE, FALSE},
 		PART_SCRIPT("F02", OPEN, f02), PART_SCRIPT("F03", OPEN, f03), PART_SCRIPT("F04", OPEN, f04),
+		PART_SCRIPT("F02 S3", S3, f02), PART_SCRIPT("F03 S3", S3, f03), PART_SCRIPT("F04 S3", S3, f04),
 		PART_SCRIPT("F05 echo", ECHO, f05), PART_SCRIPT("F05 again", ECHO, f05_again),
 		PART_APART_SCRIPT("F05 cable", CABLE, f05_cable),
 		PART_SCRIPT("F06", OPEN, f06), PART_SCRIPT("F06 password", OPEN, f06_password),
@@ -1584,7 +1596,7 @@ int main(int argc, char **argv)
 		PART_APART_SCRIPT("C02", CABLE, cut)
 	};
 	const PartCheck check = {
-		.name = "esp32-wifi", .state = model->state, .configs = 4, .open = open_world, .close = close_world,
+		.name = "esp32-wifi", .state = model->state, .configs = CONFIGURATIONS, .open = open_world, .close = close_world,
 		.instance = instance, .model = call, .carry = carry, .restored = restored, .formula_size = sizeof(F),
 		.start = start, .formula = formula, .x = x, .due = due, .conditions = conditions,
 		.lines = line_names, .line_count = LINE_COUNT, .event = event, .tick = {TICK, 0, 0},

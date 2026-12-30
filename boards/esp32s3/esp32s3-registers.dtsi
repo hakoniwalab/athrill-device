@@ -146,11 +146,11 @@ sens: sens@60008840 {
 
 /* The Technical Reference Manual does not have these addresses. The mask ROM writes to the analog block's internal bus and
  * to the radio through them. That a register only keeps its value is a guess. */
-radio-front-end@60005000 {
+radio_fe: radio-front-end@60005000 {
 	compatible = "athrill,register-block";
 	reg = <0x60005000 0x2000>;
 };
-analog@6000e000 {
+analog: analog@6000e000 {
 	compatible = "athrill,register-block";
 	reg = <0x6000e000 0x1000>;
 	athrill,read-set = <0x40 0x1000000>;	/* the PLL is adjusted: ESP-IDF waits for it */

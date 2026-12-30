@@ -1,4 +1,4 @@
-# Wi-Fi of the ESP32-C3, with an access point
+# Wi-Fi of the ESP32-C3 and the ESP32-S3, with an access point
 
 Code: `src/models/esp32_wifi.c`, `wifi_ap.c`, `virtual_ap.c`. Behind the access point: [the echo host](echo-host.md), or a cable of the host,
 `ethernet_link.c`. Tests: `tests/state/esp32_wifi.c`, `tests/test_esp32_wifi.c`.
@@ -16,8 +16,9 @@ line about the chip says which.** Nothing else may be added. How to make such a 
 
 A line without a mark is a choice of this model and says nothing about the chip: what the access point does with time, a cable and a restore.
 
-The records are of one program: the official image of AtomVM v0.6.6, with ESP-IDF v5.4.1. Another version of ESP-IDF may use registers that
-are not here.
+The records are of one program: the official images of AtomVM v0.6.6 for both chips, with ESP-IDF v5.4.1. Another version of ESP-IDF may use
+registers that are not here. In the MAC both images use the same 169 registers. A line is for both chips, if it does not say otherwise. The
+trials with other answers were made with the ESP32-C3.
 
 Two parts. The *MAC* moves frames between memory and the air. The *access point* answers them, and changes them into Ethernet frames. Between them
 is only an 802.11 frame and a channel.
@@ -26,7 +27,8 @@ is only an 802.11 frame and a channel.
 
 | Name | From | Meaning |
 |---|---|---|
-| `mac`, `analog` | `reg` | two windows, 0x3000 and 0x1000 bytes. The channel is set in the second one |
+| `chip` | `compatible` | `espressif,esp32c3-wifi` or `espressif,esp32s3-wifi` |
+| `mac`, `analog` | `reg` | two windows, 0x3000 and 0x1000 bytes. The channel is set in the second one. On the ESP32-S3 the first one has 0x2000 bytes: its random numbers come after that |
 | `irq` | `interrupts` | one line, source 0 |
 | `ssid` | `athrill,ssid` | the name of the access point, 1 to 32 characters. Without it there is none, and nothing is found |
 | `ch` | `athrill,channel` | its channel, 1 to 13. 6 |
@@ -41,7 +43,7 @@ The access point is 02:00:00:00:00:06, has no password, and offers the rates of 
 
 | Name | Type | Meaning |
 |---|---|---|
-| `registers`, `synthesizer` | 0x3000 and 0x1000 bytes | the words as written |
+| `registers`, `synthesizer` | 0x3000 and 0x1000 bytes | the words as written. On the ESP32-S3 the last 0x1000 bytes of `registers` are 0 |
 | `cause` | bits 7, 24 | 0xC3C: a frame was sent, a frame came |
 | `done` | bit 0 | 0xCB0: the queue that sent it |
 | `current` | u32 | the descriptor for the next frame that comes, 0: none |
@@ -78,7 +80,7 @@ The descriptors and the frames of the program are in its memory. With a cable: t
 
 ## 3. F
 
-`t` is the clock. `us(n)` is n microseconds in clocks, rounded up. Offsets below 0x3000 are in the MAC, `a:` in the analog window.
+`t` is the clock. `us(n)` is n microseconds in clocks, rounded up. Offsets without `a:` are in the MAC, those with it in the analog window.
 A descriptor is three words [R]: word 0 = 31 owner, 30 end of the frame, 23:12 length, 11:0 size; word 1 = the buffer; word 2 = the next one or 0.
 
 ### Registers
@@ -88,12 +90,13 @@ Z01  reset : cause, done, current, last, sent := 0. registers, synthesizer := 0.
 R01  an access that is not 4 bytes at a multiple of 4, or outside : return -1                                                    G
 R02  read a word : as written, but for these                                                                                     R
 R03  a:0x50 : all bits 1.  a:0x4C : bit 24 is 1.  0xD14 : bit 0 is 1. The driver waits for them                                  R, what they mean G
-R04  0x90 : last.  0xC3C : cause.  0xCB0 : done                                                                                  R
+     On the ESP32-S3 a:0x40 : bit 24 is 1, as in esp32s3-registers.dtsi: ESP-IDF waits for it when it changes the clock            R
+R04  0x90 : last, all 32 bits of it. The driver looks at 19:0.  0xC3C : cause.  0xCB0 : done                                      R, bits 31:20 G
 R05  0xC40, 0xCAC, 0xCA4 : 0.  0xCA8, 0x1320 : 0, no failure                                                                     R
 W01  write a word : it is kept. In the MAC it ends the batch                                                                     R
 W02  0x84 : bit 0 is not kept, the driver waits until it is 0. If it was written as 1 and current = 0 and last <> 0 :
      current := word 2 of last, 0 if it cannot be read                                                                           R
-W03  0x88 : current := v, last := 0                                                                                              R
+W03  0x88 : current := v, last := 0. Also if there is a current one: a program that starts Wi-Fi again gives a new list          R
 W04  0xC40 : cause := cause without the bits of v.  0xCAC : done := done without them                                            R
 W05  0xD08 with bits 31 and 30 : sent := t + us(200)                                                                             R, the time G
 I01  after a write, a tick, a reset : high := (cause & 0xC34 <> 0) -> irq, if it changed                                         G
@@ -106,14 +109,14 @@ T01  t >= sent <> 0 : sent := 0. cause bit 7 := 1, done bit 0 := 1              
 T02  the frame is the bytes of the descriptors from 0x3FC00000 + 0xD08 19:0 on, up to the one with bit 30. Its last 4 bytes, the
      check sequence, are left out. The access point hears it on the channel : A02                                                R
 T03  one of them cannot be read, there are more than 16, or more than 1542 bytes, or not more than 4 : nobody hears it          G
-H01  the channel is ((a:0xC4 7:0) - 14) / 10, if that is exactly one of 1 to 13, else none                                       R 1 to 11, G 12 and 13
+H01  the channel is ((a:0xC4 7:0) - 14) / 10, if that is exactly one of 1 to 13, else none                                       R
 N01  a frame arrives : 0x84 bit 31 is 0, or the channel is another one than ch : it is lost                                      R
 N02  current is 0, cannot be read, is not owned, or is smaller than 48 + the frame + 4 : it is lost, a note K1                   G
 N03  the buffer := 48 bytes of N04, the frame, 4 bytes 0, and 0 up to a multiple of 4, but not more than size                    R
 N04  byte 0 = -50 (signal), bit 28 = 1, byte 11 = channel, word at 12 = t in us, byte 20 = -95 (noise), word at 44 = the frame + 4
-     bit 28 is reserved in P. Without it the driver drops the frame                                                              P, bit 28 R
+     bit 28 is reserved in P. Without it the driver drops the frame, also with bit 29 instead                                    P, bit 28 R
 N05  word 0 := 30 set, 31 clear, length = 48 + the frame + 4, size as it was. last := current. current := word 2, as read before N03.
-     cause bit 24 := 1                                                                                                           R
+     cause bit 24 := 1                                                                                                           R, bit 31 G
 N06  a write into memory fails : the frame is lost, and nothing after it is done                                                 G
 E01  all that is due is done in the order of the clock. If the tick comes later, t is its clock, and nothing is made up for. At one clock : T01, a frame that arrives, a beacon, a look, the echo host.
      Then I01. The next tick : the next of them, or none. A write that changes it asks for a tick
@@ -169,7 +172,7 @@ Each one is made once, on stderr. The model goes on without what it names.
 
 | | What | Expected |
 |---|---|---|
-| F01 | each register, wrong accesses, reset | kept, answered, refused |
+| F01 | each register, wrong accesses, reset, on both chips | kept, answered, refused |
 | F02 | a frame in one and three pieces, on each channel, and from broken lists | the access point hears it, or not; one interrupt |
 | F03 | a frame that comes: the 48 bytes, the descriptor, one after the other, a full list, a longer one linked later | N03 to N05, W02 |
 | F04 | probe, authentication, association, each with what is refused; data before them; the ways to leave | P01 to P04, D01 |
@@ -189,16 +192,16 @@ As in [the README](README.md).
 
 ### With a program
 
-In athrill-target-riscv: AtomVM joins, gets an address, and gets back what it sends by UDP and TCP, the same in each run and after a restore. It does not
+In athrill-target-riscv for the ESP32-C3, in athrill-target-xtensa for the ESP32-S3: AtomVM joins, gets an address, and gets back what it sends by UDP and TCP, the same in each run and after a restore. It does not
 join with another name, nor if it asks for a password.
 
 ## 5. Comparison with the code
 
 X as in section 2.
 
-### Guesses, and how a real ESP32-C3 decides
+### Guesses, and how a real chip decides
 
-An ESP32-C3 with a program that reads and writes these addresses, or that prints them after each step of the driver, beside an open access point.
+An ESP32-C3 or ESP32-S3 with a program that reads and writes these addresses, or that prints them after each step of the driver, beside an open access point.
 
 | | Lines | Guess | On a chip |
 |---|---|---|---|
@@ -211,7 +214,8 @@ An ESP32-C3 with a program that reads and writes these addresses, or that prints
 | G7 | Z01 | all registers are 0 after a reset | read them before the driver starts |
 | G8 | T02 | only the queue of 0xD08 is used. In the records the driver took it for all frames | a program that sends with priorities |
 | G9 | T03, N06 | what broken lists do | write one |
-| G10 | H01 | channels 12 and 13 follow the same formula | scan them |
+| G10 | N05, R04 | bit 31 of word 0 is cleared, and 0x90 has the whole address. The driver goes on in the same way if bit 31 stays, and if 0x90 has only bits 19:0 | print both after a frame |
+| G11 | W03 | a list given while frames come replaces the old one at once. In the records that is only at a start, when the driver also writes elsewhere | write 0x88 while frames come, and see where the next one goes |
 
 ### Simplifications
 
@@ -232,17 +236,17 @@ An ESP32-C3 with a program that reads and writes these addresses, or that prints
   the model takes a second search after a second as the sign, and says once what to do (K4). It can be wrong for a program that only looks.
 - **With a cable a restore ends the connection.** Who was at the other end is not there any more. The driver joins again by itself, as after an access point
   was switched off. Without a cable nothing is cut.
-- **The four answers stay in the Devicetree and here, not in the plain board.** Without `esp32c3-wifi.dtsi` the radio is as before.
-
+- **The answers stay in the Devicetree and here, not in the plain boards.** Without `esp32c3-wifi.dtsi` or `esp32s3-wifi.dtsi` the radio is as before.
+- **One model for both chips.** The records differ in the values of seven registers of the MAC, two of them addresses, and nothing that the model does depends on the others.
+  Outside the MAC the ESP32-S3 has one more wait: SAR_TSENS_READY of its temperature sensor, which is in `esp32s3-wifi.dtsi`.
 - **What comes later has a place.** Two chips in one network: each keeps its own access point, and the bus for Ethernet between machines joins what
-  is behind them. The ESP32-S3: records first, then its registers in the
-  MAC. The access point stays as it is. None of this is there.
+  is behind them. This is not there.
 
 ## 7. How the records were made
 
-1. Take `boards/esp32c3` without the Wi-Fi node, and put an `athrill,register-block` at each address that is not mapped.
+1. Take `boards/esp32c3` or `boards/esp32s3` without the Wi-Fi node, and put an `athrill,register-block` at each address that is not mapped.
 2. Let the target write down each access to 0x60005000 to 0x60006FFF, 0x6000E000, 0x6001C000 to 0x6001DFFF and 0x60033000 to 0x60035FFF: clock, address,
-   read or write, value. In athrill-target-riscv that is one place, the functions that pass a load or a store on to the devices.
+   read or write, value. In athrill-target-riscv and athrill-target-xtensa that is one place, the functions that pass a load or a store on to the devices.
 3. Run a program that joins a network. Where it reads one address again and again, it waits. Let it read other values, one bit after the other, until it goes on.
 4. Change one thing, run again, compare. All in this page marked R was found so: a descriptor's bits, the distance of the frame from the start of the
    buffer, each byte of N04, the bits of cause, the channel's formula by scanning with an access point on another channel.

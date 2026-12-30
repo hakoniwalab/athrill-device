@@ -1,4 +1,4 @@
-/* The ESP32-C3's Wi-Fi: what the Devicetree may say, and one way into the network with the values of a record.
+/* The Wi-Fi of the ESP32-C3 and the ESP32-S3: what the Devicetree may say, and one way into the network with the values of a record.
  * Copyright 2026 Hakoniwa Laboratory
  * SPDX-License-Identifier: MIT
  */
@@ -23,6 +23,7 @@ typedef struct {
 	const char *port;
 	uint32 mac_offset;
 	uint32 analog_offset;
+	const char *chip;
 } Node;
 
 static const AthrillDeviceModelOps *model = &athrill_device_esp32_wifi_model;
@@ -130,7 +131,8 @@ static void *create(Node *config)
 	static const AthrillDeviceNodeOps node_ops = {
 		.get_reg = get_reg, .get_property = get_property, .get_u32 = get_u32
 	};
-	AthrillDeviceNode node = {.ops = &node_ops, .context = config, .path = "/wifi"};
+	AthrillDeviceNode node = {.ops = &node_ops, .context = config, .path = "/wifi",
+		.matched_compatible = config->chip ? config->chip : "espressif,esp32c3-wifi"};
 	AthrillDeviceCreateArgs args = {.target_ops = &ops, .target = config, .node = &node};
 	void *instance = NULL;
 
@@ -139,8 +141,16 @@ static void *create(Node *config)
 
 static void construction(void)
 {
-	static const Node good = {"net", 4, 1, 4, TRUE, 0x3000, 0x1000, NULL, 0, 0};
+	static const Node good = {"net", 4, 1, 4, TRUE, 0x3000, 0x1000, NULL, 0, 0, NULL};
 	static char name[34];
+	Node s3 = good;
+
+	s3.chip = "espressif,esp32s3-wifi";
+	TEST_CHECK(!create(&s3));
+	s3.mac_size = 0x2000;
+	void *of_s3 = create(&s3);
+	TEST_CHECK(of_s3);
+	model->destroy(of_s3);
 
 	for (uint32 i = 0; i < 22; i++) {
 		Node node = good;
@@ -248,7 +258,7 @@ static void join(void)
 	static const AthrillDeviceResourceOps ops = {
 		.struct_size = sizeof(ops), .get_interrupt = get_interrupt, .request_tick = request_tick
 	};
-	Node node = {"myssid", 7, 0, 0, TRUE, 0x3000, 0x1000, NULL, 0, 0};
+	Node node = {"myssid", 7, 0, 0, TRUE, 0x3000, 0x1000, NULL, 0, 0, NULL};
 	AthrillDeviceConnectArgs args = {.resources = &ops};
 	uint8 frame[128] = {0};
 	const uint8 *answer;
