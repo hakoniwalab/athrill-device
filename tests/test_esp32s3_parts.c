@@ -1,4 +1,4 @@
-/* The ESP32-S3's UARTs, system timer and timer groups through the device runtime, on the board's Devicetree.
+/* The ESP32-S3's parts through the device runtime, on the board's Devicetree.
  * Copyright 2026 Hakoniwa Laboratory
  * SPDX-License-Identifier: MIT
  */
@@ -11,10 +11,10 @@
 #define TIMG0 0x6001f000U
 #define TIMG1 0x60020000U
 #define SYSTIMER 0x60023000U
-#define WINDOWS 6U
+#define WINDOWS 20U
 
 typedef struct {
-	uint64 base;
+	uint64 base, size;
 	const AthrillDeviceMmioOps *ops;
 	void *instance;
 } Window;
@@ -22,7 +22,7 @@ typedef struct {
 static AthrillDeviceRuntime *runtime;
 static Window windows[WINDOWS];
 static uint64 now;
-static uint64 levels;		/* a bit for each source */
+static __uint128_t levels;	/* a bit for each source */
 static uint32 batches;
 static char printed[64];
 static size_t printed_count;
@@ -31,10 +31,9 @@ static sint32 register_window(void *target, uint64 address, uint64 size,
 	const AthrillDeviceMmioOps *ops, void *instance, AthrillDeviceMmioToken *token)
 {
 	(void)target;
-	TEST_CHECK(size == 0x1000U);
 	for (uint32 i = 0; i < WINDOWS; i++) {
 		if (!windows[i].ops) {
-			windows[i] = (Window){address, ops, instance};
+			windows[i] = (Window){address, size, ops, instance};
 			token->value = i + 1U;
 			return 0;
 		}
@@ -52,14 +51,14 @@ static void unregister_window(void *target, AthrillDeviceMmioToken token)
 static sint32 resolve(void *target, const AthrillDeviceSpecifier *spec, AthrillDeviceIrqLine *line)
 {
 	(void)target;
-	TEST_CHECK(spec->cell_count == 1U && spec->cells[0] < 64U);
+	TEST_CHECK(spec->cell_count == 1U && spec->cells[0] < 99U);
 	line->value = spec->cells[0];
 	return 0;
 }
 
 static sint32 set_irq(void *target, AthrillDeviceIrqLine line, std_bool level)
 {
-	uint64 bit = 1ULL << line.value;
+	__uint128_t bit = (__uint128_t)1 << line.value;
 
 	(void)target;
 	TEST_CHECK(((levels & bit) != 0U) != level);
@@ -93,13 +92,32 @@ static sint32 console(void *target, uint32 channel, uint8 data)
 	return 0;
 }
 
+/* The DMA controller has to have them. Nothing here starts it. */
+static sint32 no_read(void *target, uint64 address, void *data, uint32 size)
+{
+	(void)target;
+	(void)address;
+	(void)data;
+	(void)size;
+	return -1;
+}
+
+static sint32 no_write(void *target, uint64 address, const void *data, uint32 size)
+{
+	(void)target;
+	(void)address;
+	(void)data;
+	(void)size;
+	return -1;
+}
+
 static sint32 build(const char *path)
 {
 	static const AthrillDeviceTargetOps ops = {
 		.abi_major = ATHRILL_DEVICE_ABI_MAJOR, .abi_minor = ATHRILL_DEVICE_ABI_MINOR,
 		.struct_size = sizeof(ops), .mmio_register = register_window, .mmio_unregister = unregister_window,
 		.irq_resolve = resolve, .irq_set = set_irq, .time_now = clock_now, .time_frequency_hz = rate,
-		.console_write = console, .end_batch = end_batch
+		.memory_read = no_read, .memory_write = no_write, .console_write = console, .end_batch = end_batch
 	};
 	static const char *const target_parts[] = {"cdns,tensilica-xtensa-lx7", "espressif,esp32s3-intmtx"};
 	static const AthrillDeviceHostValue skip = {ATHRILL_DEVICE_TICK_SKIP_HOST_VALUE, "1"};
@@ -115,7 +133,7 @@ static sint32 build(const char *path)
 static const Window *window_of(uint32 address)
 {
 	for (uint32 i = 0; i < WINDOWS; i++) {
-		if (windows[i].ops && address - windows[i].base < 0x1000U) {
+		if (windows[i].ops && address - windows[i].base < windows[i].size) {
 			return &windows[i];
 		}
 	}

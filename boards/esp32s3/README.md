@@ -29,8 +29,15 @@ The CPU, its memory, the registers of the interrupt matrix and the control of co
 | [Control of core 1](../../docs/design/state/esp32s3-core1.md) | reset, clock and stall. Core 1 waits after a reset until core 0 starts it |
 | [System timer](../../docs/design/state/esp32c3-systimer.md#6-the-esp32-s3) | two counters, three alarms |
 | [Timer groups](../../docs/design/state/esp32c3-timg.md#6-the-esp32-s3) | two timers and a watchdog in each, measurement of the slow clocks |
+| [GPIO](../../docs/design/state/esp32-gpio.md) | 45 pins with pulls, open drain, interrupts, the GPIO matrix and the IO MUX |
+| [LEDC](../../docs/design/state/esp32-ledc.md) | eight PWM channels, with fades. The GPIO matrix puts them on pins |
+| [DMA](../../docs/design/state/esp32-gdma.md) | five channels in each direction: copies in memory, and the streams of the parts that name it in `dmas` |
+| [SPI2](../../docs/design/state/esp32-spi.md) | the master, with DMA. Chips are children of the node `spi2`. Without one a read gives FF |
+| [ADC](../../docs/design/state/esp32-adc.md) | single conversions of a voltage that another model gives, `io-channels` of the node `adc`. Without one an input has 0 V |
+| [I2C0, I2C1](../../docs/design/state/esp32-i2c.md) | the masters, for chips that are children of the nodes `i2c0` and `i2c1`. Their signals are not on the pins |
+| SYSTEM | clocks, resets and power of the peripherals: the registers keep what is written and change nothing |
 
-Each specification says what is not modelled. Every other register is missing: an access to it stops the simulator with the address.
+Each specification says what is not modelled. SPI3 is not there. Every other register is missing: an access to it stops the simulator with the address.
 
 ## Making the DTB
 

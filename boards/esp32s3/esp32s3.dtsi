@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT
- * Addresses from the ESP32-S3 Technical Reference Manual 1.8, tables 4.3-3 and 9.3-1.
+ * Addresses from the ESP32-S3 Technical Reference Manual 1.8, tables 3.4-1, 4.3-3, 6.11-1 and 9.3-1.
  */
 / {
 	#address-cells = <1>;
@@ -66,6 +66,28 @@
 			status = "disabled";
 		};
 
+		gpio: gpio@60004000 {
+			compatible = "espressif,esp32s3-gpio";
+			reg = <0x60004000 0x1000>, <0x60009000 0x100>;
+			gpio-controller;
+			#gpio-cells = <2>;
+			interrupts = <16>, <17>;
+			/* The matrix's signals 73 to 80 are the channels of ledc */
+			athrill,output-signals = <73 74 75 76 77 78 79 80>;
+			athrill,output-gpios = <&ledc 0 0>, <&ledc 1 0>, <&ledc 2 0>, <&ledc 3 0>,
+				<&ledc 4 0>, <&ledc 5 0>, <&ledc 6 0>, <&ledc 7 0>;
+		};
+
+		ledc: pwm@60019000 {
+			compatible = "espressif,esp32s3-ledc";
+			reg = <0x60019000 0x1000>;
+			gpio-controller;
+			#gpio-cells = <2>;
+			#pwm-cells = <3>;
+			athrill,clock-frequencies = <80000000 17500000 40000000>;
+			interrupts = <35>;
+		};
+
 		/* 80 MHz APB clock, 17.5 MHz internal oscillator, 40 MHz crystal: the sources of the UARTs' clock */
 		uart0: serial@60000000 {
 			compatible = "espressif,esp32s3-uart";
@@ -92,6 +114,67 @@
 			athrill,fifo-limits = <768 256>;
 			interrupts = <29>;
 			status = "disabled";
+		};
+
+		i2c0: i2c@60013000 {
+			compatible = "espressif,esp32s3-i2c", "espressif,esp32c3-i2c";
+			reg = <0x60013000 0x1000>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			athrill,clock-frequencies = <40000000 17500000>;
+			interrupts = <42>;
+		};
+
+		i2c1: i2c@60027000 {
+			compatible = "espressif,esp32s3-i2c", "espressif,esp32c3-i2c";
+			reg = <0x60027000 0x1000>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			athrill,clock-frequencies = <40000000 17500000>;
+			interrupts = <43>;
+		};
+
+		/* Its children are the chips on the lines CS0 to CS5 */
+		spi2: spi@60024000 {
+			compatible = "espressif,esp32s3-spi";
+			reg = <0x60024000 0x1000>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			athrill,clock-frequencies = <40000000 80000000>;
+			interrupts = <21>;
+			dmas = <&gdma 0>, <&gdma 0>;
+			dma-names = "tx", "rx";
+		};
+
+		/* Five channels into memory, then five out of it */
+		gdma: dma-controller@6003f000 {
+			compatible = "espressif,esp32s3-gdma";
+			reg = <0x6003f000 0x1000>;
+			#dma-cells = <1>;
+			athrill,clock-frequencies = <80000000>;
+			interrupts = <66>, <67>, <68>, <69>, <70>, <71>, <72>, <73>, <74>, <75>;
+		};
+
+		/* io-channels: GPIO 1 to 10, then GPIO 11 to 20 */
+		adc: adc@60008800 {
+			compatible = "espressif,esp32s3-sens-adc";
+			reg = <0x60008800 0x40>;
+			athrill,clock-frequencies = <17500000>;
+		};
+
+		/*
+		 * Clocks, resets and power of the peripherals keep what is written and change nothing.
+		 * The target owns the registers 0x00 and 0x04, the interrupt matrix 0x30 to 0x3f.
+		 * Reset values from Espressif's esp32s3.svd (Apache-2.0).
+		 */
+		system: system@600c0008 {
+			compatible = "athrill,register-block";
+			reg = <0x600c0008 0x28>, <0x600c0040 0xfc0>;
+			athrill,reset-values = <0x4 0xc0>, <0x8 0xc>, <0xc 0x1>, <0x10 0xf9c1e06f>,
+				<0x14 0x600>, <0x1c 0x1fe>, <0x20 0xff>, <0x24 0x2001001>,
+				<0x38 0x1>, <0x3c 0x1>, <0x40 0x5>, <0x48 0x7ff00000>,
+				<0x54 0x1>, <0x58 0x1>, <0x5c 0x3>, <0x60 0x3>,
+				<0x64 0x3>, <0x68 0x3>, <0xff4 0x2101220>;
 		};
 	};
 };
