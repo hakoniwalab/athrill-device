@@ -43,7 +43,7 @@ jobs:
       - name: Configure
         run: cmake -S . -B build -DHAKONIWA_SENSOR_ADAPTER_DIR="$PWD/build-deps/hakoniwa-sensor-adapter" -DCMAKE_BUILD_TYPE=${{ matrix.build-type }} -DATHRILL_DEVICE_ENABLE_TICK_SKIP=${{ matrix.tick-skip }}
       - name: Build
-        run: cmake --build build --parallel
+        run: cmake --build build --parallel 4
       - name: Test
         run: ctest --test-dir build --output-on-failure --output-junit ctest.xml
       - name: Trace report

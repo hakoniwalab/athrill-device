@@ -48,6 +48,7 @@ Two queues, a timeout and flow control. What is at the other end differs: a chip
 | C06 | `wait` only with a character in `rx` |
 | C07 | `rts` is by S01 |
 | C08 | `told_on` : there is a bus and the receiver is on |
+| C09 | a character in `rx` has no error but OE |
 
 ### Worked out
 
