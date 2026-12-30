@@ -174,8 +174,10 @@ static PartEvent event(PartRandom *r, const void *context)
 	static const uint32 keeps[] = {0, 1, 3, 4, 9, 40, ALWAYS, ALWAYS, ALWAYS}, back[] = {0, 0, 0, 0, 0, 1, 4, 13};
 	const F *f = context;
 	switch (part_random(r, 16)) {
-	case 0:
-		return (PartEvent){AIR, part_random(r, AIR_KINDS), f->air.now - (f->air.now < 9U ? 0U : part_random(r, 10))};
+	case 0: {
+		uint32 kind = part_random(r, AIR_KINDS);
+		return (PartEvent){AIR, kind, f->air.now - (f->air.now < 9U ? 0U : part_random(r, 10))};
+	}
 	case 1: case 2:
 		return (PartEvent){KEEP, PART_PICK(r, keeps), 0};
 	case 3:

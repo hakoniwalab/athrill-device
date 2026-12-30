@@ -358,14 +358,22 @@ static PartEvent event(PartRandom *r, const void *context)
 		return (PartEvent){TICK, 0, 0};
 	}
 	if (kind < 12U) {
-		return (PartEvent){INPUT, part_random(r, PINS), part_random(r, 2)};
+		uint32 pin = part_random(r, PINS);
+		return (PartEvent){INPUT, pin, part_random(r, 2)};
 	}
-	uint32 offset = part_random(r, 20) ? PART_PICK(r, offsets) + (part_random(r, 3) ? 0U : part_random(r, 4)) : PART_PICK(r, odd);
+	uint32 offset;
+	if (part_random(r, 20)) {
+		offset = PART_PICK(r, offsets);
+		offset += part_random(r, 3) ? 0U : part_random(r, 4);
+	} else {
+		offset = PART_PICK(r, odd);
+	}
 	uint64 at = AT_SIZE(offset, PART_PICK(r, sizes));
 	if (kind < 24U) {
 		return (PartEvent){part_random(r, 10) ? READ : READ_NULL, at, 0};
 	}
-	return (PartEvent){WRITE, at, (uint64)part_random(r, UINT32_MAX) >> part_random(r, 24)};
+	uint64 value = part_random(r, UINT32_MAX);
+	return (PartEvent){WRITE, at, value >> part_random(r, 24)};
 }
 
 /* The table of the specification */

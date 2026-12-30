@@ -327,13 +327,18 @@ static PartEvent event(PartRandom *r, const void *context)
 		return (PartEvent){part_random(r, 3) == 0U ? RESET : TICK, 0, 0};
 	}
 	if (kind < 9U) {
-		return (PartEvent){PIN, part_random(r, 2), part_random(r, 2)};
+		uint32 pin = part_random(r, 2);
+		return (PartEvent){PIN, pin, part_random(r, 2)};
 	}
 	if (kind < 13U) {
-		return (PartEvent){DMA, DMA_MODE(part_random(r, 2), 4U), part_random(r, 30)};
+		uint32 mode = part_random(r, 2);
+		return (PartEvent){DMA, DMA_MODE(mode, 4U), part_random(r, 30)};
 	}
 	if (kind < 22U) {
-		return (PartEvent){part_random(r, 2) ? READ : WRITE, AT_SIZE(PART_PICK(r, offsets), PART_PICK(r, sizes)), part_random(r, UINT32_MAX)};
+		unsigned op = part_random(r, 2) ? READ : WRITE;
+		uint32 offset = PART_PICK(r, offsets);
+		uint32 size = PART_PICK(r, sizes);
+		return (PartEvent){op, AT_SIZE(offset, size), part_random(r, UINT32_MAX)};
 	}
 	if (kind < 32U) {
 		return (PartEvent){WRITE, AT_SIZE(CS, 4), PART_PICK(r, controls)};

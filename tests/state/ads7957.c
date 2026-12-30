@@ -556,7 +556,8 @@ static PartEvent event(PartRandom *random, const void *context)
 	const F *f = context;
 	unsigned kind = part_random(random, 100);
 	if (kind < 4U) {
-		return (PartEvent){VOLTAGE, part_random(random, CHANNELS), PART_PICK(random, volts)};
+		unsigned channel = part_random(random, CHANNELS);
+		return (PartEvent){VOLTAGE, channel, PART_PICK(random, volts)};
 	}
 	if (kind < 7U && f->p.pins == 15U) {
 		return (PartEvent){PINS, part_random(random, 16), 0};

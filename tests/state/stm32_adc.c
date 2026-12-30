@@ -562,11 +562,13 @@ static PartEvent event(PartRandom *r, const void *context)
 	if (kind < 12U) {
 		uint32 offset = part_random(r, 4) ? part_random(r, 0x400) : PART_PICK(r, odd);
 		unsigned op = part_random(r, 3);
-		return (PartEvent){op == 0U ? READ_NULL : op == 1U ? READ : WRITE, AT_SIZE(offset, PART_PICK(r, odd_sizes)),
-			part_random(r, UINT32_MAX)};
+		uint32 size = PART_PICK(r, odd_sizes);
+		return (PartEvent){op == 0U ? READ_NULL : op == 1U ? READ : WRITE, AT_SIZE(offset, size), part_random(r, UINT32_MAX)};
 	}
 	if (kind < 20U) {
-		return (PartEvent){part_random(r, 2) ? READ : WRITE, AT_SIZE(4U * part_random(r, SLOTS), 4), part_random(r, UINT32_MAX)};
+		unsigned op = part_random(r, 2) ? READ : WRITE;
+		uint32 offset = 4U * part_random(r, SLOTS);
+		return (PartEvent){op, AT_SIZE(offset, 4), part_random(r, UINT32_MAX)};
 	}
 	if (kind < 30U) {
 		return (PartEvent){READ, AT_SIZE(i + dr_at(f), 4), 0};

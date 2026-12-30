@@ -516,10 +516,12 @@ static PartEvent event(PartRandom *random, const void *context)
 		return (PartEvent){WRITE, AT_SIZE(ENABLES, 4), what < 2U ? 0U : 1U};
 	}
 	if (what < 26U) {
-		return (PartEvent){WRITE, AT_SIZE(IO, part_random(random, 5) ? 4 : 1), part_random(random, 0x200)};
+		uint32 size = part_random(random, 5) ? 4 : 1;
+		return (PartEvent){WRITE, AT_SIZE(IO, size), part_random(random, 0x200)};
 	}
 	if (what < 38U) {
-		return (PartEvent){f->terminal && part_random(random, 4) ? KEY : INPUT, part_random(random, 256), 0};
+		uint32 op = f->terminal && part_random(random, 4) ? KEY : INPUT;
+		return (PartEvent){op, part_random(random, 256), 0};
 	}
 	if (what < 50U) {
 		return (PartEvent){READ, AT_SIZE(IO, 4), 0};
@@ -544,7 +546,8 @@ static PartEvent event(PartRandom *random, const void *context)
 	}
 	if (what < 97U) {
 		uint32 offset = PART_PICK(random, offsets), size = PART_PICK(random, sizes);
-		return (PartEvent){part_random(random, 3) ? READ : WRITE, AT_SIZE(offset, size), part_random(random, 0x20000)};
+		uint32 op = part_random(random, 3) ? READ : WRITE;
+		return (PartEvent){op, AT_SIZE(offset, size), part_random(random, 0x20000)};
 	}
 	return (PartEvent){what == 97U ? RESET : TICK, 0, 0};
 }

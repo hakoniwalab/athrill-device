@@ -1813,7 +1813,8 @@ static PartEvent event(PartRandom *random, const void *context)
 		return (PartEvent){WRITE, XB + 4U * part_random(random, PINS), v};
 	}
 	if (k < 90) {
-		return (PartEvent){WRITE, PFUNC + 4U * part_random(random, 5), PART_PICK(random, values)};
+		unsigned offset = PFUNC + 4U * part_random(random, 5);
+		return (PartEvent){WRITE, offset, PART_PICK(random, values)};
 	}
 	if (k < 92) {
 		return (PartEvent){WRITE, d + INTCTL, v};

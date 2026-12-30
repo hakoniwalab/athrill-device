@@ -804,7 +804,8 @@ static PartEvent event(PartRandom *random, const void *context)
 	}
 	if (what < 45U) {
 		std_bool in = part_random(random, 2) != 0U;
-		uint32 v = PART_PICK(random, modes) | (in ? IN : 0U) | (part_random(random, 5) < 3U ? BY_DMA : 0U);
+		uint32 v = PART_PICK(random, modes) | (in ? IN : 0U);
+		v |= part_random(random, 5) < 3U ? BY_DMA : 0U;
 		return (PartEvent){WRITE, AT_SIZE(CMD, 4), DO((in ? 17U : 24U) + (v & MULTI ? 1U : 0U)) | SHORT | INDEX | WITH_DATA | (part_random(random, 25) ? v : v ^ IN)};
 	}
 	if (what < 60U) {
@@ -827,7 +828,8 @@ static PartEvent event(PartRandom *random, const void *context)
 		return table_entry(random);
 	}
 	if (what < 131U) {
-		return (PartEvent){WRITE, AT_SIZE(CONTROL, 4), (value & 0xfffffee7U) | (part_random(random, 9) ? 0x100U : 0U) | (part_random(random, 2) ? USE_ADMA2 : 0U)};
+		value = (value & 0xfffffee7U) | (part_random(random, 9) ? 0x100U : 0U);
+		return (PartEvent){WRITE, AT_SIZE(CONTROL, 4), value | (part_random(random, 2) ? USE_ADMA2 : 0U)};
 	}
 	if (what < 146U) {
 		return (PartEvent){WRITE, AT_SIZE(STATUS, 4), part_random(random, 2) ? value : 0xffffffffU};
@@ -839,10 +841,12 @@ static PartEvent event(PartRandom *random, const void *context)
 		return (PartEvent){WRITE, AT_SIZE(SIGNAL, 4), value & value >> 8};
 	}
 	if (what < 166U) {
-		return (PartEvent){WRITE, AT_SIZE(CLOCK, 4), (value & 0xfffff8U) | (part_random(random, 9) ? 5U : 1U) | (part_random(random, 3) ? 0U : 1U << (24U + part_random(random, 3)))};
+		value = (value & 0xfffff8U) | (part_random(random, 9) ? 5U : 1U);
+		return (PartEvent){WRITE, AT_SIZE(CLOCK, 4), value | (part_random(random, 3) ? 0U : 1U << (24U + part_random(random, 3)))};
 	}
 	if (what < 174U) {
-		uint32 at = 4U * part_random(random, 24) + part_random(random, 4) / size * size;
+		uint32 at = 4U * part_random(random, 24);
+		at += part_random(random, 4) / size * size;
 		return (PartEvent){WRITE, AT_SIZE(at / 4U == DATA / 4U || at / 4U == CMD / 4U ? AUTO : at, size), value};
 	}
 	if (what < 176U) {
@@ -850,7 +854,8 @@ static PartEvent event(PartRandom *random, const void *context)
 	}
 	if (what < 197U) {
 		uint32 at = 4U * part_random(random, 24);
-		return (PartEvent){READ, AT_SIZE(part_random(random, 20) ? at : at + 0xb1U, part_random(random, 20) ? size : 8U), 0};
+		at += part_random(random, 20) ? 0U : 0xb1U;
+		return (PartEvent){READ, AT_SIZE(at, part_random(random, 20) ? size : 8U), 0};
 	}
 	return (PartEvent){what < 198U ? RESET : TICK, 0, 0};
 }
