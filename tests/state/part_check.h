@@ -150,6 +150,8 @@ void part_x_bytes(PartX *x, const char *name, const void *data, size_t size);
 
 /* What was saved: "divisor", or "reg[8]" for one of several */
 uint64 part_value(const PartX *saved, const char *name);
+/* Walk a large array of records in save order, checking each member name. */
+uint64 part_next_value(const PartX *saved, size_t *at, const char *name);
 
 /* For more(). NULL: the part refused. part_load takes a new part, as after a restore. */
 PartX *part_save(void *world);
