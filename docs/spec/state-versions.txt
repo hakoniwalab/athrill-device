@@ -390,6 +390,9 @@ brcm,bcm2835-spi 1
 brcm,bcm2835-aux 2
 	Aux.asserted Aux.enables Aux.ier Aux.lcr Aux.mcr Aux.cntl Aux.baud Aux.scratch Aux.overrun Fifo.count Fifo.bytes Aux.since Aux.next_rx
 	Aux.next_tx
+espressif,esp32c3-uart 1
+	Uart.ena Uart.raw Uart.reg Uart.tx_count Uart.rx_count Uart.tx Uart.rx Uart.busy Uart.out Uart.tx_end Uart.quiet
+	Uart.quiet_at Uart.irq
 microchip,mcp2515 2
 	Chip.high Chip.reg Chip.command Chip.phase Chip.address Chip.mask Chip.status Chip.active Chip.request Chip.deadline
 	Chip.listening_since Chip.started Chip.cancelling Chip.giving_up Chip.single_shot Chip.waking

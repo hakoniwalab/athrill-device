@@ -5,7 +5,7 @@
  * the interrupt sink. Each UART child supplies athrill,axr = <tx rx> in
  * controller pin order and optionally current-speed in baud (default 2400).
  * A child can change the rate for subsequent bytes through
- * athrill_uart_peer_set_baud using its connect context.
+ * athrill_uart_peer_set_baud using the node of its create arguments.
  */
 #include "am1808_serial.h"
 #include "athrill_protocol_uart.h"

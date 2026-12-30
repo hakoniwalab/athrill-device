@@ -1,0 +1,43 @@
+/* SPDX-License-Identifier: MIT
+ * Addresses from the ESP32-C3 Technical Reference Manual 1.4, tables 3.3-1 and 3.3-3. Only what has a model is here.
+ */
+/ {
+	#address-cells = <1>;
+	#size-cells = <1>;
+	compatible = "espressif,esp32c3";
+
+	cpus {
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		cpu0: cpu@0 {
+			device_type = "cpu";
+			compatible = "riscv";
+			reg = <0>;
+		};
+	};
+
+	soc {
+		compatible = "simple-bus";
+		#address-cells = <1>;
+		#size-cells = <1>;
+		ranges;
+
+		/* 80 MHz APB clock, 17.5 MHz internal oscillator, 40 MHz crystal: the sources of the UARTs' clock */
+		uart0: serial@60000000 {
+			compatible = "espressif,esp32c3-uart";
+			reg = <0x60000000 0x1000>;
+			athrill,clock-frequencies = <80000000 17500000 40000000>;
+			athrill,fifo-limits = <512 256>;
+			status = "disabled";
+		};
+
+		uart1: serial@60010000 {
+			compatible = "espressif,esp32c3-uart";
+			reg = <0x60010000 0x1000>;
+			athrill,clock-frequencies = <80000000 17500000 40000000>;
+			athrill,fifo-limits = <384 128>;
+			status = "disabled";
+		};
+	};
+};
