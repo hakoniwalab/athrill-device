@@ -13,7 +13,6 @@ mcp3204
 raspimouse_light_sensors
 raspimouse_pulse_counter
 riscv_mtimer
-sdio_card
 shakti_uart
 stm32_bxcan
 

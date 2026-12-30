@@ -1742,3 +1742,33 @@ bcm2835_sdhci.c Host.ops link made by create or connect
 bcm2835_sdhci.c Host.resources link made by create or connect
 bcm2835_sdhci.c Host.target link made by create or connect
 bcm2835_sdhci.c Host.buffer saved by transfer_state, as far as it matters
+sdio_card.c SdioCard.context link made by create or connect
+sdio_card.c SdioCard.irq link made by create or connect
+sdio_card.c SdioCard.resources link made by create or connect
+sdio_card.c BrcmFmac.ap.bssid set up from the device tree by create
+sdio_card.c BrcmFmac.ap.channel set up from the device tree by create
+sdio_card.c BrcmFmac.ap.element_size set up from the device tree by create
+sdio_card.c BrcmFmac.ap.elements set up from the device tree by create
+sdio_card.c BrcmFmac.ap.length set up from the device tree by create
+sdio_card.c BrcmFmac.ap.rates set up from the device tree by create
+sdio_card.c BrcmFmac.ap.signal set up from the device tree by create
+sdio_card.c BrcmFmac.ap.ssid set up from the device tree by create
+sdio_card.c BrcmFmac.clm_failed dead only which notes were made
+sdio_card.c BrcmFmac.pending[].link saved by brcm_connection_state
+sdio_card.c BrcmFmac.pending[].reason saved by brcm_connection_state
+sdio_card.c BrcmFmac.pending[].status saved by brcm_connection_state
+sdio_card.c BrcmFmac.pending[].type saved by brcm_connection_state
+sdio_card.c BrcmFmac.roam_delta dead nobody reads it
+sdio_card.c BrcmFmac.roam_trigger dead nobody reads it
+sdio_card.c BrcmFmac.rx_bytes dead 0 without a cable, and with one a restore ends the connection
+sdio_card.c BrcmFmac.rx_multicast dead 0 without a cable, and with one a restore ends the connection
+sdio_card.c BrcmFmac.rx_packets dead 0 without a cable, and with one a restore ends the connection
+sdio_card.c BrcmFmac.unknown dead only which notes were made
+sdio_card.c BrcmFmac.unknown_count dead only which notes were made
+sdio_card.c SdioCard.address set up from the device tree by create
+sdio_card.c SdioCard.hz set up from the clock by create
+sdio_card.c SdioCard.irq_context link made by the SDHCI
+sdio_card.c SdioCard.link outside opened by create
+sdio_card.c Sdpcm.frames[].bytes saved by sdpcm_state
+sdio_card.c Sdpcm.frames[].length saved by sdpcm_state
+sdio_card.c Sdpcm.head derived set to 0 on load, only the order matters

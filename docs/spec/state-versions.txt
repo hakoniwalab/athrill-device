@@ -423,3 +423,21 @@ brcm,bcm2835-usb 1
 	UsbInput.expect_leds
 brcm,bcm2835-sdhci 1
 	Host.level Host.dat1 Host.dreq Host.deadline Host.reg Host.length Host.position Host.block_size Host.reading
+athrill,sdio-card 1
+	SdioCard.next_check SdioCard.transfer.moved SdioCard.transfer.size SdioCard.transfer.fn SdioCard.transfer.address
+	SdioCard.transfer.write SdioCard.transfer.increment SdioCard.selected SdioCard.cccr SdioCard.cccr SdioCard.cccr
+	SdioCard.cccr SdioCard.cccr SdioCard.cccr SdioCard.card_control SdioCard.block_size BrcmBackplane.boot.image_size
+	BrcmBackplane.boot.variables BrcmBackplane.boot.end BrcmBackplane.boot.invalid BrcmBackplane.boot.ready
+	BrcmBackplane.status BrcmBackplane.mask BrcmBackplane.mailbox BrcmBackplane.host_mailbox BrcmBackplane.watermark
+	BrcmBackplane.wakeup BrcmBackplane.sr_control BrcmBackplane.window BrcmBackplane.clock BrcmBackplane.device_control
+	BrcmBackplane.pulls BrcmBackplane.sleep BrcmBackplane.pmu_control BrcmBackplane.bank_pda BrcmBackplane.bank
+	BrcmBackplane.io BrcmBackplane.reset BrcmBackplane.ram Sdpcm.count Sdpcm.position SdpcmFrame.length SdpcmFrame.bytes
+	Sdpcm.incoming.length Sdpcm.incoming.bytes Sdpcm.rx_sequence Sdpcm.tx_sequence Sdpcm.tx_limit Sdpcm.synchronized
+	BrcmFmac.up BrcmFmac.clm_loaded BrcmFmac.clm_active BrcmFmac.clm_size BrcmFmac.clm_id BrcmFmac.scan.running
+	BrcmFmac.scan.sync BrcmFmac.scan.result_ms BrcmFmac.scan.end_ms BrcmFmac.scan.aborted BrcmFmac.scan.started
+	BrcmFmac.scan.start BrcmFmac.pending_count BrcmEvent.type BrcmEvent.status BrcmEvent.reason BrcmEvent.link
+	BrcmFmac.joined BrcmFmac.authorized BrcmFmac.tx_packets BrcmFmac.tx_bytes BrcmFmac.auth BrcmFmac.wsec
+	BrcmFmac.wpa_auth BrcmFmac.mpc BrcmFmac.allmulti BrcmFmac.sleep_timeout BrcmFmac.roam_off BrcmFmac.beacon_timeout
+	BrcmFmac.preferred_band BrcmFmac.promiscuous BrcmFmac.frameburst BrcmFmac.power_mode BrcmFmac.scan_times
+	BrcmFmac.alignment BrcmFmac.security_ie BrcmFmac.mac BrcmFmac.events BrcmFmac.country BrcmFmac.multicast_size
+	BrcmFmac.multicast BrcmFmac.preferences_size BrcmFmac.join_preferences
