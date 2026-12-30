@@ -11,7 +11,7 @@ enum { TICK, READ, WRITE, RESET, ASK, POKE, REFUSE };
 enum { CS = 0, CONBLK = 4, TI = 8, SOURCE = 12, DEST = 16, LENGTH = 20, STRIDE = 24, NEXT = 28, DEBUG = 32, INTS = 0xfe0, ENABLE = 0xff0 };
 enum { ACTIVE = 1, END = 2, INT = 4, DREQ = 8, PAUSED = 16, ERROR = 0x100 };
 enum { INTEN = 1, TWO_D = 2, D_INC = 0x10, D_DREQ = 0x40, D_IGNORE = 0x80, S_INC = 0x100, S_DREQ = 0x400, S_IGNORE = 0x800 };
-enum { N1 = 1, N2 = 2, CHANNELS = 15, WORDS = 128, BUDGET = 5000 };
+enum { CHANNELS = 15, WORDS = 128, BUDGET = 5000 };
 enum { OWN, SHARED, CONFIG_COUNT };
 #define KEPT 0x30ff0000U
 #define ABORT 0x40000000U
@@ -274,7 +274,7 @@ typedef struct {
 } Channel;
 
 typedef struct {
-	unsigned config, known;
+	unsigned config;
 	Env env;
 	Channel c[CHANNELS];
 	uint32 enable, requested;
@@ -346,7 +346,7 @@ static std_bool load(F *f, Channel *c)
 		if (!f->told) {
 			f->told = f->tell = TRUE;
 		}
-		c->loaded = (f->known & N1) != 0U;
+		c->loaded = FALSE;
 		return FALSE;
 	}
 	return TRUE;
@@ -367,7 +367,7 @@ static void work(F *f)
 			Channel *c = &f->c[i];
 			while (c->cs & ACTIVE) {
 				std_bool fine = TRUE;
-				if (!(f->known & N2) && !(f->enable >> i & 1U)) {
+				if (!(f->enable >> i & 1U)) {
 					L(D09);
 					break;
 				}
@@ -448,9 +448,7 @@ static void write(F *f, uint32 offset, uint32 value)
 	if (offset == ENABLE) {
 		L(W07);
 		f->enable = value;
-		if (!(f->known & N2)) {
-			work(f);
-		}
+		work(f);
 	} else if (offset < CHANNELS * 0x100U) {
 		switch (offset % 0x100U) {
 		case CS:
@@ -561,8 +559,8 @@ static uint64 apply_formula(F *f, const PartEvent *e)
 static uint64 formula(void *context, const PartEvent *e, uint64 clock, unsigned known)
 {
 	F *f = context;
+	(void)known;
 	(void)clock;
-	f->known = known;
 	f->env.owner = f;
 	f->env.accesses = 0;
 	f->tell = FALSE;
@@ -644,14 +642,16 @@ static PartEvent event(PartRandom *random, const void *context)
 		return (PartEvent){WRITE, AT_SIZE(channel + CS, 4), PART_PICK(random, commands)};
 	}
 	if (what < 80U) {
-		return (PartEvent){ASK, 1U + part_random(random, 2), part_random(random, 6)};
+		uint32 port = 1U + part_random(random, 2);
+		return (PartEvent){ASK, port, part_random(random, 6)};
 	}
 	if (what < 85U) {
-		return (PartEvent){WRITE, AT_SIZE(channel + (part_random(random, 2) ? NEXT : DEBUG), 4), part_random(random, 2) ? BLOCK(n) : 7U};
+		uint32 offset = channel + (part_random(random, 2) ? NEXT : DEBUG);
+		return (PartEvent){WRITE, AT_SIZE(offset, 4), part_random(random, 2) ? BLOCK(n) : 7U};
 	}
 	if (what < 98U) {
-		return (PartEvent){READ, AT_SIZE(part_random(random, 4) ? channel + 4U * part_random(random, 10) : part_random(random, 2) ? INTS : ENABLE,
-			part_random(random, 10) ? 4 : 2), 0};
+		uint32 offset = part_random(random, 4) ? channel + 4U * part_random(random, 10) : part_random(random, 2) ? INTS : ENABLE;
+		return (PartEvent){READ, AT_SIZE(offset, part_random(random, 10) ? 4 : 2), 0};
 	}
 	return what == 98U ? (PartEvent){WRITE, AT_SIZE(ENABLE, 4), part_random(random, 0x8000)} : (PartEvent){RESET, 0, 0};
 }
@@ -703,7 +703,9 @@ static const PartStep f08[] = {
 	FILL(1, TWO_D | S_INC | D_INC, 0x100, 0x180, 4, 0), GO(0, 1, "r32 20"), R(CS, PAUSED | ERROR), W(CS, ACTIVE, "r32"), R(CS, PAUSED | ERROR), GO(1, 1, "r32")
 };
 static const PartStep f09[] = {
-	FILL(1, S_IGNORE | D_INC, 0, 0x180, 4, 0), W(ENABLE, 0x7ffe, ""), R(ENABLE, 0x7ffe), GO(0, 1, ""), W(ENABLE, 0x7fff, "r32 w384 =0")
+	FILL(1, S_IGNORE | D_INC, 0, 0x180, 4, 0), W(ENABLE, 0x7ffe, ""), R(ENABLE, 0x7ffe), GO(0, 1, ""), W(ENABLE, 0x7fff, "r32 w384 =0"),
+	FILL(1, S_DREQ | D_IGNORE | FOR(1), PORT(1), 0, 8, 0), GO(0, 1, "r32"), ASKS(1, 1, "r1056964864"),
+	W(ENABLE, 0x7ffe, ""), ASKS(1, 1, ""), R(LENGTH, 4), W(ENABLE, 0x7fff, "r1056964864"), R(CS, PAUSED | END)
 };
 static const PartStep f10[] = {
 	FILL(1, S_DREQ | D_INC | FOR(1), PORT(1), 0x180, 4, 0), FILL(2, S_IGNORE, 0, BELL, 4, 0), GO(0, 1, "r32"),
@@ -732,7 +734,6 @@ AT(s07, f->told)
 static const PartMoment moments[] = {
 	{"S01", s01}, {"S02", s02}, {"S03", s03}, {"S04", s04}, {"S05", s05}, {"S06", s06}, {"S07", s07}
 };
-static const PartKnown known[] = {{"N1", "draft 40"}, {"N2", "draft 40"}};
 
 static std_bool no_interrupt(const void *context) { return !(((const F *)context)->c[0].cs & INT); }
 static std_bool always(const void *context) { return context != NULL; }
@@ -790,8 +791,8 @@ int main(int argc, char **argv)
 		.instance = instance, .model = call, .enough = enough, .carry = carry, .formula_size = sizeof(F), .start = start,
 		.formula = formula, .x = x, .due = due, .conditions = conditions, .lines = line_names, .line_count = LINE_COUNT,
 		.event = event, .tick = {TICK, 0, 0}, .waits = waits, .wait_count = PART_COUNT(waits), .scripts = scripts,
-		.script_count = PART_COUNT(scripts), .moments = moments, .moment_count = PART_COUNT(moments), .known = known,
-		.known_count = PART_COUNT(known), .bad = bad, .bad_count = PART_COUNT(bad), .each = each, .more = more, .runs = 10, .steps = 250
+		.script_count = PART_COUNT(scripts), .moments = moments, .moment_count = PART_COUNT(moments), .bad = bad,
+		.bad_count = PART_COUNT(bad), .each = each, .more = more, .runs = 10, .steps = 250
 	};
 	return part_check_main(&check, argc, argv);
 }

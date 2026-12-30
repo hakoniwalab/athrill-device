@@ -1994,7 +1994,8 @@ static PartEvent event(PartRandom *random, const void *context)
 		return write_to(p + 4 * pc, program(random, pc));
 	}
 	if (k < 54) {
-		return write_to(d + 4 * part_random(random, 32), PART_PICK(random, addresses));
+		unsigned offset = d + 4 * part_random(random, 32);
+		return write_to(offset, PART_PICK(random, addresses));
 	}
 	if (k < 73) {
 		unsigned r = PART_PICK(random, intc);

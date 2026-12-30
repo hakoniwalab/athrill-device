@@ -861,8 +861,12 @@ static PartEvent event(PartRandom *random, const void *context)
 	const F *f = context;
 	uint32 number = PART_PICK(random, streams), what = part_random(random, 100), port = part_random(random, PORTS);
 	const Stream *s = &f->s[number];
-	uint32 cr = PART_PICK(random, widths) | PART_PICK(random, extras) | PART_PICK(random, channels) << 25 |
-		part_random(random, 8) << 2 | (part_random(random, 4) ? MINC : 0U) | (part_random(random, 2) ? SEND : 0U);
+	uint32 cr = PART_PICK(random, widths);
+	cr |= PART_PICK(random, extras);
+	cr |= PART_PICK(random, channels) << 25;
+	cr |= part_random(random, 8) << 2;
+	cr |= part_random(random, 4) ? MINC : 0U;
+	cr |= part_random(random, 2) ? SEND : 0U;
 	if (what < 45U) {
 		uint32 channel = part_random(random, 8) ? s->cr >> 25 & 15U : PART_PICK(random, channels);
 		return (PartEvent){ASK, LINE(port, number, channel), 1U + part_random(random, 3)};
@@ -879,10 +883,12 @@ static PartEvent event(PartRandom *random, const void *context)
 	if (what < 60U) {
 		uint32 offset = part_random(random, 0xd0);
 		offset -= offset >= 0x10U && (offset - 0x10U) % 0x18U / 4U == NDTR ? 4U : 0U;	/* a long copy has too much to tell */
-		return (PartEvent){WRITE, AT_SIZE(offset, PART_PICK(random, sizes)), part_random(random, 13)};
+		uint32 size = PART_PICK(random, sizes);
+		return (PartEvent){WRITE, AT_SIZE(offset, size), part_random(random, 13)};
 	}
 	if (what < 66U) {
-		return (PartEvent){READ, AT_SIZE(part_random(random, 0xd8), PART_PICK(random, sizes)), 0};
+		uint32 offset = part_random(random, 0xd8);
+		return (PartEvent){READ, AT_SIZE(offset, PART_PICK(random, sizes)), 0};
 	}
 	if (what == 66U) {
 		return (PartEvent){RESET, 0, 0};

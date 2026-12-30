@@ -101,6 +101,7 @@ add_library(athrill_device STATIC
   src/models/virtio_block.c
   src/models/virtio_net.c
   src/models/bcm2835_gpio.c
+  src/models/brcmstb_gpio.c
   src/models/bcm2835_spi.c
   src/models/bcm2835_i2c.c
   src/models/bcm2835_pwm.c
@@ -458,6 +459,16 @@ if(BUILD_TESTING)
   set(state_model_bcm2835_pm bcm2835_pm)
   set(state_model_bcm2835_pwm bcm2835_pwm)
   set(state_model_w5500 w5500)
+  set(state_model_bcm2835_usb bcm2835_usb usb_input)
+  set(state_model_bcm2835_sdhci bcm2835_sdhci ../protocol_sd)
+  set(state_model_bcm2711_emmc2 bcm2711_emmc2 ../protocol_sd)
+  set(state_model_mcp3204 mcp3204)
+  set(state_model_raspimouse_light_sensors raspimouse_light_sensors)
+  set(state_model_raspimouse_pulse_counter raspimouse_pulse_counter)
+  set(state_model_sdio_card sdio_card brcm_backplane brcm_boot brcm_data brcm_events brcm_fmac sdpcm bcdc virtual_ap)
+  set(state_model_bcm_bt bcm_bt bcm_bt_patch h4 hci hci_le le_link le_connection)
+  set(state_model_virtio_net virtio_net virtio_mmio)
+  set(state_model_virtio_block virtio_block virtio_mmio)
   set(state_model_mcp2515 mcp2515 ../can_frame)
   set(state_model_bcm2835_aux bcm2835_aux)
   set(state_model_esp32c3_uart esp32c3_uart)
@@ -468,6 +479,7 @@ if(BUILD_TESTING)
   set(state_model_bcm2835_spi bcm2835_spi spi_bus)
   set(state_model_bcm2835_i2c bcm2835_i2c)
   set(state_model_bcm2835_gpio bcm2835_gpio)
+  set(state_model_brcmstb_gpio brcmstb_gpio)
   set(state_model_bcm2835_dma bcm2835_dma ../protocol_dma)
   set(state_model_bcm2835_sdhost bcm2835_sdhost ../protocol_sd)
   set(state_model_bcm2835_mailbox bcm2835_mailbox screen_input)
@@ -516,8 +528,8 @@ if(BUILD_TESTING)
       stm32_iwdg stm32_gpio stm32_exti stm32_syscfg stm32_adc stm32_i2c stm32_spi stm32h7_spi stm32_tim stm32_uart stm32_dma
       stm32_dmamux stm32_sdmmc stm32_fdcan ist8310 ms5611 fm25v02 eeprom_24lc64
       bench_sensor pwm_actuator ublox_m8 dshot_esc imu_filter icm20689 icm42688p bmi055
-      bcm2835_pm bcm2835_gpio bcm2835_dma bcm2835_sdhost bcm2835_mailbox pl011_uart bcm2835_pwm bcm2835_i2c bcm2835_spi bcm2835_aux mcp2515 w5500
-      esp32c3_uart esp32c3_flash esp32c3_sha esp32c3_systimer esp32c3_timg esp32c3_intmtx)
+      bcm2835_pm bcm2835_gpio bcm2835_dma bcm2835_sdhost bcm2835_mailbox pl011_uart bcm2835_pwm bcm2835_i2c bcm2835_spi bcm2835_aux mcp2515 w5500 virtio_block virtio_net bcm2835_usb bcm2835_sdhci sdio_card bcm_bt bcm2711_emmc2
+      mcp3204 raspimouse_light_sensors raspimouse_pulse_counter brcmstb_gpio esp32c3_uart esp32c3_flash esp32c3_sha esp32c3_systimer esp32c3_timg esp32c3_intmtx)
     add_executable(test_state_${part} tests/state/${part}.c tests/state/part_check.c)
     target_compile_definitions(test_state_${part} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
     target_include_directories(test_state_${part} PRIVATE tests tests/state src/models src/net)
@@ -612,6 +624,8 @@ if(BUILD_TESTING)
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/state/check_lines.py"
     "${CMAKE_CURRENT_SOURCE_DIR}/docs/design/state" "${CMAKE_CURRENT_SOURCE_DIR}/tests/state")
   set_tests_properties(state-spec-lines PROPERTIES SKIP_RETURN_CODE 77)
+  add_test(NAME state-spec-random COMMAND "${Python3_EXECUTABLE}" -B
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/state/check_random.py" "${CMAKE_CURRENT_SOURCE_DIR}/tests/state")
   if(WIN32)
     # The tests and the generated traceability tests use the same POSIX headers.
     include_directories(BEFORE ${ATHRILL_DEVICE_WINDOWS_COMPAT_DIRS})
@@ -1029,6 +1043,12 @@ if(BUILD_TESTING)
   target_include_directories(test_bcm2835_gpio PRIVATE src/models)
   target_link_libraries(test_bcm2835_gpio PRIVATE athrill_device)
   add_test(NAME bcm2835-gpio COMMAND test_bcm2835_gpio)
+
+  add_executable(test_brcmstb_gpio tests/test_brcmstb_gpio.c)
+  target_compile_definitions(test_brcmstb_gpio PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_include_directories(test_brcmstb_gpio PRIVATE src/models)
+  target_link_libraries(test_brcmstb_gpio PRIVATE athrill_device)
+  add_test(NAME brcmstb-gpio COMMAND test_brcmstb_gpio)
   add_executable(test_bcm2835_spi tests/test_bcm2835_spi.c)
   target_compile_definitions(test_bcm2835_spi PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
   target_include_directories(test_bcm2835_spi PRIVATE src/models)

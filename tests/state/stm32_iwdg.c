@@ -406,16 +406,26 @@ static PartEvent event(PartRandom *r, const void *context)
 	switch (part_random(r, 40)) {
 	case 0:
 		return (PartEvent){RESET, 1, 0};
-	case 1: case 2: case 3: case 4: case 5:
-		return (PartEvent){part_random(r, 9) ? READ : READ_NULL, AT_SIZE(PART_PICK(r, offsets), PART_PICK(r, sizes)), 0};
-	case 6: case 7:
-		return (PartEvent){WRITE, AT_SIZE(PART_PICK(r, offsets), PART_PICK(r, sizes)), part_random(r, 0x10000)};
+	case 1: case 2: case 3: case 4: case 5: {
+		unsigned op = part_random(r, 9) ? READ : READ_NULL;
+		uint32 offset = PART_PICK(r, offsets);
+		return (PartEvent){op, AT_SIZE(offset, PART_PICK(r, sizes)), 0};
+	}
+	case 6: case 7: {
+		uint32 offset = PART_PICK(r, offsets);
+		uint32 size = PART_PICK(r, sizes);
+		return (PartEvent){WRITE, AT_SIZE(offset, size), part_random(r, 0x10000)};
+	}
 	case 8: case 9: case 10: case 11: case 12: case 13: case 14:
 		return (PartEvent){TICK, part_random(r, 2), 0};
-	case 15: case 16: case 17: case 18: case 19: case 20: case 21: case 22: case 23: case 24: case 25: case 26:
-		return (PartEvent){WRITE, AT_SIZE(KR, part_random(r, 2) ? 4 : 2), PART_PICK(r, keys)};
-	default:
-		return (PartEvent){WRITE, AT_SIZE(PART_PICK(r, settings), 4), part_random(r, part_random(r, 3) ? 9 : 0x10000)};
+	case 15: case 16: case 17: case 18: case 19: case 20: case 21: case 22: case 23: case 24: case 25: case 26: {
+		uint32 size = part_random(r, 2) ? 4 : 2;
+		return (PartEvent){WRITE, AT_SIZE(KR, size), PART_PICK(r, keys)};
+	}
+	default: {
+		uint32 offset = PART_PICK(r, settings);
+		return (PartEvent){WRITE, AT_SIZE(offset, 4), part_random(r, part_random(r, 3) ? 9 : 0x10000)};
+	}
 	}
 }
 

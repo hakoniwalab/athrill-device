@@ -309,8 +309,11 @@ static PartEvent event(PartRandom *r, const void *context)
 		return (PartEvent){STOP, 0, 0};
 	case 4: case 5: case 6: case 7:
 		return (PartEvent){START, part_random(r, 3) == 0U, 0};
-	case 8: case 9:
-		return (PartEvent){TRANSFER, part_random(r, 4), PART_PICK(r, bytes) | PART_PICK(r, bytes) << 8};
+	case 8: case 9: {
+		uint32 count = part_random(r, 4);
+		uint32 low = PART_PICK(r, bytes);
+		return (PartEvent){TRANSFER, count, low | PART_PICK(r, bytes) << 8};
+	}
 	case 10: case 11: case 12: case 13: case 14:
 		return (PartEvent){READ, 0, 0};
 	default:

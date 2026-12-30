@@ -71,5 +71,6 @@ void le_connection_ask(LeConnection *connection, const LePort *port, LeExchange 
 /* A frame of the kind connection that started at the clock start. FALSE: it is not valid. */
 std_bool le_connection_receive(LeConnection *connection, const LePort *port, uint64 start, const uint8 *frame, uint32 size);
 uint64 le_connection_tick(LeConnection *connection, const LePort *port, uint64 now);
+void le_connection_state(LeConnection *connection, const AthrillStateIo *io);
 
 #endif

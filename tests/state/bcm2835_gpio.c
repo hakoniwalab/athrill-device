@@ -219,7 +219,7 @@ static uint64 call(void *world, const PartEvent *e, uint64 clock)
 /* F, pin by pin */
 
 #define LINES(X) X(Z01) X(A01) X(Q01) X(Q02) X(Q03) X(Q04) X(Q05) X(Q06) X(W01) X(W02) X(W03) X(W04) X(W05) X(W06) X(W07) \
-	X(H01) X(H02) X(H03) X(H04) X(E01) X(E02) X(E03) X(E04) X(G01) X(G02)
+	X(H01) X(H02) X(H03) X(H04) X(E01) X(E02) X(E03) X(E04) X(E05) X(G01) X(G02)
 PART_LINES(LINES);
 
 typedef struct {
@@ -292,7 +292,8 @@ static void interrupts(F *f)
 	for (uint32 bank = 0; bank < 2U; bank++) {
 		L(E03);
 		uint32 now = levels(f, bank);
-		f->seen[bank] |= (enabled(f, HEN, bank) & now) | (enabled(f, LEN, bank) & ~now);
+		uint32 there = bank == 0U ? UINT32_MAX : (1U << (f->p->pins - 32U)) - 1U;
+		f->seen[bank] |= (enabled(f, HEN, bank) & now) | (enabled(f, LEN, bank) & ~now & there);
 	}
 	for (uint32 i = 0; i < f->p->irqs; i++) {
 		std_bool on = FALSE;
@@ -304,6 +305,15 @@ static void interrupts(F *f)
 			f->irq[i] = on;
 			part_output(on ? 'i' : 'j', i);
 		}
+	}
+}
+
+/* An output has its events too, as long as its level lasts */
+static void events_of_levels(F *f)
+{
+	L(E05);
+	if (f->p->irqs != 0U) {
+		interrupts(f);
 	}
 }
 
@@ -350,14 +360,17 @@ static void write(F *f, uint32 offset, uint32 value)
 		if (n >= 3U) {
 			publish_bank(f, 1);
 		}
+		events_of_levels(f);
 	} else if (offset == SET || offset == SET + 4) {
 		L(W02);
 		f->set[n - SET / 4U] |= value;
 		publish_bank(f, n - SET / 4U);
+		events_of_levels(f);
 	} else if (offset == CLR || offset == CLR + 4) {
 		L(W03);
 		f->set[n - CLR / 4U] &= ~value;
 		publish_bank(f, n - CLR / 4U);
+		events_of_levels(f);
 	} else if (offset == EDS || offset == EDS + 4) {
 		L(W04);
 		f->seen[n - EDS / 4U] &= ~value;
@@ -410,6 +423,7 @@ static void reset(F *f)
 	memset(f->seen, 0, sizeof(f->seen));
 	memset(f->enable, 0, sizeof(f->enable));
 	memset(f->pud, 0, sizeof(f->pud));
+	memset(f->signal, 0, sizeof(f->signal));
 	memcpy(f->pull, pull, sizeof(pull));
 	interrupts(f);
 }
@@ -447,6 +461,7 @@ static uint64 formula(void *context, const PartEvent *e, uint64 clock, unsigned 
 				L(G02);
 				part_output(e->b != 0U ? 'h' : 'l', pin);
 				show(f);
+				events_of_levels(f);
 			}
 		}
 		return 0;
@@ -526,23 +541,28 @@ static PartEvent event(PartRandom *random, const void *context)
 		return (PartEvent){LINE, pin, part_random(random, 2)};
 	}
 	if (what < 35U) {
-		return (PartEvent){SIGNAL, part_random(random, 2), part_random(random, 2)};
+		uint32 signal = part_random(random, 2);
+		return (PartEvent){SIGNAL, signal, part_random(random, 2)};
 	}
 	if (what < 50U) {
 		return (PartEvent){WRITE, AT_SIZE(4U * (pin / 10U), 4), (uint64)PART_PICK(random, functions) << (3U * (pin % 10U))};
 	}
 	if (what < 60U) {
-		return (PartEvent){WRITE, AT_SIZE((part_random(random, 2) ? SET : CLR) + bank, 4), part_random(random, 4) ? mask : UINT32_MAX};
+		uint32 offset = (part_random(random, 2) ? SET : CLR) + bank;
+		return (PartEvent){WRITE, AT_SIZE(offset, 4), part_random(random, 4) ? mask : UINT32_MAX};
 	}
 	if (what < 72U) {
-		return (PartEvent){WRITE, AT_SIZE(PART_PICK(random, events) + bank, 4), part_random(random, 3) ? mask : 0U};
+		uint32 offset = PART_PICK(random, events) + bank;
+		return (PartEvent){WRITE, AT_SIZE(offset, 4), part_random(random, 3) ? mask : 0U};
 	}
 	if (what < 80U) {
 		return (PartEvent){WRITE, AT_SIZE(EDS + bank, 4), part_random(random, 2) ? mask : UINT32_MAX};
 	}
 	if (what < 98U) {
-		return (PartEvent){what < 84U ? WRITE : READ, AT_SIZE(part_random(random, 0x100) & (part_random(random, 8) ? ~3U : ~0U),
-			PART_PICK(random, sizes)), part_random(random, 0x10000)};
+		uint32 offset = part_random(random, 0x100);
+		offset &= part_random(random, 8) ? ~3U : ~0U;
+		uint32 size = PART_PICK(random, sizes);
+		return (PartEvent){what < 84U ? WRITE : READ, AT_SIZE(offset, size), part_random(random, 0x10000)};
 	}
 	return (PartEvent){what == 98U ? RESET : TICK, 0, 0};
 }
@@ -587,12 +607,18 @@ static const PartStep f07[] = {
 	W(REN, 1, ""), W(FSEL, 1, "l0 v0 v0"), IN(0, 1, ""), R(LEV, 0), R(EDS, 0), W(FSEL, 0, ""), R(LEV, 1), R(EDS, 0)
 };
 static const PartStep f08[] = {
-	IN(5, 1, ""), DO_RESET(""), R(LEV, 0x20), SIG(1, 1, ""), DO_RESET(""), W(FSEL + 12, 5 << 9, "h33 v32 v2")
+	IN(5, 1, ""), DO_RESET(""), R(LEV, 0x20), SIG(1, 1, ""), DO_RESET(""), W(FSEL + 12, 5 << 9, "l33 v32 v0"), SIG(1, 1, "h33 v32 v2")
 };
 static const PartStep f09[] = {W(REN, 1, "w0"), IN(0, 1, ""), R(EDS, 0), W(FEN, 1, ""), R(REN, 1)};
 static const PartStep f10[] = {
 	W(PUD, 1, ""), W(PUD + 4, 2, ""), W(PUD + 8, 3, ""), R(PUD, 1), R(PUD + 4, 2), R(PUD + 8, 3), W(0x54, 9, ""), R(0x54, 9)
 };
+static const PartStep f11[] = {	/* the levels of outputs, by hand and by a signal */
+	W(HEN, 1 << 12, ""), W(FSEL + 4, 1 << 6, "l12 v0 v0"), W(SET, 1 << 12, "h12 v4096 v0 i0 i3"), W(CLR, 1 << 12, "l12 v0 v0"), W(EDS, 1 << 12, "j0 j3"),
+	W(SET, 1 << 12, "h12 v4096 v0 i0 i3"), W(HEN, 0, ""), W(EDS, 1 << 12, "j0 j3"), W(LEN, 1 << 12, ""), W(CLR, 1 << 12, "l12 v0 v0 i0 i3"),
+	W(LEN, 0, ""), W(EDS, 1 << 12, "j0 j3"), W(HEN, 1 << 12, ""), W(FSEL + 4, 4 << 6, "l12 v0 v0"), SIG(0, 1, "h12 v4096 v0 i0 i3")
+};
+static const PartStep f12[] = {W(LEN + 4, 0xffc00000, ""), R(EDS + 4, 0), W(LEN + 4, 0xffe00000, "i2 i3"), R(EDS + 4, 0x200000)};
 /* Filled in by main(): a value in each register that keeps one, and it is read back */
 static PartStep keeps[2 * (6 + 17)], keeps_pi4[8];
 
@@ -643,7 +669,7 @@ int main(int argc, char **argv)
 		PART_SCRIPT("F01", ZERO, f01), PART_SCRIPT("F01 Pi 4", PI4, f01_pi4), PART_SCRIPT("F02", ZERO, f02), PART_SCRIPT("F03", ZERO, f03),
 		PART_SCRIPT("F04", ZERO, f04), PART_SCRIPT("F05", ZERO, f05), PART_SCRIPT("F05 async", PI4, f05_async), PART_SCRIPT("F06", ZERO, f06),
 		PART_SCRIPT("F07", ZERO, f07), PART_SCRIPT("F08", ZERO, f08), PART_SCRIPT("F09", NO_IRQ, f09), PART_SCRIPT("F10", ZERO, f10),
-		PART_SCRIPT("F10 each", NO_IRQ, keeps), PART_SCRIPT("F10 Pi 4", PI4, keeps_pi4)
+		PART_SCRIPT("F11", ZERO, f11), PART_SCRIPT("F12", ZERO, f12), PART_SCRIPT("F10 each", NO_IRQ, keeps), PART_SCRIPT("F10 Pi 4", PI4, keeps_pi4)
 	};
 	const PartCheck check = {
 		.name = "bcm2835-gpio", .state = model->state, .configs = CONFIG_COUNT, .open = open_world, .close = close_world,

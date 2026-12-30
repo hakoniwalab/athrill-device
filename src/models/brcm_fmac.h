@@ -63,6 +63,9 @@ typedef struct {
 
 void brcm_fmac_reset(BrcmFmac *fmac, const uint8 *address);
 uint64 brcm_fmac_tick(BrcmFmac *fmac, Sdpcm *port, uint64 now, uint64 hz);
+void brcm_fmac_state(BrcmFmac *fmac, const AthrillStateIo *io);
+/* The access point ends the connection. TRUE when there was one. */
+std_bool brcm_fmac_cut(BrcmFmac *fmac);
 sint32 brcm_fmac_request(void *context, const BcdcRequest *request, uint8 *answer, uint32 *size);
 
 #endif

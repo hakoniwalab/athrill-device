@@ -88,7 +88,7 @@ T03  bus, ibrd is not 0 : -> bus, the bits of a character, T and how long, and t
 T04  after T02 and T03 : TX of ris := 1.  Then I01, P01
 T05  chip : into tx.  Then T08, I01
 T06  tx is full : lost
-T07  tx is longer than its trigger now : TX of ris := 0.  The trigger is 0 if FEN is 0 (N1)
+T07  tx is longer than its trigger now : TX of ris := 0.  The trigger is 0 if FEN is 0
 T08  tx_end is 0, tx is not empty, the transmitter is on, ibrd is not 0, and cts is 1 or CTSEn 0 : tx_end := T + C01 of a character
 T09  tick, T >= tx_end : the first of tx goes, -> chip.  TX of ris := 1 if tx is at its trigger or empty.  Then I01, T08
 T10  cts changes : CTS of ris := 1.  Then I01, T08
@@ -100,7 +100,7 @@ R05  wait := 1, wait_end := T + 32 bits.  Then S01, I01
 R06  read DR, rx is not empty : the first one goes.  rsr := its errors.  RX of ris := 0 below the trigger
 R07  rx is empty then : RT of ris := 0, wait := 0.  Then I01
 R08  tick, wait and T >= wait_end : wait := 0, RT of ris := 1.  Then I01
-S01  chip : -> rts, if it changed.  The receiver is on, and rx is below its trigger if RTSEn, else RTS of cr
+S01  chip : -> rts, if it changed and the chip asks for it.  The receiver is on, and rx is below its trigger if RTSEn, else RTS of cr
 I01  -> irq by C01.  Only changes
 P01  reading and a prompt : the output goes into sent
 P02  its end is the prompt, and not typing : typing := 1, next_char := T + 10 bits
@@ -166,18 +166,14 @@ keys, `tx_due` is `tx_end`, `flow.baud` and `flow.rts` go to the chip. `Pl011Inp
 
 ### Existing bugs
 
-| | Code | F | What a program sees | X may change |
-|---|---|---|---|---|
-| N1 | `trigger` is 1 for both queues while the FIFO is off | T07 | with a chip, TX stays although the one place is taken | no |
+None known.
 
 ### Open
 
 | | Lines | Question and choice |
 |---|---|---|
-| O1 | Z01 | A key that was held is lost at a reset of the machine |
 | O2 | W07 | The manual gives TX only for a change of the queue. The code raises it when it is enabled, for programs that wait for the first one |
 | O3 | A02 | What a small write does to the rest of the word |
-| O4 | S01 | A chip without a function for RTS cannot be connected: the code calls it without a look |
 
 ### Simplifications
 
@@ -188,6 +184,7 @@ New divisors count at once, not at the next write of LCR_H. No DMA, no loopback,
 
 | | Considered | Decided, and why |
 |---|---|---|
+| a held key at a reset | Keep it | It is lost, as are all keys that were typed before the receiver came on (K01) |
 | file | Refuse to save while it is open, as before | Save how far it was read. With it the first bytes have to be the same, the rest can be another |
 | `next_char` after the file | Clear it | Keep it: the first key waits for it |
 | `prompt` | Save it | It is a setting. The new run gives it |

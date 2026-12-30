@@ -59,6 +59,7 @@ Q04  read SDEDM : edm, the state in 3:0, the words that wait in 8:4, at most 16
 Q05  read the rest : 0
 W01  write SDCMD : cmd := w without bits 15 and 14.  With bit 15 then C01
 W02  write SDARG, SDTOUT, SDHCFG, SDHBCT, SDHBLC : the register := w
+W06  SDHBCT := 0 during a transfer : bit 7 of hsts := 1, and the transfer is dropped
 W03  write SDCDIV, SDVDD : 11 bits, 1 bit
 W04  write SDHSTS : hsts := hsts without the bits 10:3 of w
 W05  write SDEDM : edm := bits 18:9.  With bit 19, 4 or 3 the transfer is dropped
@@ -69,13 +70,13 @@ C04  a long one into rsp[3] to rsp[0]
 C05  no answer, and one was expected (bit 10 is 0) : bit 14 of cmd and bit 6 of hsts := 1
 C06  an answer, and cmd and the card agree on the direction of data : S01
 C07  bit 11 of cmd with bit 10 of hcfg : bit 10 of hsts := 1
-S01  hbct * hblc is 0 or above 32 bits, or hbct no multiple of 4 : bit 3 of hsts := 1, no transfer
+S01  hbct * hblc is 0 or above 32 bits, or hbct no multiple of 4 : bit 7 of hsts := 1, no transfer
 S02  in : <- all of the data from the card.  It fails : the same
 S03  dir, size := hbct * hblc, pos := 0
 D01  read or write SDDATA in the right direction : the word at pos.  Otherwise 0, or nothing
 D02  after it, pos := pos + 4
 D03  pos is a multiple of hbct : hblc := hblc - 1.  With bit 8 of hcfg, bit 8 of hsts := 1
-D04  the last word, out : -> all of the data to the card.  It fails : bit 3 of hsts := 1
+D04  the last word, out : -> all of the data to the card.  It fails : bit 7 of hsts := 1
 D05  it did not fail : -> end
 D06  no transfer any more
 I01  -> irq : bit 10 or 8 of hsts, or a transfer with bit 4 of hcfg.  Only changes, after each write, read of data and reset
@@ -95,11 +96,12 @@ I02  -> request to the DMA : during a transfer.  Only changes.  The DMA's access
 | F05 | two blocks out | the card gets them in one piece |
 | F06 | the three interrupts | |
 | F07 | sizes that cannot be, the wrong direction | no transfer |
-| F08 | a card that fails | bit 3, no end |
+| F08 | a card that fails | bit 7, no end |
 | F09 | dropped by a command, SDEDM, reset | the request goes too |
 | F10 | the DMA takes all words, or one | within the request |
 | F11 | SDHBCT and SDHBLC changed during a transfer | they count from then on, the size stays |
 | F12 | 512 bytes | at most 16 words show |
+| F13 | SDHBCT := 0 during a transfer, in and out, and without one | bit 7 and no transfer. Without one nothing |
 
 ### Goes on the same
 
@@ -124,20 +126,18 @@ data, or a division by 0.
 
 ### Existing bugs
 
-| | Code | F | What a program sees | X may change |
-|---|---|---|---|---|
-| N1 | `next_word` divides by SDHBCT without a check | none, the test never writes 0 there | 0 written during a transfer: the program ends at the next word. A state in between is refused by C04 | no |
+None known.
 
 ### Open
 
 | | Lines | Question and choice |
 |---|---|---|
 | O1 | D03 | Whether SDHBCT and SDHBLC count at the start only. F: as the code. SDHBLC then can go below 0 |
-| O2 | S03 | A size up to 4 GiB is taken, and as much memory |
 
 ### Simplifications
 
 The data of a transfer is read from the card at its start, and written at its end. Speed, waits and checksums are not there.
+A transfer takes as much memory of the host as it has bytes, up to 4 GiB. If there is none, the transfer fails as in S02.
 
 ## 6. Decisions
 

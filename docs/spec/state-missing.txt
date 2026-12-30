@@ -1,25 +1,15 @@
 # Built-in models that cannot be saved yet, or have no state specification or no test of it.
 # tools/state_coverage.py compares this list with the sources. It only gets shorter: a new model has all three.
 adis16470
-bcm2711_emmc2
-bcm2835_sdhci
-bcm2835_usb
-bcm_bt
 bmm150
 crsf_receiver
 icm45686
 icp201xx
 ina228
 mavlink_scenario
-mcp3204
-raspimouse_light_sensors
-raspimouse_pulse_counter
 riscv_mtimer
-sdio_card
 shakti_uart
 stm32_bxcan
-virtio_block
-virtio_net
 
 # Boards on which every model has all three. The CPU and a whole run are tested in the target's repository.
 board boards/lego-ev3/ev3.dtb

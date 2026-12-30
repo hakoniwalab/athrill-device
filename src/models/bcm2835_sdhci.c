@@ -403,8 +403,68 @@ static sint32 tick(void *instance, uint64 now, AthrillDeviceTickResult *result)
 	return 0;
 }
 
+/* The data of a read left the card when it started, those of a write go there at its end. */
+static void transfer_state(Host *h, const AthrillStateIo *io, std_bool busy)
+{
+	uint32 length = ATHRILL_STATE_U32(io, h, length, UINT32_MAX);
+	uint32 position = ATHRILL_STATE_U32(io, h, position, UINT32_MAX);
+	uint32 block = ATHRILL_STATE_U32(io, h, block_size, UINT32_MAX);
+	std_bool reading = ATHRILL_STATE_BOOL(io, h, reading);
+	AthrillSdDataDirection direction = reading ? ATHRILL_SD_DATA_READ : ATHRILL_SD_DATA_WRITE;
+	uint8 *buffer = h->buffer;
+
+	if (busy != (length != 0U) || (length == 0U && position != 0U)) {
+		io->refuse(io->context, "PRESENT and the transfer do not fit");
+	}
+	if (length == 0U) {
+		return;
+	}
+	if (position >= length || block == 0U || length % block != 0U || length / block > 512U || block > 2048U) {
+		io->refuse(io->context, "an impossible SDHCI transfer");
+		return;
+	}
+	if (io->mode == ATHRILL_STATE_LOAD) {
+		free(h->buffer);
+		buffer = h->buffer = calloc(1, length);
+		if (!buffer) {
+			io->refuse(io->context, "no memory for the transfer");
+			return;
+		}
+	}
+	if (reading) {
+		io->bytes(io->context, "buffer", buffer ? buffer + position : NULL, length - position);
+	} else {
+		io->bytes(io->context, "buffer", buffer, position);
+	}
+	athrill_sd_protocol_transfer_state(h->card, io, direction, reading);
+}
+
+static void fields(void *instance, const AthrillStateIo *io)
+{
+	Host *h = instance;
+	uint32 present = 0;
+
+	ATHRILL_STATE_BOOL(io, h, level);
+	ATHRILL_STATE_BOOL(io, h, dat1);
+	ATHRILL_STATE_BOOL(io, h, dreq);
+	ATHRILL_STATE_U64(io, h, deadline);
+	for (uint32 i = BLOCK / 4; i <= 0x3cU / 4; i++) {
+		if (i != DATA / 4) {
+			uint32 value = ATHRILL_STATE_U32(io, h, reg[i], UINT32_MAX);
+			if (i == PRESENT / 4) {
+				present = value;
+			}
+		}
+	}
+	transfer_state(h, io, (present & DATA_BUSY) != 0U);
+}
+
+static const AthrillDeviceStateOps state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "brcm,bcm2835-sdhci", 1, NULL, fields, NULL, NULL
+};
+
 const AthrillDeviceModelOps athrill_device_bcm2835_sdhci_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "bcm2835-sdhci", "1", NULL,
-	create, destroy, &mmio, NULL, NULL, NULL, connect, reset, tick
+	create, destroy, &mmio, NULL, NULL, NULL, connect, reset, tick, NULL, NULL, &state
 };

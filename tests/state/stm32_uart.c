@@ -1241,7 +1241,8 @@ static PartEvent event(PartRandom *r, const void *context)
 	if (kind < 34U || (kind < 50U && !on(f, 0))) {
 		uint32 enables = part_random(r, 4) ? UE | RE | TE : part_random(r, 16);
 		uint32 interrupts = part_random(r, 2) ? 0U : part_random(r, 16) << 4;
-		return (PartEvent){WRITE, AT_SIZE(USART_CR1, 4), enables | interrupts | PART_PICK(r, formats) | part_random(r, 4) << 29};
+		uint32 format = PART_PICK(r, formats);
+		return (PartEvent){WRITE, AT_SIZE(USART_CR1, 4), enables | interrupts | format | part_random(r, 4) << 29};
 	}
 	if (kind < 40U) {
 		static const uint32 controls[] = {0, DMAR, DMAT, DMAR | DMAT, DMAR | DMAT, OVRDIS, EIE, DMAR | EIE, 0x01000008};
@@ -1252,15 +1253,19 @@ static PartEvent event(PartRandom *r, const void *context)
 		return (PartEvent){WRITE, AT_SIZE(USART_CR2, 4), PART_PICK(r, stops)};
 	}
 	if (kind < 43U) {
-		return (PartEvent){part_random(r, 6) ? HANDLER : RESET, part_random(r, 2), 0};
+		unsigned op = part_random(r, 6) ? HANDLER : RESET;
+		return (PartEvent){op, part_random(r, 2), 0};
 	}
 	if (kind < 47U) {
-		return (PartEvent){DMA, part_random(r, 5), part_random(r, 5) | part_random(r, 2) << 8};
+		uint32 mode = part_random(r, 5);
+		uint32 count = part_random(r, 5);
+		return (PartEvent){DMA, mode, count | part_random(r, 2) << 8};
 	}
 	if (kind < 51U) {
 		uint32 offset = part_random(r, 2) ? part_random(r, 0x30) : PART_PICK(r, odd);
 		unsigned op = part_random(r, 5);
-		return (PartEvent){op == 0U ? READ_NULL : op < 3U ? READ : WRITE, AT_SIZE(offset, PART_PICK(r, odd_sizes)), part_random(r, UINT32_MAX)};
+		uint32 size = PART_PICK(r, odd_sizes);
+		return (PartEvent){op == 0U ? READ_NULL : op < 3U ? READ : WRITE, AT_SIZE(offset, size), part_random(r, UINT32_MAX)};
 	}
 	if (kind < 54U) {
 		return (PartEvent){WRITE, AT_SIZE(USART_ICR, 4), part_random(r, 256)};
@@ -1269,7 +1274,8 @@ static PartEvent event(PartRandom *r, const void *context)
 		return (PartEvent){WRITE, AT_SIZE(USART_RQR, 4), part_random(r, 32)};
 	}
 	if (kind < 66U) {
-		return (PartEvent){WRITE, AT_SIZE(USART_TDR, part_random(r, 4) ? 1 : 4), part_random(r, 512)};
+		uint32 size = part_random(r, 4) ? 1 : 4;
+		return (PartEvent){WRITE, AT_SIZE(USART_TDR, size), part_random(r, 512)};
 	}
 	if (kind < 74U) {
 		return (PartEvent){READ, AT_SIZE(USART_RDR, 1), 0};
@@ -1282,17 +1288,20 @@ static PartEvent event(PartRandom *r, const void *context)
 		uint32 age = part_random(r, 3) ? 0U : part_random(r, 4000), least = f->o.clock < age ? 0U : age;
 		uint32 mine = line_of(f).data_bits, bits = part_random(r, 5) ? mine : PART_PICK(r, widths);
 		uint32 baud = part_random(r, 5) ? line_of(f).baud : PART_PICK(r, speeds);
-		return (PartEvent){ARRIVE, part_random(r, 512), FRAME(least, baud & 0xffffffU, bits, part_random(r, 5) ? parity_of(f) : part_random(r, 3))};
+		uint32 byte = part_random(r, 512);
+		return (PartEvent){ARRIVE, byte, FRAME(least, baud & 0xffffffU, bits, part_random(r, 5) ? parity_of(f) : part_random(r, 3))};
 	}
 	if (f->p->link != NO_LINK && kind < 92U) {
 		return (PartEvent){LINK, part_random(r, 256), 0};
 	}
 	if (f->p->con) {
-		return kind < 88U ? (PartEvent){DEBUG, part_random(r, 256), 1U + part_random(r, 3)} :
-			kind < 97U ? (PartEvent){KEY, part_random(r, 256), part_random(r, 3) ? 0U : part_random(r, 5000)} :
-			(PartEvent){APPEND, part_random(r, 256), 0};
+		uint32 byte = part_random(r, 256);
+		return kind < 88U ? (PartEvent){DEBUG, byte, 1U + part_random(r, 3)} :
+			kind < 97U ? (PartEvent){KEY, byte, part_random(r, 3) ? 0U : part_random(r, 5000)} :
+			(PartEvent){APPEND, byte, 0};
 	}
-	return (PartEvent){SEND, part_random(r, 256), part_random(r, 30) ? 1U + part_random(r, 3) : 1030U};
+	uint32 byte = part_random(r, 256);
+	return (PartEvent){SEND, byte, part_random(r, 30) ? 1U + part_random(r, 3) : 1030U};
 }
 
 /* The table of the specification */

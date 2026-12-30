@@ -421,3 +421,62 @@ uint64 le_connection_tick(LeConnection *connection, const LePort *port, uint64 n
 	anchor(connection, port);
 	return connection->anchor;
 }
+
+static void le_queue_state(LeConnection *connection, const AthrillStateIo *io)
+{
+	uint8 first = ATHRILL_STATE_U8(io, connection, first, UINT8_MAX);
+
+	ATHRILL_STATE_U8(io, connection, next, UINT8_MAX);
+	uint8 end = ATHRILL_STATE_U8(io, connection, end, UINT8_MAX);
+
+	for (; first != end; first++) {
+		LePacket *packet = &connection->queue[first % LE_QUEUE];
+
+		ATHRILL_STATE_U8(io, packet, kind, UINT8_MAX);
+		uint32 length = ATHRILL_STATE_U8(io, packet, length, LE_PACKET_MAX);
+		io->bytes(io->context, "bytes", packet->bytes, length);
+	}
+}
+
+/* An answer that is known, or was asked for */
+static void le_exchange_state(LeExchange *exchange, const AthrillStateIo *io)
+{
+	ATHRILL_STATE_BOOL(io, exchange, sent);
+	ATHRILL_STATE_BOOL(io, exchange, asked);
+	if (ATHRILL_STATE_BOOL(io, exchange, known)) {
+		(void)ATHRILL_STATE_U8(io, exchange, status, UINT8_MAX);
+		ATHRILL_STATE_BYTES(io, exchange, value);
+	}
+}
+
+/* Nobody asks for the peer's address or the latency after the beginning. */
+void le_connection_state(LeConnection *connection, const AthrillStateIo *io)
+{
+	if (!ATHRILL_STATE_BOOL(io, connection, open)) {
+		return;
+	}
+	ATHRILL_STATE_U8(io, connection, role, UINT8_MAX);
+	ATHRILL_STATE_U32(io, connection, access, UINT32_MAX);
+	ATHRILL_STATE_U16(io, connection, timing.interval, UINT16_MAX);
+	ATHRILL_STATE_U16(io, connection, timing.timeout, UINT16_MAX);
+	ATHRILL_STATE_U64(io, connection, base);
+	ATHRILL_STATE_U16(io, connection, base_event, UINT16_MAX);
+	ATHRILL_STATE_U16(io, connection, event, UINT16_MAX);
+	ATHRILL_STATE_U64(io, connection, anchor);
+	if (ATHRILL_STATE_BOOL(io, connection, heard)) {
+		ATHRILL_STATE_U64(io, connection, heard_at);
+	}
+	ATHRILL_STATE_U8(io, connection, silent_events, UINT8_MAX);
+	ATHRILL_STATE_U8(io, connection, expected, UINT8_MAX);
+	ATHRILL_STATE_BOOL(io, connection, ending);
+	ATHRILL_STATE_U8(io, connection, ended, UINT8_MAX);
+	le_exchange_state(&connection->version, io);
+	le_exchange_state(&connection->features, io);
+	if (ATHRILL_STATE_BOOL(io, connection, changing)) {
+		ATHRILL_STATE_U16(io, connection, instant, UINT16_MAX);
+		ATHRILL_STATE_U16(io, connection, change.interval, UINT16_MAX);
+		ATHRILL_STATE_U16(io, connection, change.latency, UINT16_MAX);
+		ATHRILL_STATE_U16(io, connection, change.timeout, UINT16_MAX);
+	}
+	le_queue_state(connection, io);
+}

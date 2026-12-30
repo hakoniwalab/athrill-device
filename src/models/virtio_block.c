@@ -4,7 +4,9 @@
  *
  *   compatible = "athrill,virtio-block", "virtio,mmio"
  *   reg, interrupts
- *   athrill,disk = "<name>"   the image is DEVICE_CONFIG_DISK_<name>
+ *   athrill,disk = "<name>"   the image is DEVICE_CONFIG_DISK_<name>. In a run
+ *                             with snapshots it is only read, and what the
+ *                             program writes is in the snapshot
  *   read-only                 optional
  *
  * A request is over when the driver has notified the queue: the disk takes no
@@ -19,6 +21,7 @@
 #define _FILE_OFFSET_BITS 64
 #endif
 
+#include "disk_changes.h"
 #include "models.h"
 #include "virtio_mmio.h"
 
@@ -43,6 +46,7 @@
 #define SECTOR_SIZE 512U
 #define NAME_MAX_LEN 16U
 #define ID_SIZE 20U
+#define SETTING "DEVICE_CONFIG_DISK_"
 #define HEADER_SIZE 16U
 
 #define READ 0U
@@ -56,7 +60,10 @@
 typedef struct {
 	VirtioMmio mmio;
 	VirtioQueue queue;
-	int fd;
+	int fd;				/* -1 with changes */
+	DiskChanges *changes;		/* in a run with snapshots: the image is only read */
+	const char *path;
+	char setting[sizeof(SETTING) + NAME_MAX_LEN];
 	std_bool read_only;
 	uint64 capacity;
 	uint8 id[ID_SIZE];
@@ -156,12 +163,36 @@ static sint32 read_name(VirtioBlock *disk)
 	return 0;
 }
 
+/* The size of the image, or -1 */
+static int64_t open_changes(VirtioBlock *disk, const char *directory)
+{
+	uint64_t bytes = 0U;
+
+	disk->fd = -1;
+	disk->changes = disk_changes_open(disk->path, directory, disk->setting, &bytes);
+	if (disk->changes == NULL) {
+		fprintf(stderr, "%s: cannot open %s or its changes file\n", disk->mmio.node->path, disk->setting);
+		return -1;
+	}
+	return (int64_t)bytes;
+}
+
+static void close_disk(VirtioBlock *disk)
+{
+	if (disk->fd >= 0) {
+		close_image(disk->fd);
+	}
+	disk_changes_close(disk->changes);
+}
+
 static sint32 load_image(VirtioBlock *disk)
 {
 	const VirtioMmio *mmio = &disk->mmio;
+	const AthrillDeviceTargetOps *ops = mmio->target_ops;
 	const AthrillDeviceNode *node = mmio->node;
-	char key[sizeof("DEVICE_CONFIG_DISK_") + NAME_MAX_LEN];
+	const char *key = disk->setting;
 	const char *path = NULL;
+	const char *directory = NULL;
 	const void *property;
 	uint32 size;
 	int64_t bytes;
@@ -169,22 +200,34 @@ static sint32 load_image(VirtioBlock *disk)
 	if (read_name(disk) != 0) {
 		return -1;
 	}
-	snprintf(key, sizeof(key), "DEVICE_CONFIG_DISK_%.16s", (const char *)disk->id);
+	snprintf(disk->setting, sizeof(disk->setting), SETTING "%.16s", (const char *)disk->id);
 	if ((mmio->target_ops->host_value == NULL) ||
 	    (mmio->target_ops->host_value(mmio->target, key, &path) != 0) || (path == NULL) || (*path == '\0')) {
 		fprintf(stderr, "%s: missing %s\n", node->path, key);
 		return -1;
 	}
 	disk->read_only = node->ops->get_property(node->context, "read-only", &property, &size) == 0;
-	disk->fd = open_image(path, disk->read_only);
-	if (disk->fd < 0) {
-		fprintf(stderr, "%s: cannot open or lock %s: %s\n", node->path, key, strerror(errno));
-		return -1;
+	disk->path = path;
+	if ((ops->abi_minor >= 36U) && (ops->struct_size >= sizeof(*ops)) && (ops->changes_directory != NULL)) {
+		directory = ops->changes_directory(mmio->target);
 	}
-	bytes = image_size(disk->fd);
+	if (directory != NULL) {
+		bytes = open_changes(disk, directory);
+		if (bytes < 0) {
+			return -1;
+		}
+	}
+	else {
+		disk->fd = open_image(path, disk->read_only);
+		if (disk->fd < 0) {
+			fprintf(stderr, "%s: cannot open or lock %s: %s\n", node->path, key, strerror(errno));
+			return -1;
+		}
+		bytes = image_size(disk->fd);
+	}
 	if ((bytes <= 0) || ((bytes % SECTOR_SIZE) != 0)) {
 		fprintf(stderr, "%s: %s needs a file with a positive size in multiples of 512 bytes\n", node->path, key);
-		close_image(disk->fd);
+		close_disk(disk);
 		return -1;
 	}
 	disk->capacity = (uint64)bytes / SECTOR_SIZE;
@@ -287,7 +330,7 @@ static sint32 get_id(const VirtioBlock *disk, Request *request)
 
 static sint32 flush_image(const VirtioBlock *disk)
 {
-	if (disk->read_only) {
+	if (disk->read_only || (disk->changes != NULL)) {
 		return OK;
 	}
 #ifdef _WIN32
@@ -297,8 +340,19 @@ static sint32 flush_image(const VirtioBlock *disk)
 #endif
 }
 
-static sint32 image_io(int fd, uint64 offset, uint8 *buffer, uint32 size, std_bool writing)
+static sint32 image_io(const VirtioBlock *disk, uint64 offset, uint8 *buffer, uint32 size, std_bool writing)
 {
+	int fd = disk->fd;
+
+	if (disk->changes != NULL) {
+		if (writing) {
+			disk_changes_write(disk->changes, offset, buffer, size);
+		}
+		else {
+			disk_changes_read(disk->changes, offset, buffer, size);
+		}
+		return (sint32)size;
+	}
 #ifdef _WIN32
 	if (_lseeki64(fd, (int64_t)offset, SEEK_SET) < 0) {
 		return -1;
@@ -342,7 +396,7 @@ static sint32 transfer(const VirtioBlock *disk, Request *request)
 			if (writing && (mmio->target_ops->memory_read(mmio->target, address, buffer, part) != 0)) {
 				return -1;
 			}
-			if (image_io(disk->fd, offset, buffer, part, writing) != (sint32)part) {
+			if (image_io(disk, offset, buffer, part, writing) != (sint32)part) {
 				return IOERR;
 			}
 			if (!writing) {
@@ -452,7 +506,7 @@ static void virtio_block_destroy(void *instance)
 {
 	VirtioBlock *disk = instance;
 
-	close_image(disk->fd);
+	close_disk(disk);
 	free(disk);
 }
 
@@ -475,6 +529,18 @@ static sint32 virtio_block_tick(void *instance, uint64 clock, AthrillDeviceTickR
 	return 0;
 }
 
+static void virtio_block_fields(void *instance, const AthrillStateIo *io)
+{
+	VirtioBlock *disk = instance;
+
+	virtio_mmio_state(&disk->mmio, io);
+	disk_changes_state(disk->changes, io, disk->setting, disk->path);
+}
+
+static const AthrillDeviceStateOps virtio_block_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "athrill,virtio-block", 1, NULL, virtio_block_fields, NULL, NULL
+};
+
 const AthrillDeviceModelOps athrill_device_virtio_block_model = {
 	.abi_major = ATHRILL_DEVICE_ABI_MAJOR,
 	.abi_minor = ATHRILL_DEVICE_ABI_MINOR,
@@ -486,5 +552,6 @@ const AthrillDeviceModelOps athrill_device_virtio_block_model = {
 	.mmio = &virtio_mmio_ops,
 	.connect = virtio_block_connect,
 	.reset = virtio_block_reset,
-	.tick = virtio_block_tick
+	.tick = virtio_block_tick,
+	.state = &virtio_block_state
 };

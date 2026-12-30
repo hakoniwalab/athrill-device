@@ -53,6 +53,7 @@ typedef struct {
 	uint64 listening_since;	/* in normal or listen-only mode without a break */
 	std_bool started;
 	std_bool cancelling;
+	std_bool giving_up;	/* aborted while on the line: not tried again if it fails */
 	std_bool single_shot;
 	std_bool waking;
 } Chip;
@@ -408,15 +409,16 @@ static void complete(Chip *c, uint64 now, AthrillDeviceBusEventKind event)
 			c->reg[TEC] += 8U;
 		}
 	}
-	if (event == ATHRILL_DEVICE_BUS_CANCELLED || c->single_shot || c->cancelling) {
+	if (c->single_shot || c->cancelling) {
 		*control &= ~TXREQ;
 	}
-	if (event == ATHRILL_DEVICE_BUS_CANCELLED) {
-		*control |= ABTF;
+	if (event == ATHRILL_DEVICE_BUS_CANCELLED || (event == ATHRILL_DEVICE_BUS_NOT_ACKNOWLEDGED && c->giving_up)) {
+		*control = (*control & ~TXREQ) | ABTF;
 	}
 	c->active = -1;
 	c->started = FALSE;
 	c->cancelling = FALSE;
+	c->giving_up = FALSE;
 	errors(c);
 	transmit(c, now);
 	interrupt(c);
@@ -426,7 +428,8 @@ static void send_event(void *instance, uint64 now, uint64 request, AthrillDevice
 {
 	Chip *c = instance;
 
-	if (c->active >= 0 && c->request == request) {
+	/* After a reset by SPI another frame can be under way, without the bus */
+	if (c->active >= 0 && c->connected && mode(c) == NORMAL && c->request == request) {
 		complete(c, now, event);
 	}
 }
@@ -443,6 +446,8 @@ static void abort_tx(Chip *c, unsigned n)
 	} else if (!c->started && !c->cancelling) {
 		c->cancelling = TRUE;
 		c->resources->bus_cancel(c->context, c->request);
+	} else {
+		c->giving_up = TRUE;
 	}
 }
 
@@ -467,7 +472,7 @@ static sint32 tick(void *instance, uint64 now, AthrillDeviceTickResult *result)
 			set_mode(c, LISTEN);
 			interrupt(c);
 		} else if (c->active < 0) {
-			/* The frame is gone, as a late answer of the bus ended it. */
+			/* No frame: only in a damaged saved state */
 		} else if (mode(c) == LOOPBACK) {
 			AthrillDeviceBusFrame frame = message(tx(c, c->active));
 
@@ -492,6 +497,7 @@ static sint32 reset(void *instance)
 	c->active = -1;
 	c->started = FALSE;
 	c->cancelling = FALSE;
+	c->giving_up = FALSE;
 	c->waking = FALSE;
 	c->deadline = ATHRILL_DEVICE_NO_EVENT;
 	c->phase = 0;
@@ -795,12 +801,13 @@ static void chip_fields(void *instance, const AthrillStateIo *io)
 	ATHRILL_STATE_U64(io, c, listening_since);
 	ATHRILL_STATE_BOOL(io, c, started);
 	ATHRILL_STATE_BOOL(io, c, cancelling);
+	ATHRILL_STATE_BOOL(io, c, giving_up);
 	ATHRILL_STATE_BOOL(io, c, single_shot);
 	ATHRILL_STATE_BOOL(io, c, waking);
 }
 
 static const AthrillDeviceStateOps chip_state = {
-	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "microchip,mcp2515", 1, NULL, chip_fields, NULL, NULL
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "microchip,mcp2515", 2, NULL, chip_fields, NULL, NULL
 };
 
 const AthrillDeviceModelOps athrill_device_mcp2515_model = {

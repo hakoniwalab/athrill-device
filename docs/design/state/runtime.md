@@ -24,7 +24,8 @@ Sources: `docs/device-tree-design.md`, `docs/device-bus.md`, `docs/design/tick-s
 
 | Name | Type | Meaning |
 |---|---|---|
-| `line[l]` | bit | the level of line l |
+| `line[l]` | bit | the level of line l, whoever gave it last |
+| `outside[l]` | bit | the level that l was driven to last |
 | `told[w]` | bit | the level that watch w was told last |
 | `busy[p]` | clock | buses without a common time: the line of port p carries a character until then |
 | `promise[n]` | none, until, always | what part n said of its next ticks: they never do anything, they do nothing until a clock, they may do something |
@@ -47,8 +48,8 @@ the quiet time and the list of active parts are found again at the next tick
 
 ```text
 D: drive(l, v)
-D01  line[l] = v : nothing
-D02  line[l] := v;  -> each subscriber of l (v)
+D01  line[l] = v and outside[l] = v : nothing
+D02  line[l] := v, outside[l] := v;  -> each subscriber of l (v)
 
 P: publish(l1..ln, v1..vn), for each i from 1
 P01  line[li] := vi;  if it changed and li has a follower -> follower (vi)
@@ -58,7 +59,7 @@ Q: read(l)
 Q01  -> line[l].  An unknown line is refused
 
 Z: reset at T
-Z01  told := 0.  line stays: whoever drives it says when it changes
+Z01  told := 0.  line and outside stay: whoever drives it says when it changes
 Z02  -> reset to each port;  then to each part in order.  One that fails ends it
 Z03  promise := always, asked := 0 of each part that was reset
 
@@ -92,6 +93,7 @@ restore, it would save another one than the board that went on. So what the part
 | F04 | Z01, Z02, P02 | publish high, reset, publish high | the watch hears high again. The line is high in between |
 | F05 | T01-T04, T06 | two frames without a time wait on a port | the second comes when the first has ended. The interval says when |
 | F06 | T04-T07, K01 | parts with an event, with none, and one that is busy | the least interval, no skip |
+| F08 | D01, D02, P01 | publish high, drive high twice, publish low, drive high, publish low, reset, drive low | each hears high once, once more after the publish, and low |
 | F07 | Q01, Z02, Z03, T04, T07 | an unknown line; a part that fails | refused; an error, and later parts are not called |
 
 ### 2. Goes on the same
@@ -102,6 +104,7 @@ restore, it would save another one than the board that went on. So what the part
 | S02 | a watch was told high, the line is low | publish high is not told, low is |
 | S03 | after a reset, the line still high | publish high is told |
 | S04 | a character is on the line of a port, the next waits | it comes when the line is free |
+| S06 | an output is high, outside is low | high from outside is told |
 | S05 | a part has reported a due time far ahead, with skipping on | the part is left out until then, and its event comes at that clock |
 
 ### 3. Nothing too much
@@ -109,6 +112,7 @@ restore, it would save another one than the board that went on. So what the part
 | Left out | At | What differs |
 |---|---|---|
 | `line` | S01 | told again, and read as low |
+| `outside` | S06 | told once too often, or not at all |
 | `told` | S02 | told again |
 | `busy` | S04 | the next character comes at once |
 | `promise`, `until` | S05 | the part is ticked, and its last clock is a later one |
@@ -124,6 +128,7 @@ of values does not fit and is refused by the host.
 | Member | Class | |
 |---|---|---|
 | `RuntimeGpioLine.level` | X | `line` |
+| `RuntimeGpioLine.outside` | X | `outside` |
 | `RuntimeGpioLine.follower`, `follower_instance` | P | made by `connect` |
 | `GpioWatch.level` | X | `told` |
 | `BusPort.line_busy_until` | X | `busy` |
@@ -139,14 +144,14 @@ The bus module saves what waits on a bus. The levels of interrupt lines belong t
 
 ### Checked by running
 
-`tests/state/runtime.c`: a board of three parts and two ports, F01 to F07 and six other scripts with their expected values, and 12 random runs of
+`tests/state/runtime.c`: a board of three parts and two ports, F01 to F08 and six other scripts with their expected values, and 12 random runs of
 80 events. Built with and without skipping, and with it switched off by the host.
 
 | Test | Result |
 |---|---|
 | 1. next X, calls, values read | equal in all |
 | 2. saved and put into a new board | equal in all. S01 to S05 were all met |
-| 3. one member left out | each of the 10 values makes runs differ, `busy` and `until` in the fewest: 2 of 25 |
+| 3. one member left out | each of the 12 values makes runs differ, `busy` and `until` in the fewest: 2 of 25 |
 | 4. broken values | 400, all accepted: no harm |
 
 The follower of P01 is not part of this test, as only the STM32H7's interrupt controller has one. `tests/test_stm32_pins.c` checks it there.

@@ -3,6 +3,7 @@
 #define ATHRILL_DEVICE_VIRTIO_MMIO_H
 
 #include "athrill_device_if.h"
+#include "athrill_state.h"
 
 #define FEATURE_VERSION_1 (1ULL << 32)
 #define STATUS_DRIVER_OK 4U
@@ -57,6 +58,7 @@ extern const AthrillDeviceMmioOps virtio_mmio_ops;
 sint32 virtio_mmio_init(VirtioMmio *mmio, const AthrillDeviceCreateArgs *args);
 sint32 virtio_mmio_connect(VirtioMmio *mmio, const AthrillDeviceConnectArgs *args);
 void virtio_mmio_reset(VirtioMmio *mmio);
+void virtio_mmio_state(VirtioMmio *mmio, const AthrillStateIo *io);
 std_bool virtio_is_working(const VirtioMmio *mmio);
 void virtio_interrupt(VirtioMmio *mmio, uint32 reason);
 void virtio_need_reset(VirtioMmio *mmio, const char *reason);

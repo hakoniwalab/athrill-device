@@ -194,6 +194,12 @@ static std_bool transmitter_is_on(const Pl011 *u)
 	return (u->cr & (CR_UARTEN | CR_TXE)) == (CR_UARTEN | CR_TXE);
 }
 
+/* The transmit interrupt stays while no more characters than these wait */
+static uint32 transmit_trigger(const Pl011 *u)
+{
+	return ((u->lcr_h & LCR_H_FEN) != 0U) ? trigger(u, u->ifls) : 0U;
+}
+
 static void update_irq(Pl011 *u)
 {
 	std_bool level = ((u->ris & u->imsc) != 0U) ? TRUE : FALSE;
@@ -214,7 +220,9 @@ static void update_rts(Pl011 *u)
 	ready = receiver_is_on(u) && ((u->cr & CR_RTSEN) ? u->count < receive_trigger(u) : (u->cr & CR_RTS) != 0U);
 	if (ready != u->flow.rts) {
 		u->flow.rts = ready;
-		u->child_ops->rts_changed(u->child);
+		if (u->child_ops->rts_changed != NULL) {
+			u->child_ops->rts_changed(u->child);
+		}
 	}
 }
 
@@ -245,12 +253,11 @@ static void set_cts(void *instance, std_bool ready)
 static void finish_tx(Pl011 *u)
 {
 	uint8 data = u->tx[u->tx_head];
-	uint32 threshold = (u->lcr_h & LCR_H_FEN) ? trigger(u, u->ifls) : 0U;
 
 	u->tx_head = (u->tx_head + 1U) % FIFO_MAX;
 	u->tx_count--;
 	u->tx_due = 0U;
-	if (u->tx_count == threshold || !u->tx_count) {
+	if (u->tx_count == transmit_trigger(u) || !u->tx_count) {
 		u->ris |= INT_TX;
 	}
 	(void)u->child_ops->uart.receive_byte(u->child, data);
@@ -408,7 +415,7 @@ static void transmit(Pl011 *u, uint8 data)
 		if (u->tx_count < fifo_depth(u)) {
 			u->tx[(u->tx_head + u->tx_count) % FIFO_MAX] = data;
 			u->tx_count++;
-			if (u->tx_count > trigger(u, u->ifls)) {
+			if (u->tx_count > transmit_trigger(u)) {
 				u->ris &= ~INT_TX;
 			}
 			start_tx(u);
@@ -570,11 +577,12 @@ static sint32 pl011_read(void *instance, uint64 address, uint32 size, uint64 *re
 {
 	Pl011 *u = instance;
 	uint32 offset = (uint32)(address - u->base);
-	uint64 mask = (1ULL << (size * 8U)) - 1U;
+	uint64 mask;
 
 	if ((result == NULL) || !access_is_valid(u, address, size)) {
 		return -1;
 	}
+	mask = (1ULL << (size * 8U)) - 1U;
 	*result = ((uint64)read_register(u, offset & ~3U) >> ((offset & 3U) * 8U)) & mask;
 	if ((offset & ~3U) == PL011_DR) {
 		u->target_ops->end_batch(u->target);	/* there is room for the next character */
@@ -586,11 +594,12 @@ static sint32 pl011_write(void *instance, uint64 address, uint32 size, uint64 da
 {
 	Pl011 *u = instance;
 	uint32 offset = (uint32)(address - u->base);
-	uint64 mask = (1ULL << (size * 8U)) - 1U;
+	uint64 mask;
 
 	if (!access_is_valid(u, address, size)) {
 		return -1;
 	}
+	mask = (1ULL << (size * 8U)) - 1U;
 	write_register(u, offset & ~3U, (uint32)((data & mask) << ((offset & 3U) * 8U)));
 	u->target_ops->end_batch(u->target);	/* the next event may be another one now */
 	return 0;

@@ -340,7 +340,7 @@ static void conditions(const PartX *saved, const void *context, uint64 clock)
 	const F *f = context;
 	(void)clock;
 	for (uint32 c = 0; c < CHANNELS; c++) {
-		char sel[16], high[24];
+		char sel[24], high[24];
 		snprintf(sel, sizeof(sel), "regs[%u]", (unsigned)c);
 		snprintf(high, sizeof(high), "requested[%u]", (unsigned)(part_value(saved, sel) & 0x7fU));
 		PART_CHECK((part_value(saved, high) != 0U) == f->last[c], "C01");
@@ -356,21 +356,32 @@ static PartEvent event(PartRandom *random, const void *context)
 	uint32 what = part_random(random, 100), channel = PART_PICK(random, channels);
 	(void)context;
 	if (what < 40U) {
-		return (PartEvent){LEVEL, PART_PICK(random, ids), part_random(random, 2)};
+		uint32 id = PART_PICK(random, ids);
+		return (PartEvent){LEVEL, id, part_random(random, 2)};
 	}
 	if (what < 65U) {
 		return (PartEvent){WRITE, AT_SIZE(4U * channel, 4), PART_PICK(random, ids) & 0x7fU};
 	}
 	if (what < 75U) {
-		return (PartEvent){WRITE, AT_SIZE(PART_PICK(random, others) + part_random(random, 4), PART_PICK(random, sizes)), part_random(random, 0x10000)};
+		uint32 offset = PART_PICK(random, others);
+		offset += part_random(random, 4);
+		uint32 size = PART_PICK(random, sizes);
+		return (PartEvent){WRITE, AT_SIZE(offset, size), part_random(random, 0x10000)};
 	}
 	if (what < 88U) {
-		uint32 offset = part_random(random, 3) ? PART_PICK(random, others) + part_random(random, 4) : part_random(random, 0x400);
+		uint32 offset;
+		if (part_random(random, 3)) {
+			offset = PART_PICK(random, others);
+			offset += part_random(random, 4);
+		} else {
+			offset = part_random(random, 0x400);
+		}
 		return (PartEvent){READ, AT_SIZE(offset, PART_PICK(random, sizes)), 0};
 	}
 	if (what < 97U) {
-		return (PartEvent){ANSWER, channel | (uint64)(PART_PICK(random, ids) & 0x7fU) << 8 | (uint64)part_random(random, 2) << 16,
-			part_random(random, ANSWERS)};
+		uint64 answer = channel | (uint64)(PART_PICK(random, ids) & 0x7fU) << 8;
+		answer |= (uint64)part_random(random, 2) << 16;
+		return (PartEvent){ANSWER, answer, part_random(random, ANSWERS)};
 	}
 	return (PartEvent){what == 97U ? RESET : CONNECT, 0, 0};
 }

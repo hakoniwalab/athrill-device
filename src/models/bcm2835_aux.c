@@ -27,6 +27,7 @@ typedef struct {
 	AthrillDeviceIrqLine irq;
 	std_bool asserted;
 	uint32 enables, ier, lcr, mcr, cntl, baud;
+	uint8 scratch;
 	std_bool overrun;
 	Fifo rx, tx;
 	uint64 since, next_rx, next_tx;
@@ -132,11 +133,13 @@ static uint32 read_register(Aux *u, uint32 offset)
 		u->overrun = FALSE;
 		return value;
 	}
+	case 0x5c:
+		return u->scratch;
 	case 0x60:
 		return u->cntl;
 	case 0x64:
-		return (u->rx.count ? 1U : 0U) | (u->tx.count < DEPTH ? 2U : 0U) |
-			(u->overrun ? 0x10U : 0U) | (!u->tx.count ? 0x300U : 0U) |
+		return (u->rx.count ? 1U : 0U) | (u->tx.count < DEPTH ? 2U : 0x20U) | 4U |
+			(u->overrun ? 0x10U : 0U) | (!u->tx.count ? 0x308U : 0U) |
 			(u->rx.count << 16U) | (u->tx.count << 24U);
 	case 0x68:
 		return u->baud;
@@ -189,6 +192,9 @@ static void write_register(Aux *u, uint32 offset, uint32 value)
 		break;
 	case 0x50:
 		u->mcr = value & 2U;
+		break;
+	case 0x5c:
+		u->scratch = (uint8)value;
 		break;
 	case 0x60:
 		u->cntl = value & 0xffU;
@@ -316,6 +322,7 @@ static sint32 reset(void *instance)
 	u->mcr = 0U;
 	u->cntl = 3U;
 	u->baud = 0U;
+	u->scratch = 0U;
 	u->rx.count = 0U;
 	u->tx.count = 0U;
 	u->overrun = FALSE;
@@ -353,6 +360,7 @@ static void aux_fields(void *instance, const AthrillStateIo *io)
 	ATHRILL_STATE_U32(io, u, mcr, UINT32_MAX);
 	ATHRILL_STATE_U32(io, u, cntl, UINT32_MAX);
 	ATHRILL_STATE_U32(io, u, baud, UINT32_MAX);
+	ATHRILL_STATE_U8(io, u, scratch, UINT8_MAX);
 	ATHRILL_STATE_BOOL(io, u, overrun);
 	fifo_fields(&u->rx, io);
 	fifo_fields(&u->tx, io);
@@ -362,7 +370,7 @@ static void aux_fields(void *instance, const AthrillStateIo *io)
 }
 
 static const AthrillDeviceStateOps aux_state = {
-	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "brcm,bcm2835-aux", 1, NULL, aux_fields, NULL, NULL
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "brcm,bcm2835-aux", 2, NULL, aux_fields, NULL, NULL
 };
 
 const AthrillDeviceModelOps athrill_device_bcm2835_aux_model = {

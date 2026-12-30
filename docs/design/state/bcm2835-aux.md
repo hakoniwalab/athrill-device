@@ -21,7 +21,7 @@ The only part of the AUX block that is there: two queues of 8 characters between
 |---|---|---|
 | `enables` | u3 | the UART is bit 0. The two for SPI are only kept |
 | `ier`, `lcr`, `mcr`, `cntl`, `baud` | bits in 3, 0xC3, 2, 0xFF, u16 | as written |
-| `scratch` | u8 | as written (N2) |
+| `scratch` | u8 | as written |
 | `rx`, `tx` | 0..8 characters each | the oldest first |
 | `lost` | bit | a character was lost, until LSR is read |
 | `irq` | bit | the interrupt, as told last |
@@ -54,8 +54,8 @@ Q02  read IO : with DLAB (lcr bit 7) baud 7:0, else the oldest of rx, taken out,
 Q03  read IER : with DLAB baud 15:8, else ier
 Q04  read IIR : 0xC0 and the cause of I01
 Q05  read LSR : 0 rx not empty, 1 lost, 5 tx not full, 6 tx empty. Then lost := 0
-Q06  read STAT : 0 rx not empty, 1 tx not full, 2 and 3 receiver and transmitter idle, 4 lost, 5 tx full, 8 and 9 tx empty, 19:16 and 27:24 the lengths (N1)
-Q07  read LCR, MCR, CNTL, BAUD, SCRATCH : as kept (N2). Any other place : 0
+Q06  read STAT : 0 rx not empty, 1 tx not full, 2 and 3 receiver and transmitter idle, 4 lost, 5 tx full, 8 and 9 tx empty, 19:16 and 27:24 the lengths
+Q07  read LCR, MCR, CNTL, BAUD, SCRATCH : as kept. Any other place : 0
 W01  write 0x04 : enables := its bits
 W02  write IO with DLAB : baud 7:0 := w
 W03  write IO else : tx takes w, or it is lost if tx is full. If it was empty, tx_end := t + C01
@@ -82,7 +82,7 @@ C01  a character : (10 with lcr bit 0, else 9) * 8 * (baud + 1) counts of hz, in
 | | What | Expected |
 |---|---|---|
 | F01 | switched off, reset, sizes, places outside | 0, the values of Z01, -1 |
-| F02 | all bits into each register, DLAB, single bytes | those that are there |
+| F02 | all bits into each register, DLAB, single bytes, reset | those that are there. SCRATCH keeps the low byte and resets to 0 |
 | F03 | two characters out | each after its time, one after the other. 9 bits |
 | F04 | nine characters out | the last one is lost. The interrupt at the end |
 | F05 | nine characters in | the last one is lost, LSR says so once |
@@ -113,15 +113,8 @@ Without any one of the values of X, some run goes on differently. 2000 states wi
 
 ## 5. Comparison with the code
 
-`Aux`: X `asserted`, `enables`, `ier`, `lcr`, `mcr`, `cntl`, `baud`, `overrun`, `rx` and `tx` (count and bytes), `since`, `next_rx`, `next_tx`. The heads
-of the queues start at 0 again.
-
-### Existing bugs
-
-| | Code | F | What a program sees | X may change |
-|---|---|---|---|---|
-| N1 | `read_register`, STAT | Q06 | The bits 2, 3 and 5 always read as 0. Who waits for an idle transmitter waits for ever | no |
-| N2 | `read_register`, `write_register` | Q07, W06 | SCRATCH reads as 0 | yes, `scratch` |
+`Aux`: X `asserted`, `enables`, `ier`, `lcr`, `mcr`, `cntl`, `baud`, `scratch`, `overrun`, `rx` and `tx` (count and bytes), `since`, `next_rx`,
+`next_tx`. The heads of the queues start at 0 again.
 
 ### Open
 
