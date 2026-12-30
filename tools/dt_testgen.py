@@ -214,7 +214,7 @@ TARGET_ARCHITECTURAL_COMPATIBLES = {
     "arm,arm926ej-s", "ti,cp-intc",
     "arm,armv7m-systick", "arm,v7m-nvic", "arm,cortex-m7", "arm,armv7m-mpu",
     # RISC-V (Erbium): the hart, its local interrupt controller and the PLIC
-    "riscv", "riscv,cpu-intc", "sifive,plic-1.0.0",
+    "riscv", "riscv,cpu-intc", "sifive,plic-1.0.0", "espressif,esp32c3-intmtx",
 }
 
 

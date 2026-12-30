@@ -428,6 +428,7 @@ static const AthrillDeviceTargetOps target_ops = {
 static const char *const target_compatibles[] = {
 	"espressif,esp32c3",
 	"espressif,esp32c3-flash",
+	"espressif,esp32c3-intmtx",
 	"espressif,esp32c3-sha",
 	"espressif,esp32c3-uart",
 	"riscv",
@@ -1295,6 +1296,16 @@ static int case_esp32c3__esp32c3__soc__serial_60000000__ADV_DT_003_T1(void)
 	return 0;
 }
 
+static int case_esp32c3__esp32c3__soc__serial_60000000__ADV_DT_004_T1(void)
+{
+	uint32 index;
+	CHECK(build_board() == 0);
+	{ static const uint32 wanted[] = {21U};
+	  CHECK(find_irq("/soc/interrupt-controller@600c2000", wanted, 1U)); }
+	destroy_board();
+	return 0;
+}
+
 static int case_esp32c3__esp32c3__root__ADV_DT_005_T1(void)
 {
 	uint32 index;
@@ -1322,6 +1333,7 @@ int main(int argc, char **argv)
 	if (strcmp(argv[1], "esp32c3__esp32c3__soc__flash-controller@60002000__ADV-DT-003.T1") == 0) return case_esp32c3__esp32c3__soc__flash_controller_60002000__ADV_DT_003_T1();
 	if (strcmp(argv[1], "esp32c3__esp32c3__soc__crypto@6003b000__ADV-DT-003.T1") == 0) return case_esp32c3__esp32c3__soc__crypto_6003b000__ADV_DT_003_T1();
 	if (strcmp(argv[1], "esp32c3__esp32c3__soc__serial@60000000__ADV-DT-003.T1") == 0) return case_esp32c3__esp32c3__soc__serial_60000000__ADV_DT_003_T1();
+	if (strcmp(argv[1], "esp32c3__esp32c3__soc__serial@60000000__ADV-DT-004.T1") == 0) return case_esp32c3__esp32c3__soc__serial_60000000__ADV_DT_004_T1();
 	if (strcmp(argv[1], "esp32c3__esp32c3__root__ADV-DT-005.T1") == 0) return case_esp32c3__esp32c3__root__ADV_DT_005_T1();
 	fprintf(stderr, "unknown generated trace case: %s\n", argv[1]);
 	return 2;
