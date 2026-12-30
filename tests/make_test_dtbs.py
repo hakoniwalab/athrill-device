@@ -664,11 +664,15 @@ def main() -> None:
             device("dma@5100", 0x5100, 0x100, compatible="vendor,dma-master",
                    extra=[("#dma-cells", be32(4)), ("phandle", be32(8)),
                           ("dma-requests", be32(8))]),
+            device("dma@5200", 0x5200, 0x100, compatible="vendor,dma-stream",
+                   extra=[("#dma-cells", be32(1)), ("phandle", be32(9))]),
             device("device@6000", 0x6000, 0x100,
                    compatible="vendor,dma-requester",
                    extra=[("dmas", be32(6, 0, 37, 0, 7, 3, 4, 0, 0, 4, 9,
-                                        6, 0, 38, 0)),
-                          ("dma-names", strings("tx", "tx", "tx", "rx"))]),
+                                        6, 0, 38, 0, 9, 5, 7, 1, 0, 0, 0, 4, 12,
+                                        9, 6, 9, 5, 9, 5)),
+                          ("dma-names", strings("tx", "tx", "tx", "rx", "io", "legacy",
+                                                "target", "wrong", "both", "both"))]),
         ]),
         # ABI 1.28 scans (tests/test_range_scan.c): the first reader names
         # a source that comes later, the second a node without scans.
@@ -854,6 +858,32 @@ def main() -> None:
         if name == "button":
             children.append(button)
         blobs[f"esp32-gpio-{name}.dtb"] = board(children)
+    for chip, size, count in [("c3", 0x400, 3), ("s3", 0x410, 10)]:
+        irq = be32(*range(1, count + 1))
+        clocks = be32(80000000)
+        cells = be32(1)
+        for name, window, frequency, dma_cells, lines in [
+            ("full", size, clocks, cells, irq), ("plain", 0x1000, clocks, cells, None),
+            ("short", size - 4, clocks, cells, irq), ("missing", size, None, cells, irq),
+            ("zero", size, be32(0), cells, irq), ("two", size, clocks * 2, cells, irq),
+            ("no-cells", size, clocks, None, irq), ("cells", size, clocks, be32(2), irq),
+            ("few", size, clocks, cells, irq[:-4]), ("extra", size, clocks, cells, irq + be32(11)),
+            ("empty", size, clocks, cells, b""), ("bad-irq", size, clocks, cells, irq + b"\x00"),
+        ]:
+            props = [("phandle", be32(1))]
+            if frequency is not None:
+                props.append(("athrill,clock-frequencies", frequency))
+            if dma_cells is not None:
+                props.append(("#dma-cells", dma_cells))
+            if lines is not None:
+                props.extend([("interrupt-parent", be32(2)), ("interrupts", lines)])
+            children = [provider("intc", 2, "#interrupt-cells", 1),
+                        device("dma@6003f000", 0x6003f000, window,
+                               compatible=f"espressif,esp32{chip}-gdma", extra=props)]
+            if name in ("full", "plain"):
+                children.append(device("device@6000", 0x6000, 0x100, compatible="vendor,dma-requester",
+                                       extra=[("dmas", be32(1, 0, 1, 0)), ("dma-names", strings("tx", "rx"))]))
+            blobs[f"esp32-gdma-{chip}-{name}.dtb"] = board(children)
     lights = node("lights", [
         ("compatible", strings("athrill,raspimouse-light-sensors")),
         ("phandle", be32(4)), ("#io-channel-cells", be32(1)),

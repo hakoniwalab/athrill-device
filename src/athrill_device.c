@@ -547,7 +547,9 @@ static const char *const esp32c3_flash_compatibles[] = { "espressif,esp32c3-flas
 static const char *const esp32c3_sha_compatibles[] = { "espressif,esp32c3-sha" };
 static const char *const esp32c3_systimer_compatibles[] = { "espressif,esp32c3-systimer" };
 static const char *const esp32c3_gpio_compatibles[] = { "espressif,esp32c3-gpio" };
+static const char *const esp32c3_gdma_compatibles[] = { "espressif,esp32c3-gdma" };
 static const char *const esp32s3_gpio_compatibles[] = { "espressif,esp32s3-gpio" };
+static const char *const esp32s3_gdma_compatibles[] = { "espressif,esp32s3-gdma" };
 static const char *const esp32c3_saradc_compatibles[] = { "espressif,esp32c3-saradc" };
 static const char *const esp32s3_sens_adc_compatibles[] = { "espressif,esp32s3-sens-adc" };
 static const char *const esp32c3_ledc_compatibles[] = { "espressif,esp32c3-ledc" };
@@ -669,7 +671,9 @@ static const AthrillDeviceModelRegistration builtin_models[] = {
 	{ esp32c3_sha_compatibles, 1U, &athrill_device_esp32c3_sha_model },
 	{ esp32c3_systimer_compatibles, 1U, &athrill_device_esp32c3_systimer_model },
 	{ esp32c3_gpio_compatibles, 1U, &athrill_device_esp32c3_gpio_model },
+	{ esp32c3_gdma_compatibles, 1U, &athrill_device_esp32c3_gdma_model },
 	{ esp32s3_gpio_compatibles, 1U, &athrill_device_esp32s3_gpio_model },
+	{ esp32s3_gdma_compatibles, 1U, &athrill_device_esp32s3_gdma_model },
 	{ esp32c3_saradc_compatibles, 1U, &athrill_device_esp32c3_saradc_model },
 	{ esp32s3_sens_adc_compatibles, 1U, &athrill_device_esp32s3_sens_adc_model },
 	{ esp32c3_ledc_compatibles, 1U, &athrill_device_esp32c3_ledc_model },
@@ -2119,14 +2123,20 @@ static int specifier_count(NodeRecord *node, const char *property,
 	const char *cell_property, uint32 *result);
 static int native_controller(const NodeRecord *controller);
 
+static std_bool has_dma_stream(const AthrillDeviceDmaProviderOps *ops)
+{
+	return ops != NULL && ops->struct_size >= offsetof(AthrillDeviceDmaProviderOps, stream) + sizeof(ops->stream) &&
+	       ops->stream != NULL;
+}
+
 /* ABI 1.14: a DMA controller or request router model takes its lines. */
 static sint32 resource_dma_provide(void *context,
 	const AthrillDeviceDmaProviderOps *ops, void *instance)
 {
 	NodeRecord *node = context;
 	if (ops == NULL || !abi_header_ok(ops->abi_major, ops->abi_minor,
-	    ops->struct_size, sizeof(AthrillDeviceDmaProviderOps)) ||
-	    ops->request == NULL ||
+	    ops->struct_size, offsetof(AthrillDeviceDmaProviderOps, stream)) ||
+	    (ops->request == NULL && !has_dma_stream(ops)) ||
 	    fdt_getprop(node->runtime->dtb, node->offset, "#dma-cells", NULL) == NULL ||
 	    node->dma_provider != NULL) {
 		return -1;
@@ -2194,7 +2204,8 @@ static sint32 resource_dma_request(void *context, const char *name,
 		matched++;
 		provider = &runtime->nodes[t->provider - 1U];
 		if (provider->dma_provider != NULL) {
-			if (provider->dma_provider->request(provider->dma_provider_instance,
+			if (provider->dma_provider->request == NULL ||
+			    provider->dma_provider->request(provider->dma_provider_instance,
 			    &t->line, asserted) != 0) {
 				result = -1;
 			}
@@ -2207,6 +2218,38 @@ static sint32 resource_dma_request(void *context, const char *name,
 		}
 	}
 	return matched != 0U ? result : -1;
+}
+
+/* Resolve the whole name before moving any bytes. */
+static sint32 resource_dma_stream(void *context, const char *name, void *data,
+	uint32 length, std_bool to_memory, std_bool last)
+{
+	NodeRecord *node = context;
+	const DmaTuple *match = NULL;
+
+	if (name == NULL || name[0] == 0 || decode_dma_tuples(node) != 0) {
+		return -1;
+	}
+	for (uint32 i = 0; i < node->dma_tuple_count; i++) {
+		const DmaTuple *tuple = &node->dma_tuples[i];
+
+		if (strcmp(tuple->name, name) == 0) {
+			if (match != NULL) {
+				return -1;
+			}
+			match = tuple;
+		}
+	}
+	if (match == NULL) {
+		return -1;
+	}
+	NodeRecord *provider = &node->runtime->nodes[match->provider - 1U];
+
+	if (!has_dma_stream(provider->dma_provider)) {
+		return -1;
+	}
+	return provider->dma_provider->stream(provider->dma_provider_instance, &match->line,
+		data, length, to_memory, last);
 }
 
 /* ABI 1.14: for a request router, its index-th dma-masters entry. */
@@ -2859,7 +2902,7 @@ static const AthrillDeviceResourceOps resource_ops = {
 	resource_bus_frame_start, resource_get_analog_channel,
 	resource_ev3_input_provide, resource_get_ev3_input,
 	resource_watch_gpio_drive, resource_pci_function_provide,
-	resource_get_pci_function, resource_resolve_interrupt
+	resource_get_pci_function, resource_resolve_interrupt, resource_dma_stream
 };
 
 static int add_spec_dependencies(AthrillDeviceRuntime *runtime, NodeRecord *node,

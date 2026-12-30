@@ -161,6 +161,9 @@ static void pass_on(Stm32Dmamux *dmamux, uint32 c, std_bool asserted)
 	for (m = 0U; m < n; m++) {
 		count = dmamux->masters[m].count;
 		if (c < first + count) {
+			if (dmamux->masters[m].ops->request == NULL) {
+				return;
+			}
 			memset(&line, 0, sizeof(line));
 			line.requester = dmamux->id;
 			line.index = c;

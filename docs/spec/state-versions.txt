@@ -403,6 +403,9 @@ espressif,esp32c3-systimer 1
 espressif,esp32c3-timg 1
 	Timg.conf Timg.val Timg.at Timg.kept Timg.alarm Timg.load Timg.wconf Timg.pre Timg.hold Timg.key Timg.stage Timg.from
 	Timg.past Timg.cali Timg.limit Timg.value Timg.ends Timg.mode Timg.ena Timg.raw Timg.clk Timg.date Timg.irq
+espressif,esp32c3-gdma 1
+	Esp32Gdma.kept Esp32Gdma.raw Esp32Gdma.ena Esp32Gdma.irq Esp32Gdma.runs Esp32Gdma.desc Esp32Gdma.pos
+	Esp32Gdma.bf0 Esp32Gdma.bf1 Esp32Gdma.next Esp32Gdma.eof Esp32Gdma.bfr Esp32Gdma.due
 espressif,esp32c3-gpio 1
 	Esp32Gpio.out Esp32Gpio.enable Esp32Gpio.status Esp32Gpio.level Esp32Gpio.pin Esp32Gpio.out_sel Esp32Gpio.mux
 	Esp32Gpio.outside Esp32Gpio.in_sel Esp32Gpio.kept Esp32Gpio.signal Esp32Gpio.strap Esp32Gpio.irq Esp32Gpio.open
@@ -416,6 +419,9 @@ espressif,esp32c3-ledc 1
 	Esp32Ledc.raw Esp32Ledc.ena Esp32Ledc.conf Esp32Ledc.date Esp32Ledc.irq Esp32Ledc.told
 	Esp32Ledc.tconf Esp32Ledc.res Esp32Ledc.div Esp32Ledc.tnew Esp32Ledc.start Esp32Ledc.rest Esp32Ledc.cursor Esp32Ledc.stood
 	Esp32Ledc.conf0 Esp32Ledc.hpoint Esp32Ledc.duty Esp32Ledc.conf1 Esp32Ledc.new Esp32Ledc.sel Esp32Ledc.on Esp32Ledc.h Esp32Ledc.now Esp32Ledc.fade Esp32Ledc.cycles Esp32Ledc.steps Esp32Ledc.turn Esp32Ledc.count Esp32Ledc.high Esp32Ledc.level
+espressif,esp32s3-gdma 1
+	Esp32Gdma.kept Esp32Gdma.raw Esp32Gdma.ena Esp32Gdma.irq Esp32Gdma.runs Esp32Gdma.desc Esp32Gdma.pos
+	Esp32Gdma.bf0 Esp32Gdma.bf1 Esp32Gdma.next Esp32Gdma.eof Esp32Gdma.bfr Esp32Gdma.due
 espressif,esp32s3-gpio 1
 	Esp32Gpio.out Esp32Gpio.enable Esp32Gpio.status Esp32Gpio.level Esp32Gpio.pin Esp32Gpio.out_sel Esp32Gpio.mux
 	Esp32Gpio.outside Esp32Gpio.in_sel Esp32Gpio.kept Esp32Gpio.signal Esp32Gpio.strap Esp32Gpio.irq Esp32Gpio.open

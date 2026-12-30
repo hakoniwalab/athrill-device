@@ -199,6 +199,17 @@ major, ABI minor, and structure size. A major mismatch is fatal. A consumer
 accepts the same major and a newer minor only up to the fields covered by
 `struct_size`; unknown tail fields are ignored.
 
+ABI 1.38 appends `stream` to `AthrillDeviceDmaProviderOps` and `dma_stream` to
+`AthrillDeviceResourceOps`. A requester names exactly one `dmas` tuple. Its
+provider model moves up to `length` bytes from memory into `data`, or from
+`data` into memory with `to_memory`. In the latter direction `last` marks the
+end of a transfer. The result is the number of bytes moved, or -1 for a wrong
+line, a missing or ambiguous name, or a provider without `stream`.
+
+A provider may supply either callback or both. A level request on a stream-only
+line returns -1. Check `struct_size` before reading `stream` so that an ABI 1.14
+provider can still supply `request` alone.
+
 ABI 1.37 appends `pci_function_provide`, `get_pci_function` and `resolve_interrupt`
 to `AthrillDeviceResourceOps`. The last takes a phandle and host-order cells
 and supplies the target with the provider's node ID, path and compatible.

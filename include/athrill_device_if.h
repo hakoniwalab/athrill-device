@@ -34,7 +34,7 @@ typedef int std_bool; /* same size as Athrill std_types.h */
 #include "athrill_state.h"
 
 #define ATHRILL_DEVICE_ABI_MAJOR       1U
-#define ATHRILL_DEVICE_ABI_MINOR       37U
+#define ATHRILL_DEVICE_ABI_MINOR       38U
 #define ATHRILL_DEVICE_NO_EVENT        ((uint64)-1)
 #define ATHRILL_DEVICE_MAX_SPEC_CELLS  8U
 #define ATHRILL_DEVICE_PLUGIN_MAGIC    0x41544450U /* "ATDP" */
@@ -290,6 +290,11 @@ typedef struct AthrillDeviceDmaProviderOps {
 	 * provider is told each change, and a line stays as it was last told. */
 	sint32 (*request)(void *instance, const AthrillDeviceDmaRequestLine *line,
 	                  std_bool asserted);
+	/* ABI 1.38. Either request or stream (or both) must be present.
+	 * Return the bytes moved, or -1 for a wrong line. With to_memory,
+	 * last marks the end of the transfer. */
+	sint32 (*stream)(void *instance, const AthrillDeviceDmaRequestLine *line,
+	                 void *data, uint32 length, std_bool to_memory, std_bool last);
 } AthrillDeviceDmaProviderOps;
 
 typedef struct {
@@ -887,6 +892,10 @@ typedef struct AthrillDeviceResourceOps {
 	/* Resolve a provider phandle and cells in host byte order. */
 	sint32 (*resolve_interrupt)(void *context, uint32 phandle, const uint32 *cells,
 	                            uint32 cell_count, AthrillDeviceIrqLine *line);
+	/* ABI 1.38. Move up to length bytes on the single dmas tuple named name.
+	 * -1 unless exactly one tuple matches and its model provides stream. */
+	sint32 (*dma_stream)(void *context, const char *name, void *data,
+	                     uint32 length, std_bool to_memory, std_bool last);
 } AthrillDeviceResourceOps;
 
 typedef struct {

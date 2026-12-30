@@ -1,17 +1,22 @@
 /*
- * Test plugin for the ABI 1.14 DMA request lines (tests/test_dma_request.c):
+ * Test plugin for DMA request lines and byte streams.
  *
  * - vendor,dma-requester: a write to its register 0 sets its request named
  *   by bits 8..15 (0 "tx", 1 "rx", 2 "none") to bit 0; register 4 reads the
- *   last dma_request result.
+ *   last result. Register 8 moves bytes through the named stream, using bits
+ *   3:0 for the length, bit 4 for to_memory and bit 5 for last. Registers
+ *   0x10 to 0x1f hold one byte each.
+ * - vendor,dma-stream: a stream-only provider that takes up to three bytes.
  * - vendor,dma-master: the DMA provider of the tuples that name it; its
  *   registers read the last line it was told (0x00 count, 0x04 requester,
  *   0x08 index, 0x0c cell count, 0x10/0x14 cells 0/1, 0x18 asserted) and
  *   the level of each stream (0x40 + 4 * cells[0]).
  *
+ * Copyright 2026 Hakoniwa Laboratory
  * SPDX-License-Identifier: MIT
  */
 #include "athrill_device_if.h"
+#include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -26,6 +31,7 @@ typedef struct {
 	AthrillDeviceDmaRequestLine line;
 	std_bool asserted;
 	std_bool stream[STREAMS];
+	uint8 bytes[16];
 } TestDma;
 
 static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
@@ -60,10 +66,41 @@ static sint32 master_request(void *instance, const AthrillDeviceDmaRequestLine *
 	return 0;
 }
 
+/* A stream-only provider. The limit lets the requester see a short move. */
+static sint32 move_bytes(void *instance, const AthrillDeviceDmaRequestLine *line, void *data,
+	uint32 length, std_bool to_memory, std_bool last)
+{
+	TestDma *d = instance;
+
+	d->count++;
+	d->line = *line;
+	d->asserted = last;
+	if (line->cell_count != 1 || line->cells[0] != 5) {
+		return -1;
+	}
+	uint32 moved = length < 3 ? length : 3;
+
+	if (to_memory) {
+		memcpy(d->bytes, data, moved);
+	} else {
+		memcpy(data, d->bytes, moved);
+	}
+	return (sint32)moved;
+}
+
+/* A non-NULL tail makes a read beyond the ABI 1.14 prefix observable. */
 static const AthrillDeviceDmaProviderOps master_provider = {
-	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
-	sizeof(AthrillDeviceDmaProviderOps), master_request
+	ATHRILL_DEVICE_ABI_MAJOR, 14, offsetof(AthrillDeviceDmaProviderOps, stream), master_request, move_bytes
 };
+
+static sint32 stream_connect(void *instance, const AthrillDeviceConnectArgs *args)
+{
+	static const AthrillDeviceDmaProviderOps ops = {
+		ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR, sizeof(ops), NULL, move_bytes
+	};
+
+	return args->resources->dma_provide(args->context, &ops, instance);
+}
 
 static sint32 connect(void *instance, const AthrillDeviceConnectArgs *args)
 {
@@ -112,19 +149,32 @@ static sint32 requester_read(void *instance, uint64 address, uint32 size, uint64
 {
 	TestDma *d = instance;
 	(void)size;
-	*result = (address - d->base) == 4U ? (uint64)(uint32)d->result : 0U;
+	uint64 offset = address - d->base;
+
+	*result = offset == 4U ? (uint64)(uint32)d->result : 0U;
+	if (offset >= 0x10 && offset < 0x20) {
+		*result = d->bytes[offset - 0x10];
+	}
 	return 0;
 }
 
 static sint32 requester_write(void *instance, uint64 address, uint32 size, uint64 value)
 {
-	static const char *const names[] = { "tx", "rx", "none" };
+	static const char *const names[] = { "tx", "rx", "none", "io", "legacy", "target", "wrong", "both" };
 	TestDma *d = instance;
 	uint32 name = (uint32)(value >> 8) & 0xffU;
 	(void)size;
-	if ((address - d->base) == 0U && name < 3U) {
-		d->result = d->resources->dma_request(d->context, names[name],
-			(value & 1U) != 0U);
+	uint64 offset = address - d->base;
+
+	if (offset >= 0x10 && offset < 0x20) {
+		d->bytes[offset - 0x10] = (uint8)value;
+	} else if (name < sizeof(names) / sizeof(names[0])) {
+		if (offset == 0) {
+			d->result = d->resources->dma_request(d->context, names[name], (value & 1U) != 0U);
+		} else if (offset == 8) {
+			d->result = d->resources->dma_stream(d->context, names[name], d->bytes, value & 15U,
+				(value & 16U) != 0, (value & 32U) != 0);
+		}
 	}
 	return 0;
 }
@@ -148,10 +198,17 @@ static const AthrillDeviceModelOps requester_ops = {
 	"test-dma-requester", "1", NULL, create, destroy,
 	&requester_mmio, NULL, NULL, NULL, connect, NULL, NULL, NULL, NULL
 };
+static const AthrillDeviceModelOps stream_ops = {
+	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR, sizeof(AthrillDeviceModelOps),
+	"test-dma-stream", "1", NULL, create, destroy,
+	&master_mmio, NULL, NULL, NULL, stream_connect, NULL, NULL, NULL, NULL
+};
+static const char *const stream_compatibles[] = { "vendor,dma-stream" };
 static const char *const master_compatibles[] = { "vendor,dma-master" };
 static const char *const requester_compatibles[] = { "vendor,dma-requester" };
 static const AthrillDeviceModelRegistration registrations[] = {
 	{ master_compatibles, 1U, &master_ops },
+	{ stream_compatibles, 1U, &stream_ops },
 	{ requester_compatibles, 1U, &requester_ops },
 };
 
@@ -164,5 +221,5 @@ __declspec(dllexport) /* dlsym (GetProcAddress) finds only exported symbols */
 const AthrillDevicePlugin athrill_device_plugin_v1 = {
 	ATHRILL_DEVICE_PLUGIN_MAGIC, ATHRILL_DEVICE_ABI_MAJOR,
 	ATHRILL_DEVICE_ABI_MINOR, sizeof(AthrillDevicePlugin),
-	"test-plugin-dma", "1", registrations, 2U
+	"test-plugin-dma", "1", registrations, 3U
 };

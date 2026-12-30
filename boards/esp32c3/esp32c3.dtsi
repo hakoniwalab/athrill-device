@@ -121,6 +121,14 @@
 			interrupts = <29>;
 		};
 
+		gdma: dma-controller@6003f000 {
+			compatible = "espressif,esp32c3-gdma";
+			reg = <0x6003f000 0x400>;
+			#dma-cells = <1>;
+			athrill,clock-frequencies = <80000000>;
+			interrupts = <44>, <45>, <46>;
+		};
+
 		/* io-channels: GPIO 0 to 4, then the input of the second converter */
 		adc: adc@60040000 {
 			compatible = "espressif,esp32c3-saradc";
