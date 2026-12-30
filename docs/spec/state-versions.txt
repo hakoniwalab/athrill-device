@@ -487,3 +487,9 @@ athrill,raspimouse-pulse-counter 1
 	PulseCounter.count PulseCounter.selected PulseCounter.number_received
 athrill,raspimouse-light-sensors 1
 	LightSensors.sensors[].led
+cdns,gem 1
+	CadenceGem.irq_level CadenceGem.control CadenceGem.config CadenceGem.dma CadenceGem.tx_status CadenceGem.rx_status CadenceGem.interrupts
+	CadenceGem.mask CadenceGem.management CadenceGem.rx_base CadenceGem.tx_base CadenceGem.hash CadenceGem.rx_next CadenceGem.tx_next
+	CadenceGem.address CadenceGem.address_used CadenceGem.kept CadenceGem.tx_frames CadenceGem.tx_bytes CadenceGem.rx_frames CadenceGem.rx_bytes
+	CadenceGem.no_buffer CadenceGem.told_not_there CadenceGem.next_poll CadenceGem.held CadenceGem.held_frame EthernetPhy.registers
+	EthernetPhy.aux EthernetPhy.aux_select EthernetPhy.shadow EthernetPhy.shadow_select EthernetPhy.cable EthernetPhy.link_lost

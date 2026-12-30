@@ -36,6 +36,7 @@ DEVICE_HELPERS = {
     "athrill_spi_protocol_state": ("protocol_spi.c", ("AthrillSpiProtocol",)),
     "virtio_mmio_state": ("models/virtio_mmio.c", ("VirtioMmio",)),
     "virtio_queue_state": ("models/virtio_mmio.c", ("VirtioQueue",)),
+    "ethernet_phy_state": ("models/ethernet_phy.c", ("EthernetPhy",)),
     "usb_input_state": ("models/usb_input.c", ("UsbInput",)),
     "usb_hid_state": ("models/usb_input.c", ("Hid",)),
     "brcm_backplane_state": ("models/brcm_backplane.c", ("BrcmBackplane", "BrcmBoot")),
