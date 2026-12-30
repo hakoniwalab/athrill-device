@@ -142,5 +142,5 @@ come from the start. The runtime keeps the next tick. A new deadline asks it to 
 
 ### Simplifications
 
-- Scanning: pattern table, timer, filters, thresholds and DMA are only kept, with a message when the timer is switched on.
+- Scanning: pattern table, timer, filters, thresholds and DMA are only kept, with a message when the timer is switched on. ESP-IDF's bootloader switches it on at each start, as a source of random numbers. It takes no samples from here, so that message is harmless.
 - The temperature sensor, the arbiter and the converter's power are only kept.

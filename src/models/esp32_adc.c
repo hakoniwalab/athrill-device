@@ -312,7 +312,8 @@ static void write_word(Esp32Adc *adc, uint64 offset, uint32 value, uint64 now)
 			trigger(adc, k, value, now);
 		}
 		if (chip == &c3 && k == CTRL2 && (rising & TIMER_EN)) {
-			fprintf(stderr, "WARNING: ESP32-C3 SAR ADC timer scanning is unsupported\n");
+			fprintf(stderr, "esp32c3-saradc: scanning by the timer gives no samples. "
+				"ESP-IDF's bootloader starts it for random numbers, and does not need them\n");
 		}
 	} else if (chip == &c3 && offset == INT_ENA) {
 		adc->ena = value & INT_MASK;
