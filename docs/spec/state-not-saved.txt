@@ -1843,6 +1843,7 @@ esp32c3_uart.c Uart.channel set up from the device tree
 esp32c3_uart.c Uart.console_read optional target hook set up by create
 esp32c3_uart.c Uart.chip set up from compatible
 esp32c3_uart.c Uart.context link made by connect
+esp32c3_uart.c Uart.stable_read the target's call
 esp32c3_uart.c Uart.frequencies set up from the device tree
 esp32c3_uart.c Uart.has_channel set up from the device tree
 esp32c3_uart.c Uart.has_line set up from the device tree
@@ -2248,6 +2249,7 @@ esp32_wifi.c EchoHost.rate.hz set up from the clock by create
 esp32_wifi.c EchoHost.send link made by create or connect
 esp32_wifi.c Esp32Wifi.analog set up from the device tree by create
 esp32_wifi.c Esp32Wifi.analog_size set up from the device tree by create
+esp32_wifi.c Esp32Wifi.chip set up from the device tree by create
 esp32_wifi.c Esp32Wifi.context link made by create or connect
 esp32_wifi.c Esp32Wifi.irq.value link made by create or connect
 esp32_wifi.c Esp32Wifi.mac set up from the device tree by create

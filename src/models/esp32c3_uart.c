@@ -4,6 +4,7 @@
  */
 #include "models.h"
 
+#include <stddef.h>
 #include <stdlib.h>
 
 #define TX_DEPTH 1024U
@@ -91,6 +92,7 @@ typedef struct {
 	void *target;
 	const AthrillDeviceResourceOps *resources;
 	void *context;
+	void (*stable_read)(void *target);	/* NULL: the target does not ask */
 	uint64 base;
 	uint32 frequencies[3];
 	uint32 tx_most, rx_most;
@@ -313,6 +315,13 @@ static uint32 read_register(Uart *u, uint32 offset)
 	}
 }
 
+/* RAW, STATUS, the FIFOs' counts and the transmitter's state. Only a write, or an event that tick() has
+ * reported, changes them. */
+static std_bool is_state(uint32 offset)
+{
+	return offset == 0x04U || offset == 0x08U || offset == 0x1cU || offset == 0x6cU;
+}
+
 static sint32 read_mmio(void *instance, uint64 address, uint32 size, uint64 *value)
 {
 	Uart *u = instance;
@@ -320,7 +329,11 @@ static sint32 read_mmio(void *instance, uint64 address, uint32 size, uint64 *val
 	if (!value || !valid(u, address, size)) {
 		return -1;
 	}
-	*value = read_register(u, (uint32)(address - u->base));
+	uint32 offset = (uint32)(address - u->base);
+	*value = read_register(u, offset);
+	if (u->stable_read && is_state(offset)) {
+		u->stable_read(u->target);
+	}
 	return 0;
 }
 
@@ -462,6 +475,10 @@ static sint32 create(const AthrillDeviceCreateArgs *args, const Chip *chip, void
 	}
 	u->chip = chip;
 	u->ops = args->target_ops;
+	if (u->ops->abi_minor >= 35 &&
+	    u->ops->struct_size >= offsetof(AthrillDeviceTargetOps, stable_read) + sizeof(u->ops->stable_read)) {
+		u->stable_read = u->ops->stable_read;
+	}
 	u->target = args->target;
 	if (node->ops->get_reg(node->context, 0U, &u->base, &size) != 0 || size < 0x84U ||
 	    node->ops->get_property(node->context, clocks_name, &data, &length) != 0 || length != 12U) {

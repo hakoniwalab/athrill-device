@@ -93,6 +93,7 @@ Q03  read STATUS : 9:0 |rx|, 25:16 |tx|, and 0xE000C000, the levels of quiet lin
 Q04  read LOWPULSE, HIGHPULSE, POSPULSE, NEGPULSE : 0xFFF. RXD_CNT, MEM_TX_STATUS : 0. MEM_RX_STATUS : 0x80100
 Q05  read FSM_STATUS : bits 7:4 are 1 if busy, else 0. Bits 3:0 are 0
 Q06  read a register of table K : reg
+Q07  read INT_RAW, INT_ST, STATUS, FSM_STATUS : -> stable read. Only a write or an event changes them
 W01  write 0x00 : tx takes w 7:0. It is lost if tx has tx_room characters or CONF0 18 is 1. T03
 W02  write INT_RAW or INT_CLR : raw := raw without the bits of w
 W03  write INT_ENA : ena := w 19:0

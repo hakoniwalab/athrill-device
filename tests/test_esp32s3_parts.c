@@ -30,7 +30,7 @@ static AthrillDeviceRuntime *runtime;
 static Window windows[WINDOWS];
 static uint64 now;
 static __uint128_t levels;	/* a bit for each source */
-static uint32 batches;
+static uint32 batches, stable;
 static char printed[64];
 static size_t printed_count;
 static uint32 shown;		/* the first word at FLASH */
@@ -74,6 +74,12 @@ static sint32 set_irq(void *target, AthrillDeviceIrqLine line, std_bool level)
 	TEST_CHECK(((levels & bit) != 0U) != level);
 	levels ^= bit;
 	return 0;
+}
+
+static void stable_read(void *target)
+{
+	(void)target;
+	stable++;
 }
 
 static void end_batch(void *target)
@@ -136,7 +142,8 @@ static sint32 build(const char *path)
 		.abi_major = ATHRILL_DEVICE_ABI_MAJOR, .abi_minor = ATHRILL_DEVICE_ABI_MINOR,
 		.struct_size = sizeof(ops), .mmio_register = register_window, .mmio_unregister = unregister_window,
 		.irq_resolve = resolve, .irq_set = set_irq, .time_now = clock_now, .time_frequency_hz = rate,
-		.memory_read = no_read, .memory_write = write_memory, .request_system_reset = reset_system, .console_write = console, .end_batch = end_batch
+		.memory_read = no_read, .memory_write = write_memory, .request_system_reset = reset_system, .console_write = console, .end_batch = end_batch,
+		.stable_read = stable_read
 	};
 	static const char *const target_parts[] = {"cdns,tensilica-xtensa-lx7", "espressif,esp32s3-intmtx"};
 	static const AthrillDeviceHostValue skip = {ATHRILL_DEVICE_TICK_SKIP_HOST_VALUE, "1"};
@@ -221,6 +228,16 @@ static void uart(void)
 	for (uint32 i = 0; i < 3U; i++) {
 		TEST_CHECK(get(bases[i] + 0x24) == 0x18060U && get(bases[i] + 0x60) == 0x140012U);
 		TEST_CHECK(get(bases[i] + 0x64) == 0U && get(bases[i] + 0x68) == 0x100200U);
+		/* A loop may wait for the raw and masked interrupts, the counts and the transmitter. */
+		uint32 seen = stable;
+		get(bases[i]);
+		get(bases[i] + 0x0c);
+		TEST_CHECK(stable == seen);
+		get(bases[i] + 0x04);
+		get(bases[i] + 0x08);
+		get(bases[i] + 0x1c);
+		get(bases[i] + 0x6c);
+		TEST_CHECK(stable == seen + 4U);
 	}
 	put(UART0 + 0x78, 0x3500000U);	/* APB */
 	put(UART0 + 0x24, 0U);
