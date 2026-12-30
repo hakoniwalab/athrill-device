@@ -33,6 +33,7 @@ PROPERTY_NAMES = [
     "athrill,framebuffer-size", "athrill,pinmux", "athrill,kick-disabled",
     "clock-frequency", "enable-gpios", "gpios",
     "athrill,clock-frequencies", "athrill,console-channel", "athrill,fifo-limits",
+    "athrill,window", "jedec-id", "athrill,flash",
 ]
 STRING_BLOCK = strings(*PROPERTY_NAMES)
 STRING_OFFSETS: dict[str, int] = {}
@@ -675,6 +676,32 @@ def main() -> None:
             device("uart@60000000", 0x60000000, size, compatible="espressif,esp32c3-uart",
                    extra=props),
         ])
+    windows = be32(0x60002000, 0x400, 0x60003000, 0x400, 0x600c4000, 0x400, 0x600c5000, 0x200)
+    flash = {"reg": windows, "size": be32(0x40000), "jedec-id": be32(0xc8, 0x40, 0x12),
+             "athrill,window": be32(0x42000000), "athrill,flash": strings("main")}
+    for name, changes in [
+        ("main", {}), ("plain", {"athrill,flash": None}),
+        ("min", {"size": be32(0x10000)}), ("max", {"size": be32(0x1000000)}),
+        ("missing-reg", {"reg": windows[:-8]}), ("short-reg", {"reg": windows[:4] + be32(0x3fc) + windows[8:]}),
+        ("short-table", {"reg": windows[:-4] + be32(0x1fc)}),
+        ("extra-reg", {"reg": windows + be32(0x600c6000, 4)}),
+        ("missing-size", {"size": None}), ("two-sizes", {"size": be32(0x40000, 1)}),
+        ("small", {"size": be32(0x8000)}), ("large", {"size": be32(0x2000000)}),
+        ("odd", {"size": be32(0x30000)}), ("missing-id", {"jedec-id": None}),
+        ("short-id", {"jedec-id": be32(1, 2)}), ("long-id", {"jedec-id": be32(1, 2, 3, 4)}),
+        ("wide-id", {"jedec-id": be32(1, 256, 3)}), ("missing-window", {"athrill,window": None}),
+        ("unaligned", {"athrill,window": be32(0x42001000)}),
+        ("overflow", {"athrill,window": be32(0xffff0000)}),
+        ("empty", {"athrill,flash": strings("")}), ("long", {"athrill,flash": strings("a" * 17)}),
+        ("bad-char", {"athrill,flash": strings("a-b")}), ("two-names", {"athrill,flash": strings("a", "b")}),
+        ("unterminated", {"athrill,flash": b"main"}),
+    ]:
+        props = [("compatible", strings("espressif,esp32c3-flash"))]
+        props.extend((key, value) for key, value in {**flash, **changes}.items() if value is not None)
+        blobs[f"esp32c3-flash-{name}.dtb"] = board([node("flash-controller@60002000", props, [])])
+    (output / "flash-short.bin").write_bytes(b"\x12\x34\x56")
+    (output / "flash-full.bin").write_bytes(b"\x5a" * 0x40000)
+    (output / "flash-long.bin").write_bytes(bytes(0x40001))
     for filename, root in blobs.items():
         (output / filename).write_bytes(make_blob(root))
 

@@ -1653,6 +1653,12 @@ esp32c3_uart.c Uart.rx_most set up from the device tree
 esp32c3_uart.c Uart.target link made by create
 esp32c3_uart.c Uart.tx_head derived from the order of the live items
 esp32c3_uart.c Uart.tx_most set up from the device tree
+esp32c3_flash.c Flash.base set up from reg
+esp32c3_flash.c Flash.chip.id set up from jedec-id
+esp32c3_flash.c Flash.chip.size set up from size
+esp32c3_flash.c Flash.ops link made by create
+esp32c3_flash.c Flash.target link made by create
+esp32c3_flash.c Flash.window set up from athrill,window
 mcp2515.c Chip.connected set up from the device tree and connections
 mcp2515.c Chip.context link made by create or connect
 mcp2515.c Chip.interrupt.value link made by create or connect

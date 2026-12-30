@@ -427,6 +427,7 @@ static const AthrillDeviceTargetOps target_ops = {
 
 static const char *const target_compatibles[] = {
 	"espressif,esp32c3",
+	"espressif,esp32c3-flash",
 	"espressif,esp32c3-uart",
 	"riscv",
 	"simple-bus",
@@ -1250,10 +1251,22 @@ static int case_esp32c3__esp32c3__root__ADV_DT_002_T1(void)
 {
 	uint32 index;
 	CHECK(build_board() == 0);
-	CHECK(count_lines(captured_stderr, "DEVICE_MODEL path=") == 3U);
+	CHECK(count_lines(captured_stderr, "DEVICE_MODEL path=") == 4U);
 	CHECK(count_model_path(captured_stderr, "/") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc") == 1U);
+	CHECK(count_model_path(captured_stderr, "/soc/flash-controller@60002000") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc/serial@60000000") == 1U);
+	destroy_board();
+	return 0;
+}
+
+static int case_esp32c3__esp32c3__soc__flash_controller_60002000__ADV_DT_003_T1(void)
+{
+	uint32 index;
+	CHECK(build_board() == 0);
+	{ static const ExpectedWindow expected[] = {{1610620928ULL, 1024ULL}, {1610625024ULL, 1024ULL}, {1611415552ULL, 1024ULL}, {1611419648ULL, 512ULL}, {1610612736ULL, 4096ULL}};
+	  CHECK(mmio_set_matches(expected, sizeof(expected) / sizeof(expected[0])));
+	  CHECK(mmio_pairwise_disjoint()); }
 	destroy_board();
 	return 0;
 }
@@ -1262,7 +1275,7 @@ static int case_esp32c3__esp32c3__soc__serial_60000000__ADV_DT_003_T1(void)
 {
 	uint32 index;
 	CHECK(build_board() == 0);
-	{ static const ExpectedWindow expected[] = {{1610612736ULL, 4096ULL}};
+	{ static const ExpectedWindow expected[] = {{1610620928ULL, 1024ULL}, {1610625024ULL, 1024ULL}, {1611415552ULL, 1024ULL}, {1611419648ULL, 512ULL}, {1610612736ULL, 4096ULL}};
 	  CHECK(mmio_set_matches(expected, sizeof(expected) / sizeof(expected[0])));
 	  CHECK(mmio_pairwise_disjoint()); }
 	destroy_board();
@@ -1293,6 +1306,7 @@ int main(int argc, char **argv)
 	if (atexit(remove_pwm_trace) != 0) return 2;
 	if (strcmp(argv[1], "esp32c3__esp32c3__cpus__cpu@0__ADV-DT-001.T1") == 0) return case_esp32c3__esp32c3__cpus__cpu_0__ADV_DT_001_T1();
 	if (strcmp(argv[1], "esp32c3__esp32c3__root__ADV-DT-002.T1") == 0) return case_esp32c3__esp32c3__root__ADV_DT_002_T1();
+	if (strcmp(argv[1], "esp32c3__esp32c3__soc__flash-controller@60002000__ADV-DT-003.T1") == 0) return case_esp32c3__esp32c3__soc__flash_controller_60002000__ADV_DT_003_T1();
 	if (strcmp(argv[1], "esp32c3__esp32c3__soc__serial@60000000__ADV-DT-003.T1") == 0) return case_esp32c3__esp32c3__soc__serial_60000000__ADV_DT_003_T1();
 	if (strcmp(argv[1], "esp32c3__esp32c3__root__ADV-DT-005.T1") == 0) return case_esp32c3__esp32c3__root__ADV_DT_005_T1();
 	fprintf(stderr, "unknown generated trace case: %s\n", argv[1]);

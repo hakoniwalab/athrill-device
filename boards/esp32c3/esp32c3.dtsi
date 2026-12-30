@@ -23,6 +23,15 @@
 		#size-cells = <1>;
 		ranges;
 
+		flash: flash-controller@60002000 {
+			compatible = "espressif,esp32c3-flash";
+			reg = <0x60002000 0x400>, <0x60003000 0x400>, <0x600c4000 0x400>, <0x600c5000 0x200>;
+			athrill,window = <0x42000000>;
+			size = <0x400000>;
+			jedec-id = <0xc8 0x40 0x16>;
+			status = "disabled";
+		};
+
 		/* 80 MHz APB clock, 17.5 MHz internal oscillator, 40 MHz crystal: the sources of the UARTs' clock */
 		uart0: serial@60000000 {
 			compatible = "espressif,esp32c3-uart";

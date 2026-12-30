@@ -235,6 +235,21 @@ configured file. The chip then declines read and write requests for 5 ms of
 target time. A reset keeps the contents, clears the write cycle and returns
 the address pointer to zero.
 
+## SPI flash
+
+For an `espressif,esp32c3-flash` node, set `athrill,flash = "main"` and add
+this line to `device_config.txt` to load an image at startup.
+
+```text
+DEVICE_CONFIG_FLASH_main flash.bin
+```
+
+Use 1 to 16 letters, digits or underscores for the name. The file must be
+readable and at most `size` bytes long. The chip fills the rest with `0xFF`.
+Without a name or matching key, every byte starts at `0xFF`. Programming and
+erasing affect only the simulated chip. Reset keeps its contents and clears
+the mappings. A snapshot includes the entire chip.
+
 ## Power monitor (INA228)
 
 Add a `ti,ina228` child to an enabled I2C controller. Each numeric property

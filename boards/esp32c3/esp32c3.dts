@@ -12,3 +12,8 @@
 	athrill,console-channel = <0>;
 	status = "okay";
 };
+
+&flash {
+	athrill,flash = "main";
+	status = "okay";
+};

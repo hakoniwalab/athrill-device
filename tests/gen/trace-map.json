@@ -48,9 +48,9 @@
       "dma_references": 0,
       "dt_boards": 1,
       "dt_irq_nodes": 0,
-      "dt_mmio_nodes": 1,
+      "dt_mmio_nodes": 2,
       "dt_negative_nodes": 1,
-      "dt_nodes": 3,
+      "dt_nodes": 4,
       "gpio_chip_selects": 0,
       "gpio_interrupt_consumers": 0,
       "pwm_entries": 0,
@@ -1092,6 +1092,7 @@
         "enabled_compatible_nodes": [
           "/",
           "/soc",
+          "/soc/flash-controller@60002000",
           "/soc/serial@60000000"
         ]
       },
@@ -1101,6 +1102,36 @@
       "node_path": "/",
       "source_file": "tests/gen/test_gen_esp32c3__esp32c3.c",
       "test_spec_id": "ADV-DT-002.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32c3/esp32c3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1610620928,
+            "size": 1024
+          },
+          {
+            "address": 1610625024,
+            "size": 1024
+          },
+          {
+            "address": 1611415552,
+            "size": 1024
+          },
+          {
+            "address": 1611419648,
+            "size": 512
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "esp32c3__esp32c3__soc__flash-controller@60002000__ADV-DT-003.T1",
+      "node_path": "/soc/flash-controller@60002000",
+      "source_file": "tests/gen/test_gen_esp32c3__esp32c3.c",
+      "test_spec_id": "ADV-DT-003.T1",
       "will_fail": false
     },
     {
@@ -1124,7 +1155,7 @@
     {
       "board": "esp32c3/esp32c3.dtb",
       "derived_properties": {
-        "dtb_size": 808
+        "dtb_size": 1063
       },
       "item_id": "ADV-DT-005",
       "known_defect": null,

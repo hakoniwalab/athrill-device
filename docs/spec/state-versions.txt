@@ -379,6 +379,8 @@ brcm,bcm2835-aux 1
 espressif,esp32c3-uart 1
 	Uart.ena Uart.raw Uart.reg Uart.tx_count Uart.rx_count Uart.tx Uart.rx Uart.busy Uart.out Uart.tx_end Uart.quiet
 	Uart.quiet_at Uart.irq
+espressif,esp32c3-flash 1
+	Flash.chip.mem Flash.chip.sr Flash.addr Flash.status Flash.w Flash.k1 Flash.k0 Flash.kc Flash.autoload Flash.freeze Flash.map
 microchip,mcp2515 1
 	Chip.high Chip.reg Chip.command Chip.phase Chip.address Chip.mask Chip.status Chip.active Chip.request Chip.deadline
 	Chip.listening_since Chip.started Chip.cancelling Chip.single_shot Chip.waking
