@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT
- * Addresses from the ESP32-C3 Technical Reference Manual 1.4, tables 3.3-1 and 3.3-3. Only what has a model is here.
+ * Addresses from the ESP32-C3 Technical Reference Manual 1.4, tables 3.3-1 and 3.3-3.
  */
 / {
 	#address-cells = <1>;
@@ -90,5 +90,7 @@
 			interrupts = <22>;
 			status = "disabled";
 		};
+
+#include "esp32c3-registers.dtsi"
 	};
 };

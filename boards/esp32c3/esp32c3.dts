@@ -13,6 +13,11 @@
 	status = "okay";
 };
 
+/* The mask ROM sets up both UARTs. */
+&uart1 {
+	status = "okay";
+};
+
 &flash {
 	athrill,flash = "main";
 	status = "okay";
