@@ -185,6 +185,7 @@ MMIO_MODEL_COMPATIBLES = {
     "openhwgroup,shakti-uart-v1", "arm,pl011", "espressif,esp32c3-uart",
     "espressif,esp32c3-flash", "espressif,esp32c3-sha", "espressif,esp32c3-systimer", "espressif,esp32c3-timg",
     "espressif,esp32c3-gpio", "espressif,esp32s3-gpio",
+    "espressif,esp32c3-i2c",
     "brcm,bcm2711-gpio", "brcm,bcm2835-gpio", "brcm,bcm2835-spi", "brcm,bcm2835-i2c", "brcm,bcm2835-pwm",
     "virtio,mmio",
     "athrill,virtio-block",

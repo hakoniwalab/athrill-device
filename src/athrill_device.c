@@ -548,6 +548,7 @@ static const char *const esp32c3_sha_compatibles[] = { "espressif,esp32c3-sha" }
 static const char *const esp32c3_systimer_compatibles[] = { "espressif,esp32c3-systimer" };
 static const char *const esp32c3_gpio_compatibles[] = { "espressif,esp32c3-gpio" };
 static const char *const esp32s3_gpio_compatibles[] = { "espressif,esp32s3-gpio" };
+static const char *const esp32_i2c_compatibles[] = { "espressif,esp32c3-i2c" };
 static const char *const esp32c3_timg_compatibles[] = { "espressif,esp32c3-timg" };
 /* Armv8-A (Raspberry Pi 4) */
 static const char *const pl011_uart_compatibles[] = { "arm,pl011" };
@@ -665,6 +666,7 @@ static const AthrillDeviceModelRegistration builtin_models[] = {
 	{ esp32c3_systimer_compatibles, 1U, &athrill_device_esp32c3_systimer_model },
 	{ esp32c3_gpio_compatibles, 1U, &athrill_device_esp32c3_gpio_model },
 	{ esp32s3_gpio_compatibles, 1U, &athrill_device_esp32s3_gpio_model },
+	{ esp32_i2c_compatibles, 1U, &athrill_device_esp32_i2c_model },
 	{ esp32c3_timg_compatibles, 1U, &athrill_device_esp32c3_timg_model },
 	{ pl011_uart_compatibles, 1U, &athrill_device_pl011_uart_model },
 	{ aux_compatibles, 1U, &athrill_device_bcm2835_aux_model },
@@ -2947,6 +2949,7 @@ static int is_i2c_controller(const NodeRecord *node)
 {
 	return node_has_compatible(node, "st,stm32-i2c-v2") ||
 		node_has_compatible(node, "brcm,bcm2835-i2c") ||
+		node_has_compatible(node, "espressif,esp32c3-i2c") ||
 		node_has_compatible(node, "athrill,test-i2c-controller");
 }
 

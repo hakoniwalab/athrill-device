@@ -852,6 +852,32 @@ def main() -> None:
         if name == "button":
             children.append(button)
         blobs[f"esp32-gpio-{name}.dtb"] = board(children)
+    clocks = be32(40000000, 17500000)
+    for name, size, frequencies, irq in [
+        ("c3", 0x200, clocks, be32(7)), ("s3", 0x1000, clocks, be32(7)),
+        ("plain", 0x200, clocks, None), ("short", 0x1fc, clocks, None),
+        ("no-reg", None, clocks, None), ("missing", 0x200, None, None),
+        ("one", 0x200, clocks[:4], None), ("three", 0x200, clocks + be32(1), None),
+        ("zero-xtal", 0x200, be32(0, 17500000), None), ("zero-fast", 0x200, be32(40000000, 0), None),
+        ("empty-irq", 0x200, clocks, b""), ("extra-irq", 0x200, clocks, be32(7, 8)),
+    ]:
+        compatible = strings("espressif,esp32c3-i2c")
+        if name == "s3":
+            compatible = strings("espressif,esp32s3-i2c", "espressif,esp32c3-i2c")
+        props = [("compatible", compatible), ("#address-cells", be32(1)), ("#size-cells", be32(0))]
+        if size is not None:
+            props.append(("reg", be32(0x60013000, size)))
+        if frequencies is not None:
+            props.append(("athrill,clock-frequencies", frequencies))
+        if irq is not None:
+            props.extend([("interrupt-parent", be32(2)), ("interrupts", irq)])
+        chips = [
+            node("eeprom@50", [("compatible", strings("microchip,24lc64")), ("reg", be32(0x50))], []),
+            node("magnetometer@e", [("compatible", strings("isentek,ist8310")), ("reg", be32(0x0e))], []),
+        ]
+        blobs[f"esp32-i2c-{name}.dtb"] = board([
+            provider("intc", 2, "#interrupt-cells", 1), node("i2c@60013000", props, chips),
+        ])
     for name, size in [("sha", 0x1000), ("sha-min", 0x100), ("sha-short", 0xfc)]:
         blobs[f"esp32c3-{name}.dtb"] = board([
             device("crypto@6003b000", 0x6003b000, size, compatible="espressif,esp32c3-sha"),

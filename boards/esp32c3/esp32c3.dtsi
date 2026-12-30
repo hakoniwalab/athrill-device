@@ -99,6 +99,15 @@
 			status = "disabled";
 		};
 
+		i2c0: i2c@60013000 {
+			compatible = "espressif,esp32c3-i2c";
+			reg = <0x60013000 0x1000>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			athrill,clock-frequencies = <40000000 17500000>;
+			interrupts = <29>;
+		};
+
 #include "esp32c3-registers.dtsi"
 	};
 };

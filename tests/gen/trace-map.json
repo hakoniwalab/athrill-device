@@ -47,10 +47,10 @@
       "dma_controllers": 0,
       "dma_references": 0,
       "dt_boards": 1,
-      "dt_irq_nodes": 6,
-      "dt_mmio_nodes": 21,
+      "dt_irq_nodes": 7,
+      "dt_mmio_nodes": 22,
       "dt_negative_nodes": 1,
-      "dt_nodes": 23,
+      "dt_nodes": 24,
       "gpio_chip_selects": 0,
       "gpio_interrupt_consumers": 0,
       "pwm_entries": 0,
@@ -1100,6 +1100,7 @@
           "/soc/gpio@60004000",
           "/soc/serial@60000000",
           "/soc/serial@60010000",
+          "/soc/i2c@60013000",
           "/soc/rtc-cntl@60008000",
           "/soc/efuse@60008800",
           "/soc/apb-ctrl@60026000",
@@ -1279,6 +1280,24 @@
       "known_defect": null,
       "name": "esp32c3__esp32c3__soc__serial@60010000__ADV-DT-003.T1",
       "node_path": "/soc/serial@60010000",
+      "source_file": "tests/gen/test_gen_esp32c3__esp32c3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32c3/esp32c3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1610690560,
+            "size": 4096
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "esp32c3__esp32c3__soc__i2c@60013000__ADV-DT-003.T1",
+      "node_path": "/soc/i2c@60013000",
       "source_file": "tests/gen/test_gen_esp32c3__esp32c3.c",
       "test_spec_id": "ADV-DT-003.T1",
       "will_fail": false
@@ -1668,7 +1687,27 @@
     {
       "board": "esp32c3/esp32c3.dtb",
       "derived_properties": {
-        "dtb_size": 4613
+        "interrupts": [
+          {
+            "cells": [
+              29
+            ],
+            "provider_path": "/soc/interrupt-controller@600c2000"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "esp32c3__esp32c3__soc__i2c@60013000__ADV-DT-004.T1",
+      "node_path": "/soc/i2c@60013000",
+      "source_file": "tests/gen/test_gen_esp32c3__esp32c3.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32c3/esp32c3.dtb",
+      "derived_properties": {
+        "dtb_size": 4761
       },
       "item_id": "ADV-DT-005",
       "known_defect": null,

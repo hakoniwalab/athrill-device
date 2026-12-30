@@ -134,6 +134,7 @@ it, the board cannot be saved yet.
 | [Timer group](esp32c3-timg.md) | `esp32c3_timg.c` | a 54-bit timer, a four-stage watchdog and a clock measurement |
 | [Interrupt controller](esp32c3-intmtx.md) | `esp32c3_intmtx.c` | shared inputs, latched rises and priority selection |
 | [GPIO](esp32-gpio.md) | `esp32_gpio.c` | the matrix, outside drives, interrupt latches and strapping levels until the first access |
+| [I2C](esp32-i2c.md) | `esp32_i2c.c` | a command list, two RAMs and a transfer that can wait for the clock or hold the bus across END |
 
 ### Raspberry Pi 4
 
