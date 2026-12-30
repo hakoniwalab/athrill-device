@@ -115,6 +115,7 @@ it, the board cannot be saved yet.
 | [SPI](bcm2835-spi.md) | `bcm2835_spi.c`, `spi_bus.c` | two FIFOs, one waits for the other, and a DMA that answers within a request |
 | [mini UART](bcm2835-aux.md) | `bcm2835_aux.c` | two queues, and a terminal that is asked for its keys |
 | [CAN MCP2515](mcp2515.md) | `mcp2515.c` | a chip on SPI: a frame that is with the bus, and an instruction half read |
+| [virtio disk](virtio-block.md) | `virtio_block.c`, `virtio_mmio.c` | queues in the guest's memory, and an image that is only read |
 | [Ethernet W5500](w5500.md) | `w5500.c` | a chip on SPI with two buffers, and a cable of the host |
 
 ### Other boards: specifications only, these controllers cannot be saved

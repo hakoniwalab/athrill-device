@@ -18,7 +18,6 @@ riscv_mtimer
 sdio_card
 shakti_uart
 stm32_bxcan
-virtio_block
 virtio_net
 
 # Boards on which every model has all three. The CPU and a whole run are tested in the target's repository.

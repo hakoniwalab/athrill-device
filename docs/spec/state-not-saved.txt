@@ -1678,3 +1678,22 @@ device_bus.cpp Request.bytes saved by frame_fields
 device_bus.cpp Request.frame saved by frame_fields
 device_bus.cpp Event.bytes saved by frame_fields
 device_bus.cpp AthrillDeviceBusFrame.data link to the bytes
+virtio_block.c VirtioBlock.capacity set up from the image
+virtio_block.c VirtioBlock.changes saved by disk_changes_state
+virtio_block.c VirtioBlock.fd link the image of a run without snapshots
+virtio_block.c VirtioBlock.id set up from the device tree
+virtio_block.c VirtioBlock.path set up from the configuration
+virtio_block.c VirtioBlock.read_only set up from the device tree
+virtio_block.c VirtioBlock.setting set up from the device tree
+virtio_block.c VirtioMmio.base set up from the device tree
+virtio_block.c VirtioMmio.device_id set up by the device
+virtio_block.c VirtioMmio.features set up by the device
+virtio_block.c VirtioMmio.irq.value link made by create or connect
+virtio_block.c VirtioMmio.node link made by create or connect
+virtio_block.c VirtioMmio.notify link made by create or connect
+virtio_block.c VirtioMmio.queue_count set up by the device
+virtio_block.c VirtioMmio.queues link the queues of the device, saved with them
+virtio_block.c VirtioMmio.read_config link made by create or connect
+virtio_block.c VirtioMmio.target link made by create or connect
+virtio_block.c VirtioMmio.target_ops link made by create or connect
+virtio_block.c VirtioMmio.working_changed link made by create or connect
