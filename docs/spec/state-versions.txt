@@ -410,3 +410,14 @@ virtio,mmio-net 1
 	VirtioMmio.queue_sel VirtioMmio.interrupts VirtioMmio.status VirtioMmio.generation VirtioQueue.num VirtioQueue.ready
 	VirtioQueue.desc VirtioQueue.driver VirtioQueue.device VirtioQueue.next VirtioQueue.used VirtioNet.link_up
 	VirtioNet.next_poll VirtioNet.lost
+brcm,bcm2835-usb 1
+	Bcm2835Usb.irq_level Bcm2835Usb.core.ahb Bcm2835Usb.core.usb Bcm2835Usb.core.tx_fifo Bcm2835Usb.core.interrupt
+	Bcm2835Usb.core.mask Bcm2835Usb.core.rx_size Bcm2835Usb.core.nonperiodic Bcm2835Usb.core.periodic
+	Bcm2835Usb.core.config Bcm2835Usb.core.interval Bcm2835Usb.core.channel_mask Bcm2835Usb.core.port
+	Bcm2835Usb.core.power Bcm2835Usb.core.channels[].character Bcm2835Usb.core.channels[].split
+	Bcm2835Usb.core.channels[].interrupt Bcm2835Usb.core.channels[].mask Bcm2835Usb.core.channels[].transfer
+	Bcm2835Usb.core.channels[].dma Bcm2835Usb.core.start Bcm2835Usb.core.frame Bcm2835Usb.core.first_frame
+	Bcm2835Usb.told_slave Bcm2835Usb.told_iso UsbInput.address UsbInput.configured UsbInput.protocol UsbInput.leds
+	UsbInput.keys Hid.current Hid.count Hid.queue Hid.move Hid.last Hid.idle Hid.halted UsbInput.type UsbInput.request
+	UsbInput.value UsbInput.index UsbInput.sent UsbInput.left UsbInput.data UsbInput.status_in UsbInput.status_out
+	UsbInput.expect_leds

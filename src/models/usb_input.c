@@ -68,8 +68,8 @@ typedef struct {
 typedef struct {
 	UsbDevice device;
 	uint8 address;
-	uint8 configured;
-	uint8 protocol;
+	std_bool configured;
+	std_bool protocol;	/* 0: boot */
 	uint8 leds;
 	std_bool keys[0xE8];
 	Hid hid[INTERFACES];
@@ -78,6 +78,7 @@ typedef struct {
 	uint16 value;
 	uint16 index;
 	const uint8 *reply;
+	uint32 sent;
 	uint32 left;
 	uint8 data[REPORT_SIZE];
 	std_bool status_in;
@@ -196,6 +197,7 @@ static uint8 input_address(const UsbDevice *device)
 static void reply(UsbInput *u, const uint8 *data, uint32 size)
 {
 	u->reply = data;
+	u->sent = 0U;
 	u->left = size;
 }
 
@@ -431,8 +433,8 @@ static sint32 input_in(UsbDevice *device, uint8 endpoint, uint8 *data, uint32 si
 		return USB_STALL;
 	}
 	count = (size < u->left) ? size : u->left;
-	memcpy(data, u->reply, count);
-	u->reply += count;
+	memcpy(data, &u->reply[u->sent], count);
+	u->sent += count;
 	u->left -= count;
 	return (sint32)count;
 }
@@ -471,4 +473,92 @@ UsbDevice *usb_input_create(void)
 void usb_input_destroy(UsbDevice *device)
 {
 	free(device);
+}
+
+static void usb_hid_state(Hid *h, const AthrillStateIo *io)
+{
+	uint32 count;
+	uint32 i;
+
+	ATHRILL_STATE_BYTES(io, h, current);
+	if (io->mode == ATHRILL_STATE_LOAD) {
+		h->head = 0U;		/* only the order matters */
+	}
+	count = ATHRILL_STATE_U32(io, h, count, QUEUE_SIZE);
+	for (i = 0U; i < count; i++) {
+		ATHRILL_STATE_BYTES(io, h, queue[(h->head + i) % QUEUE_SIZE]);
+		ATHRILL_STATE_BOOL(io, h, move[(h->head + i) % QUEUE_SIZE]);
+	}
+	ATHRILL_STATE_U64(io, h, last);
+	ATHRILL_STATE_U8(io, h, idle, UINT8_MAX);
+	ATHRILL_STATE_BOOL(io, h, halted);
+}
+
+/* Whether the request that waits for its status packet is one that finish_request can do */
+static std_bool is_possible(const UsbInput *u)
+{
+	if (u->type == 0x21U) {
+		return u->index < INTERFACES;
+	}
+	switch (u->request) {
+	case 1U:
+	case 3U:
+		return (u->index >= 0x81U) && (u->index <= 0x82U);
+	case 11U:
+		return u->index < INTERFACES;
+	default:
+		return TRUE;
+	}
+}
+
+/* Where the reply comes from follows from the request */
+static uint32 find_reply(UsbInput *u)
+{
+	reply(u, u->data, sizeof(u->data));
+	if (((u->type & 0x60U) == 0U) && (u->request == 6U)) {
+		(void)descriptor(u, u->type);
+	}
+	return u->left;
+}
+
+void usb_input_state(UsbDevice *device, const AthrillStateIo *io)
+{
+	UsbInput *u = (UsbInput *)device;
+	UsbInput now = { .left = 0U };
+	uint32 size;
+	uint32 i;
+
+	ATHRILL_STATE_U8(io, u, address, UINT8_MAX);
+	ATHRILL_STATE_BOOL(io, u, configured);
+	ATHRILL_STATE_BOOL(io, u, protocol);
+	ATHRILL_STATE_U8(io, u, leds, UINT8_MAX);
+	for (i = 0U; i < sizeof(u->keys) / sizeof(u->keys[0]); i++) {
+		ATHRILL_STATE_BOOL(io, u, keys[i]);
+	}
+	for (i = 0U; i < INTERFACES; i++) {
+		usb_hid_state(&u->hid[i], io);
+	}
+	now.type = ATHRILL_STATE_U8(io, u, type, UINT8_MAX);
+	now.request = ATHRILL_STATE_U8(io, u, request, UINT8_MAX);
+	now.value = ATHRILL_STATE_U16(io, u, value, UINT16_MAX);
+	now.index = ATHRILL_STATE_U16(io, u, index, UINT16_MAX);
+	now.sent = ATHRILL_STATE_U32(io, u, sent, UINT32_MAX);
+	now.left = ATHRILL_STATE_U32(io, u, left, UINT32_MAX);
+	ATHRILL_STATE_BYTES(io, u, data);
+	now.status_in = ATHRILL_STATE_BOOL(io, u, status_in);
+	now.status_out = ATHRILL_STATE_BOOL(io, u, status_out);
+	ATHRILL_STATE_BOOL(io, u, expect_leds);
+	if ((io->mode == ATHRILL_STATE_CHECK) || (io->mode == ATHRILL_STATE_LOAD)) {
+		uint32 sent = now.sent;
+		uint32 left = now.left;
+
+		size = find_reply(&now);
+		if ((now.status_in && !is_possible(&now)) || (now.status_out && ((sent > size) || (left > size - sent)))) {
+			io->refuse(io->context, "an impossible USB request");
+		} else if (io->mode == ATHRILL_STATE_LOAD) {
+			(void)find_reply(u);
+			u->sent = sent;
+			u->left = left;
+		}
+	}
 }

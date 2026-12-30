@@ -1716,3 +1716,19 @@ virtio_net.c VirtioNet.mac set up from the device tree
 virtio_net.c VirtioNet.packet dead only used within a call
 virtio_net.c VirtioNet.poll_clocks derived from the rate by create
 virtio_net.c VirtioNet.resources link made by create or connect
+bcm2835_usb.c Bcm2835Usb.context link made by create or connect
+bcm2835_usb.c Bcm2835Usb.irq.value link made by create or connect
+bcm2835_usb.c Bcm2835Usb.node link made by create or connect
+bcm2835_usb.c Bcm2835Usb.resources link made by create or connect
+bcm2835_usb.c Bcm2835Usb.target link made by create or connect
+bcm2835_usb.c Bcm2835Usb.target_ops link made by create or connect
+bcm2835_usb.c Bcm2835Usb.base set up from the device tree
+bcm2835_usb.c Bcm2835Usb.device link made by create or connect
+bcm2835_usb.c Bcm2835Usb.rate.hz derived from the rate by create
+bcm2835_usb.c Hid.head derived set to 0 on load, only the order matters
+bcm2835_usb.c UsbInput.device.address link made by create or connect
+bcm2835_usb.c UsbInput.device.in link made by create or connect
+bcm2835_usb.c UsbInput.device.out link made by create or connect
+bcm2835_usb.c UsbInput.device.reset link made by create or connect
+bcm2835_usb.c UsbInput.device.setup link made by create or connect
+bcm2835_usb.c UsbInput.reply derived from the request on load

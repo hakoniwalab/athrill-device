@@ -36,6 +36,8 @@ DEVICE_HELPERS = {
     "athrill_spi_protocol_state": ("protocol_spi.c", ("AthrillSpiProtocol",)),
     "virtio_mmio_state": ("models/virtio_mmio.c", ("VirtioMmio",)),
     "virtio_queue_state": ("models/virtio_mmio.c", ("VirtioQueue",)),
+    "usb_input_state": ("models/usb_input.c", ("UsbInput",)),
+    "usb_hid_state": ("models/usb_input.c", ("Hid",)),
     "screen_input_state": ("models/screen_input.c", ("ScreenInputQueue", "ScreenInputEvent")),
 }
 # These embedded objects are checked under their own types when their
@@ -45,6 +47,7 @@ DELEGATED = {
     "Spi.bus": "SpiBus", "Lcd.input": "ScreenInputQueue",
     "VirtioBlock.mmio": "VirtioMmio", "VirtioBlock.queue": "VirtioQueue",
     "VirtioNet.mmio": "VirtioMmio", "VirtioNet.queues": "VirtioQueue",
+    "UsbInput.hid": "Hid",
     "Body.motors": "Ev3Motor", "Body.runtime": "Ev3Runtime",
     "ParallelStep.sample": "AthrillDeviceEv3Sample",
 }

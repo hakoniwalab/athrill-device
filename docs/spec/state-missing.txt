@@ -3,7 +3,6 @@
 adis16470
 bcm2711_emmc2
 bcm2835_sdhci
-bcm2835_usb
 bcm_bt
 bmm150
 crsf_receiver
