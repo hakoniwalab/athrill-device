@@ -133,7 +133,9 @@ pl011_uart.c Pl011.fifo_size set up from the device tree and connections
 pl011_uart.c Pl011.private_uart set up from the device tree and connections
 pl011_uart.c Pl011.on_bus set up from the device tree and connections
 pl011_uart.c Pl011.uart_clock_hz set up from the device tree and connections
-pl011_uart.c Pl011.file outside an open input file prevents a save
+pl011_uart.c Pl011.file outside opened at reset, Pl011Input has how far it was read
+pl011_uart.c Pl011.prompt set up from the configuration
+pl011_uart.c Pl011.prompt_length set up from the configuration
 gpio_high.c GpioHigh.node link made by create or connect
 gpio_high.c GpioHigh.resources link made by create or connect
 gpio_high.c GpioHigh.context link made by create or connect
@@ -1411,3 +1413,128 @@ hako_sensor_device_link_inproc.cpp InProcessLink.read_motors saved as read_motor
 hako_sensor_device_link_inproc.cpp InProcessMavLinkService.index_ set up from the aircraft index
 hako_sensor_device_link_inproc.cpp InProcessMavLinkService.callback_ link made by the aircraft service
 hako_sensor_device_link_inproc.cpp InProcessMavLinkService.started_ set up by the running service
+bcm2835_dma.c Bcm2835Dma.base set up from the device tree and connections
+bcm2835_dma.c Bcm2835Dma.channel_count set up from the device tree and connections
+bcm2835_dma.c Bcm2835Dma.channels[].block.destination saved by the channel function as Channel.block.destination
+bcm2835_dma.c Bcm2835Dma.channels[].block.length saved by the channel function as Channel.block.length
+bcm2835_dma.c Bcm2835Dma.channels[].block.next saved by the channel function as Channel.block.next
+bcm2835_dma.c Bcm2835Dma.channels[].block.source saved by the channel function as Channel.block.source
+bcm2835_dma.c Bcm2835Dma.channels[].block.stride saved by the channel function as Channel.block.stride
+bcm2835_dma.c Bcm2835Dma.channels[].block.ti saved by the channel function as Channel.block.ti
+bcm2835_dma.c Bcm2835Dma.channels[].block_address saved by the channel function as Channel.block_address
+bcm2835_dma.c Bcm2835Dma.channels[].cs saved by the channel function as Channel.cs
+bcm2835_dma.c Bcm2835Dma.channels[].debug saved by the channel function as Channel.debug
+bcm2835_dma.c Bcm2835Dma.channels[].irq.value link made by create or connect
+bcm2835_dma.c Bcm2835Dma.channels[].loaded saved by the channel function as Channel.loaded
+bcm2835_dma.c Bcm2835Dma.node link made by create or connect
+bcm2835_dma.c Bcm2835Dma.size set up from the device tree and connections
+bcm2835_dma.c Bcm2835Dma.target link made by create or connect
+bcm2835_dma.c Bcm2835Dma.target_ops link made by create or connect
+bcm2835_dma.c Bcm2835Dma.working dead only within a call
+bcm2835_dma.c Channel.irq.value link made by create or connect
+bcm2835_gpio.c Bcm2835Gpio.base set up from the device tree and connections
+bcm2835_gpio.c Bcm2835Gpio.irq_count set up from the device tree and connections
+bcm2835_gpio.c Bcm2835Gpio.irqs[].value link made by create or connect
+bcm2835_gpio.c Bcm2835Gpio.is_bcm2711 set up from the device tree and connections
+bcm2835_gpio.c Bcm2835Gpio.lines[].value link made by create or connect
+bcm2835_gpio.c Bcm2835Gpio.node link made by create or connect
+bcm2835_gpio.c Bcm2835Gpio.pin_count set up from the device tree and connections
+bcm2835_gpio.c Bcm2835Gpio.pins[].gpio link made by create or connect
+bcm2835_gpio.c Bcm2835Gpio.pins[].pin set up from the device tree and connections
+bcm2835_gpio.c Bcm2835Gpio.resource_context link made by create or connect
+bcm2835_gpio.c Bcm2835Gpio.resources link made by create or connect
+bcm2835_gpio.c Bcm2835Gpio.signal_count set up from the device tree and connections
+bcm2835_gpio.c Bcm2835Gpio.signals[].function set up from the device tree and connections
+bcm2835_gpio.c Bcm2835Gpio.signals[].gpio link made by create or connect
+bcm2835_gpio.c Bcm2835Gpio.signals[].pin set up from the device tree and connections
+bcm2835_gpio.c Bcm2835Gpio.target link made by create or connect
+bcm2835_gpio.c Bcm2835Gpio.target_ops link made by create or connect
+bcm2835_mailbox.c Bcm2835Mailbox.arm_memory set up from the device tree and connections
+bcm2835_mailbox.c Bcm2835Mailbox.base set up from the device tree and connections
+bcm2835_mailbox.c Bcm2835Mailbox.board_revision set up from the device tree and connections
+bcm2835_mailbox.c Bcm2835Mailbox.clock_count set up from the device tree and connections
+bcm2835_mailbox.c Bcm2835Mailbox.clocks[].id set up from the device tree and connections
+bcm2835_mailbox.c Bcm2835Mailbox.clocks[].maximum set up from the device tree and connections
+bcm2835_mailbox.c Bcm2835Mailbox.clocks[].minimum set up from the device tree and connections
+bcm2835_mailbox.c Bcm2835Mailbox.clocks[].rate_at_reset set up from the device tree and connections
+bcm2835_mailbox.c Bcm2835Mailbox.context link made by create or connect
+bcm2835_mailbox.c Bcm2835Mailbox.dma_channels set up from the device tree and connections
+bcm2835_mailbox.c Bcm2835Mailbox.fb.frame.address saved by frame_state as Framebuffer.frame.address
+bcm2835_mailbox.c Bcm2835Mailbox.fb.frame.alpha saved by frame_state as Framebuffer.frame.alpha
+bcm2835_mailbox.c Bcm2835Mailbox.fb.frame.blank saved by frame_state as Framebuffer.frame.blank
+bcm2835_mailbox.c Bcm2835Mailbox.fb.frame.depth saved by frame_state as Framebuffer.frame.depth
+bcm2835_mailbox.c Bcm2835Mailbox.fb.frame.height saved by frame_state as Framebuffer.frame.height
+bcm2835_mailbox.c Bcm2835Mailbox.fb.frame.order saved by frame_state as Framebuffer.frame.order
+bcm2835_mailbox.c Bcm2835Mailbox.fb.frame.overscan saved by frame_state as Framebuffer.frame.overscan
+bcm2835_mailbox.c Bcm2835Mailbox.fb.frame.pitch saved by frame_state as Framebuffer.frame.pitch
+bcm2835_mailbox.c Bcm2835Mailbox.fb.frame.pixels dead only the display with its own memory uses it
+bcm2835_mailbox.c Bcm2835Mailbox.fb.frame.scale dead only the display with its own memory uses it
+bcm2835_mailbox.c Bcm2835Mailbox.fb.frame.virtual_height saved by frame_state as Framebuffer.frame.virtual_height
+bcm2835_mailbox.c Bcm2835Mailbox.fb.frame.virtual_width saved by frame_state as Framebuffer.frame.virtual_width
+bcm2835_mailbox.c Bcm2835Mailbox.fb.frame.width saved by frame_state as Framebuffer.frame.width
+bcm2835_mailbox.c Bcm2835Mailbox.fb.frame.x saved by frame_state as Framebuffer.frame.x
+bcm2835_mailbox.c Bcm2835Mailbox.fb.frame.y saved by frame_state as Framebuffer.frame.y
+bcm2835_mailbox.c Bcm2835Mailbox.fb.size saved by frame_state as Framebuffer.size
+bcm2835_mailbox.c Bcm2835Mailbox.firmware_revision set up from the device tree and connections
+bcm2835_mailbox.c Bcm2835Mailbox.framebuffer_memory set up from the device tree and connections
+bcm2835_mailbox.c Bcm2835Mailbox.input.buttons saved by screen_input_state as ScreenInputQueue.buttons
+bcm2835_mailbox.c Bcm2835Mailbox.input.count saved by screen_input_state as ScreenInputQueue.count
+bcm2835_mailbox.c Bcm2835Mailbox.input.ends outside new viewer session
+bcm2835_mailbox.c Bcm2835Mailbox.input.events[].buttons saved by screen_input_state as ScreenInputQueue.events[].buttons
+bcm2835_mailbox.c Bcm2835Mailbox.input.events[].down saved by screen_input_state as ScreenInputQueue.events[].down
+bcm2835_mailbox.c Bcm2835Mailbox.input.events[].move saved by screen_input_state as ScreenInputQueue.events[].move
+bcm2835_mailbox.c Bcm2835Mailbox.input.events[].usage saved by screen_input_state as ScreenInputQueue.events[].usage
+bcm2835_mailbox.c Bcm2835Mailbox.input.events[].wheel saved by screen_input_state as ScreenInputQueue.events[].wheel
+bcm2835_mailbox.c Bcm2835Mailbox.input.events[].x saved by screen_input_state as ScreenInputQueue.events[].x
+bcm2835_mailbox.c Bcm2835Mailbox.input.events[].y saved by screen_input_state as ScreenInputQueue.events[].y
+bcm2835_mailbox.c Bcm2835Mailbox.input.height set up from the screen size
+bcm2835_mailbox.c Bcm2835Mailbox.input.held saved by screen_input_state as ScreenInputQueue.held
+bcm2835_mailbox.c Bcm2835Mailbox.input.instance link made by screen_input_connect
+bcm2835_mailbox.c Bcm2835Mailbox.input.mutex outside new viewer session
+bcm2835_mailbox.c Bcm2835Mailbox.input.ops link made by screen_input_connect
+bcm2835_mailbox.c Bcm2835Mailbox.input.pending derived from count by loaded
+bcm2835_mailbox.c Bcm2835Mailbox.input.restored derived set by loaded until the first tick
+bcm2835_mailbox.c Bcm2835Mailbox.input.width set up from the screen size
+bcm2835_mailbox.c Bcm2835Mailbox.input.x saved by screen_input_state as ScreenInputQueue.x
+bcm2835_mailbox.c Bcm2835Mailbox.input.y saved by screen_input_state as ScreenInputQueue.y
+bcm2835_mailbox.c Bcm2835Mailbox.irq.value link made by create or connect
+bcm2835_mailbox.c Bcm2835Mailbox.mac set up from the device tree and connections
+bcm2835_mailbox.c Bcm2835Mailbox.message dead filled and read within a call
+bcm2835_mailbox.c Bcm2835Mailbox.node link made by create or connect
+bcm2835_mailbox.c Bcm2835Mailbox.palette dead nobody can read it
+bcm2835_mailbox.c Bcm2835Mailbox.port outside opened for the new run
+bcm2835_mailbox.c Bcm2835Mailbox.resources link made by create or connect
+bcm2835_mailbox.c Bcm2835Mailbox.restoring set up by connect and cleared by loaded
+bcm2835_mailbox.c Bcm2835Mailbox.screen outside opened for the new run
+bcm2835_mailbox.c Bcm2835Mailbox.screen_height set up from the device tree and connections
+bcm2835_mailbox.c Bcm2835Mailbox.screen_interval set up from the device tree and connections
+bcm2835_mailbox.c Bcm2835Mailbox.screen_width set up from the device tree and connections
+bcm2835_mailbox.c Bcm2835Mailbox.serial set up from the device tree and connections
+bcm2835_mailbox.c Bcm2835Mailbox.target link made by create or connect
+bcm2835_mailbox.c Bcm2835Mailbox.target_ops link made by create or connect
+bcm2835_mailbox.c Bcm2835Mailbox.wait outside opened for the new run
+bcm2835_mailbox.c Framebuffer.frame.pixels dead only the display with its own memory uses it
+bcm2835_mailbox.c Framebuffer.frame.scale dead only the display with its own memory uses it
+bcm2835_mailbox.c ScreenInputQueue.ends outside new viewer session
+bcm2835_mailbox.c ScreenInputQueue.height set up from the screen size
+bcm2835_mailbox.c ScreenInputQueue.instance link made by screen_input_connect
+bcm2835_mailbox.c ScreenInputQueue.mutex outside new viewer session
+bcm2835_mailbox.c ScreenInputQueue.ops link made by screen_input_connect
+bcm2835_mailbox.c ScreenInputQueue.pending derived from count by loaded
+bcm2835_mailbox.c ScreenInputQueue.restored derived set by loaded until the first tick
+bcm2835_mailbox.c ScreenInputQueue.width set up from the screen size
+bcm2835_pm.c Bcm2835Pm.base set up from the device tree and connections
+bcm2835_pm.c Bcm2835Pm.node link made by create or connect
+bcm2835_pm.c Bcm2835Pm.rate.hz set up from the device tree and connections
+bcm2835_pm.c Bcm2835Pm.target link made by create or connect
+bcm2835_pm.c Bcm2835Pm.target_ops link made by create or connect
+bcm2835_sdhost.c Bcm2835Sdhost.base set up from the device tree and connections
+bcm2835_sdhost.c Bcm2835Sdhost.card link made at reset, permission saved by athrill_sd_protocol_state
+bcm2835_sdhost.c Bcm2835Sdhost.context link made by create or connect
+bcm2835_sdhost.c Bcm2835Sdhost.data allocated on load, live bytes saved by transfer_fields
+bcm2835_sdhost.c Bcm2835Sdhost.has_dma set up from the device tree and connections
+bcm2835_sdhost.c Bcm2835Sdhost.irq.value link made by create or connect
+bcm2835_sdhost.c Bcm2835Sdhost.node link made by create or connect
+bcm2835_sdhost.c Bcm2835Sdhost.resources link made by create or connect
+bcm2835_sdhost.c Bcm2835Sdhost.target link made by create or connect
+bcm2835_sdhost.c Bcm2835Sdhost.target_ops link made by create or connect

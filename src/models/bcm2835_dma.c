@@ -488,9 +488,42 @@ static sint32 dma_tick(void *instance, uint64 now, AthrillDeviceTickResult *resu
 	return 0;
 }
 
+/* A block is saved as it was read: the memory may have changed since, and part of it is done. */
+static void channel_fields(Channel *c, const AthrillStateIo *io)
+{
+	ATHRILL_STATE_U32(io, c, cs, UINT32_MAX);
+	ATHRILL_STATE_U32(io, c, block_address, UINT32_MAX);
+	ATHRILL_STATE_U32(io, c, block.ti, UINT32_MAX);
+	ATHRILL_STATE_U32(io, c, block.source, UINT32_MAX);
+	ATHRILL_STATE_U32(io, c, block.destination, UINT32_MAX);
+	ATHRILL_STATE_U32(io, c, block.length, UINT32_MAX);
+	ATHRILL_STATE_U32(io, c, block.stride, UINT32_MAX);
+	ATHRILL_STATE_U32(io, c, block.next, UINT32_MAX);
+	ATHRILL_STATE_BOOL(io, c, loaded);
+	ATHRILL_STATE_U32(io, c, debug, UINT32_MAX);
+}
+
+static void dma_fields(void *instance, const AthrillStateIo *io)
+{
+	Bcm2835Dma *d = instance;
+	uint32 i;
+
+	for (i = 0U; i < CHANNELS; i++) {
+		channel_fields(&d->channels[i], io);
+	}
+	ATHRILL_STATE_U32(io, d, enable, UINT32_MAX);
+	ATHRILL_STATE_U32(io, d, requested, UINT32_MAX);
+	ATHRILL_STATE_U32(io, d, irq_levels, UINT32_MAX);
+	ATHRILL_STATE_BOOL(io, d, told_2d);
+}
+
+static const AthrillDeviceStateOps dma_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "brcm,bcm2835-dma", 1, NULL, dma_fields, NULL, NULL
+};
+
 const AthrillDeviceModelOps athrill_device_bcm2835_dma_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "bcm2835-dma", "1", NULL,
 	dma_create, free, &dma_mmio, NULL, NULL, NULL,
-	dma_connect, dma_reset, dma_tick
+	dma_connect, dma_reset, dma_tick, NULL, NULL, &dma_state
 };

@@ -178,7 +178,8 @@ would be made too late, so it is refused. After loading, a part whose list can h
 tick, as the promise of when it has something to do is older than the list.
 
 An input file is alike: the STM32's console UART saves how far it has read `DEVICE_CONFIG_STM32_UART_RX_FILE` and a hash of
-that part. On a restore the file has to begin with it. What follows is free, and is read from the restore on.
+that part. On a restore the file has to begin with it. What follows is free, and is read from the restore on. The PL011 does
+the same with `DEVICE_CONFIG_PL011_RX_FILE`. The functions for it are in `src/models/input_file.h`.
 
 ## Forgotten members
 

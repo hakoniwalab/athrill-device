@@ -200,9 +200,25 @@ static sint32 pm_reset(void *instance)
 	return 0;
 }
 
+static void pm_fields(void *instance, const AthrillStateIo *io)
+{
+	Bcm2835Pm *p = instance;
+	uint32 i;
+
+	for (i = 0U; i < (REGISTERS / 4U); i++) {
+		ATHRILL_STATE_U32(io, p, registers[i], UINT32_MAX);
+	}
+	ATHRILL_STATE_BOOL(io, p, runs);
+	ATHRILL_STATE_U64(io, p, deadline);
+}
+
+static const AthrillDeviceStateOps pm_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "brcm,bcm2835-pm", 1, NULL, pm_fields, NULL, NULL
+};
+
 const AthrillDeviceModelOps athrill_device_bcm2835_pm_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "bcm2835-pm", "1", NULL,
 	pm_create, pm_destroy, &pm_mmio, NULL, NULL, NULL,
-	pm_connect, pm_reset, pm_tick
+	pm_connect, pm_reset, pm_tick, NULL, NULL, &pm_state
 };

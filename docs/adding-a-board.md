@@ -402,15 +402,23 @@ until all of this is there, and names what is missing:
 
 1. **The specification**, `docs/design/state/<name>.md`: what the model does
    next, `next X, outputs = F(X, P, T)`, from the manual and not from the code.
+   Where no manual is public, the comment at the top of the code is the source,
+   and the specification says so.
    See [State specifications](design/state/README.md) for the form, and add a
    row with the source file to its table.
    [The watchdog](design/state/stm32-iwdg.md) is a small one to start from.
 2. **The saved state**: the values of X, in the model's `.state`. See
    [Saving and restoring a device model](design/snapshot.md). A model without
    state says so with version 0, and needs neither specification nor test.
+   Two lists go with it, and `python3 tools/state_fields.py` names what they
+   lack: `docs/spec/state-versions.txt` has the saved members in their order,
+   and `docs/spec/state-not-saved.txt` each other member with a reason.
 3. **The test**, `tests/state/<name>.c`, with `_` for each `-`, added to the
    list of parts in `CMakeLists.txt`, which registers it as
-   `state-spec-<name>`. See
+   `state-spec-<name>`. Next to the list, `state_model_<name>` names the
+   sources of the model, for the second test `state-broken-<name>`: it restores
+   states with broken values, and looks whether each check in the model is of
+   use. One that is not needs a reason in `needless`. See
    [Tests that every part has](design/state/README.md#tests-that-every-part-has)
    and `tests/state/stm32_iwdg.c`.
 

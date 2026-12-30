@@ -945,7 +945,9 @@ static uint64 broken_value(PartRandom *r, const Entry *e, std_bool over)
 		value = e->most - part_random(r, 3);
 		break;
 	default:
-		value = (uint64)part_random(r, UINT32_MAX) << part_random(r, 33);
+		/* In two steps: compilers differ in which side of << comes first */
+		value = part_random(r, UINT32_MAX);
+		value <<= part_random(r, 33);
 		break;
 	}
 	if (over) {
@@ -1042,6 +1044,8 @@ static void go_on_broken(unsigned seed, Broken *b)
 				unit(e, name, sizeof(name));
 			}
 			e->bits = bad->value;
+		} else if (e->data != NULL && e->size == 0U) {
+			continue;	/* no data yet */
 		} else if (e->data != NULL) {
 			e->data[part_random(&r, (uint32)e->size)] = (uint8)part_random(&r, 256);
 		} else {

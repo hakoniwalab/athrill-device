@@ -474,9 +474,44 @@ static sint32 gpio_tick(void *instance, uint64 now, AthrillDeviceTickResult *res
 	return 0;
 }
 
+static void gpio_fields(void *instance, const AthrillStateIo *io)
+{
+	Bcm2835Gpio *g = instance;
+	uint32 i;
+
+	for (i = 0U; i < FSEL_REGISTERS; i++) {
+		ATHRILL_STATE_U32(io, g, fsel[i], UINT32_MAX);
+	}
+	for (i = 0U; i < BANKS; i++) {
+		ATHRILL_STATE_U32(io, g, set[i], UINT32_MAX);
+		ATHRILL_STATE_U32(io, g, driven[i], UINT32_MAX);
+		ATHRILL_STATE_U32(io, g, detected[i], UINT32_MAX);
+	}
+	for (i = 0U; i < EVENT_REGISTERS; i++) {
+		ATHRILL_STATE_U32(io, g, events[i], UINT32_MAX);
+	}
+	for (i = 0U; i < g->irq_count; i++) {
+		ATHRILL_STATE_BOOL(io, g, irq_levels[i]);
+	}
+	for (i = 0U; i < (sizeof(g->pud) / sizeof(g->pud[0])); i++) {
+		ATHRILL_STATE_U32(io, g, pud[i], UINT32_MAX);
+	}
+	for (i = 0U; i < PULL_REGISTERS; i++) {
+		ATHRILL_STATE_U32(io, g, pull[i], UINT32_MAX);
+	}
+	ATHRILL_STATE_BOOL(io, g, told_events);
+	for (i = 0U; i < g->signal_count; i++) {
+		ATHRILL_STATE_BOOL(io, g, signals[i].level);
+	}
+}
+
+static const AthrillDeviceStateOps gpio_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "brcm,bcm2835-gpio", 1, NULL, gpio_fields, NULL, NULL
+};
+
 const AthrillDeviceModelOps athrill_device_bcm2835_gpio_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "bcm2835-gpio", "1", NULL,
 	gpio_create, free, &gpio_mmio, NULL, NULL, NULL,
-	gpio_connect, gpio_reset, gpio_tick
+	gpio_connect, gpio_reset, gpio_tick, NULL, NULL, &gpio_state
 };

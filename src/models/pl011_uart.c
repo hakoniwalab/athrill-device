@@ -38,6 +38,7 @@
  */
 #include "models.h"
 #include "athrill_clock_rate.h"
+#include "input_file.h"
 #include "serial_line.h"
 #include "uart_flow.h"
 
@@ -871,11 +872,6 @@ static sint32 open_file(Pl011 *u)
 		fprintf(stderr, "PL011: DEVICE_CONFIG_PL011_RX_PROMPT needs 1 to %u characters, with %%XX for others\n", PROMPT_MAX);
 		return -1;
 	}
-	const AthrillDeviceTargetOps *ops = u->target_ops;
-	if (ops->abi_minor >= 36U && ops->struct_size >= sizeof(*ops) &&
-	    ops->restoring != NULL && ops->restoring(u->target)) {
-		return 0;
-	}
 	u->file = fopen(path, "rb");
 	if (u->file == NULL) {
 		fprintf(stderr, "PL011: cannot open DEVICE_CONFIG_PL011_RX_FILE %s\n", path);
@@ -923,13 +919,36 @@ static sint32 pl011_reset(void *instance)
 	return 0;
 }
 
-static void pl011_ask(void *instance, const AthrillStateIo *io)
-{
-	Pl011 *u = instance;
+/* The input file. It is closed for good at its end. */
+typedef struct {
+	std_bool reading;
+	uint64 position;
+	uint64 beginning;	/* the hash of what is before it */
+} Pl011Input;
 
-	if (u->file != NULL) {
-		io->refuse(io->context, "DEVICE_CONFIG_PL011_RX_FILE is still open");
+static std_bool input_fields(Pl011 *u, const AthrillStateIo *io)
+{
+	Pl011Input input = { u->file != NULL, (u->file != NULL) ? (uint64)ftell(u->file) : 0U, 0U };
+	std_bool reading = ATHRILL_STATE_BOOL(io, &input, reading);
+	uint64 position = ATHRILL_STATE_U64(io, &input, position);
+	uint64 mine = input_file_beginning(reading ? u->file : NULL, position);
+
+	input.beginning = mine;
+	if (ATHRILL_STATE_U64(io, &input, beginning) != mine) {
+		io->refuse(io->context, "DEVICE_CONFIG_PL011_RX_FILE: what was read of it has to be the same, the rest can differ");
 	}
+	if (reading && (u->file == NULL)) {
+		io->refuse(io->context, "DEVICE_CONFIG_PL011_RX_FILE is missing");
+	}
+	if ((io->mode == ATHRILL_STATE_LOAD) && (u->file != NULL)) {
+		if (reading) {
+			(void)fseek(u->file, (long)position, SEEK_SET);
+		} else {
+			(void)fclose(u->file);
+			u->file = NULL;
+		}
+	}
+	return reading;
 }
 
 static void pl011_fields(void *instance, const AthrillStateIo *io)
@@ -966,13 +985,12 @@ static void pl011_fields(void *instance, const AthrillStateIo *io)
 	ATHRILL_STATE_U64(io, u, next_terminal);
 	ATHRILL_STATE_BOOL(io, u, terminal_pending);
 	ATHRILL_STATE_U8(io, u, terminal_byte, UINT8_MAX);
-	if (ATHRILL_STATE_BOOL(io, u, typing) && io->mode == ATHRILL_STATE_CHECK) {
-		io->refuse(io->context, "input file still in use");
+	std_bool reading = input_fields(u, io);
+	if (ATHRILL_STATE_BOOL(io, u, typing) && !reading) {
+		io->refuse(io->context, "typing without an input file");
 	}
 	ATHRILL_STATE_U64(io, u, next_character);
-	ATHRILL_STATE_BYTES(io, u, prompt);
 	ATHRILL_STATE_BYTES(io, u, sent);
-	ATHRILL_STATE_U32(io, u, prompt_length, PROMPT_MAX);
 	ATHRILL_STATE_U32(io, u, flow.baud, UINT32_MAX);
 	ATHRILL_STATE_BOOL(io, u, flow.rts);
 	ATHRILL_STATE_BOOL(io, u, cts);
@@ -990,7 +1008,7 @@ static void pl011_fields(void *instance, const AthrillStateIo *io)
 }
 
 static const AthrillDeviceStateOps pl011_state = {
-	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "arm,pl011", 1, pl011_ask, pl011_fields, NULL, NULL
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "arm,pl011", 2, NULL, pl011_fields, NULL, NULL
 };
 
 const AthrillDeviceModelOps athrill_device_pl011_uart_model = {

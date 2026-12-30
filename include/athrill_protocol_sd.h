@@ -50,6 +50,8 @@ sint32 athrill_sd_write(AthrillSdProtocol *protocol, const uint8 *data,
 sint32 athrill_sd_transfer_done(AthrillSdProtocol *protocol);
 AthrillSdDataDirection athrill_sd_pending(const AthrillSdProtocol *protocol);
 
+/* After a restore, for a controller whose own state tells what is pending */
+void athrill_sd_protocol_resume(AthrillSdProtocol *protocol, AthrillSdDataDirection pending, std_bool data_moved);
 void athrill_sd_protocol_state(AthrillSdProtocol *protocol, const AthrillStateIo *io,
 	AthrillSdDataDirection pending);
 
