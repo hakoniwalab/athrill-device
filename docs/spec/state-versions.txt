@@ -373,8 +373,8 @@ brcm,bcm2835-spi 1
 	AthrillChannel.config.count_kind AthrillChannel.config.count AthrillChannel.config.circular AthrillChannel.remaining
 	AthrillChannel.completed AthrillChannel.cycles AthrillChannel.completion_time AthrillChannel.half_reported
 	AthrillChannel.fifo[].fill AthrillChannel.fifo[].overflow AthrillChannel.fifo[].underflow AthrillChannel.fifo[].items
-brcm,bcm2835-aux 1
-	Aux.asserted Aux.enables Aux.ier Aux.lcr Aux.mcr Aux.cntl Aux.baud Aux.overrun Fifo.count Fifo.bytes Aux.since Aux.next_rx
+brcm,bcm2835-aux 2
+	Aux.asserted Aux.enables Aux.ier Aux.lcr Aux.mcr Aux.cntl Aux.baud Aux.scratch Aux.overrun Fifo.count Fifo.bytes Aux.since Aux.next_rx
 	Aux.next_tx
 microchip,mcp2515 1
 	Chip.high Chip.reg Chip.command Chip.phase Chip.address Chip.mask Chip.status Chip.active Chip.request Chip.deadline
