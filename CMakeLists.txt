@@ -25,6 +25,7 @@ add_library(athrill_device STATIC
   src/bus_ports.c
   src/athrill_device.c
   src/aintc.c
+  src/esp32c3_intmtx.c
   src/models/am1808_timer.c
   src/models/am1808_uart.c
   src/models/uart_16550.c
@@ -437,6 +438,7 @@ if(BUILD_TESTING)
   set(state_model_am1808_ehrpwm am1808_ehrpwm am1808_pwm)
   set(state_model_am1808_ecap am1808_ecap am1808_pwm)
   set(state_model_aintc ../aintc)
+  set(state_model_esp32c3_intmtx ../esp32c3_intmtx)
   set(state_model_channel) # the broken test has it anyway
   set(state_model_st7586s st7586s screen_input spi_bus)
   set(state_model_spi_bus spi_bus)
@@ -511,7 +513,7 @@ if(BUILD_TESTING)
       stm32_dmamux stm32_sdmmc stm32_fdcan ist8310 ms5611 fm25v02 eeprom_24lc64
       bench_sensor pwm_actuator ublox_m8 dshot_esc imu_filter icm20689 icm42688p bmi055
       bcm2835_pm bcm2835_gpio bcm2835_dma bcm2835_sdhost bcm2835_mailbox pl011_uart bcm2835_pwm bcm2835_i2c bcm2835_spi bcm2835_aux mcp2515 w5500
-      esp32c3_uart esp32c3_flash esp32c3_sha)
+      esp32c3_uart esp32c3_flash esp32c3_sha esp32c3_intmtx)
     add_executable(test_state_${part} tests/state/${part}.c tests/state/part_check.c)
     target_compile_definitions(test_state_${part} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
     target_include_directories(test_state_${part} PRIVATE tests tests/state src/models src/net)
@@ -848,7 +850,7 @@ if(BUILD_TESTING)
     target_link_libraries(test_${model}_state PRIVATE athrill_device)
     add_test(NAME ${model}-state COMMAND test_${model}_state)
   endforeach()
-  foreach(model IN ITEMS aintc am1808 am1808_edma am1808_spi am1808_mmc am1808_pruss am1808_mcasp am1808_pwm)
+  foreach(model IN ITEMS aintc esp32c3_intmtx am1808 am1808_edma am1808_spi am1808_mmc am1808_pruss am1808_mcasp am1808_pwm)
     add_executable(test_${model} tests/test_${model}.c)
     target_compile_definitions(test_${model} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
     target_include_directories(test_${model} PRIVATE src/models)
@@ -1820,6 +1822,7 @@ endif()
 install(TARGETS athrill_device EXPORT athrill-device-targets
   ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
 install(FILES include/athrill_aintc.h include/athrill_device_if.h include/athrill_channel.h
+  include/athrill_esp32c3_intmtx.h
   include/athrill_state.h
   include/athrill_protocol_spi.h
   include/athrill_protocol_i2c.h

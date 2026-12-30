@@ -225,6 +225,7 @@ not board interfaces.
 | Plugin (not built in) | `hakoniwa,sensor-device` (STM32 boards) and `hakoniwa,sensor-registers` (Erbium), from the `board/common/` library (`libhako_sensor_device`) |
 | STM32 target-owned architectural nodes | `arm,cortex-m7`; `arm,v7m-nvic`; `arm,armv7m-systick`; `arm,armv7m-mpu`; `arm,armv7m-dwt`; `arm,dtcm` |
 | ARM926 target-owned architectural nodes | `arm,arm926ej-s`, `ti,cp-intc` (use the target's [AINTC library](../include/athrill_aintc.h)) |
+| ESP32-C3 target-owned interrupt controller | `espressif,esp32c3-intmtx` (use the target's [interrupt matrix library](../include/athrill_esp32c3_intmtx.h)) |
 | RISC-V target-owned architectural nodes | `riscv`; `riscv,cpu-intc`; `sifive,plic-1.0.0` |
 
 ### AM1808
