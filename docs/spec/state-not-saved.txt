@@ -1775,6 +1775,22 @@ esp32c3_systimer.c Systimer.ops link made by create
 esp32c3_systimer.c Systimer.rate.hz set up from the target clock
 esp32c3_systimer.c Systimer.resources link made by connect
 esp32c3_systimer.c Systimer.size set up from reg
+esp32_gpio.c Esp32Gpio.chip set up from compatible
+esp32_gpio.c Esp32Gpio.node link made by create
+esp32_gpio.c Esp32Gpio.target_ops link made by create
+esp32_gpio.c Esp32Gpio.target link made by create
+esp32_gpio.c Esp32Gpio.resources link made by connect
+esp32_gpio.c Esp32Gpio.context link made by connect
+esp32_gpio.c Esp32Gpio.base set up from reg
+esp32_gpio.c Esp32Gpio.lines[].value link made by connect
+esp32_gpio.c Esp32Gpio.irqs[].value link made by connect
+esp32_gpio.c Esp32Gpio.irq_count set up from interrupts
+esp32_gpio.c Esp32Gpio.routes derived from pin on loading
+esp32_gpio.c Esp32Gpio.connections set up from athrill,output-signals
+esp32_gpio.c Esp32Gpio.pins[].gpio link made by connect
+esp32_gpio.c Esp32Gpio.pins[].number set up from the pin number
+esp32_gpio.c Esp32Gpio.signals[].gpio link made by connect
+esp32_gpio.c Esp32Gpio.signals[].number set up from athrill,output-signals
 esp32c3_timg.c Timg.base set up from reg
 esp32c3_timg.c Timg.boot set up from flash-boot-protection
 esp32c3_timg.c Timg.clocks set up from clock-frequencies

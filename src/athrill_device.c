@@ -546,6 +546,8 @@ static const char *const esp32c3_uart_compatibles[] = { "espressif,esp32c3-uart"
 static const char *const esp32c3_flash_compatibles[] = { "espressif,esp32c3-flash" };
 static const char *const esp32c3_sha_compatibles[] = { "espressif,esp32c3-sha" };
 static const char *const esp32c3_systimer_compatibles[] = { "espressif,esp32c3-systimer" };
+static const char *const esp32c3_gpio_compatibles[] = { "espressif,esp32c3-gpio" };
+static const char *const esp32s3_gpio_compatibles[] = { "espressif,esp32s3-gpio" };
 static const char *const esp32c3_timg_compatibles[] = { "espressif,esp32c3-timg" };
 /* Armv8-A (Raspberry Pi 4) */
 static const char *const pl011_uart_compatibles[] = { "arm,pl011" };
@@ -661,6 +663,8 @@ static const AthrillDeviceModelRegistration builtin_models[] = {
 	{ esp32c3_flash_compatibles, 1U, &athrill_device_esp32c3_flash_model },
 	{ esp32c3_sha_compatibles, 1U, &athrill_device_esp32c3_sha_model },
 	{ esp32c3_systimer_compatibles, 1U, &athrill_device_esp32c3_systimer_model },
+	{ esp32c3_gpio_compatibles, 1U, &athrill_device_esp32c3_gpio_model },
+	{ esp32s3_gpio_compatibles, 1U, &athrill_device_esp32s3_gpio_model },
 	{ esp32c3_timg_compatibles, 1U, &athrill_device_esp32c3_timg_model },
 	{ pl011_uart_compatibles, 1U, &athrill_device_pl011_uart_model },
 	{ aux_compatibles, 1U, &athrill_device_bcm2835_aux_model },
@@ -1653,6 +1657,13 @@ static RuntimeGpioLine *gpio_line_of(AthrillDeviceRuntime *runtime, uint64 handl
 	return &grown[runtime->gpio_line_count++];
 }
 
+static std_bool gpio_has_pulls(const AthrillDeviceModelOps *model)
+{
+	return model == &athrill_device_rp1_gpio_model ||
+		model == &athrill_device_esp32c3_gpio_model ||
+		model == &athrill_device_esp32s3_gpio_model;
+}
+
 static sint32 runtime_gpio_resolve(AthrillDeviceRuntime *runtime,
 	const AthrillDeviceSpecifier *spec, AthrillDeviceGpioLine *line)
 {
@@ -1667,7 +1678,7 @@ static sint32 runtime_gpio_resolve(AthrillDeviceRuntime *runtime,
 		return -1;
 	}
 	if (spec->provider > 0U && spec->provider <= runtime->node_count
-	    && runtime->nodes[spec->provider - 1U].model == &athrill_device_rp1_gpio_model) {
+	    && gpio_has_pulls(runtime->nodes[spec->provider - 1U].model)) {
 		g->pulls = TRUE;
 	}
 	return 0;

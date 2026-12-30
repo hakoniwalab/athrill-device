@@ -35,6 +35,7 @@ PROPERTY_NAMES = [
     "device_type", "msi-ranges", "num-lanes", "athrill,structural", "gpio-controller",
     "athrill,clock-frequencies", "athrill,console-channel", "athrill,fifo-limits",
     "athrill,window", "jedec-id", "athrill,flash", "athrill,flash-boot-protection",
+    "athrill,output-signals", "athrill,output-gpios", "label", "linux,code",
 ]
 STRING_BLOCK = strings(*PROPERTY_NAMES)
 STRING_OFFSETS: dict[str, int] = {}
@@ -805,6 +806,52 @@ def main() -> None:
             provider("intc", 2, "#interrupt-cells", 1),
             device("timer@60023000", 0x60023000, size, compatible="espressif,esp32c3-systimer", extra=props),
         ])
+    source = device("gpio@50000000", 0x50000000, 0x100, compatible="brcm,bcm2835-gpio",
+                    extra=[("phandle", be32(3)), ("gpio-controller", b""), ("#gpio-cells", be32(2))])
+    button = node("gpio-keys", [("compatible", strings("gpio-keys"))], [
+        node("button", [("label", strings("boot")), ("linux,code", be32(28)),
+                        ("gpios", be32(1, 9, 1))], []),
+    ])
+    lines = be32(3, 0, 0)
+    for name, chip, sizes, irq, numbers, gpios in [
+        ("c3", "c3", (0x1000, 0x100), (7,), None, None),
+        ("button", "c3", (0x1000, 0x100), (7,), None, None),
+        ("s3", "s3", (0x1000, 0x100), (7, 8), be32(255), lines),
+        ("s3-cpu", "s3", (0x1000, 0x100), (7,), None, None),
+        ("signals", "c3", (0x1000, 0x100), (7,), be32(45, 127), lines + be32(3, 1, 0)),
+        ("limit", "c3", (0x1000, 0x100), (7,), be32(*range(32)), lines * 32),
+        ("short", "c3", (0xffc, 0x100), (7,), None, None),
+        ("long", "c3", (0x1000, 0x104), (7,), None, None),
+        ("missing", "c3", (0x1000,), (7,), None, None),
+        ("cells", "c3", (0x1000, 0x100), (7,), None, None),
+        ("no-irq", "c3", (0x1000, 0x100), (), None, None),
+        ("extra-irq", "c3", (0x1000, 0x100), (7, 8), None, None),
+        ("numbers", "c3", (0x1000, 0x100), (7,), be32(1), None),
+        ("lines", "c3", (0x1000, 0x100), (7,), None, lines),
+        ("few-lines", "c3", (0x1000, 0x100), (7,), be32(1, 2), lines),
+        ("many-lines", "c3", (0x1000, 0x100), (7,), be32(1), lines * 2),
+        ("duplicate", "c3", (0x1000, 0x100), (7,), be32(1, 1), lines * 2),
+        ("large-c3", "c3", (0x1000, 0x100), (7,), be32(128), lines),
+        ("large-s3", "s3", (0x1000, 0x100), (7, 8), be32(256), lines),
+        ("many", "c3", (0x1000, 0x100), (7,), be32(*range(33)), lines * 33),
+        ("bad-size", "c3", (0x1000, 0x100), (7,), b"\x01", lines),
+        ("bad-line", "c3", (0x1000, 0x100), (7,), be32(1), be32(3, 0)),
+    ]:
+        reg = b"".join(be32(0x60004000 + i * 0x1000, size) for i, size in enumerate(sizes))
+        props = [("compatible", strings(f"espressif,esp32{chip}-gpio")), ("reg", reg),
+                 ("phandle", be32(1)), ("gpio-controller", b""), ("#gpio-cells", be32(1 if name == "cells" else 2))]
+        if irq:
+            props.extend([("interrupt-parent", be32(2)), ("interrupts", be32(*irq))])
+        if numbers is not None:
+            props.append(("athrill,output-signals", numbers))
+        if gpios is not None:
+            props.append(("athrill,output-gpios", gpios))
+        children = [provider("intc", 2, "#interrupt-cells", 1), node("gpio@60004000", props, [])]
+        if gpios is not None:
+            children.append(source)
+        if name == "button":
+            children.append(button)
+        blobs[f"esp32-gpio-{name}.dtb"] = board(children)
     for name, size in [("sha", 0x1000), ("sha-min", 0x100), ("sha-short", 0xfc)]:
         blobs[f"esp32c3-{name}.dtb"] = board([
             device("crypto@6003b000", 0x6003b000, size, compatible="espressif,esp32c3-sha"),

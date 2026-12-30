@@ -403,6 +403,12 @@ espressif,esp32c3-systimer 1
 espressif,esp32c3-timg 1
 	Timg.conf Timg.val Timg.at Timg.kept Timg.alarm Timg.load Timg.wconf Timg.pre Timg.hold Timg.key Timg.stage Timg.from
 	Timg.past Timg.cali Timg.limit Timg.value Timg.ends Timg.mode Timg.ena Timg.raw Timg.clk Timg.date Timg.irq
+espressif,esp32c3-gpio 1
+	Esp32Gpio.out Esp32Gpio.enable Esp32Gpio.status Esp32Gpio.level Esp32Gpio.pin Esp32Gpio.out_sel Esp32Gpio.mux
+	Esp32Gpio.outside Esp32Gpio.in_sel Esp32Gpio.kept Esp32Gpio.signal Esp32Gpio.strap Esp32Gpio.irq Esp32Gpio.open
+espressif,esp32s3-gpio 1
+	Esp32Gpio.out Esp32Gpio.enable Esp32Gpio.status Esp32Gpio.level Esp32Gpio.pin Esp32Gpio.out_sel Esp32Gpio.mux
+	Esp32Gpio.outside Esp32Gpio.in_sel Esp32Gpio.kept Esp32Gpio.signal Esp32Gpio.strap Esp32Gpio.irq Esp32Gpio.open
 microchip,mcp2515 2
 	Chip.high Chip.reg Chip.command Chip.phase Chip.address Chip.mask Chip.status Chip.active Chip.request Chip.deadline
 	Chip.listening_since Chip.started Chip.cancelling Chip.giving_up Chip.single_shot Chip.waking

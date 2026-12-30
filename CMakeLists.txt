@@ -89,6 +89,7 @@ add_library(athrill_device STATIC
   src/models/esp32c3_sha.c
   src/models/esp32c3_systimer.c
   src/models/esp32c3_timg.c
+  src/models/esp32_gpio.c
   src/models/spi_nor.c
   src/models/bcm_bt.c
   src/models/bcm_bt_patch.c
@@ -483,6 +484,7 @@ if(BUILD_TESTING)
   set(state_model_esp32c3_sha esp32c3_sha ../sha256)
   set(state_model_esp32c3_systimer esp32c3_systimer)
   set(state_model_esp32c3_timg esp32c3_timg)
+  set(state_model_esp32_gpio esp32_gpio)
   set(state_model_bcm2835_spi bcm2835_spi spi_bus)
   set(state_model_bcm2835_i2c bcm2835_i2c)
   set(state_model_bcm2835_gpio bcm2835_gpio)
@@ -541,7 +543,7 @@ if(BUILD_TESTING)
       bench_sensor pwm_actuator ublox_m8 dshot_esc imu_filter icm20689 icm42688p bmi055
       bcm2835_pm bcm2835_gpio bcm2835_dma bcm2835_sdhost bcm2835_mailbox pl011_uart bcm2835_pwm bcm2835_i2c bcm2835_spi bcm2835_aux mcp2515 w5500 virtio_block virtio_net bcm2835_usb bcm2835_sdhci sdio_card bcm_bt bcm2711_emmc2
       mcp3204 raspimouse_light_sensors raspimouse_pulse_counter brcmstb_gpio esp32c3_uart brcmstb_rescal brcmstb_reset bcm2712_mip
-      rp1_gpio esp32c3_flash esp32c3_sha esp32c3_systimer esp32c3_timg esp32c3_intmtx)
+      rp1_gpio esp32c3_flash esp32c3_sha esp32c3_systimer esp32c3_timg esp32c3_intmtx esp32_gpio)
     add_executable(test_state_${part} tests/state/${part}.c tests/state/part_check.c)
     target_compile_definitions(test_state_${part} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
     target_include_directories(test_state_${part} PRIVATE tests tests/state src/models src/net)
@@ -1108,7 +1110,7 @@ if(BUILD_TESTING)
   set_tests_properties(screen-vnc PROPERTIES TIMEOUT 30)
   foreach(model bcm2835_sdhost bcm2835_sdhci bcm2711_emmc2 sdio_card sdio_transfer sdhci_dma brcm_backplane brcm_boot
       sdpcm bcdc brcm_scan brcm_join brcm_data brcmstb_rescal brcmstb_reset bcm2712_mip bcm2712_pcie pci_config rp1
-      rp1_gpio)
+      rp1_gpio esp32_gpio)
     string(REPLACE "_" "-" test_name ${model})
     add_executable(test_${model} tests/test_${model}.c)
     target_compile_definitions(test_${model} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
@@ -1116,6 +1118,8 @@ if(BUILD_TESTING)
     target_link_libraries(test_${model} PRIVATE athrill_device)
     add_test(NAME ${test_name} COMMAND test_${model})
   endforeach()
+  target_compile_definitions(test_esp32_gpio PRIVATE TEST_DTB_DIR="${TEST_DTB_DIR}")
+  add_dependencies(test_esp32_gpio generate-test-dtbs)
   add_executable(test_state_bcm2712_pcie tests/state/bcm2712_pcie.c tests/state_check.c)
   target_compile_definitions(test_state_bcm2712_pcie PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
   target_include_directories(test_state_bcm2712_pcie PRIVATE tests src/models)

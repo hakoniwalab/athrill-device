@@ -123,7 +123,7 @@ it, the board cannot be saved yet.
 | [virtio network card](virtio-net.md) | `virtio_net.c`, `virtio_mmio.c` | the same queues, with a cable of the host or a bus |
 | [Ethernet W5500](w5500.md) | `w5500.c` | a chip on SPI with two buffers, and a cable of the host |
 
-### ESP32-C3
+### ESP32-C3 and ESP32-S3
 
 | Specification | Part | Why it is hard |
 |---|---|---|
@@ -133,6 +133,7 @@ it, the board cannot be saved yet.
 | [System timer](esp32c3-systimer.md) | `esp32c3_systimer.c` | two counters and three comparators with exact deadlines |
 | [Timer group](esp32c3-timg.md) | `esp32c3_timg.c` | a 54-bit timer, a four-stage watchdog and a clock measurement |
 | [Interrupt controller](esp32c3-intmtx.md) | `esp32c3_intmtx.c` | shared inputs, latched rises and priority selection |
+| [GPIO](esp32-gpio.md) | `esp32_gpio.c` | the matrix, outside drives, interrupt latches and strapping levels until the first access |
 
 ### Raspberry Pi 4
 

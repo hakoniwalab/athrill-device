@@ -32,12 +32,15 @@ The CPU, its memory and the interrupt matrix's registers are the target's.
 | [System timer](../../docs/design/state/esp32c3-systimer.md) | the tick of FreeRTOS and `esp_timer` |
 | [Timer groups](../../docs/design/state/esp32c3-timg.md) | timers, watchdogs, measurement of the slow clocks |
 | [SHA](../../docs/design/state/esp32c3-sha.md) | without DMA |
+| [GPIO](../../docs/design/state/esp32-gpio.md) | 22 pins with pulls, open drain, interrupts, the GPIO matrix and the IO MUX. GPIO 9 is high at the reset: start from the flash |
 
 Each specification says what is not modelled.
 
+A button is a `gpio-keys` node with `gpios = <&gpio 9 1>`, as on the [EV3](../lego-ev3/README.md#buttons). GPIO 4 to 7 belong to JTAG after a reset, on the
+chip as here: AtomVM needs `gpio:init/1` before it uses them.
+
 ## What is not there
 
-- **GPIO**: the registers keep their values, no pin moves. The strapping pins say: start from the flash.
 - **RTC**: its timer stands at 0 and its watchdog never ends. Nothing here resets the chip, so a program that restarts itself stops there.
 - **Wi-Fi and Bluetooth**, the PLL, ADC, I2C, SPI2, RMT, LEDC, TWAI, I2S, USB, DMA, AES, RSA and HMAC.
 - **Memory protection** by the SENSITIVE registers is kept, not enforced.

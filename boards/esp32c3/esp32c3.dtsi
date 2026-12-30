@@ -72,6 +72,14 @@
 			status = "disabled";
 		};
 
+		gpio: gpio@60004000 {
+			compatible = "espressif,esp32c3-gpio";
+			reg = <0x60004000 0x1000>, <0x60009000 0x100>;
+			gpio-controller;
+			#gpio-cells = <2>;
+			interrupts = <16>;
+		};
+
 		/* 80 MHz APB clock, 17.5 MHz internal oscillator, 40 MHz crystal: the sources of the UARTs' clock */
 		uart0: serial@60000000 {
 			compatible = "espressif,esp32c3-uart";

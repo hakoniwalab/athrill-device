@@ -47,10 +47,10 @@
       "dma_controllers": 0,
       "dma_references": 0,
       "dt_boards": 1,
-      "dt_irq_nodes": 5,
-      "dt_mmio_nodes": 22,
+      "dt_irq_nodes": 6,
+      "dt_mmio_nodes": 21,
       "dt_negative_nodes": 1,
-      "dt_nodes": 24,
+      "dt_nodes": 23,
       "gpio_chip_selects": 0,
       "gpio_interrupt_consumers": 0,
       "pwm_entries": 0,
@@ -1097,12 +1097,11 @@
           "/soc/timer@60020000",
           "/soc/timer@60023000",
           "/soc/crypto@6003b000",
+          "/soc/gpio@60004000",
           "/soc/serial@60000000",
           "/soc/serial@60010000",
-          "/soc/gpio@60004000",
           "/soc/rtc-cntl@60008000",
           "/soc/efuse@60008800",
-          "/soc/io-mux@60009000",
           "/soc/apb-ctrl@60026000",
           "/soc/adc@60040000",
           "/soc/usb-serial-jtag@60043000",
@@ -1231,6 +1230,28 @@
       "derived_properties": {
         "reg": [
           {
+            "address": 1610629120,
+            "size": 4096
+          },
+          {
+            "address": 1610649600,
+            "size": 256
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "esp32c3__esp32c3__soc__gpio@60004000__ADV-DT-003.T1",
+      "node_path": "/soc/gpio@60004000",
+      "source_file": "tests/gen/test_gen_esp32c3__esp32c3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32c3/esp32c3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
             "address": 1610612736,
             "size": 4096
           }
@@ -1267,24 +1288,6 @@
       "derived_properties": {
         "reg": [
           {
-            "address": 1610629120,
-            "size": 3840
-          }
-        ]
-      },
-      "item_id": "ADV-DT-003",
-      "known_defect": null,
-      "name": "esp32c3__esp32c3__soc__gpio@60004000__ADV-DT-003.T1",
-      "node_path": "/soc/gpio@60004000",
-      "source_file": "tests/gen/test_gen_esp32c3__esp32c3.c",
-      "test_spec_id": "ADV-DT-003.T1",
-      "will_fail": false
-    },
-    {
-      "board": "esp32c3/esp32c3.dtb",
-      "derived_properties": {
-        "reg": [
-          {
             "address": 1610645504,
             "size": 2048
           }
@@ -1312,24 +1315,6 @@
       "known_defect": null,
       "name": "esp32c3__esp32c3__soc__efuse@60008800__ADV-DT-003.T1",
       "node_path": "/soc/efuse@60008800",
-      "source_file": "tests/gen/test_gen_esp32c3__esp32c3.c",
-      "test_spec_id": "ADV-DT-003.T1",
-      "will_fail": false
-    },
-    {
-      "board": "esp32c3/esp32c3.dtb",
-      "derived_properties": {
-        "reg": [
-          {
-            "address": 1610649600,
-            "size": 256
-          }
-        ]
-      },
-      "item_id": "ADV-DT-003",
-      "known_defect": null,
-      "name": "esp32c3__esp32c3__soc__io-mux@60009000__ADV-DT-003.T1",
-      "node_path": "/soc/io-mux@60009000",
       "source_file": "tests/gen/test_gen_esp32c3__esp32c3.c",
       "test_spec_id": "ADV-DT-003.T1",
       "will_fail": false
@@ -1626,6 +1611,26 @@
         "interrupts": [
           {
             "cells": [
+              16
+            ],
+            "provider_path": "/soc/interrupt-controller@600c2000"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "esp32c3__esp32c3__soc__gpio@60004000__ADV-DT-004.T1",
+      "node_path": "/soc/gpio@60004000",
+      "source_file": "tests/gen/test_gen_esp32c3__esp32c3.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32c3/esp32c3.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
               21
             ],
             "provider_path": "/soc/interrupt-controller@600c2000"
@@ -1663,7 +1668,7 @@
     {
       "board": "esp32c3/esp32c3.dtb",
       "derived_properties": {
-        "dtb_size": 5073
+        "dtb_size": 4613
       },
       "item_id": "ADV-DT-005",
       "known_defect": null,

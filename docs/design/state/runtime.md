@@ -172,7 +172,7 @@ The follower of P01 is not part of this test, as only the STM32H7's interrupt co
 | O1 | see there | as the code does |
 
 For a line with `pulls`, D01 also passes on a low drive of a line that is low: it can
-take the place of a pull-down. The controller ([RP1 GPIO](rp1-gpio.md)) keeps that difference
+take the place of a pull-down. The controller ([RP1 GPIO](rp1-gpio.md) or [ESP32-C3 and ESP32-S3 GPIO](esp32-gpio.md)) keeps that difference
 in its own state. The others are not told, as the EXTI of the STM32 would take it for an edge.
 
 A line changes only together with F. The open points are in hakoniwalab/athrill-device#293.
