@@ -539,7 +539,7 @@ def main() -> None:
             children.append(uart(0x40400000, 26))
         return rp1_board(children, [provider("intc", 2, "#interrupt-cells", 2)])
 
-    gpio = node("gpio@c0400d0000", [
+    rp1_gpio = node("gpio@c0400d0000", [
         ("compatible", strings("raspberrypi,rp1-gpio")),
         ("reg", be32(0xC0, 0x400D0000, 0xC000, 0xC0, 0x400E0000, 0xC000, 0xC0, 0x400F0000, 0xC000)),
         ("phandle", be32(2)), ("gpio-controller", b""), ("#gpio-cells", be32(2)),
@@ -561,7 +561,7 @@ def main() -> None:
         "bad-four-cells.dtb": board([node("pci", [pci[0], ("#address-cells", be32(4))], [])]),
         "pcie-rp1.dtb": board([root]),
         "rp1-uart.dtb": rp1_uart(),
-        "rp1-gpio.dtb": rp1_board([gpio], [high]),
+        "rp1-gpio.dtb": rp1_board([rp1_gpio], [high]),
         "rp1-outside.dtb": rp1_uart(outside=True),
         "rp1-bad-irq.dtb": rp1_uart(vector=61),
         "rp1-bad-provider.dtb": rp1_uart(parent=2),

@@ -346,7 +346,7 @@ static sint32 connect(World *w, P p)
 	};
 	w->resources = (AthrillDeviceResourceOps){
 		.abi_major = ATHRILL_DEVICE_ABI_MAJOR, .abi_minor = p.missing == OLD_RESOURCES ? 34 : ATHRILL_DEVICE_ABI_MINOR,
-		.struct_size = p.missing == SHORT_RESOURCES ? sizeof(w->resources) - 1 : sizeof(w->resources),
+		.struct_size = p.missing == SHORT_RESOURCES ? offsetof(AthrillDeviceResourceOps, pci_function_provide) - 1 : sizeof(w->resources),
 		.get_gpio = get_gpio, .gpio_drive = gpio_drive, .gpio_read = gpio_read,
 		.ev3_input_provide = provide, .get_ev3_input = get_source, .analog_input_provide = provide_adc
 	};
