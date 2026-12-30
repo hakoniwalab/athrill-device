@@ -7,6 +7,7 @@
 
 #include "test_check.h"
 #include "state_check.h"
+#include "ethernet_link.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -730,7 +731,7 @@ typedef struct {
 	AthrillStateIo io;
 	AthrillStateMode mode;
 	uint32 count, refused;
-	std_bool rp1;
+	const char *rp1_child;
 } Parts;
 
 static const AthrillStateIo *begin(void *context, const char *kind, const char *name,
@@ -740,11 +741,11 @@ static const AthrillStateIo *begin(void *context, const char *kind, const char *
 	if (p->count == 0U) {
 		TEST_CHECK(version == 2U);
 		TEST_CHECK(!strcmp(kind, "board") && !strcmp(name, "") && !strcmp(type, "athrill-device"));
-	} else if (p->rp1) {
-		static const char *const types[] = {"", "brcm,bcm2712-pcie", "pci1de4,1", "raspberrypi,rp1-gpio"};
+	} else if (p->rp1_child) {
+		const char *const types[] = {"", "brcm,bcm2712-pcie", "pci1de4,1", p->rp1_child};
 
 		TEST_CHECK(p->count < 4U && !strcmp(kind, "device") && !strcmp(type, types[p->count]));
-		TEST_CHECK(version == (p->count == 2U ? 2U : 1U));
+		TEST_CHECK(version == (p->count == 2U ? 3U : 1U));
 	} else {
 		TEST_CHECK(p->count == 1U && !strcmp(kind, "device") && !strcmp(name, "/uart@9000000"));
 		TEST_CHECK(!strcmp(type, "arm,pl011") && version == 2U);
@@ -861,6 +862,218 @@ static uint32 pci_read(TestTarget *target, uint64 address)
 	return (uint32)value;
 }
 
+#define GEM 0x80500000U
+#define GEM_ACK (0x80508808U + 4U * 6U)
+#define GEM_RAM 0x4000U
+#define TX_RING 0x10U
+#define RX_RING 0x20U
+#define TX_DATA 0x101U
+#define RX_DATA 0x800U
+#define FRAME_SIZE 60U
+
+/* As in tests/state/cadence_gem.c, the cable is outside the saved machine. */
+struct EthernetLink {
+	uint8 incoming[FRAME_SIZE];
+	uint8 outgoing[FRAME_SIZE];
+	uint32 pending;
+	uint32 sent;
+};
+
+static EthernetLink cable;
+
+EthernetLink *ethernet_link_open(uint32 port)
+{
+	TEST_CHECK(port == 5555U);
+	cable = (EthernetLink){0};
+	return &cable;
+}
+
+void ethernet_link_close(EthernetLink *link)
+{
+	TEST_CHECK(link == &cable);
+}
+
+std_bool ethernet_link_is_up(EthernetLink *link)
+{
+	return link == &cable;
+}
+
+uint32 ethernet_link_receive(EthernetLink *link, uint8 frame[ETHERNET_FRAME_MAX])
+{
+	uint32 size = link->pending;
+
+	memcpy(frame, link->incoming, size);
+	link->pending = 0U;
+	return size;
+}
+
+void ethernet_link_send(EthernetLink *link, const uint8 *frame, uint32 size)
+{
+	TEST_CHECK(size == FRAME_SIZE);
+	memcpy(link->outgoing, frame, size);
+	link->sent++;
+}
+
+typedef struct {
+	TestTarget target;
+	uint8 ram[4096];
+} GemTarget;
+
+static sint32 gem_host(void *context, const char *key, const char **value)
+{
+	(void)context;
+	if (strcmp(key, "DEVICE_CONFIG_ETHERNET_TCP_PORT") != 0) {
+		return -1;
+	}
+	*value = "5555";
+	return 0;
+}
+
+static sint32 gem_read(void *context, uint64 address, void *data, uint32 size)
+{
+	GemTarget *g = context;
+
+	TEST_CHECK(address >= GEM_RAM && address - GEM_RAM + size <= sizeof(g->ram));
+	memcpy(data, g->ram + (address - GEM_RAM), size);
+	return 0;
+}
+
+static sint32 gem_write(void *context, uint64 address, const void *data, uint32 size)
+{
+	GemTarget *g = context;
+
+	if (address == 0x3020U) {
+		return rp1_message(&g->target, address, data, size);
+	}
+	TEST_CHECK(address >= GEM_RAM && address - GEM_RAM + size <= sizeof(g->ram));
+	memcpy(g->ram + (address - GEM_RAM), data, size);
+	return 0;
+}
+
+static void put_word(GemTarget *g, uint32 offset, uint32 value)
+{
+	for (uint32 i = 0U; i < 4U; i++) {
+		g->ram[offset + i] = (uint8)(value >> (8U * i));
+	}
+}
+
+static AthrillDeviceRuntime *open_gem(GemTarget *g, const AthrillDeviceTargetOps *ops)
+{
+	AthrillDeviceRuntime *runtime;
+	char dtb[1024];
+
+	path(dtb, sizeof(dtb), "rp1-gem.dtb");
+	TEST_CHECK(build(dtb, NULL, 0U, ops, &g->target, &runtime) == 0);
+	TEST_CHECK(athrill_device_reset(runtime) == 0);
+	return runtime;
+}
+
+static void gem_poll(AthrillDeviceRuntime *runtime, TestTarget *target)
+{
+	AthrillDeviceTickResult tick;
+
+	target->clock += time_frequency(target) / 10000U;
+	TEST_CHECK(athrill_device_tick(runtime, target->clock, &tick) == 0);
+}
+
+static void start_gem(GemTarget *g)
+{
+	TestTarget *target = &g->target;
+
+	/* Inbound BAR 2 maps PCI 0x10_00000000 to the target's RAM. */
+	pci_write(target, 0x5034U, 0x1CU);
+	pci_write(target, 0x5038U, 0x10U);
+	pci_write(target, 0x50B4U, GEM_RAM | 1U);
+	/* Use the low alias for TX and the full address for RX. */
+	put_word(g, TX_RING, TX_DATA);
+	put_word(g, TX_RING + 4U, (1U << 30) | (1U << 15) | FRAME_SIZE);
+	put_word(g, RX_RING, RX_DATA | 2U);
+	put_word(g, RX_RING + 8U, 0x10U);
+	pci_write(target, GEM + 0x18U, RX_RING);
+	pci_write(target, GEM + 0x4D4U, 0x10U);
+	pci_write(target, GEM + 0x1CU, TX_RING);
+	pci_write(target, GEM + 0x10U, (1U << 30) | (24U << 16));
+	pci_write(target, GEM + 0x04U, (1U << 17) | (1U << 4));	/* strip FCS, accept all */
+	pci_write(target, GEM + 0x28U, (1U << 7) | (1U << 1));
+	pci_write(target, GEM, 0x1CU);
+}
+
+static void gem_transmit(GemTarget *g)
+{
+	for (uint32 i = 0U; i < FRAME_SIZE; i++) {
+		g->ram[TX_DATA + i] = (uint8)i;
+	}
+	pci_write(&g->target, GEM, 0x1CU | (1U << 9));
+	TEST_CHECK(g->ram[TX_RING + 7U] == 0xC0U && g->target.irq_set_count == 1U);
+	TEST_CHECK(cable.sent == 1U && memcmp(cable.outgoing, g->ram + TX_DATA, FRAME_SIZE) == 0);
+	pci_write(&g->target, GEM_ACK, 4U);
+	TEST_CHECK(g->target.irq_set_count == 2U);
+	pci_write(&g->target, GEM + 0x24U, 1U << 7);
+	pci_write(&g->target, GEM_ACK, 4U);
+	TEST_CHECK(g->target.irq_set_count == 2U);
+}
+
+static void gem_receive(AthrillDeviceRuntime *runtime, GemTarget *g, uint8 first)
+{
+	for (uint32 i = 0U; i < FRAME_SIZE; i++) {
+		cable.incoming[i] = (uint8)(first + i);
+	}
+	cable.pending = FRAME_SIZE;
+	gem_poll(runtime, &g->target);
+	TEST_CHECK(cable.pending == 0U);
+}
+
+static void test_rp1_gem(void)
+{
+	AthrillDeviceTargetOps ops = target_ops;
+	GemTarget original = {0}, restored = {0};
+	Parts p = { .rp1_child = "cdns,gem" };
+	AthrillDeviceRuntime *a, *b;
+
+	ops.host_value = gem_host;
+	ops.memory_read = gem_read;
+	ops.memory_write = gem_write;
+	a = open_gem(&original, &ops);
+	enable_rp1(&original.target, 6U);
+	start_gem(&original);
+	gem_poll(a, &original.target);
+	gem_transmit(&original);
+	gem_receive(a, &original, 0x40U);
+	TEST_CHECK(original.target.irq_set_count == 3U && original.ram[RX_RING] == 3U);
+	for (uint32 i = 0U; i < FRAME_SIZE; i++) {
+		TEST_CHECK(original.ram[RX_DATA + i] == 0x40U + i);
+	}
+	/* The single descriptor still belongs to software. The second frame must wait. */
+	gem_receive(a, &original, 0x80U);
+	TEST_CHECK(pci_read(&original.target, GEM + 0x20U) & 1U);
+	TEST_CHECK(original.target.irq_set_count == 3U && original.ram[RX_DATA] == 0x40U);
+	snapshot(a, &p, ATHRILL_STATE_SAVE, 4U);
+	athrill_device_destroy(a);
+	b = open_gem(&restored, &ops);
+	restored.target.last_irq = 6U;
+	restored.target.clock = original.target.clock;
+	memcpy(restored.ram, original.ram, sizeof(restored.ram));
+	snapshot(b, &p, ATHRILL_STATE_CHECK, 4U);
+	snapshot(b, &p, ATHRILL_STATE_LOAD, 4U);
+	snapshot(b, &p, ATHRILL_STATE_LOADED, 0U);
+	TEST_CHECK(restored.target.irq_set_count == 0U);
+	pci_write(&restored.target, GEM_ACK, 4U);
+	TEST_CHECK(restored.target.irq_set_count == 1U);
+	pci_write(&restored.target, GEM + 0x24U, 1U << 1);
+	pci_write(&restored.target, GEM_ACK, 4U);
+	TEST_CHECK(restored.target.irq_set_count == 1U);
+	put_word(&restored, RX_RING, RX_DATA | 2U);
+	gem_poll(b, &restored.target);
+	TEST_CHECK(restored.target.irq_set_count == 2U && restored.ram[RX_RING] == 3U);
+	for (uint32 i = 0U; i < FRAME_SIZE; i++) {
+		TEST_CHECK(restored.ram[RX_DATA + i] == 0x80U + i);
+	}
+	athrill_device_destroy(b);
+	for (uint32 i = 0U; i < 4U; i++) {
+		free(p.buffers[i].data);
+	}
+}
+
 static void test_rp1_gpio(void)
 {
 	const char *gpio = "/pcie@1000/rp1@0/gpio@c0400d0000";
@@ -874,7 +1087,7 @@ static void test_rp1_gpio(void)
 	AthrillDeviceTargetOps ops = target_ops;
 	AthrillDeviceRuntime *a, *b;
 	TestTarget original = {0}, restored = {0};
-	Parts p = { .rp1 = TRUE };
+	Parts p = { .rp1_child = "raspberrypi,rp1-gpio" };
 	char dtb[1024];
 	std_bool level;
 
@@ -949,6 +1162,10 @@ int main(int argc, char **argv)
 	uint32 i;
 	if (argc == 2 && !strcmp(argv[1], "rp1-gpio")) {
 		test_rp1_gpio();
+		return 0;
+	}
+	if (argc == 2 && !strcmp(argv[1], "rp1-gem")) {
+		test_rp1_gem();
 		return 0;
 	}
 	TEST_CHECK(argc == 5);

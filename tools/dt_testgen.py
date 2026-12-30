@@ -185,7 +185,7 @@ MMIO_MODEL_COMPATIBLES = {
     "openhwgroup,shakti-uart-v1", "arm,pl011", "espressif,esp32c3-uart",
     "espressif,esp32c3-flash", "espressif,esp32c3-sha", "espressif,esp32c3-systimer", "espressif,esp32c3-timg",
     "brcm,bcm2711-gpio", "brcm,bcm2835-gpio", "brcm,bcm2835-spi", "brcm,bcm2835-i2c", "brcm,bcm2835-pwm",
-    "virtio,mmio",
+    "virtio,mmio", "cdns,macb", "cdns,gem",
     "athrill,virtio-block",
     "hakoniwa,sensor-registers",
     "ti,da830-timer", "ti,da830-uart", "ti,dm6441-gpio", "ti,da830-spi", "ti,da830-mmc", "ti,edma3-tpcc",

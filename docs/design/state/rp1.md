@@ -30,9 +30,29 @@ while the peripherals keep their chip addresses.
 Aligned byte, halfword and word transfers reach the peripheral with its chip
 address. The result propagates to the root. A transfer crossing a window
 boundary returns −1. Other offsets read zero and ignore writes. The first
-such access warns with the offset. Child memory reads and writes return −1
-because these peripherals have no bus masters. The parent target supplies
-time, clock frequencies and the required host hooks.
+such access warns with the offset. The parent target supplies time, clock
+frequencies and the required host hooks.
+
+## DMA
+
+The RP1 translates a peripheral's memory reads and writes according to the
+two `dma-ranges` in the Raspberry Pi 5 Devicetree. Both reach the same
+64 GiB PCI window.
+
+| RP1 bus address, inclusive | PCI address |
+|---|---|
+| 0x0 through 0xF_FFFFFFFF | Add 0x10_00000000 |
+| 0x10_00000000 through 0x1F_FFFFFFFF | Use the address as given |
+
+The RP1 requires an attached root and bit 2 (bus master) in its PCI command
+register. A transfer must have a nonzero size and fit entirely in one range.
+This excludes the chip's own registers at 0xC0_40000000. The first refusal
+by the RP1 warns with the bus address and size. Each refusal returns −1.
+
+The RP1 passes the entire transfer to the [root port](bcm2712-pcie.md) in
+one call, including unaligned buffers. The root checks the link, its own
+bus master bit and the inbound window, then translates the PCI address to
+the target address. The RP1 returns the root's result unchanged.
 
 ## Interrupts
 
@@ -69,20 +89,29 @@ as active. Each send uses the MSI-X table, masks and pending bits.
 
 ## State and tests
 
-The saved type `pci1de4,1` version 2 holds configuration words, table, pending
-bits, RAM, the peripheral warning flag and each vector's line, configuration
-and waiting flag. A wait requires ENABLE and IACK_EN. The runtime rebuilds
+The saved type `pci1de4,1` version 3 holds configuration words, table, pending
+bits, RAM, the peripheral and DMA warning flags and each vector's line,
+configuration and waiting flag. The default for the DMA warning flag in
+version 2 is false. A wait requires ENABLE and IACK_EN. The runtime rebuilds
 the windows at registration. Loading assigns the saved state without sending.
 
 Reset and PERST# restore configuration, mask all vectors, clear pending bits,
-zero RAM and clear the interrupt registers and waits. The warning flag lasts
+zero RAM and clear the interrupt registers and waits. The warning flags last
 for the instance. PERST# leaves the peripherals and their input levels alone.
 
 Tests cover BAR sizing and relocation, memory decoding, window bounds and
 overlap, register aliases, edge and level delivery, masking and reset.
+The DMA tests exercise both ranges and their limits, bus mastering, a
+down link and unaligned 1,600-byte transfers in both directions.
 The runtime tests drive PL011 transmit on vector 25 and an edge on
 [RP1 GPIO](rp1-gpio.md) and count writes at the root. State tests resume with a pending message, a high or low input
 awaiting IACK, a high edge input, a sizing mask and an asserted reset.
+
+The [Cadence GEM](cadence-gem.md) runtime test sends a frame through the
+low alias and receives one through the high range. Each completion sends
+vector 6. The test saves the next frame waiting for a receive buffer while
+the previous interrupt awaits IACK. After restore, IACK repeats the message
+and returning the descriptor to the GEM lets it deliver the waiting frame.
 
 ## Simplifications
 

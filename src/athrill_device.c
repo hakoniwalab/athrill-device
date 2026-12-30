@@ -572,6 +572,7 @@ static const char *const sdio_card_compatibles[] = { "athrill,sdio-card" };
 static const char *const bcm2835_usb_compatibles[] = { "brcm,bcm2835-usb" };
 static const char *const raspimouse_pulse_counter_compatibles[] = { "athrill,raspimouse-pulse-counter" };
 static const char *const virtio_net_compatibles[] = { "virtio,mmio" };
+static const char *const cadence_gem_compatibles[] = { "cdns,macb", "cdns,gem" };
 static const char *const virtio_block_compatibles[] = { "athrill,virtio-block" };
 static const char *const bcm2835_pm_compatibles[] = { "brcm,bcm2835-pm" };
 static const char *const stm32_bxcan_compatibles[] = { "st,stm32-bxcan" };
@@ -666,6 +667,7 @@ static const AthrillDeviceModelRegistration builtin_models[] = {
 	{ aux_compatibles, 1U, &athrill_device_bcm2835_aux_model },
 	{ bt_compatibles, 1U, &athrill_device_bcm_bt_model },
 	{ virtio_net_compatibles, 1U, &athrill_device_virtio_net_model },
+	{ cadence_gem_compatibles, 2U, &athrill_device_cadence_gem_model },
 	{ virtio_block_compatibles, 1U, &athrill_device_virtio_block_model },
 	{ bcm2835_gpio_compatibles, 2U, &athrill_device_bcm2835_gpio_model },
 	{ brcmstb_gpio_compatibles, 1U, &athrill_device_brcmstb_gpio_model },

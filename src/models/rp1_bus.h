@@ -39,6 +39,7 @@ typedef struct {
 	PciMsix msix;
 	uint8 ram[0x10000U];
 	std_bool told_peripheral;
+	std_bool told_dma;
 	Rp1Window windows[RP1_WINDOWS];
 	Rp1Interrupt interrupts[RP1_VECTORS];
 } Rp1;

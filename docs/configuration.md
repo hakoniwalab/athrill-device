@@ -152,12 +152,13 @@ DEVICE_CONFIG_BUTTON_EVENTS {BUTTONS}
 
 `virtio,mmio` is a network card that Linux and others have a driver for: VIRTIO 1.2's
 device 1, without offloads. `wiznet,w5500` is a chip on SPI, for systems that have no
-driver for the former, such as Raspberry Pi OS (there with `dtoverlay=w5500`). The cable
-of either is a TCP connection:
+driver for the former, such as Raspberry Pi OS (there with `dtoverlay=w5500`). `cdns,macb`
+is the Ethernet MAC Cadence GEM with a gigabit PHY, a part of many processor chips. The
+cable of each is a TCP connection:
 
 | Key | Meaning |
 | --- | --- |
-| `DEVICE_CONFIG_ETHERNET_TCP_PORT` (`virtio,mmio`), `DEVICE_CONFIG_W5500_TCP_PORT` (`wiznet,w5500`) | Decimal port from 1 through 65535. Athrill listens on `127.0.0.1` and accepts one client at a time; the link is up while one is connected. Without the key the link is always down. |
+| `DEVICE_CONFIG_ETHERNET_TCP_PORT` (`virtio,mmio`, `cdns,macb`), `DEVICE_CONFIG_W5500_TCP_PORT` (`wiznet,w5500`) | Decimal port from 1 through 65535. Athrill listens on `127.0.0.1` and accepts one client at a time; the link is up while one is connected. Without the key the link is always down. |
 
 Each Ethernet frame has its size in front, 4 bytes with the highest first, as with
 QEMU's `-netdev socket`. `tools/ethernet_user.py` is a small network of its own at the other
