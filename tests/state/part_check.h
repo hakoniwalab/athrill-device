@@ -153,6 +153,9 @@ uint64 part_value(const PartX *saved, const char *name);
 
 /* For more(). NULL: the part refused. part_load takes a new part, as after a restore. */
 PartX *part_save(void *world);
+/* One value of what part_save() gives, or refused in place of NULL. The part's state function does the same, but only this
+ * value is kept: for a look at each event. */
+uint64 part_saved(void *world, const char *name, uint64 refused);
 void part_load(void *world, PartX *x);
 void part_free(PartX *x);
 /* Why a restore refuses it, or NULL. The part stays as it is. */
