@@ -19,6 +19,7 @@ athrill_device.c AthrillDeviceRuntime.gpio_line_count set up by GPIO registratio
 athrill_device.c AthrillDeviceRuntime.gpio_watch_count set up by GPIO registration
 athrill_device.c AthrillDeviceRuntime.gpio_subscriber_count set up by GPIO registration
 athrill_device.c AthrillDeviceRuntime.gpio_lines[].handle set up from the provider and pin
+athrill_device.c AthrillDeviceRuntime.gpio_lines[].pulls set up from the GPIO provider during resolution
 athrill_device.c AthrillDeviceRuntime.gpio_lines[].follower link made by connect
 athrill_device.c AthrillDeviceRuntime.gpio_lines[].follower_instance link made by connect
 athrill_device.c AthrillDeviceRuntime.gpio_watches[].line.value set up by the watch registration
@@ -51,6 +52,11 @@ athrill_device.c AthrillDeviceRuntime.bus_ports.ports[].frame_start derived duri
 athrill_device.c AthrillDeviceRuntime.nodes[].runtime link to the runtime and model
 athrill_device.c AthrillDeviceRuntime.nodes[].model link to the runtime and model
 athrill_device.c AthrillDeviceRuntime.nodes[].instance link to the runtime and model
+athrill_device.c AthrillDeviceRuntime.nodes[].bus nearest ancestor with a child target from the graph
+athrill_device.c AthrillDeviceRuntime.nodes[].target_ops chosen during creation from the bus or runtime
+athrill_device.c AthrillDeviceRuntime.nodes[].target chosen during creation from the bus or runtime
+athrill_device.c AthrillDeviceRuntime.nodes[].child_target_ops supplied by the model after creation
+athrill_device.c AthrillDeviceRuntime.nodes[].child_target supplied by the model after creation
 athrill_device.c AthrillDeviceRuntime.nodes[].tick_dependents derived from PWM connections
 athrill_device.c AthrillDeviceRuntime.nodes[].tick_dependent_count derived from PWM connections
 athrill_device.c AthrillDeviceRuntime.nodes[].offset set up from the device tree and model selection
@@ -98,6 +104,8 @@ athrill_device.c AthrillDeviceRuntime.nodes[].dma_tuples[].line.cell_count deriv
 athrill_device.c AthrillDeviceRuntime.nodes[].dma_tuples[].line.cells derived from dmas on demand
 athrill_device.c AthrillDeviceRuntime.nodes[].dma_tuple_count derived from dmas on demand
 athrill_device.c AthrillDeviceRuntime.nodes[].dma_tuples_decoded derived from dmas on demand
+athrill_device.c AthrillDeviceRuntime.nodes[].pci_function_ops link made by connect
+athrill_device.c AthrillDeviceRuntime.nodes[].pci_function_instance link made by connect
 athrill_device.c AthrillDeviceRuntime.nodes[].sd_card_ops link made by provider registration
 athrill_device.c AthrillDeviceRuntime.nodes[].sd_card_instance link made by provider registration
 athrill_device.c AthrillDeviceRuntime.nodes[].esc_fault_ops link made by provider registration
@@ -404,6 +412,7 @@ am1808_uart.c UartFlow.set_cts link made at start
 am1808_uart.c UartFlow.baud derived from divisor and oversampling by loaded
 ev3_uart_sensor.c Sensor.target_ops link made at start
 ev3_uart_sensor.c Sensor.target link made at start
+ev3_uart_sensor.c Sensor.node link made at start
 ev3_uart_sensor.c Sensor.resources link made at start
 ev3_uart_sensor.c Sensor.context link made at start
 ev3_uart_sensor.c Sensor.source.ops link made at start
@@ -1458,6 +1467,52 @@ brcmstb_gpio.c BrcmstbGpio.base set up from the device tree
 brcmstb_gpio.c BrcmstbGpio.node link made by create
 brcmstb_gpio.c BrcmstbGpio.resource_context link made by connect
 brcmstb_gpio.c BrcmstbGpio.resources link made by connect
+brcmstb_reset.c Rescal.base set up from the device tree
+brcmstb_reset.c BrcmstbReset.base set up from the device tree
+brcmstb_reset.c BrcmstbReset.bank_count set up from the device tree
+bcm2712_pcie.c Pcie.node link made by create
+bcm2712_pcie.c Pcie.target_ops link made by create
+bcm2712_pcie.c Pcie.target link made by create
+bcm2712_pcie.c Pcie.resources link made by connect
+bcm2712_pcie.c Pcie.context link made by connect
+bcm2712_pcie.c Pcie.function link made at reset
+bcm2712_pcie.c Pcie.child link made at reset
+bcm2712_pcie.c Pcie.base set up from the device tree
+bcm2712_pcie.c Pcie.aperture set up from the device tree
+bcm2712_pcie.c Pcie.aperture_size set up from the device tree
+bcm2712_pcie.c Pcie.lanes set up from the device tree
+bcm2712_pcie.c Pcie.config.description set up from the fixed register layout
+rp1.c Rp1.node link made by create
+rp1.c Rp1.target_ops link to the parent target made by create
+rp1.c Rp1.target link to the parent target made by create
+rp1.c Rp1.windows[].address set up by child MMIO registration
+rp1.c Rp1.windows[].size set up by child MMIO registration
+rp1.c Rp1.windows[].ops link made by child MMIO registration
+rp1.c Rp1.windows[].instance link made by child MMIO registration
+rp1.c Rp1.config.description set up from the fixed register layout
+rp1.c Rp1.msix.ops link made by attach
+rp1.c Rp1.msix.root link made by attach
+rp1.c Rp1.msix.count set up from the fixed vector count
+rp1.c Rp1.msix.capability set up from the fixed capability offset
+rp1_gpio.c Rp1Gpio.node link made by create
+rp1_gpio.c Rp1Gpio.target_ops link made by create
+rp1_gpio.c Rp1Gpio.target link made by create
+rp1_gpio.c Rp1Gpio.resources link made by connect
+rp1_gpio.c Rp1Gpio.context link made by connect
+rp1_gpio.c Rp1Gpio.base set up from the device tree
+rp1_gpio.c Rp1Gpio.lines[].value link made by connect
+rp1_gpio.c Rp1Gpio.irqs[].value link made by connect
+rp1_gpio.c Rp1Gpio.pins[].gpio link made by connect
+rp1_gpio.c Rp1Gpio.pins[].bank set up from the pin number
+rp1_gpio.c Rp1Gpio.pins[].bit set up from the pin number
+bcm2712_mip.c Mip.base set up from the device tree
+bcm2712_mip.c Mip.count set up from the device tree
+bcm2712_mip.c Mip.levels derived from pending, mask_host and cfg on load
+bcm2712_mip.c Mip.lines[].value link made by connect
+bcm2712_mip.c Mip.node link made by create
+bcm2712_mip.c Mip.offset set up from the device tree
+bcm2712_mip.c Mip.ops link made by create
+bcm2712_mip.c Mip.target link made by create
 bcm2835_mailbox.c Bcm2835Mailbox.arm_memory set up from the device tree and connections
 bcm2835_mailbox.c Bcm2835Mailbox.base set up from the device tree and connections
 bcm2835_mailbox.c Bcm2835Mailbox.board_revision set up from the device tree and connections

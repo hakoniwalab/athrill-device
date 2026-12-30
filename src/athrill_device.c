@@ -73,6 +73,11 @@ struct NodeRecord {
 	const AthrillDeviceModelOps *model;
 	const char *provider_name;
 	void *instance;
+	NodeRecord *bus;
+	const AthrillDeviceTargetOps *target_ops;
+	void *target;
+	const AthrillDeviceTargetOps *child_target_ops;
+	void *child_target;
 	AthrillDeviceNode public_node;
 	uint8 *dependencies;
 	uint32 dependency_count;
@@ -105,6 +110,8 @@ struct NodeRecord {
 	/* ABI 1.15: the SD card operations a card model offers */
 	const void *sd_card_ops;
 	void *sd_card_instance;
+	const void *pci_function_ops;
+	void *pci_function_instance;
 	/* ABI 1.20: the ESC fault operations a fault model offers */
 	const AthrillDeviceEscFaultOps *esc_fault_ops;
 	void *esc_fault_instance;
@@ -151,6 +158,7 @@ typedef struct {
 	uint64 handle;
 	std_bool level;
 	std_bool outside;		/* what it was driven to last: an output can hide it */
+	std_bool pulls;			/* its controller tells a low drive from a pull-down */
 	AthrillDeviceGpioEdge follower;	/* told when an output changes the level */
 	void *follower_instance;
 } RuntimeGpioLine;
@@ -545,6 +553,12 @@ static const char *const aux_compatibles[] = { "brcm,bcm2835-aux" };
 static const char *const bt_compatibles[] = { "brcm,bcm43438-bt" };
 static const char *const bcm2835_gpio_compatibles[] = { "brcm,bcm2711-gpio", "brcm,bcm2835-gpio" };
 static const char *const brcmstb_gpio_compatibles[] = { "brcm,brcmstb-gpio" };
+static const char *const brcmstb_rescal_compatibles[] = { "brcm,bcm7216-pcie-sata-rescal" };
+static const char *const brcmstb_reset_compatibles[] = { "brcm,brcmstb-reset" };
+static const char *const bcm2712_pcie_compatibles[] = { "brcm,bcm2712-pcie" };
+static const char *const rp1_compatibles[] = { "pci1de4,1" };
+static const char *const rp1_gpio_compatibles[] = { "raspberrypi,rp1-gpio" };
+static const char *const bcm2712_mip_compatibles[] = { "brcm,bcm2712-mip" };
 static const char *const bcm2835_spi_compatibles[] = { "brcm,bcm2835-spi" };
 static const char *const bcm2835_pwm_compatibles[] = { "brcm,bcm2835-pwm" };
 static const char *const bcm2835_i2c_compatibles[] = { "brcm,bcm2835-i2c" };
@@ -655,6 +669,12 @@ static const AthrillDeviceModelRegistration builtin_models[] = {
 	{ virtio_block_compatibles, 1U, &athrill_device_virtio_block_model },
 	{ bcm2835_gpio_compatibles, 2U, &athrill_device_bcm2835_gpio_model },
 	{ brcmstb_gpio_compatibles, 1U, &athrill_device_brcmstb_gpio_model },
+	{ brcmstb_rescal_compatibles, 1U, &athrill_device_brcmstb_rescal_model },
+	{ brcmstb_reset_compatibles, 1U, &athrill_device_brcmstb_reset_model },
+	{ bcm2712_pcie_compatibles, 1U, &athrill_device_bcm2712_pcie_model },
+	{ rp1_compatibles, 1U, &athrill_device_rp1_model },
+	{ rp1_gpio_compatibles, 1U, &athrill_device_rp1_gpio_model },
+	{ bcm2712_mip_compatibles, 1U, &athrill_device_bcm2712_mip_model },
 	{ bcm2835_spi_compatibles, 1U, &athrill_device_bcm2835_spi_model },
 	{ bcm2835_pwm_compatibles, 1U, &athrill_device_bcm2835_pwm_model },
 	{ bcm2835_i2c_compatibles, 1U, &athrill_device_bcm2835_i2c_model },
@@ -1353,10 +1373,9 @@ static const char *node_first_compatible(const NodeRecord *node)
 	return string_property_valid(compatible, length) ? compatible : NULL;
 }
 
-static int fill_specifier(AthrillDeviceRuntime *runtime, int provider,
-	const fdt32_t *cells, uint32 cell_count, AthrillDeviceSpecifier *spec)
+static int fill_provider(AthrillDeviceRuntime *runtime, int provider,
+	uint32 cell_count, AthrillDeviceSpecifier *spec)
 {
-	uint32 i;
 	NodeRecord *provider_node;
 	if (provider < 0 || (uint32)provider >= runtime->node_count ||
 	    !runtime->nodes[provider].enabled ||
@@ -1369,7 +1388,16 @@ static int fill_specifier(AthrillDeviceRuntime *runtime, int provider,
 	spec->provider_path = provider_node->path;
 	spec->provider_compatible = node_first_compatible(provider_node);
 	spec->cell_count = cell_count;
-	for (i = 0U; i < cell_count; i++) {
+	return 0;
+}
+
+static int fill_specifier(AthrillDeviceRuntime *runtime, int provider,
+	const fdt32_t *cells, uint32 cell_count, AthrillDeviceSpecifier *spec)
+{
+	if (fill_provider(runtime, provider, cell_count, spec) != 0) {
+		return -1;
+	}
+	for (uint32 i = 0U; i < cell_count; i++) {
 		spec->cells[i] = fdt32_to_cpu(cells[i]);
 	}
 	return 0;
@@ -1489,6 +1517,38 @@ static int inherited_phandle_provider(NodeRecord *node, const char *property)
 	return -1;
 }
 
+static sint32 resolve_interrupt(NodeRecord *node, const AthrillDeviceSpecifier *spec,
+	AthrillDeviceIrqLine *line)
+{
+	const NodeRecord *provider = &node->runtime->nodes[spec->provider - 1U];
+
+	if (node->bus == NULL && provider->child_target_ops != NULL) {
+		return provider->child_target_ops->irq_resolve(provider->child_target, spec, line);
+	}
+	return node->target_ops->irq_resolve != NULL ?
+		node->target_ops->irq_resolve(node->target, spec, line) : -1;
+}
+
+static sint32 resource_resolve_interrupt(void *context, uint32 phandle, const uint32 *cells,
+	uint32 cell_count, AthrillDeviceIrqLine *line)
+{
+	NodeRecord *node = context;
+	AthrillDeviceRuntime *runtime = node->runtime;
+	AthrillDeviceSpecifier spec;
+	int provider = node_index_by_phandle(runtime, phandle);
+
+	if (phandle == 0U || provider < 0 || cells == NULL || line == NULL ||
+	    cell_count > ATHRILL_DEVICE_MAX_SPEC_CELLS ||
+	    provider_cells(runtime, provider, "#interrupt-cells") != (int)cell_count) {
+		return -1;
+	}
+	if (fill_provider(runtime, provider, cell_count, &spec) != 0) {
+		return -1;
+	}
+	memcpy(spec.cells, cells, cell_count * sizeof(*cells));
+	return resolve_interrupt(node, &spec, line);
+}
+
 static sint32 resource_get_interrupt(void *context, const char *name,
 	uint32 index, AthrillDeviceIrqLine *line)
 {
@@ -1520,8 +1580,7 @@ static sint32 resource_get_interrupt(void *context, const char *name,
 			return -1;
 		}
 	}
-	return runtime->target_ops->irq_resolve != NULL ?
-		runtime->target_ops->irq_resolve(runtime->target, &spec, line) : -1;
+	return resolve_interrupt(node, &spec, line);
 }
 
 /* ---- ABI 1.16: GPIO lines (ported from athrill-target-stm32's
@@ -1588,6 +1647,7 @@ static RuntimeGpioLine *gpio_line_of(AthrillDeviceRuntime *runtime, uint64 handl
 	grown[runtime->gpio_line_count].handle = handle;
 	grown[runtime->gpio_line_count].level = FALSE;
 	grown[runtime->gpio_line_count].outside = FALSE;
+	grown[runtime->gpio_line_count].pulls = FALSE;
 	grown[runtime->gpio_line_count].follower = NULL;
 	grown[runtime->gpio_line_count].follower_instance = NULL;
 	return &grown[runtime->gpio_line_count++];
@@ -1596,11 +1656,21 @@ static RuntimeGpioLine *gpio_line_of(AthrillDeviceRuntime *runtime, uint64 handl
 static sint32 runtime_gpio_resolve(AthrillDeviceRuntime *runtime,
 	const AthrillDeviceSpecifier *spec, AthrillDeviceGpioLine *line)
 {
+	RuntimeGpioLine *g;
+
 	if (spec == NULL || line == NULL || spec->cell_count == 0U) {
 		return -1;
 	}
 	line->value = gpio_handle(spec->provider_path, spec->provider, spec->cells[0]);
-	return gpio_line_of(runtime, line->value, TRUE) != NULL ? 0 : -1;
+	g = gpio_line_of(runtime, line->value, TRUE);
+	if (g == NULL) {
+		return -1;
+	}
+	if (spec->provider > 0U && spec->provider <= runtime->node_count
+	    && runtime->nodes[spec->provider - 1U].model == &athrill_device_rp1_gpio_model) {
+		g->pulls = TRUE;
+	}
+	return 0;
 }
 
 static sint32 runtime_gpio_drive(AthrillDeviceRuntime *runtime,
@@ -1611,7 +1681,7 @@ static sint32 runtime_gpio_drive(AthrillDeviceRuntime *runtime,
 	if (g == NULL) {
 		return -1;
 	}
-	if (g->level == level && g->outside == level) {
+	if (g->level == level && g->outside == level && (level || !g->pulls)) {
 		return 0;
 	}
 	g->level = level;
@@ -2010,14 +2080,18 @@ static sint32 resource_uart_send(void *context, uint8 data)
 			node->public_node.id, data) : -1;
 }
 
-sint32 athrill_uart_peer_set_baud(void *context, uint32 baud)
+sint32 athrill_uart_peer_set_baud(const AthrillDeviceNode *node, uint32 baud)
 {
-	NodeRecord *node = context;
-	if (!node || !node->uart_native || node->parent_index < 0 ||
-	    node->runtime->nodes[node->parent_index].model != &athrill_device_am1808_mcasp_model) {
+	const NodeRecord *peer;
+	if (!node || node->ops != &node_ops) {
 		return -1;
 	}
-	return mcasp_baud(node->uart_receive_instance, baud);
+	peer = node->context;
+	if (!peer->uart_native || peer->parent_index < 0 ||
+	    peer->runtime->nodes[peer->parent_index].model != &athrill_device_am1808_mcasp_model) {
+		return -1;
+	}
+	return mcasp_baud(peer->uart_receive_instance, baud);
 }
 
 static int specifier_count(NodeRecord *node, const char *property,
@@ -2187,6 +2261,36 @@ static sint32 resource_get_sd_card(void *context, const void **ops, void **insta
 		}
 	}
 	return -1;
+}
+
+/* The parent connects first. Reserve its single link when the child connects. */
+static sint32 resource_pci_function_provide(void *context, const void *ops, void *instance)
+{
+	NodeRecord *node = context;
+	NodeRecord *parent;
+
+	if (node->parent_index < 0 || ops == NULL || instance == NULL) {
+		return -1;
+	}
+	parent = &node->runtime->nodes[node->parent_index];
+	if (parent->pci_function_ops != NULL) {
+		return -1;
+	}
+	parent->pci_function_ops = ops;
+	parent->pci_function_instance = instance;
+	return 0;
+}
+
+static sint32 resource_get_pci_function(void *context, const void **ops, void **instance)
+{
+	NodeRecord *node = context;
+
+	if (ops == NULL || instance == NULL || node->pci_function_ops == NULL) {
+		return -1;
+	}
+	*ops = node->pci_function_ops;
+	*instance = node->pci_function_instance;
+	return 0;
 }
 
 /* ABI 1.20: a fault model offers its operations (once, from connect). */
@@ -2733,7 +2837,8 @@ static const AthrillDeviceResourceOps resource_ops = {
 	resource_input_provide, resource_get_input, resource_bus_cancel,
 	resource_bus_frame_start, resource_get_analog_channel,
 	resource_ev3_input_provide, resource_get_ev3_input,
-	resource_watch_gpio_drive
+	resource_watch_gpio_drive, resource_pci_function_provide,
+	resource_get_pci_function, resource_resolve_interrupt
 };
 
 static int add_spec_dependencies(AthrillDeviceRuntime *runtime, NodeRecord *node,
@@ -2844,6 +2949,14 @@ static int is_uart_controller(const NodeRecord *node)
 		node_has_compatible(node, "athrill,test-uart-controller");
 }
 
+static std_bool has_child_target(const NodeRecord *node)
+{
+	const AthrillDeviceModelOps *model = node->model;
+
+	return model != NULL && model->struct_size >= offsetof(AthrillDeviceModelOps, child_target) +
+		sizeof(model->child_target) && model->child_target != NULL;
+}
+
 static int build_dependencies(AthrillDeviceRuntime *runtime)
 {
 	static const struct {
@@ -2867,10 +2980,15 @@ static int build_dependencies(AthrillDeviceRuntime *runtime)
 		if (node->dependencies == NULL) {
 			return -1;
 		}
-		if (node->parent_index >= 0 && runtime->nodes[node->parent_index].enabled)
+		/* Parents precede children in the tree and in construction order. */
+		if (node->parent_index >= 0) {
+			NodeRecord *parent = &runtime->nodes[node->parent_index];
+
+			node->bus = has_child_target(parent) ? parent : parent->bus;
 			if (add_dependency(node, (uint32)node->parent_index) != 0) {
 				return -1;
 			}
+		}
 		for (j = 0U; j < sizeof(specs) / sizeof(specs[0]); j++)
 			if (add_spec_dependencies(runtime, node, specs[j].property, specs[j].cells) != 0) {
 				return -1;
@@ -3039,13 +3157,11 @@ static int cells_value(const fdt32_t *cells, uint32 count, uint64 *value)
 {
 	uint32 i;
 	uint64 result = 0U;
-	if (count > 2U) {
+	/* Only PCI addresses have three cells. The first holds space and flags. */
+	if (count > 3U) {
 		return -1;
 	}
-	for (i = 0U; i < count; i++) {
-		if (result > UINT64_MAX >> 32) {
-			return -1;
-		}
+	for (i = count == 3U ? 1U : 0U; i < count; i++) {
 		result = (result << 32) | fdt32_to_cpu(cells[i]);
 	}
 	*value = result;
@@ -3263,6 +3379,14 @@ static int validate_bus_addresses(AthrillDeviceRuntime *runtime,
 	return 0;
 }
 
+static std_bool pci_bus(const NodeRecord *node)
+{
+	int length;
+	const char *type = fdt_getprop(node->runtime->dtb, node->offset, "device_type", &length);
+
+	return type != NULL && length == 4 && memcmp(type, "pci", 4U) == 0;
+}
+
 static int validate_common_properties(AthrillDeviceRuntime *runtime)
 {
 	uint32 i;
@@ -3296,8 +3420,9 @@ static int validate_common_properties(AthrillDeviceRuntime *runtime)
 					return -1;
 				}
 				value = fdt32_to_cpu(*(const fdt32_t *)property->data);
-				if (((strcmp(name, "#address-cells") == 0 ||
-				      strcmp(name, "#size-cells") == 0) && value > 2U) ||
+				if ((strcmp(name, "#address-cells") == 0 && value > 2U &&
+				     (value != 3U || !pci_bus(node))) ||
+				    (strcmp(name, "#size-cells") == 0 && value > 2U) ||
 				    value > ATHRILL_DEVICE_MAX_SPEC_CELLS) {
 					error_line("property", node->path, name, "unsupported-cell-count");
 					return -1;
@@ -3321,7 +3446,7 @@ static int validate_common_properties(AthrillDeviceRuntime *runtime)
 				size_cells = inherited_cells(runtime, node->parent_index,
 					"#size-cells", 1U);
 				tuple = address_cells + size_cells;
-				if (address_cells > 2U || size_cells > 2U || tuple == 0U ||
+				if (address_cells > 3U || size_cells > 2U || tuple == 0U ||
 				    length <= 0 || length % 4 != 0 ||
 				    (uint32)length / 4U % tuple != 0U) {
 					error_line("property", node->path, "reg", "invalid-tuples");
@@ -3354,15 +3479,20 @@ static int validate_common_properties(AthrillDeviceRuntime *runtime)
 	return 0;
 }
 
-static int translate_address(AthrillDeviceRuntime *runtime, int bus,
-	uint64 *address, uint64 size)
+static int translate_address(NodeRecord *node, uint64 *address, uint64 size)
 {
+	AthrillDeviceRuntime *runtime = node->runtime;
+	int bus = node->parent_index;
+
 	while (bus >= 0 && runtime->nodes[bus].parent_index >= 0) {
 		NodeRecord *bus_node = &runtime->nodes[bus];
 		int parent = bus_node->parent_index;
 		const fdt32_t *ranges;
 		int length;
 		uint32 child_ac, parent_ac, size_cells, tuple, at;
+		if (bus_node == node->bus) {
+			break;
+		}
 		ranges = fdt_getprop(runtime->dtb, bus_node->offset, "ranges", &length);
 		if (ranges == NULL || length == 0) {
 			bus = parent;
@@ -3372,7 +3502,7 @@ static int translate_address(AthrillDeviceRuntime *runtime, int bus,
 		parent_ac = inherited_cells(runtime, parent, "#address-cells", 2U);
 		size_cells = inherited_cells(runtime, bus, "#size-cells", 1U);
 		tuple = child_ac + parent_ac + size_cells;
-		if (child_ac > 2U || parent_ac > 2U || size_cells > 2U ||
+		if (child_ac > 3U || parent_ac > 3U || size_cells > 2U ||
 		    tuple == 0U || length < 0 || length % 4 != 0 ||
 		    (uint32)length / 4U % tuple != 0U) {
 			return -1;
@@ -3422,7 +3552,7 @@ static int reg_windows(AthrillDeviceRuntime *runtime, NodeRecord *node,
 	}
 	ac = inherited_cells(runtime, node->parent_index, "#address-cells", 2U);
 	sc = inherited_cells(runtime, node->parent_index, "#size-cells", 1U);
-	if (ac > 2U || sc > 2U || ac + sc == 0U || len <= 0 || len % 4 != 0) {
+	if (ac > 3U || sc > 2U || ac + sc == 0U || len <= 0 || len % 4 != 0) {
 		return -1;
 	}
 	tuple = ac + sc;
@@ -3434,17 +3564,69 @@ static int reg_windows(AthrillDeviceRuntime *runtime, NodeRecord *node,
 		if (cells_value(reg + i * tuple, ac, &addresses[i]) != 0 ||
 		    cells_value(reg + i * tuple + ac, sc, &sizes[i]) != 0 || sizes[i] == 0U ||
 		    addresses[i] > UINT64_MAX - sizes[i] ||
-		    translate_address(runtime, node->parent_index, &addresses[i],
-			sizes[i]) != 0) {
+		    translate_address(node, &addresses[i], sizes[i]) != 0) {
 			return -1;
 		}
 	}
 	return 0;
 }
 
+static int check_overlap(const NodeRecord *node, uint32 order)
+{
+	const AthrillDeviceRuntime *runtime = node->runtime;
+
+	for (uint32 i = 0U; i < order; i++) {
+		const NodeRecord *other = &runtime->nodes[runtime->order[i]];
+
+		if (other->target_ops != node->target_ops || other->target != node->target) {
+			continue;
+		}
+		for (uint32 j = 0U; j < node->window_count; j++) {
+			const MmioWindow *a = &node->windows[j];
+
+			for (uint32 k = 0U; k < other->window_count; k++) {
+				const MmioWindow *b = &other->windows[k];
+
+				if (a->address < b->address + b->size && b->address < a->address + a->size) {
+					error_line("overlap", node->path, "reg", "mmio-window");
+					return -1;
+				}
+			}
+		}
+	}
+	return 0;
+}
+
+static int create_node(NodeRecord *node, uint32 order)
+{
+	AthrillDeviceCreateArgs args;
+
+	node->target_ops = node->bus ? node->bus->child_target_ops : node->runtime->target_ops;
+	node->target = node->bus ? node->bus->child_target : node->runtime->target;
+	if (node->window_count != 0U && check_overlap(node, order) != 0) {
+		return -1;
+	}
+	args = (AthrillDeviceCreateArgs){node->target_ops, node->target, &node->public_node};
+	if (node->model->create(&args, &node->instance) != 0 || node->instance == NULL) {
+		error_line("create", node->path, "compatible", node->model->model_name);
+		return -1;
+	}
+	node->created = TRUE;
+	if (has_child_target(node) &&
+	    (node->model->child_target(node->instance, &node->child_target_ops, &node->child_target) != 0 ||
+	     node->child_target_ops == NULL ||
+	     !target_abi_header_ok(node->child_target_ops->abi_major, node->child_target_ops->abi_minor,
+	                           node->child_target_ops->struct_size) ||
+	     node->child_target_ops->irq_resolve == NULL)) {
+		error_line("child-target", node->path, "compatible", node->model->model_name);
+		return -1;
+	}
+	return 0;
+}
+
 static int validate_and_create(AthrillDeviceRuntime *runtime)
 {
-	uint32 oi, wi, oj, wj;
+	uint32 oi, wi;
 	/* Validate model properties and the MMIO tuples before creating anything. */
 	for (oi = 0U; oi < runtime->order_count; oi++) {
 		NodeRecord *node = &runtime->nodes[runtime->order[oi]];
@@ -3470,27 +3652,10 @@ static int validate_and_create(AthrillDeviceRuntime *runtime)
 			node->window_count = count;
 		}
 	}
-	for (oi = 0U; oi < runtime->order_count; oi++)
-		for (wi = 0U;
-		     wi < runtime->nodes[runtime->order[oi]].window_count; wi++)
-			for (oj = 0U; oj < oi; oj++)
-				for (wj = 0U; wj < runtime->nodes[runtime->order[oj]].window_count;
-				     wj++) {
-					MmioWindow *a = &runtime->nodes[runtime->order[oi]].windows[wi],
-					            *b = &runtime->nodes[runtime->order[oj]].windows[wj];
-					if (a->address < b->address + b->size && b->address < a->address + a->size) {
-						error_line("overlap", runtime->nodes[runtime->order[oi]].path, "reg", "mmio-window");
-						return -1;
-					}
-				}
 	for (oi = 0U; oi < runtime->order_count; oi++) {
-		NodeRecord *node = &runtime->nodes[runtime->order[oi]];
-		AthrillDeviceCreateArgs args = {runtime->target_ops, runtime->target, &node->public_node};
-		if (node->model->create(&args, &node->instance) != 0 || node->instance == NULL) {
-			error_line("create", node->path, "compatible", node->model->model_name);
+		if (create_node(&runtime->nodes[runtime->order[oi]], oi) != 0) {
 			return -1;
 		}
-		node->created = TRUE;
 	}
 	return 0;
 }
@@ -3747,8 +3912,8 @@ static int register_and_connect(AthrillDeviceRuntime *runtime)
 			syscfg = node->instance;
 		}
 		for (wi = 0U; wi < node->window_count; wi++) {
-			if (runtime->target_ops->mmio_register == NULL ||
-			    runtime->target_ops->mmio_register(runtime->target,
+			if (node->target_ops->mmio_register == NULL ||
+			    node->target_ops->mmio_register(node->target,
 			                                       node->windows[wi].address, node->windows[wi].size,
 			                                       node->model->mmio,
 			                                       node->instance,
@@ -4118,7 +4283,7 @@ static void model_state(NodeRecord *node, const AthrillStateParts *parts)
 	const AthrillDeviceModelOps *model = node->model;
 	const AthrillDeviceStateOps *state = NULL;
 
-	if (model->abi_minor >= 36U && model->struct_size >= sizeof(*model)) {
+	if (model->abi_minor >= 36U && model->struct_size >= offsetof(AthrillDeviceModelOps, child_target)) {
 		state = model->state;
 	}
 	if (state == NULL || state->abi != ATHRILL_STATE_ABI || state->struct_size < sizeof(*state) ||
@@ -4301,8 +4466,8 @@ void athrill_device_destroy(AthrillDeviceRuntime *runtime)
 			NodeRecord *node = &runtime->nodes[runtime->order[i - 1U]];
 			for (j = node->window_count; j > 0U; j--)
 				if (node->windows[j - 1U].registered &&
-				    runtime->target_ops->mmio_unregister != NULL) {
-					runtime->target_ops->mmio_unregister(runtime->target, node->windows[j - 1U].token);
+				    node->target_ops->mmio_unregister != NULL) {
+					node->target_ops->mmio_unregister(node->target, node->windows[j - 1U].token);
 				}
 			if (node->created && node->model != NULL &&
 			    node->model->destroy != NULL) {
@@ -4341,6 +4506,25 @@ void athrill_device_destroy(AthrillDeviceRuntime *runtime)
 	free(runtime);
 }
 
+/* A chip address such as the RP1's can exceed 32 bits. Use the same
+ * provider ID as gpio_resolve when the unit address does not fit.
+ */
+static uint64 host_gpio_handle(const AthrillDeviceRuntime *runtime, const char *path, uint32 pin)
+{
+	uint32 address;
+
+	if (path_unit_address(path, &address) != 0) {
+		for (uint32 i = 0U; i < runtime->node_count; i++) {
+			const NodeRecord *node = &runtime->nodes[i];
+
+			if (strcmp(node->path, path) == 0) {
+				return gpio_handle(path, node->public_node.id, pin);
+			}
+		}
+	}
+	return gpio_handle(path, 0U, pin);
+}
+
 /* ABI 1.16: a level driven onto a GPIO line from outside the models. */
 sint32 athrill_device_gpio_drive(AthrillDeviceRuntime *runtime,
 	const char *provider_path, uint32 pin, std_bool level)
@@ -4349,7 +4533,7 @@ sint32 athrill_device_gpio_drive(AthrillDeviceRuntime *runtime,
 	if (runtime == NULL || provider_path == NULL) {
 		return -1;
 	}
-	line.value = gpio_handle(provider_path, 0U, pin);
+	line.value = host_gpio_handle(runtime, provider_path, pin);
 	return runtime_gpio_drive(runtime, line, level);
 }
 
@@ -4360,7 +4544,7 @@ sint32 athrill_device_gpio_level(AthrillDeviceRuntime *runtime,
 	if (runtime == NULL || provider_path == NULL || level == NULL) {
 		return -1;
 	}
-	g = gpio_line_of(runtime, gpio_handle(provider_path, 0U, pin), FALSE);
+	g = gpio_line_of(runtime, host_gpio_handle(runtime, provider_path, pin), FALSE);
 	if (g == NULL) {
 		return -1;
 	}

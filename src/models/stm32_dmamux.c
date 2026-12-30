@@ -261,7 +261,7 @@ static sint32 dmamux_connect(void *instance, const AthrillDeviceConnectArgs *arg
 	}
 	dmamux->resources = args->resources;
 	dmamux->context = args->context;
-	return args->resources->struct_size >= sizeof(AthrillDeviceResourceOps) &&
+	return args->resources->struct_size >= offsetof(AthrillDeviceResourceOps, pci_function_provide) &&
 		args->resources->dma_provide != NULL ?
 		args->resources->dma_provide(args->context, &dmamux_provider, dmamux) : -1;
 }

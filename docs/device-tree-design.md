@@ -199,6 +199,28 @@ major, ABI minor, and structure size. A major mismatch is fatal. A consumer
 accepts the same major and a newer minor only up to the fields covered by
 `struct_size`; unknown tail fields are ignored.
 
+ABI 1.37 appends `pci_function_provide`, `get_pci_function` and `resolve_interrupt`
+to `AthrillDeviceResourceOps`. The last takes a phandle and host-order cells
+and supplies the target with the provider's node ID, path and compatible.
+
+ABI 1.37 also appends the optional `child_target` to `AthrillDeviceModelOps`.
+Check `struct_size` through the end of each member before reading it. A model
+with the ABI 1.36 table can still supply `state` without `child_target`.
+After creating a bus model the runtime calls its hook once. The returned
+operations and target must stay valid until the model is destroyed. A failure
+refuses the build. The nearest such ancestor supplies the target in
+`AthrillDeviceCreateArgs` and handles the descendant's MMIO registration,
+unregistration and interrupt resolution. The bus model itself uses its
+parent's target. Parents precede their children in the dependency graph.
+Unregistration and destruction follow the reverse order.
+
+Runtime bus binding, DMA, time, host configuration and `owns_node` use the
+machine target. A child target supplies the required operations, forwarding
+host calls as needed. For a descendant, all interrupt requests go to its
+child target, including requests naming another provider. The target decides
+which providers to accept. Outside a child bus, a request naming a model with
+`child_target` goes to that model's resolver.
+
 ```c
 #ifndef ATHRILL_DEVICE_IF_H
 #define ATHRILL_DEVICE_IF_H
@@ -206,7 +228,7 @@ accepts the same major and a newer minor only up to the fields covered by
 #include "std_types.h"
 
 #define ATHRILL_DEVICE_ABI_MAJOR       1U
-#define ATHRILL_DEVICE_ABI_MINOR       0U
+#define ATHRILL_DEVICE_ABI_MINOR       37U
 #define ATHRILL_DEVICE_NO_EVENT        ((uint64)-1)
 #define ATHRILL_DEVICE_MAX_SPEC_CELLS  8U
 #define ATHRILL_DEVICE_PLUGIN_MAGIC    0x41544450U /* "ATDP" */
@@ -447,6 +469,10 @@ typedef struct AthrillDeviceModelOps {
 	sint32 (*reset)(void *instance);
 	sint32 (*tick)(void *instance, uint64 now,
 		AthrillDeviceTickResult *result);
+	const AthrillDevicePwmProviderOps *pwm;
+	const AthrillDeviceValueProviderOps *values;
+	const AthrillDeviceStateOps *state;
+	sint32 (*child_target)(void *instance, const AthrillDeviceTargetOps **ops, void **target);
 } AthrillDeviceModelOps;
 
 typedef struct {
@@ -502,10 +528,9 @@ the current `stm32_spi_attach`, `stm32_i2c_attach`, `stm32_uart_attach`, and
 direct GPIO calls. Interrupt handles replace numeric calls to
 `intc_raise_intr`.
 
-The ABI deliberately has no `save`, `load`, or pointer-to-state callback.
-Snapshots are out of scope for version 1. Adding them requires a later ABI
-minor extension with an explicitly portable byte format; private model
-memory is never treated as a snapshot.
+ABI 1.36 added the optional `state` table for snapshots. Models describe
+their saved fields through `AthrillDeviceStateOps` and the portable format
+in `athrill_state.h`.
 
 The target callbacks may initially adapt an existing target bus fabric and
 later adapt athrill-device's common fabric without changing model code.
@@ -591,7 +616,7 @@ also validates these rules:
   plugin, an architectural-node allow-list supplied by the target, or a
   documented structural compatible such as `simple-bus`; an unclaimed
   enabled device is an error rather than a silent stub;
-- enabled MMIO windows do not overlap after address translation;
+- enabled MMIO windows on the same target do not overlap after address translation;
 - every phandle resolves to an enabled provider, each specifier has the
   provider's declared cell count, and dependency cycles are rejected;
 - required properties, enum values, string termination, array cardinality,
@@ -632,10 +657,13 @@ without permitting a half-built board to run.
 
 ### Resource rules
 
-`reg` is translated through parent `ranges`. Each tuple creates a model MMIO
-window unless the binding defines it as a bus address instead. Multiple
-tuples preserve `reg-names` order. The target adapter rejects an overlap with
-core memory or a target-owned architectural window.
+`reg` is translated through parent `ranges` up to the nearest ancestor with
+`child_target`. Translation stops before that ancestor's own `ranges`.
+Each tuple creates a model MMIO window unless the binding defines it as a
+bus address instead. `get_reg` gives the same address and size as the window.
+Multiple tuples preserve `reg-names` order. The runtime compares windows for
+overlap within each target. The target adapter rejects an overlap with core
+memory or a target-owned architectural window.
 
 For `interrupts`, the loader inherits `interrupt-parent` according to the
 Devicetree specification and groups cells using the provider's

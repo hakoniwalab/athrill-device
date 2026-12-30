@@ -180,8 +180,10 @@ static void model_fields(void *instance, const AthrillStateIo *io)
 static const AthrillDeviceStateOps state = {
 	ATHRILL_STATE_ABI, sizeof(state), "test", 1, NULL, model_fields, NULL, NULL
 };
+/* The ABI 1.36 table ends at state. */
 static const AthrillDeviceModelOps model = {
-	ABI, sizeof(model), "part", "1", .create = create, .destroy = destroy, .mmio = &mmio,
+	ATHRILL_DEVICE_ABI_MAJOR, 36U, offsetof(AthrillDeviceModelOps, child_target), "part", "1",
+	.create = create, .destroy = destroy, .mmio = &mmio,
 	.connect = connect_model, .reset = reset, .tick = tick, .state = &state
 };
 static const char *const compatibles[] = {COMPATIBLE};

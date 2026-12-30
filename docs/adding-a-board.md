@@ -220,7 +220,9 @@ not board interfaces.
 | ESP32-C3 system timer | `espressif,esp32c3-systimer` needs a `reg` window of at least 0x100 bytes and a positive `clock-frequency` in Hz. Optional `interrupts` gives three lines in comparator order. |
 | ESP32-C3 timer group | `espressif,esp32c3-timg` needs a `reg` window of at least 0x100 bytes and five `athrill,clock-frequencies` in Hz. Give APB, crystal, slow clock, fast clock / 256 and 32 kHz crystal in order. Zero marks an absent slow source. Optional `interrupts` gives timer and watchdog lines. `athrill,flash-boot-protection` starts the watchdog at reset. |
 | ESP32-C3 SHA | `espressif,esp32c3-sha` needs a `reg` window of at least 0x100 bytes. It processes one block per write to START or CONTINUE. |
-| Armv8-A on-chip models | `arm,pl011`; `brcm,bcm2711-gpio` and `brcm,bcm2835-gpio` (functions and levels of the pins, and events where the node has `interrupts`; no pull resistors); `brcm,brcmstb-gpio` (levels of the pins; no events); `brcm,bcm2835-spi` (SPI 0; chips selected by `cs-gpios`; DMA where the node has `dmas`); `brcm,bcm2835-i2c`; `brcm,bcm2835-pwm` with its clock (mark-space mode only; its outputs reach the pins through the GPIO node's `athrill,alternate-gpios`); `brcm,bcm2835-dma` (no 2D mode); `brcm,bcm2835-sdhost`, `brcm,bcm2711-emmc2` and `brcm,bcm2712-sdhci` with a `zephyr,sdmmc-disk` below them; `brcm,bcm2835-usb` (DWC2 host with [optional USB input](#raspberry-pi-usb)); `brcm,bcm2835-mbox` (the properties that the Raspberry Pi's firmware gives: the board, clocks, power, and the GPIO expander, `vcgencmd` and an [optional display](#raspberry-pi-mailbox)); `brcm,bcm2835-pm` (the watchdog, which restarts the computer and switches it off); `virtio,mmio` (a network card, whatever the board: [its cable](configuration.md#network-card)) |
+| Armv8-A on-chip models | `arm,pl011`; `brcm,bcm2711-gpio` and `brcm,bcm2835-gpio` (functions and levels of the pins, and events where the node has `interrupts`; no pull resistors); `brcm,brcmstb-gpio` (levels of the pins; no events); `raspberrypi,rp1-gpio` (54 pins with pulls and bank interrupts, see [RP1 GPIO](design/state/rp1-gpio.md)); `brcm,bcm2835-spi` (SPI 0; chips selected by `cs-gpios`; DMA where the node has `dmas`); `brcm,bcm2835-i2c`; `brcm,bcm2835-pwm` with its clock (mark-space mode only; its outputs reach the pins through the GPIO node's `athrill,alternate-gpios`); `brcm,bcm2835-dma` (no 2D mode); `brcm,bcm2835-sdhost`, `brcm,bcm2711-emmc2` and `brcm,bcm2712-sdhci` with a `zephyr,sdmmc-disk` below them; `brcm,bcm2835-usb` (DWC2 host with [optional USB input](#raspberry-pi-usb)); `brcm,bcm2835-mbox` (the properties that the Raspberry Pi's firmware gives: the board, clocks, power, and the GPIO expander, `vcgencmd` and an [optional display](#raspberry-pi-mailbox)); `brcm,bcm2835-pm` (the watchdog, which restarts the computer and switches it off); `virtio,mmio` (a network card, whatever the board: [its cable](configuration.md#network-card)) |
+| BCM2712 PCIe | `brcm,bcm2712-pcie` with a `pci1de4,1` child for the RP1. See [BCM2712 PCIe](#bcm2712-pcie). |
+| BCM2712 resets and MSI | `brcm,bcm7216-pcie-sata-rescal` (immediate calibration, 0x10 bytes); `brcm,brcmstb-reset` (32 lines per 0x18 bytes, with no effect on other models); `brcm,bcm2712-mip` (one 0xC0 byte `reg` window, `msi-ranges = <&gic 0 first 1 count>`, optional `brcm,msi-offset` defaulting to zero). Give it 1 to 64 messages with offset + count at most 64. Message m goes to SPI first + m. |
 | Off-chip chip models | `invensense,icm20689`; `invensense,icm42688`; `invensense,icm4268x`; `bosch,bma280` (BMI055 accelerometer); `bosch,bmg160` (BMI055 gyroscope); `infineon,fm25xxx`; `ramtron,fm25v02a`; `microchip,24lc64` ([image settings](configuration.md#i2c-eeprom)); `ti,ina228` (I2C power monitor at 0x40–0x4F, with fixed inputs or motor voltage and current from its `value-source`); `isentek,ist8310`; `meas,ms5611`; `u-blox,m8`; `zephyr,sdmmc-disk` ([image settings](configuration.md#sd-card)); `wiznet,w5500` (an Ethernet chip on SPI, as a network card without the chip's own TCP/IP: [its cable](configuration.md#network-card)); `microchip,mcp2515` ([CAN](configuration.md#can)); `microchip,mcp3204` (its `value-source` gives the voltages, `athrill,vref-microvolt` the reference); `athrill,raspimouse-pulse-counter` (counts the edges of `pulse-gpios`) |
 | Virtual disk | `athrill,virtio-block` with `virtio,mmio` as the second compatible ([image settings](configuration.md#virtual-disk)) |
 | Value sources and sinks | `athrill,bench-sensor-source`; `athrill,pwm-actuator-map`; `athrill,raspimouse-light-sensors` (the voltages of the Raspberry Pi Mouse's distance sensors: fixed by the node, or from the analog inputs of its `value-source`) |
@@ -229,6 +231,66 @@ not board interfaces.
 | ARM926 target-owned architectural nodes | `arm,arm926ej-s`, `ti,cp-intc` (use the target's [AINTC library](../include/athrill_aintc.h)) |
 | ESP32-C3 target-owned interrupt controller | `espressif,esp32c3-intmtx` (use the target's [interrupt matrix library](../include/athrill_esp32c3_intmtx.h)) |
 | RISC-V target-owned architectural nodes | `riscv`; `riscv,cpu-intc`; `sifive,plic-1.0.0` |
+
+### BCM2712 PCIe
+
+Use `device_type = "pci"`, `#address-cells = <3>`, `#size-cells = <2>` and
+`num-lanes = <4>` on the root. For PCI addresses in `reg` and `ranges`,
+the first cell carries space and flags. The last two give the 64-bit address.
+
+A real Devicetree gives only the root's registers in `reg`. In the board
+description for Athrill, give those 0x9310 bytes first and add a second
+`reg` tuple for the CPU aperture of the outbound windows. Use the CPU
+address and length from the board's PCI memory range, in the parent bus's
+address and size cells. This lets the runtime register CPU accesses to
+the aperture with the root model. The driver programs the PCI addresses.
+
+Put RP1 peripherals under the `pci1de4,1` function. Give it two address
+cells, one size cell and two interrupt cells. Use chip addresses in `reg`
+and point `interrupt-parent` at the RP1. The first interrupt cell selects
+vector 0 through 60. The model ignores the second cell. BAR 1 covers
+0xC040000000 through 0xC0403FFFFF and follows the guest's PCI configuration.
+The RP1 needs no `ranges`. For example, a PL011 on vector 25 uses
+
+```dts
+rp1: rp1@0 {
+	compatible = "pci1de4,1";
+	reg = <0x10000 0 0 0 0>;
+	#address-cells = <2>;
+	#size-cells = <1>;
+	interrupt-controller;
+	#interrupt-cells = <2>;
+
+	gpio: gpio@c0400d0000 {
+		compatible = "raspberrypi,rp1-gpio";
+		reg = <0xc0 0x400d0000 0xc000>,
+		      <0xc0 0x400e0000 0xc000>,
+		      <0xc0 0x400f0000 0xc000>;
+		gpio-controller;
+		#gpio-cells = <2>;
+		interrupt-parent = <&rp1>;
+		interrupts = <0 4>, <1 4>, <2 4>;
+	};
+
+	serial@c040030000 {
+		compatible = "arm,pl011";
+		reg = <0xc0 0x40030000 0x1000>;
+		interrupt-parent = <&rp1>;
+		interrupts = <25 4>;
+	};
+};
+```
+
+The GPIO windows give IO_BANK, SYS_RIO and PADS in that order. The three
+interrupts serve pins 0–27, 28–33 and 34–53 respectively. A consumer can
+use `gpios = <&gpio 12 0>` for pin 12. Set FUNCSEL to 5 for SYS_RIO and clear
+OD in PADS to allow the pad to drive. Set IE to sense the pin.
+
+The driver enables MSI-X and programs the vector's table entry in BAR 0.
+For a level interrupt, set bits 0 and 3 in BAR 1 at offset 0x108008 + 4n.
+Clear the peripheral's cause before writing bit 2 to the SET alias at
+0x108808 + 4n. A high input at acknowledgement sends another message.
+See the [RP1 model](design/state/rp1.md) for details.
 
 ### AM1808
 

@@ -403,7 +403,7 @@ static sint32 uart_connect(void *instance, const AthrillDeviceConnectArgs *args)
 		return -1;
 	}
 	/* the debugger's console input (ABI 1.17); without it the UART still runs */
-	if (args->resources->struct_size >= sizeof(AthrillDeviceResourceOps) &&
+	if (args->resources->struct_size >= offsetof(AthrillDeviceResourceOps, pci_function_provide) &&
 	    args->resources->console_listen != NULL) {
 		(void)args->resources->console_listen(args->context, 0U, receive, u);
 	}

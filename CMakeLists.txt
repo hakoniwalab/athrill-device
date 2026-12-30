@@ -102,6 +102,13 @@ add_library(athrill_device STATIC
   src/models/virtio_net.c
   src/models/bcm2835_gpio.c
   src/models/brcmstb_gpio.c
+  src/models/brcmstb_reset.c
+  src/models/bcm2712_mip.c
+  src/models/bcm2712_pcie.c
+  src/models/pci_config.c
+  src/models/rp1.c
+  src/models/rp1_bus.c
+  src/models/rp1_gpio.c
   src/models/bcm2835_spi.c
   src/models/bcm2835_i2c.c
   src/models/bcm2835_pwm.c
@@ -480,6 +487,10 @@ if(BUILD_TESTING)
   set(state_model_bcm2835_i2c bcm2835_i2c)
   set(state_model_bcm2835_gpio bcm2835_gpio)
   set(state_model_brcmstb_gpio brcmstb_gpio)
+  set(state_model_rp1_gpio rp1_gpio)
+  set(state_model_brcmstb_rescal brcmstb_reset)
+  set(state_model_brcmstb_reset brcmstb_reset)
+  set(state_model_bcm2712_mip bcm2712_mip)
   set(state_model_bcm2835_dma bcm2835_dma ../protocol_dma)
   set(state_model_bcm2835_sdhost bcm2835_sdhost ../protocol_sd)
   set(state_model_bcm2835_mailbox bcm2835_mailbox screen_input)
@@ -529,7 +540,8 @@ if(BUILD_TESTING)
       stm32_dmamux stm32_sdmmc stm32_fdcan ist8310 ms5611 fm25v02 eeprom_24lc64
       bench_sensor pwm_actuator ublox_m8 dshot_esc imu_filter icm20689 icm42688p bmi055
       bcm2835_pm bcm2835_gpio bcm2835_dma bcm2835_sdhost bcm2835_mailbox pl011_uart bcm2835_pwm bcm2835_i2c bcm2835_spi bcm2835_aux mcp2515 w5500 virtio_block virtio_net bcm2835_usb bcm2835_sdhci sdio_card bcm_bt bcm2711_emmc2
-      mcp3204 raspimouse_light_sensors raspimouse_pulse_counter brcmstb_gpio esp32c3_uart esp32c3_flash esp32c3_sha esp32c3_systimer esp32c3_timg esp32c3_intmtx)
+      mcp3204 raspimouse_light_sensors raspimouse_pulse_counter brcmstb_gpio esp32c3_uart brcmstb_rescal brcmstb_reset bcm2712_mip
+      rp1_gpio esp32c3_flash esp32c3_sha esp32c3_systimer esp32c3_timg esp32c3_intmtx)
     add_executable(test_state_${part} tests/state/${part}.c tests/state/part_check.c)
     target_compile_definitions(test_state_${part} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
     target_include_directories(test_state_${part} PRIVATE tests tests/state src/models src/net)
@@ -744,6 +756,18 @@ if(BUILD_TESTING)
       "${TEST_DTB_DIR}/duplicate-i2c.dtb" "${TEST_DTB_DIR}/bad-reg.dtb"
       "${TEST_DTB_DIR}/overflow-reg.dtb"
       "${TEST_DTB_DIR}/overflow-ranges.dtb"
+      "${TEST_DTB_DIR}/pci-ranges.dtb"
+      "${TEST_DTB_DIR}/bad-three-cells.dtb"
+      "${TEST_DTB_DIR}/bad-four-cells.dtb"
+      "${TEST_DTB_DIR}/pcie-rp1.dtb"
+      "${TEST_DTB_DIR}/rp1-uart.dtb"
+      "${TEST_DTB_DIR}/rp1-gpio.dtb"
+      "${TEST_DTB_DIR}/rp1-outside.dtb"
+      "${TEST_DTB_DIR}/rp1-bad-irq.dtb"
+      "${TEST_DTB_DIR}/rp1-bad-provider.dtb"
+      "${TEST_DTB_DIR}/mip.dtb"
+      "${TEST_DTB_DIR}/mip-unknown.dtb"
+      "${TEST_DTB_DIR}/mip-wrong-cells.dtb"
       "${TEST_DTB_DIR}/truncated.dtb"
       "${TEST_DTB_DIR}/bad-string-offset.dtb"
     VERBATIM)
@@ -1082,7 +1106,9 @@ if(BUILD_TESTING)
   target_link_libraries(test_screen_vnc PRIVATE athrill_device)
   add_test(NAME screen-vnc COMMAND test_screen_vnc)
   set_tests_properties(screen-vnc PROPERTIES TIMEOUT 30)
-  foreach(model bcm2835_sdhost bcm2835_sdhci bcm2711_emmc2 sdio_card sdio_transfer sdhci_dma brcm_backplane brcm_boot sdpcm bcdc brcm_scan brcm_join brcm_data)
+  foreach(model bcm2835_sdhost bcm2835_sdhci bcm2711_emmc2 sdio_card sdio_transfer sdhci_dma brcm_backplane brcm_boot
+      sdpcm bcdc brcm_scan brcm_join brcm_data brcmstb_rescal brcmstb_reset bcm2712_mip bcm2712_pcie pci_config rp1
+      rp1_gpio)
     string(REPLACE "_" "-" test_name ${model})
     add_executable(test_${model} tests/test_${model}.c)
     target_compile_definitions(test_${model} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
@@ -1090,6 +1116,13 @@ if(BUILD_TESTING)
     target_link_libraries(test_${model} PRIVATE athrill_device)
     add_test(NAME ${test_name} COMMAND test_${model})
   endforeach()
+  add_executable(test_state_bcm2712_pcie tests/state/bcm2712_pcie.c tests/state_check.c)
+  target_compile_definitions(test_state_bcm2712_pcie PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_include_directories(test_state_bcm2712_pcie PRIVATE tests src/models)
+  target_link_libraries(test_state_bcm2712_pcie PRIVATE athrill_device)
+  add_test(NAME state-spec-bcm2712_pcie COMMAND test_state_bcm2712_pcie port)
+  add_test(NAME state-spec-rp1 COMMAND test_state_bcm2712_pcie rp1)
+
   add_executable(test_bcm2835_usb tests/test_bcm2835_usb.c)
   target_compile_definitions(test_bcm2835_usb PRIVATE
     ATHRILL_DEVICE_STANDALONE_TYPES ATHRILL_DEVICE_NET_TESTING TEST_DTB_DIR="${TEST_DTB_DIR}")
@@ -1829,6 +1862,7 @@ if(BUILD_TESTING)
   add_test(NAME range-scan
     COMMAND test_range_scan $<TARGET_FILE:test_plugin_range_scan>)
 
+  add_test(NAME rp1-gpio-runtime COMMAND test_device_tree rp1-gpio)
   add_test(NAME device-tree-framework
     COMMAND test_device_tree $<TARGET_FILE:test_plugin_good> $<TARGET_FILE:test_plugin_bad>
       $<TARGET_FILE:test_plugin_old_minor> $<TARGET_FILE:test_plugin_135>)
@@ -1855,6 +1889,7 @@ install(FILES include/athrill_aintc.h include/athrill_device_if.h include/athril
   include/athrill_protocol_spi.h
   include/athrill_protocol_i2c.h
   include/athrill_protocol_sd.h
+  include/athrill_protocol_pci.h
   include/athrill_protocol_uart.h
   include/athrill_protocol_dma.h
   DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")

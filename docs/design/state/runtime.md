@@ -129,6 +129,7 @@ of values does not fit and is refused by the host.
 |---|---|---|
 | `RuntimeGpioLine.level` | X | `line` |
 | `RuntimeGpioLine.outside` | X | `outside` |
+| `RuntimeGpioLine.pulls` | P | whether the controller tells a low drive from a pull-down: the RP1's |
 | `RuntimeGpioLine.follower`, `follower_instance` | P | made by `connect` |
 | `GpioWatch.level` | X | `told` |
 | `BusPort.line_busy_until` | X | `busy` |
@@ -169,5 +170,9 @@ The follower of P01 is not part of this test, as only the STM32H7's interrupt co
 | what the parts promised | save it, tick all parts once more after a restore, or tick all before a save | save it. One tick more changes no result but the clocks that the parts save, so two snapshots of the same moment would differ. A tick before a save would touch the run |
 | names and numbers of lines | save and compare them, or not | not. The host compares the device tree, and the same tree gives the same lines |
 | O1 | see there | as the code does |
+
+For a line with `pulls`, D01 also passes on a low drive of a line that is low: it can
+take the place of a pull-down. The controller ([RP1 GPIO](rp1-gpio.md)) keeps that difference
+in its own state. The others are not told, as the EXTI of the STM32 would take it for an edge.
 
 A line changes only together with F. The open points are in hakoniwalab/athrill-device#293.

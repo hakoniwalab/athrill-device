@@ -297,39 +297,39 @@ Use address and undefined behaviour checks including float cast overflow. Change
 
 | Change | Harm without check | Check |
 |---|---|---|
-| mode = 6 for live colour, poll due | modes[6] at :302-305,263. Also gap 6 at :140 | :628 uses count−1 |
-| written = 129, sent = 0 | output[128] in fields :634-635 | :629 caps at 128 |
-| written = sent = 128, due now | output[128] at :374. Also sent 129 with written 128 reads past end | :631-633 rejects equality for nonzero count, :630 caps sent at written |
-| expected = 35, received = 33 | two more bytes write command[34] at :491, then :429-430 reads it | :637 caps at 34 |
-| received = expected = 34 | next byte writes command[34] at :491 | :638 and :639-641 both refuse. Either suffices. With both counts 3, only :639-641 prevents a stuck prefix that runs off the end after 32 more bytes |
-| length = 9 | last[8] at :646-647, also :291,119 on NACK | :645 caps at 8 |
-| baud = 0, busy with two bytes left | division by zero on next booking, :282-285,376 and `athrill_clock_rate.h:99-105` | :618-621 |
-| zero = quiet NaN, gyro live with finite angle | both bounds fail, and the cast of round(NaN) to int would be undefined on a poll. CHECK cannot see a F64 | `rounded` gives 0 for a NaN, :159-161 |
+| mode = 6 for live colour, poll due | modes[6] at :303-306,264. Also gap 6 at :141 | :630 uses count−1 |
+| written = 129, sent = 0 | output[128] in fields :636-637 | :631 caps at 128 |
+| written = sent = 128, due now | output[128] at :375. Also sent 129 with written 128 reads past end | :633-635 rejects equality for nonzero count, :632 caps sent at written |
+| expected = 35, received = 33 | two more bytes write command[34] at :492, then :430-431 reads it | :639 caps at 34 |
+| received = expected = 34 | next byte writes command[34] at :492 | :640 and :641-643 both refuse. Either suffices. With both counts 3, only :641-643 prevents a stuck prefix that runs off the end after 32 more bytes |
+| length = 9 | last[8] at :648-649, also :292,120 on NACK | :647 caps at 8 |
+| baud = 0, busy with two bytes left | division by zero on next booking, :283-286,377 and `athrill_clock_rate.h:99-105` | :620-623 |
+| zero = quiet NaN, gyro live with finite angle | both bounds fail, and the cast of round(NaN) to int would be undefined on a poll. CHECK cannot see a F64 | `rounded` gives 0 for a NaN, :160-162 |
 
 Phase, boolean and upper baud checks guard meaning. A bad header can change a command but the counts bound access. Check C01-C07 separately.
 No time check stops a long catch-up. With poll 0 at T = 3000000000 and later watch, colour takes 10001 polls. Test near ∞ with a step limit since addition can wrap. For fitting clocks, the board's positive intervals and bounded sends give no endless loop.
 
 ## 5. Comparison with the code
 
-Members of `Sensor` at :62-83, with `Mode` and `Description` at :18-60.
+Members of `Sensor` at :62-84, with `Mode` and `Description` at :18-60.
 Here X uses the code's reset. A call cannot be cut at D13.
 
 | Member | Class | Meaning |
 |---|---|---|
-| target_ops, target, resources, context, source.ops, source.instance | P | clock and links, :541-579, `ev3_ports.h:9-12`, `ev3_ports.c:54-64` |
-| kind, description, rate.hz, tx_pin.value, flow | P | kind, desc, H, pin and flow link, :505-509,522-579. Description null for open or touch. Only flow.baud is read. Controller owns RTS (`uart_flow.h:12-16`, `athrill_device_if.h:208-232`) |
+| target_ops, target, node, resources, context, source.ops, source.instance | P | clock and links, :542-581, `ev3_ports.h:9-12`, `ev3_ports.c:54-64` |
+| kind, description, rate.hz, tx_pin.value, flow | P | kind, desc, H, pin and flow link, :506-510,523-581. Description null for open or touch. Only flow.baud is read. Controller owns RTS (`uart_flow.h:12-16`, `athrill_device_if.h:208-232`) |
 | Mode.name, symbol, minimum, maximum, scale, count, type, digits, decimals | P | fixed table in §1 |
 | Description.modes, type, count, views | P | mode list, type, number of modes and views |
-| phase, mode | X | phase tag. In ANNOUNCING with written = 0 use gap(mode), else i = start(mode)+sent. Ignore mode in BREAK and WAIT_ACK. For live use mode. :335-358,382-390,435-440,467-473 |
+| phase, mode | X | phase tag. In ANNOUNCING with written = 0 use gap(mode), else i = start(mode)+sent. Ignore mode in BREAK and WAIT_ACK. For live use mode. :336-359,383-391,436-441,468-474 |
 | due, watchdog, measure_due | X | due, watch, poll |
-| remainder | X | r in live. Else use §2 for announce, 0 when unused. :282-285,356-358,467-473 |
+| remainder | X | r in live. Else use §2 for announce, 0 when unused. :283-286,357-359,468-474 |
 | output, written, sent | X | live out = output[sent..written). Repack with sent 0 and written = size. In announce use plan[start(m)..end(m)), sent = i−start(m), written = end(m)−start(m). Otherwise both 0 |
-| last, length | X | last[0..length), length = size. :288-314 |
-| command, received | X | rx = command[0..received), received = size. :485-497 |
+| last, length | X | last[0..length), length = size. :289-315 |
+| command, received | X | rx = command[0..received), received = size. :486-498 |
 | expected | worked out | rx empty ? 0 : 2+n(rx[0]). Old count ignored when empty |
-| repeat, force, zero | X | as §2. Force implied if live and last empty. Zero only for gyro. :296-315,335-344,435-450,467-483 |
-| line.baud, line.break_active | worked out | baud and break by phase, or (0,false) when inactive. :319-344,347-353,467-470,511-514 |
-| bytes beyond the live slices, old mode and counts when unused | not in the specification | no reader before overwrite. The code leaves mode, expected and remainder stale on restart (:335-344) |
+| repeat, force, zero | X | as §2. Force implied if live and last empty. Zero only for gyro. :297-316,336-345,436-451,468-484 |
+| line.baud, line.break_active | worked out | baud and break by phase, or (0,false) when inactive. :320-345,348-354,468-471,512-515 |
+| bytes beyond the live slices, old mode and counts when unused | not in the specification | no reader before overwrite. The code leaves mode, expected and remainder stale on restart (:336-345) |
 
 ### Checked by running
 
@@ -351,12 +351,12 @@ needed: the harm needs both counts at 128 at once.
 ### Saved
 
 Version 1, type `lego,ev3-color-sensor` for all three. No ask, loaded or extra parts
-(:612-656, `docs/spec/state-versions.txt:23`). The omitted links and settings in
+(:614-658, `docs/spec/state-versions.txt:23`). The omitted links and settings in
 `docs/spec/state-not-saved.txt:328-338` match P. Inactive ports save no fields.
 
 | Set | Fields and proof |
 |---|---|
-| In both | phase and active mode, due, watch, poll, live r, unsent live out, last, repeat, needed force, gyro zero and rx. The counts give the three slice lengths (:623-651) |
+| In both | phase and active mode, due, watch, poll, live r, unsent live out, last, repeat, needed force, gyro zero and rx. The counts give the three slice lengths (:625-653) |
 | Only in X | **None found.** S09 saves 35 even after last becomes 14. S10 saves 19199 for the next end. S12 saves 100 and force. S07 saves all 33 bytes and expected 34. Each survives the cut |
 | Only saved | line pair, whole remaining plan and its two counts, sent offset, expected, unused mode, r, force and zero. See §2 and the map above. Keep these for a byte-for-byte second save |
 
@@ -364,7 +364,7 @@ No narrow limit found. First group at most 13+47 = 60, later groups at most 55+1
 After F20 or reset expected can still be 34 with received 0. Mode can still be highest in break. Eight data bytes fit. Baud is 2400 or 57600. No limit on stale r.
 
 Reset with ABI minor ≥36, full ops and true restoring returns before any drive,
-rate call or clock read (:582-592). Loading just assigns. The machine supplies T.
+rate call or clock read (:584-594). Loading just assigns. The machine supplies T.
 The runtime saves GPIO levels, watch levels, tick due, contract, requests and quiet time. Loaded rebuilds the active list. S09 needs the request even if the old tick was later (`athrill_device.c:2640-2649,4056-4104,4131-4144`).
 Pin 6 reads as 0 or 3300000 µV. Only a changed level calls subscribers (`ev3_ports.c:266-271`, `athrill_device.c:1584-1603`).
 
@@ -378,33 +378,33 @@ progress. Its helper rebuilds frame ticks (`am1808_mcasp.c:976-1004,1025-1031`,
 
 | | Code | F and source | Seen by the program |
 |---|---|---|---|
-| N1 | restart clears zero, :335-344,226,229-230 | Z03. Kit 15, gyro angle mode, measures turn since the angle was reset. A fresh sensor starts with no turn | F24. Power up at 100, turn to 120. Code gives 100 then 120, F gives 0 then 20. A board reset that also zeros the source hides it |
+| N1 | restart clears zero, :336-345,227,230-231 | Z03. Kit 15, gyro angle mode, measures turn since the angle was reset. A fresh sensor starts with no turn | F24. Power up at 100, turn to 120. Code gives 100 then 120, F gives 0 then 20. A board reset that also zeros the source hides it |
 
-| N2 | the unit of modes 3 to 6 comes from the lowest bit of the mode (:268-271), the announcement from the table (:33-41) | §1. The announced name and symbol say what is sent | F15. Mode 3 is announced as US-SI-CM in cm, and sends inches: 1003 at 2550 mm instead of 2550. Mode 4 is announced in inches and sends 2550 |
-| N3 | 2550 mm is rounded to 1004 tenths of an inch (:270) | §1. The announced range ends at 1003 | F15. Mode 1 without an echo sends EC 03 instead of EB 03 |
+| N2 | the unit of modes 3 to 6 comes from the lowest bit of the mode (:269-272), the announcement from the table (:33-41) | §1. The announced name and symbol say what is sent | F15. Mode 3 is announced as US-SI-CM in cm, and sends inches: 1003 at 2550 mm instead of 2550. Mode 4 is announced in inches and sends 2550 |
+| N3 | 2550 mm is rounded to 1004 tenths of an inch (:271) | §1. The announced range ends at 1003 | F15. Mode 1 without an echo sends EC 03 instead of EB 03 |
 
 ### Open
 
 | | Code | Question and rule until it is settled |
 |---|---|---|
-| O1 | :18-60,90-156 | Which views for gyro, ranges, symbols, digits and decimals? Use §1, binary32, zero padding and no percent range |
-| O2 | :162-243,260-279 | Which colour cuts and raw scales? Is 8 used? Use §2, no 8. FAS gives rate. SELECT keeps the angle origin |
-| O3 | :245-270 | Exact echo time, inch rounding and single shot rules? Use 6 µs/mm, 1 ms floor, same polling in all distance modes. No echo gives 1003 in inches (N3) |
-| O4 | :361-380,460-465 | What if the rate changes mid-byte? Use the bound rate at the call. No flow passes. Kit 4.4 allows 3%, says little beyond it |
-| O5 | :389-390,467-483 | How long is the watchdog? Use 1 s from ACK or NACK. Expiry wins ties. First poll can start at ACK |
-| O6 | :296-315,392-393,435-440,476-483 | Does last valid mean last sent or last measured? Use latest poll, one pending send. SELECT can shorten the 1 ms gap. Kit 4.4 gives the brick's data rate, no rule for a forced change |
-| O7 | :406-420,454-501 | What ends a cut prefix? Use reset or the stated length. Ignore early ACK, SYNC and bad lengths. A check is consumed once |
-| O8 | :425-450 | Which writes reset the angle? Use R15-R17 in any gyro mode, no reply, force at the old poll |
-| O9 | :282-285,356-358,470 | Does ADV-UART-003 apply to the sensor's own schedule? Use B01 here. It names uart-protocol, which rounds each frame up. F17 would end at 522 under that rule |
-| O10 | :335-344,406-411 | Kit 4.4 calls timeout a reset. Does that also reset the angle count? Use zero = 0 as in the code until this is clear |
+| O1 | :18-60,91-157 | Which views for gyro, ranges, symbols, digits and decimals? Use §1, binary32, zero padding and no percent range |
+| O2 | :163-244,261-280 | Which colour cuts and raw scales? Is 8 used? Use §2, no 8. FAS gives rate. SELECT keeps the angle origin |
+| O3 | :246-271 | Exact echo time, inch rounding and single shot rules? Use 6 µs/mm, 1 ms floor, same polling in all distance modes. No echo gives 1003 in inches (N3) |
+| O4 | :362-381,461-466 | What if the rate changes mid-byte? Use the bound rate at the call. No flow passes. Kit 4.4 allows 3%, says little beyond it |
+| O5 | :390-391,468-484 | How long is the watchdog? Use 1 s from ACK or NACK. Expiry wins ties. First poll can start at ACK |
+| O6 | :297-316,393-394,436-441,477-484 | Does last valid mean last sent or last measured? Use latest poll, one pending send. SELECT can shorten the 1 ms gap. Kit 4.4 gives the brick's data rate, no rule for a forced change |
+| O7 | :407-421,455-502 | What ends a cut prefix? Use reset or the stated length. Ignore early ACK, SYNC and bad lengths. A check is consumed once |
+| O8 | :426-451 | Which writes reset the angle? Use R15-R17 in any gyro mode, no reply, force at the old poll |
+| O9 | :283-286,357-359,471 | Does ADV-UART-003 apply to the sensor's own schedule? Use B01 here. It names uart-protocol, which rounds each frame up. F17 would end at 522 under that rule |
+| O10 | :336-345,407-412 | Kit 4.4 calls timeout a reset. Does that also reset the angle count? Use zero = 0 as in the code until this is clear |
 
 ### Simplifications
 
 | | What | Source |
 |---|---|---|
-| D1 | Only break drives GPIO. Whole bytes, no parity or frame errors, no flow control. McASP times a new frame from the offer. A refused offer is lost | :319-332,374-379,517-519, `am1808_mcasp.c:211-225,257-290`. Timing split at :327-328. Rest stated only here |
-| D2 | No sound input, listen always 0. No calibration, both CAL modes give zeros. No lamps, noise or sensor error model | inputs in `athrill_device_if.h:245-253`, :219-221,240-242,262-270. Stated only here |
-| D3 | Ideal light and gyro, white at 1020, simple colour cuts, sound speed about 333 m/s | :173-174,199,255. Board README 99-107 for the camera and gyro |
+| D1 | Only break drives GPIO. Whole bytes, no parity or frame errors, no flow control. McASP times a new frame from the offer. A refused offer is lost | :320-333,375-380,518-520, `am1808_mcasp.c:211-225,257-290`. Timing split at :328-329. Rest stated only here |
+| D2 | No sound input, listen always 0. No calibration, both CAL modes give zeros. No lamps, noise or sensor error model | inputs in `athrill_device_if.h:245-253`, :220-222,241-243,263-271. Stated only here |
+| D3 | Ideal light and gyro, white at 1020, simple colour cuts, sound speed about 333 m/s | :174-175,200,256. Board README 99-107 for the camera and gyro |
 
 ## 6. Decisions
 

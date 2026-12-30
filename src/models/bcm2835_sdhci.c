@@ -355,7 +355,8 @@ static sint32 connect(void *instance, const AthrillDeviceConnectArgs *args)
 	h->resources = args->resources;
 	h->context = args->context;
 	if ((h->has_dma && !h->resources->dma_request) ||
-	    h->resources->struct_size < sizeof(*h->resources) || !h->resources->get_fixed_clock ||
+	    h->resources->struct_size < offsetof(AthrillDeviceResourceOps, pci_function_provide) ||
+	    !h->resources->get_fixed_clock ||
 	    h->resources->get_fixed_clock(h->context, 0, &h->input_hz) != 0 ||
 	    h->input_hz < 1000000U || h->input_hz > 255000000U) {
 		return -1;
