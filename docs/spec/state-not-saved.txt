@@ -404,6 +404,7 @@ am1808_uart.c UartFlow.set_cts link made at start
 am1808_uart.c UartFlow.baud derived from divisor and oversampling by loaded
 ev3_uart_sensor.c Sensor.target_ops link made at start
 ev3_uart_sensor.c Sensor.target link made at start
+ev3_uart_sensor.c Sensor.node link made at start
 ev3_uart_sensor.c Sensor.resources link made at start
 ev3_uart_sensor.c Sensor.context link made at start
 ev3_uart_sensor.c Sensor.source.ops link made at start
