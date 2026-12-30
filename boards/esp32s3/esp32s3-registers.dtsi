@@ -48,11 +48,6 @@ apb_ctrl: apb-ctrl@60026000 {
 		<0xc4 0xffffffff>, <0x3fc 0x2101150>;
 };
 
-spi3: spi3@60025000 {
-	compatible = "athrill,register-block";
-	reg = <0x60025000 0x400>;
-};
-
 /* No host is connected */
 usb_serial_jtag: usb-serial-jtag@60038000 {
 	compatible = "athrill,register-block";

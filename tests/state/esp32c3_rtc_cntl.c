@@ -16,7 +16,7 @@ enum { FAST, FRACTIONAL, PLAIN, CONFIG_COUNT };
 enum {
 	OPTIONS, LO, HI, UPDATE, LOW0, HIGH0, STATE, CAUSE = 14, ENA = 16, RAW, ST, CLR, STORE,
 #ifdef ESP32S3
-	CLK = 29, WC = 38, H0, H1, H2, H3, FEED, KEY, LOW1 = 59, HIGH1, SET = 78, CLEAR, WORDS = 128
+	STALL = 47, CLK = 29, WC = 38, H0, H1, H2, H3, FEED, KEY, LOW1 = 59, HIGH1, SET = 78, CLEAR, WORDS = 128
 #else
 	CLK = 28, WC = 36, H0, H1, H2, H3, FEED, KEY, LOW1 = 55, HIGH1, SET = 64, CLEAR, WORDS = 128
 #endif
@@ -26,9 +26,11 @@ enum {
 #ifdef ESP32S3
 #define MODEL athrill_device_esp32s3_rtc_cntl_model
 #define EACH_CORE 65U
+#define CPU_BITS 0xc00U	/* of WDTCONFIG0: which cores a CPU reset is for */
 #else
 #define MODEL athrill_device_esp32c3_rtc_cntl_model
 #define EACH_CORE 1U
+#define CPU_BITS 0x800U
 #endif
 #define ALL(cause) (0x3000U + (cause) * EACH_CORE)
 #define CORE0(cause) (ALL(1U) - 1U + (cause))
@@ -47,6 +49,8 @@ typedef struct {
 	void *rtc;
 	unsigned config;
 	uint64 clock;
+	std_bool restoring;
+	unsigned told;		/* the cores whose stall came with a restore */
 } World;
 
 static uint64 now(void *context)
@@ -81,6 +85,24 @@ static void reset_system(void *context, uint32 reason)
 {
 	(void)context;
 	part_output('r', reason);
+}
+
+static void reset_core(void *context, uint32 core, uint32 reason)
+{
+	(void)context;
+	part_output('C', core * 100 + reason);
+}
+
+static void stall(void *context, uint32 core, std_bool on)
+{
+	World *w = context;
+
+	/* The restore tells of both cores, between events. */
+	if (w->restoring) {
+		w->told |= 1U << core;
+	} else {
+		part_output('S', core * 2 + on);
+	}
 }
 
 static void end_batch(void *context)
@@ -151,7 +173,8 @@ static void *open_world(unsigned config, std_bool restoring)
 		.abi_major = ATHRILL_DEVICE_ABI_MAJOR, .abi_minor = ATHRILL_DEVICE_ABI_MINOR,
 		.struct_size = sizeof(target), .time_now = now, .time_frequency_hz = rate, .irq_set = set_irq,
 		.end_batch = end_batch, .stable_read = stable, .request_cpu_reset = reset_cpu,
-		.request_system_reset = reset_system
+		.request_system_reset = reset_system,
+		.request_core_reset = reset_core, .set_core_stall = stall
 	};
 	static const AthrillDeviceResourceOps resources = {
 		.struct_size = sizeof(resources), .get_interrupt = interrupt, .request_tick = wake
@@ -161,7 +184,6 @@ static void *open_world(unsigned config, std_bool restoring)
 	AthrillDeviceCreateArgs create = {&target, w, &node};
 	AthrillDeviceConnectArgs connect = {&resources, w};
 
-	(void)restoring;
 	if (!w) {
 		part_fail("no memory");
 	}
@@ -169,6 +191,7 @@ static void *open_world(unsigned config, std_bool restoring)
 	if (model->create(&create, &w->rtc) || model->connect(w->rtc, &connect) || model->reset(w->rtc)) {
 		part_fail("the model does not start");
 	}
+	w->restoring = restoring;
 	return w;
 }
 
@@ -191,6 +214,10 @@ static uint64 call(void *world, const PartEvent *event, uint64 clock)
 	uint64 value;
 	AthrillDeviceTickResult tick = {0};
 
+	if (w->restoring && EACH_CORE != 1 && w->told != 3) {
+		part_fail("a restore tells of each core");
+	}
+	w->restoring = FALSE;
 	w->clock = clock;
 	switch (event->op) {
 	case READ:
@@ -210,8 +237,13 @@ static uint64 call(void *world, const PartEvent *event, uint64 clock)
 }
 
 
-#define LINES(X) X(Z01) X(Z02) X(A01) X(Q01) X(R01) X(R02) X(R03) X(W01) X(W02) X(W03) X(W04) \
-	X(W05) X(W06) X(T01) X(T02) X(T03) X(T04) X(T05)
+#ifdef ESP32S3
+#define CORE1_LINES(X) X(R04)
+#else
+#define CORE1_LINES(X)
+#endif
+#define LINES(X) X(Z01) X(Z02) X(A01) X(Q01) X(R01) X(R02) X(R03) CORE1_LINES(X) X(W01) X(W02) X(W03) X(W04) \
+	X(W05) X(W06) X(T01) X(T02) X(T03) X(T04) X(T05) X(O01)
 PART_LINES(LINES);
 
 static const uint32 initial[WORDS] = {
@@ -296,6 +328,33 @@ typedef struct {
 	unsigned config;
 } F;
 
+/* The cores that the two halves of the stall code hold */
+static unsigned held(const F *f)
+{
+#ifdef ESP32S3
+	unsigned code = f->reg[OPTIONS] % 16;
+	unsigned core0 = code / 4 == 2 && f->reg[STALL] / (1U << 26) == 0x21;
+	unsigned core1 = code % 4 == 2 && f->reg[STALL] / (1U << 20) % 64 == 0x21;
+
+	return core0 + 2 * core1;
+#else
+	(void)f;
+	return 0;
+#endif
+}
+
+static void tell_held(const F *f, unsigned before)
+{
+	L(O01);
+	for (unsigned core = 0; core < 2; core++) {
+		unsigned on = held(f) >> core & 1;
+
+		if (on != (before >> core & 1)) {
+			part_output('S', core * 2 + on);
+		}
+	}
+}
+
 static unsigned strength(uint32 code)
 {
 	static const uint8 levels[] = {
@@ -319,6 +378,7 @@ static void signal_line(F *f)
 static void reset(F *f)
 {
 	uint32 cause = f->pending ? f->pending : 1;
+	unsigned before = held(f);
 
 	if (cause == 1) {
 		f->val = f->phase = 0;
@@ -335,6 +395,7 @@ static void reset(F *f)
 	f->pending = 0;
 	f->reg[CAUSE] = f->reg[CAUSE] / (EACH_CORE * 64U - EACH_CORE + 1U) * (EACH_CORE * 64U - EACH_CORE + 1U) + cause * EACH_CORE;
 	signal_line(f);
+	tell_held(f, before);
 	part_output('e', 0);
 }
 
@@ -369,6 +430,18 @@ static uint64 ask(F *f, uint32 code)
 	return 0;
 }
 
+static void ask_core1(F *f, uint32 code)
+{
+#ifdef ESP32S3
+	L(R04);
+#endif
+	part_output('e', 0);
+	if (!f->pending) {
+		f->reg[CAUSE] = f->reg[CAUSE] - f->reg[CAUSE] / 64 % 64 * 64 + code * 64;
+		part_output('C', 100 + code);
+	}
+}
+
 static uint64 frequency(const F *f)
 {
 	unsigned selector = f->reg[CLK] / (1U << 30);
@@ -396,7 +469,7 @@ static unsigned action(const F *f, unsigned stage)
 	if (stage == 0 && (conf & 0x1000)) {
 		return 4;
 	}
-	if (act == 2 && !(conf & 0x800)) {
+	if (act == 2 && !(conf & CPU_BITS)) {
 		return 0;
 	}
 	return act <= 4 ? act : 0;
@@ -430,7 +503,12 @@ static std_bool watchdog(F *f, uint64 elapsed)
 		} else if (act > 1) {
 			L(T03);
 			f->past = 0;
-			ask(f, act == 2 ? 13 : act == 3 ? 9 : 16);
+			if (act != 2 || (f->reg[WC] & 0x800)) {
+				ask(f, act == 2 ? 13 : act == 3 ? 9 : 16);
+			}
+			if (act == 2 && (f->reg[WC] & CPU_BITS & 0x400)) {
+				ask_core1(f, 13);
+			}
 			return TRUE;
 		}
 		if (i == 3) {
@@ -574,18 +652,26 @@ static uint64 formula(void *context, const PartEvent *event, uint64 t, unsigned 
 		return word == ST ? f->reg[RAW] & f->reg[ENA] : f->reg[word];
 	}
 	std_bool requested = update(f);
+	unsigned before = held(f);
 	unsigned cause = write_word(f, word, event->b);
+	std_bool core1 = EACH_CORE != 1 && word == OPTIONS && (event->b & 16);
 
 	if (f->alarm && !distance(f)) {
 		f->reg[RAW] |= 0x400;
 		f->alarm = FALSE;
 	}
-	if (cause) {
-		ask(f, cause);
+	if (cause || core1) {
+		if (cause) {
+			ask(f, cause);
+		}
+		if (core1) {
+			ask_core1(f, 12);
+		}
 	} else if (!requested && !watchdog(f, 0)) {
 		part_output('e', 0);
 	}
 	signal_line(f);
+	tell_held(f, before);
 	return 0;
 }
 
@@ -626,10 +712,14 @@ static void conditions(const PartX *saved, const void *context, uint64 clock)
 static PartEvent event(PartRandom *random, const void *context)
 {
 	static const uint32 actions[] = {0, 0x1000, RUN, 0x90000000, 0xa0000800, 0xb4000000,
-		0xc0000000, 0x82980000, 0xffffffffU};
+		0xc0000000, 0x82980000, 0xa0000400, 0xa0000c00, 0xffffffffU};
 	static const uint32 causes[] = {1, 3, 5, 8, 9, 11, 12, 13, 16, 20, 23, 24};
 	static const unsigned words[] = {OPTIONS, LO, HI, UPDATE, CLK, KEY, WC, H0, H1, H2, H3, FEED,
-		ENA, SET, CLEAR, CLR, STORE, CAUSE};
+		ENA, SET, CLEAR, CLR, STORE, CAUSE,
+#ifdef ESP32S3
+		STALL, OPTIONS, STALL,
+#endif
+	};
 	const F *f = context;
 	unsigned choice = part_random(random, 100);
 	unsigned word = PART_PICK(random, words);
@@ -644,6 +734,14 @@ static PartEvent event(PartRandom *random, const void *context)
 	if (choice < 26) {
 		return (PartEvent){READ, ACCESS(part_random(random, WORDS), 4), 0};
 	}
+#ifdef ESP32S3
+	if (word == OPTIONS && choice % 4) {
+		value = part_random(random, 64);
+	} else if (word == STALL && choice % 4) {
+		value = 0x84000000U * part_random(random, 2);
+		value += 0x2100000U * part_random(random, 2);
+	}
+#endif
 	if (word == KEY) {
 		value = choice % 3 ? UNLOCK : 0;
 	} else if (word == WC) {
@@ -691,7 +789,7 @@ static void scripts_for_registers(void)
 		}
 	}
 	checks[n] = "sleep_warned";
-	f02[1].outputs = "e0 r3";
+	f02[1].outputs = EACH_CORE != 1 ? "e0 r3 e0" : "e0 r3";
 }
 
 static void scripts_for_actions(void)
@@ -794,11 +892,42 @@ static const PartStep snapshots[] = {
 	LATCH((1ULL << 32) + 1), R(HIGH1, 1), W(LO, 5), W(HI, 0x10001), T(0, 16, "")
 };
 
+#ifdef ESP32S3
+static const PartStep core1_reset[] = {
+	WI(OPTIONS, 0x10, "e0 C112"), R(OPTIONS, 0), R(CAUSE, 0x3000 + 12 * 64 + 1),
+	WI(OPTIONS, 0x30, "e0 c12 e0 C112"), R(CAUSE, ALL(12)),
+	WI(OPTIONS, RUN | 0x10, "e0 r3 e0"), WI(OPTIONS, 0x10, "e0"), Z(0), R(CAUSE, ALL(3))
+};
+
+static const PartStep core1_watchdog[] = {
+	W(KEY, UNLOCK), W(H0, 1), W(H1, 1), W(H2, 1), W(H3, 1), W(WC, 0xa0000400), T(8, 20, "e0 C113"), R(CAUSE, 0x3000 + 13 * 64 + 1),
+	W(WC, 0), W(WC, 0xa0000c00), T(8, 20, "e0 c13 e0 C113"), R(CAUSE, ALL(13)),
+	W(WC, 0), W(WC, 0xa0000000), T(8, -1, "")
+};
+
+static const PartStep stalls[] = {
+	W(OPTIONS, 2), WI(STALL, 0x02100000, "e0 S3"), W(STALL, 0x02100000), WI(STALL, 0x02200000, "e0 S2"),
+	WI(STALL, 0x86100000, "e0 S3"), WI(OPTIONS, 10, "e0 S1"), WI(OPTIONS, 9, "e0 S2"), WI(OPTIONS, 0x12, "e0 C112 S0 S3"),
+	WI(STALL, 0, "e0 S2")
+};
+
+/* A core reset leaves the registers as they are, any stronger one lets the cores go. */
+static const PartStep stall_resets[] = {
+	W(STALL, 0x86100000), WI(OPTIONS, 10, "e0 S1 S3"), ASK(3, "e0 r3"), Z(0), R(STALL, 0x86100000),
+	ASK(16, "e0 r16"), {0, {RESET, 0, 0}, 0, "S0 S2 e0"}, R(STALL, 0)
+};
+#define CORE1_SCRIPTS PART_SCRIPT("F12 core 1", FAST, core1_reset), PART_SCRIPT("F12 watchdog", FAST, core1_watchdog), \
+	PART_SCRIPT("F13 stall", FAST, stalls), PART_SCRIPT("F13 resets", FAST, stall_resets),
+#else
+#define CORE1_SCRIPTS
+#endif
+
 #define ACTIONS(n) PART_SCRIPT("F08 off", FAST, actions[n]), PART_SCRIPT("F08 interrupt", FAST, actions[n+1]), \
 	PART_SCRIPT("F08 CPU", FAST, actions[n+2]), PART_SCRIPT("F08 core", FAST, actions[n+3]), \
 	PART_SCRIPT("F08 system", FAST, actions[n+4])
 
 static const PartScript scripts[] = {
+	CORE1_SCRIPTS
 	PART_SCRIPT("F01 reset values", FAST, f01), PART_SCRIPT("F02 masks", FAST, f02),
 	PART_SCRIPT("F03 access", FAST, access), PART_SCRIPT("F04 core retention", FAST, core),
 	PART_SCRIPT("F04 system time", FAST, system_time), PART_SCRIPT("F05 priority", FAST, priority),
@@ -862,6 +991,65 @@ static const PartNeedless needless[] = {
 	{"refuse interrupt level mismatch", "the line is recomputed on update"}
 };
 
+#ifdef ESP32S3
+static unsigned core_calls;
+
+static void count_reset(void *context, uint32 core, uint32 reason)
+{
+	(void)context;
+	(void)core;
+	(void)reason;
+	core_calls++;
+}
+
+static void count_stall(void *context, uint32 core, std_bool on)
+{
+	(void)context;
+	(void)core;
+	(void)on;
+	core_calls++;
+}
+
+static void nothing(void *context)
+{
+	(void)context;
+}
+
+/* The hooks for each core belong to ABI 1.41. ABI 1.40 has something else, whatever the structure's size is. */
+static void core_hooks_need_their_abi(uint32 minor, unsigned expected)
+{
+	const AthrillDeviceTargetOps target = {
+		.abi_major = ATHRILL_DEVICE_ABI_MAJOR, .abi_minor = minor, .struct_size = sizeof(target),
+		.time_now = now, .time_frequency_hz = rate, .irq_set = set_irq,
+		.end_batch = nothing, .stable_read = nothing,
+		.request_cpu_reset = reset_cpu, .request_system_reset = reset_system,
+		.request_core_reset = count_reset, .set_core_stall = count_stall
+	};
+	AthrillDeviceNodeOps node_ops = {
+		.struct_size = sizeof(node_ops), .get_reg = get_reg, .get_property = property, .get_u32 = cell
+	};
+	AthrillDeviceResourceOps resources = {
+		.struct_size = sizeof(resources), .get_interrupt = interrupt, .request_tick = nothing
+	};
+	World w = {0};
+	AthrillDeviceNode node = {.path = "/rtc", .ops = &node_ops, .context = &w};
+	AthrillDeviceCreateArgs create = {&target, &w, &node};
+	AthrillDeviceConnectArgs connect = {&resources, &w};
+
+	core_calls = 0;
+	if (model->create(&create, &w.rtc) || model->connect(w.rtc, &connect) || model->reset(w.rtc) ||
+	    model->mmio->write(w.rtc, BASE + 0xbcU, 4, 0x21U << 20) || model->mmio->write(w.rtc, BASE, 4, 0x12U)) {
+		fprintf(stderr, "ABI 1.%u: the model does not start\n", minor);
+		exit(1);
+	}
+	model->destroy(w.rtc);
+	if (core_calls != expected) {
+		fprintf(stderr, "ABI 1.%u: %u calls of the hooks for each core, not %u\n", minor, core_calls, expected);
+		exit(1);
+	}
+}
+#endif
+
 int main(int argc, char **argv)
 {
 	static const char *const each[] = {"reg", NULL};
@@ -881,6 +1069,10 @@ int main(int argc, char **argv)
 		.needless = needless, .needless_count = PART_COUNT(needless)
 	};
 
+#ifdef ESP32S3
+	core_hooks_need_their_abi(40, 0);
+	core_hooks_need_their_abi(41, 2);
+#endif
 	scripts_for_registers();
 	scripts_for_actions();
 	return part_check_main(&check, argc, argv);
