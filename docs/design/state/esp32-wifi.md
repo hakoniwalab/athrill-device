@@ -214,7 +214,7 @@ An ESP32-C3 or ESP32-S3 with a program that reads and writes these addresses, or
 | G7 | Z01 | all registers are 0 after a reset | read them before the driver starts |
 | G8 | T02 | only the queue of 0xD08 is used. In the records the driver took it for all frames | a program that sends with priorities |
 | G9 | T03, N06 | what broken lists do | write one |
-| G10 | N05, R04 | bit 31 of word 0 is cleared, and 0x90 has the whole address. The driver goes on in the same way if bit 31 stays, and if 0x90 has only bits 19:0 | print both after a frame |
+| G10 | N05, R04 | bit 31 of word 0 is cleared, and 0x90 has the whole address. The driver goes on in the same way if bit 31 stays, and if 0x90 has other bits above 19 | print both after a frame |
 | G11 | W03 | a list given while frames come replaces the old one at once. In the records that is only at a start, when the driver also writes elsewhere | write 0x88 while frames come, and see where the next one goes |
 
 ### Simplifications
@@ -238,7 +238,8 @@ An ESP32-C3 or ESP32-S3 with a program that reads and writes these addresses, or
   was switched off. Without a cable nothing is cut.
 - **The answers stay in the Devicetree and here, not in the plain boards.** Without `esp32c3-wifi.dtsi` or `esp32s3-wifi.dtsi` the radio is as before.
 - **One model for both chips.** The records differ in the values of seven registers of the MAC, two of them addresses, and nothing that the model does depends on the others.
-  Outside the MAC the ESP32-S3 has one more wait: SAR_TSENS_READY of its temperature sensor, which is in `esp32s3-wifi.dtsi`.
+  Outside the MAC the ESP32-S3 has one more wait: SAR_TSENS_READY of its temperature sensor, which is in `esp32s3-wifi.dtsi`. Without the bit the
+  interrupt watchdog resets the chip.
 - **What comes later has a place.** Two chips in one network: each keeps its own access point, and the bus for Ethernet between machines joins what
   is behind them. This is not there.
 
