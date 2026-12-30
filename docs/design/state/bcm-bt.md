@@ -1,4 +1,4 @@
-# Bluetooth chip of the Raspberry Pi Zero 2 W
+# Bluetooth chips of the Raspberry Pi Zero 2 W and Raspberry Pi 5
 
 Code: `src/models/bcm_bt.c`, `bcm_bt_patch.c`, `h4.c`, `hci.c`, `hci_le.c`, `le_link.c`, `le_connection.c`. What the chip can do and the frames on the
 air are in [bluetooth.md](../../bluetooth.md). Tests of the state: `tests/state/bcm_bt.c`, with F in `bcm_bt_formula.h`.
@@ -10,10 +10,19 @@ Nothing is outside of the machine: the radio is a bus between machines ([device-
 
 | Name | From | Meaning |
 |---|---|---|
+| `chip` | `athrill,chip` | 43430 by default, or 43455. Other numbers prevent creation |
 | `own` | `local-bd-address` | the address, 02:00:00:00:00:01 without it |
 | `hz` | the target | clocks in a second. *usec(n)* are the clocks of n us, rounded up |
 | `bus` | the board | there is a radio bus |
 | events | UART, GPIO, bus, runtime | a byte and its speed, RTS, the power line, a frame and when it started, tick, reset |
+
+The chip number selects the reset name and two answers. Read Local Version returns eight bytes in the order shown,
+in hexadecimal. The remaining five bytes of 0xfc79 are zero.
+
+| Chip | Reset name | Read Local Version | First byte of 0xfc79 |
+|---|---|---|---|
+| 43430 | BCM43430A1 | 06 00 10 06 0f 00 09 22 | 42 |
+| 43455 | BCM4345C0 | 07 10 00 07 0f 00 19 61 | 6b |
 
 ## 2. Hidden state X
 
@@ -67,7 +76,7 @@ Nothing is outside of the machine: the radio is a bus between machines ([device-
 | C01 | a packet that is not complete has fewer bytes than it needs |
 | C02 | without power nothing waits |
 | C03 | a byte is on its way only if there is one |
-| C04 | the window of a scan is not longer than its interval |
+| C04 | the window of a scan is not longer than its interval. The scan interval is nonzero, as is the search interval while looking for a peer |
 | C05 | no connection, and no advertising for one, while the chip looks for a peer |
 | C06 | no advertising for a connection while there is one |
 | C07 | the host's wish for the end is not forgotten before the end |
@@ -178,6 +187,7 @@ T01  the next tick : the earliest of byte_at (or ready), advertising, anchor
 | F09 | no room in the connection, an instant that is over |
 | F10 | the host does not read |
 | F11 | a peer that knows neither its version nor its features |
+| BCM4345C0 | reset, then read the local version, 0xfc79 and the local name. Restore during each answer |
 
 ### Goes on the same
 
@@ -206,6 +216,7 @@ Without any one of the values of X some run goes on differently. 2000 states wit
 ## 5. Comparison with the code
 
 `Chip`, `H4`, `BcmPatch`, `Hci`, `LeLink`, `LeConnection`: as in section 2, with longer names.
+The board supplies `Hci.identity` at creation. The current name is saved because the host can change it.
 
 Not saved, as nobody reads them: the RAM of the patch and that it was launched, the peer's address and the latency once a connection is open. The counters
 of lost frames and the note about the speed are only for a person.
@@ -216,6 +227,7 @@ of lost frames and the note about the speed are only for a person.
 |---|---|
 | E1 | A connection goes on. Both ends are machines that are saved together with the bus, so nobody missed anything |
 | E2 | The UART saves the speed and RTS, that are its own |
+| E3 | For BCM4345C0 the HCI version 7, revision 0x0010 and first byte 0x6b of 0xfc79 are assumptions. The LMP subversion 0x6119 comes from `hciconfig` on a Raspberry Pi with this chip |
 
 ### Existing bugs
 

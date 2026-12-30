@@ -26,6 +26,7 @@ typedef struct { uint32 type; uint8 b[6]; } Address;
 typedef struct {
 	uint64 hz;	/* P */
 	uint8 own[6];
+	std_bool bcm43455;
 	std_bool bus;
 	void *world;
 	uint32 rate;	/* the UART's, and whether it lets the chip send: from there */
@@ -516,7 +517,7 @@ static void fresh(F *f)
 {
 	L(Z02);
 	memset(f->name, 0, sizeof(f->name));
-	memcpy(f->name, "BCM43430A1", 10);
+	memcpy(f->name, f->bcm43455 ? "BCM4345C0" : "BCM43430A1", 10U);
 	memcpy(f->mask, "\377\377\377\377\377\37\0", 8);
 	memset(f->class_, 0, 3);
 	memset(f->le_host, 0, 2);
@@ -739,7 +740,9 @@ static void basic(F *f, uint32 command, const uint8 *b, uint32 n, Reply *r)
 	static const uint8 commands[64] = {[0] = 0x20, [2] = 0x80, [5] = 0xc0, [6] = 1, [7] = 0xff, [8] = 3, [9] = 7, [11] = 0x70, [13] = 3, [14] = 0xb8, [15] = 2, [24] = 0x60, [25] = 0xf7,
 		[26] = 0x7f, [27] = 0x24, [28] = 8};
 	const struct { uint32 command, size; const void *b; } constants[] = {
-		{0x1001, 8, "\6\0\20\6\17\0\11\42"}, {0x1002, 64, commands}, {0x1003, 8, "\0\0\0\0\140\0\0"}, {0x1005, 7, "\373\0\0\1\0\0"}, {0x1009, 6, f->own}, {0xfc79, 6, "\102\0\0\0\0"},
+		{0x1001, 8, f->bcm43455 ? "\7\20\0\7\17\0\31\141" : "\6\0\20\6\17\0\11\42"},
+		{0x1002, 64, commands}, {0x1003, 8, "\0\0\0\0\140\0\0"}, {0x1005, 7, "\373\0\0\1\0\0"},
+		{0x1009, 6, f->own}, {0xfc79, 6, f->bcm43455 ? "\153\0\0\0\0" : "\102\0\0\0\0"},
 		{0xfc6e, 8, "\0\0\0\0\0\0\0"}, {0xc25, 2, "\140"}, {0xc38, 1, "\1"}
 	};
 	static const struct { uint32 command, size; } sizes[] = {{0x2001, 8}, {0x2002, 0}, {0x2003, 0}, {0x2005, 6}, {0x2006, 15}, {0x2007, 0}, {0x2008, 32}, {0x2009, 32}, {0x200a, 1},
