@@ -483,7 +483,8 @@ static const char *const structural_compatibles[] = {
 	/* the nucleo boards (Zephyr's board files) */
 	"st,stm32f767zi-nucleo", "st,stm32h743zi-nucleo",
 	/* the SoC nodes: their blocks are their children's models */
-	"st,stm32f765", "st,stm32f767", "st,stm32f7", "st,stm32h743", "st,stm32h7"
+	"st,stm32f765", "st,stm32f767", "st,stm32f7", "st,stm32h743", "st,stm32h7",
+	"espressif,esp32c3"
 };
 
 /* FMUv5 registrations are deliberately per model; there is no catch-all. */
@@ -532,6 +533,8 @@ static const char *const riscv_mtimer_compatibles[] = { "riscv,machine-timer" };
 static const char *const test_watchdog_compatibles[] = { "athrill,test-wdog" };
 static const char *const stm32_iwdg_compatibles[] = { "st,stm32-watchdog" };
 static const char *const shakti_uart_compatibles[] = { "openhwgroup,shakti-uart-v1" };
+/* ESP32-C3 */
+static const char *const esp32c3_uart_compatibles[] = { "espressif,esp32c3-uart" };
 /* Armv8-A (Raspberry Pi 4) */
 static const char *const pl011_uart_compatibles[] = { "arm,pl011" };
 static const char *const aux_compatibles[] = { "brcm,bcm2835-aux" };
@@ -636,6 +639,7 @@ static const AthrillDeviceModelRegistration builtin_models[] = {
 	{ test_watchdog_compatibles, 1U, &athrill_device_test_watchdog_model },
 	{ stm32_iwdg_compatibles, 1U, &athrill_device_stm32_iwdg_model },
 	{ shakti_uart_compatibles, 1U, &athrill_device_shakti_uart_model },
+	{ esp32c3_uart_compatibles, 1U, &athrill_device_esp32c3_uart_model },
 	{ pl011_uart_compatibles, 1U, &athrill_device_pl011_uart_model },
 	{ aux_compatibles, 1U, &athrill_device_bcm2835_aux_model },
 	{ bt_compatibles, 1U, &athrill_device_bcm_bt_model },

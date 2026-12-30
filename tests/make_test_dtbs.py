@@ -32,6 +32,7 @@ PROPERTY_NAMES = [
     "athrill,usb-input", "athrill,screen-input", "athrill,framebuffer-memory",
     "athrill,framebuffer-size", "athrill,pinmux", "athrill,kick-disabled",
     "clock-frequency", "enable-gpios", "gpios",
+    "athrill,clock-frequencies", "athrill,console-channel", "athrill,fifo-limits",
 ]
 STRING_BLOCK = strings(*PROPERTY_NAMES)
 STRING_OFFSETS: dict[str, int] = {}
@@ -636,6 +637,44 @@ def main() -> None:
                    extra=[("interrupt-parent", be32(2)), ("interrupts", be32(3))]),
         ]),
     }
+    clocks = (80_000_000, 17_500_000, 40_000_000)
+    uart0 = (512, 256)
+    for name, frequencies, size, channel, irq, limits in [
+        ("uart", clocks, 0x84, be32(2), be32(7), uart0),
+        ("plain", clocks, 0x84, None, None, (384, 128)),
+        ("short", clocks, 0x80, None, None, uart0),
+        ("missing", None, 0x84, None, None, uart0),
+        ("two", clocks[:2], 0x84, None, None, uart0),
+        ("four", (*clocks, 1), 0x84, None, None, uart0),
+        ("zero-apb", (0, *clocks[1:]), 0x84, None, None, uart0),
+        ("zero-fast", (clocks[0], 0, clocks[2]), 0x84, None, None, uart0),
+        ("zero-xtal", (*clocks[:2], 0), 0x84, None, None, uart0),
+        ("channel", clocks, 0x84, be32(0, 1), None, uart0),
+        ("irq", clocks, 0x84, None, b"", uart0),
+        ("missing-limits", clocks, 0x84, None, None, None),
+        ("one-limit", clocks, 0x84, None, None, (128,)),
+        ("three-limits", clocks, 0x84, None, None, (128, 128, 128)),
+        ("zero-tx", clocks, 0x84, None, None, (0, 128)),
+        ("zero-rx", clocks, 0x84, None, None, (128, 0)),
+        ("unaligned-tx", clocks, 0x84, None, None, (129, 128)),
+        ("unaligned-rx", clocks, 0x84, None, None, (128, 129)),
+        ("large-tx", clocks, 0x84, None, None, (640, 128)),
+        ("large-rx", clocks, 0x84, None, None, (128, 384)),
+    ]:
+        props = []
+        if frequencies is not None:
+            props.append(("athrill,clock-frequencies", be32(*frequencies)))
+        if limits is not None:
+            props.append(("athrill,fifo-limits", be32(*limits)))
+        if channel is not None:
+            props.append(("athrill,console-channel", channel))
+        if irq is not None:
+            props.extend([("interrupt-parent", be32(2)), ("interrupts", irq)])
+        blobs[f"esp32c3-{name}.dtb"] = board([
+            provider("intc", 2, "#interrupt-cells", 1),
+            device("uart@60000000", 0x60000000, size, compatible="espressif,esp32c3-uart",
+                   extra=props),
+        ])
     for filename, root in blobs.items():
         (output / filename).write_bytes(make_blob(root))
 
