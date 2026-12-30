@@ -35,7 +35,7 @@ PROPERTY_NAMES = [
     "device_type", "msi-ranges", "num-lanes", "athrill,structural", "gpio-controller",
     "athrill,clock-frequencies", "athrill,console-channel", "athrill,fifo-limits",
     "cs-gpios", "led-gpios", "athrill,ambient-microvolt", "athrill,reflection-microvolt",
-    "athrill,vref-microvolt",
+    "athrill,vref-microvolt", "athrill,alternate-gpios", "athrill,alternate-pins",
 ]
 STRING_BLOCK = strings(*PROPERTY_NAMES)
 STRING_OFFSETS: dict[str, int] = {}
@@ -547,11 +547,22 @@ def main() -> None:
         ("reg", be32(0xC0, 0x40100000, 0x4000)),
         ("interrupt-parent", be32(1)), ("interrupts", be32(6, 4)),
     ], [])
-    rp1_gpio = node("gpio@c0400d0000", [
+    gpio_props = [
         ("compatible", strings("raspberrypi,rp1-gpio")),
         ("reg", be32(0xC0, 0x400D0000, 0xC000, 0xC0, 0x400E0000, 0xC000, 0xC0, 0x400F0000, 0xC000)),
         ("phandle", be32(2)), ("gpio-controller", b""), ("#gpio-cells", be32(2)),
         ("interrupt-parent", be32(1)), ("interrupts", be32(0, 4, 1, 4, 2, 4)),
+    ]
+    rp1_gpio = node("gpio@c0400d0000", gpio_props, [])
+    pwm_gpio = node("gpio@c0400d0000", gpio_props + [
+        ("athrill,alternate-gpios", be32(3, 2, 0)),
+        ("athrill,alternate-pins", be32(18, 3)),
+    ], [])
+    rp1_pwm = node("pwm@c040098000", [
+        ("compatible", strings("raspberrypi,rp1-pwm")),
+        ("reg", be32(0xC0, 0x40098000, 0x1000)),
+        ("clock-frequency", be32(50000000)),
+        ("phandle", be32(3)), ("gpio-controller", b""), ("#gpio-cells", be32(2)),
     ], [])
     high = node("high", [("compatible", strings("athrill,gpio-high")), ("gpios", be32(2, 12, 0))], [])
 
@@ -613,6 +624,7 @@ def main() -> None:
         "pcie-rp1.dtb": board([root]),
         "rp1-uart.dtb": rp1_uart(),
         "rp1-gem.dtb": rp1_board([rp1_gem], []),
+        "rp1-pwm.dtb": rp1_board([pwm_gpio, rp1_pwm], []),
         "rp1-gpio.dtb": rp1_board([rp1_gpio], [high]),
         "rp1-outside.dtb": rp1_uart(outside=True),
         "rp1-bad-irq.dtb": rp1_uart(vector=61),

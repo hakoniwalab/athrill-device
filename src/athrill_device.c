@@ -554,6 +554,7 @@ static const char *const brcmstb_reset_compatibles[] = { "brcm,brcmstb-reset" };
 static const char *const bcm2712_pcie_compatibles[] = { "brcm,bcm2712-pcie" };
 static const char *const rp1_compatibles[] = { "pci1de4,1" };
 static const char *const rp1_gpio_compatibles[] = { "raspberrypi,rp1-gpio" };
+static const char *const rp1_pwm_compatibles[] = { "raspberrypi,rp1-pwm" };
 static const char *const bcm2712_mip_compatibles[] = { "brcm,bcm2712-mip" };
 static const char *const bcm2835_spi_compatibles[] = { "brcm,bcm2835-spi" };
 static const char *const bcm2835_pwm_compatibles[] = { "brcm,bcm2835-pwm" };
@@ -671,6 +672,7 @@ static const AthrillDeviceModelRegistration builtin_models[] = {
 	{ bcm2712_pcie_compatibles, 1U, &athrill_device_bcm2712_pcie_model },
 	{ rp1_compatibles, 1U, &athrill_device_rp1_model },
 	{ rp1_gpio_compatibles, 1U, &athrill_device_rp1_gpio_model },
+	{ rp1_pwm_compatibles, 1U, &athrill_device_rp1_pwm_model },
 	{ bcm2712_mip_compatibles, 1U, &athrill_device_bcm2712_mip_model },
 	{ bcm2835_spi_compatibles, 1U, &athrill_device_bcm2835_spi_model },
 	{ bcm2835_pwm_compatibles, 1U, &athrill_device_bcm2835_pwm_model },

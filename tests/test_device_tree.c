@@ -744,12 +744,12 @@ static const AthrillStateIo *begin(void *context, const char *kind, const char *
 		TEST_CHECK(!strcmp(kind, "board") && !strcmp(name, "") && !strcmp(type, "athrill-device"));
 	} else if (p->types) {
 		TEST_CHECK(p->count < 8U && !strcmp(kind, "device") && !strcmp(type, p->types[p->count]));
-		TEST_CHECK(version == (p->count == 2U ? 3U : 1U));
+		TEST_CHECK(version == (p->count == 2U ? 3U : !strcmp(type, "raspberrypi,rp1-gpio") ? 2U : 1U));
 	} else if (p->rp1_child) {
 		const char *const types[] = {"", "brcm,bcm2712-pcie", "pci1de4,1", p->rp1_child};
 
 		TEST_CHECK(p->count < 4U && !strcmp(kind, "device") && !strcmp(type, types[p->count]));
-		TEST_CHECK(version == (p->count == 2U ? 3U : 1U));
+		TEST_CHECK(version == (p->count == 2U ? 3U : !strcmp(type, "raspberrypi,rp1-gpio") ? 2U : 1U));
 	} else {
 		TEST_CHECK(p->count == 1U && !strcmp(kind, "device") && !strcmp(name, "/uart@9000000"));
 		TEST_CHECK(!strcmp(type, "arm,pl011") && version == 2U);
@@ -1408,6 +1408,88 @@ static void test_rp1_gpio(void)
 	}
 }
 
+static void pwm_pin(AthrillDeviceRuntime *runtime, TestTarget *target, uint64 clock, std_bool expected)
+{
+	const char *gpio = "/pcie@1000/rp1@0/gpio@c0400d0000";
+	AthrillDeviceTickResult tick;
+	std_bool level;
+
+	target->clock = clock;
+	TEST_CHECK(athrill_device_tick(runtime, clock, &tick) == 0);
+	TEST_CHECK(athrill_device_gpio_level(runtime, gpio, 18U, &level) == 0 && level == expected);
+	TEST_CHECK(((pci_read(target, 0x804E0008U) >> 18) & 1U) == expected);
+}
+
+static void restore_pwm(const char *dtb, const AthrillDeviceTargetOps *ops, AthrillDeviceRuntime *live,
+	uint64 clock, std_bool high)
+{
+	static const char *const types[] = {
+		"", "brcm,bcm2712-pcie", "pci1de4,1", "raspberrypi,rp1-pwm", "raspberrypi,rp1-gpio"
+	};
+	Parts p = { .types = types };
+	TestTarget target = { .clock = clock };
+	AthrillDeviceRuntime *runtime;
+
+	snapshot(live, &p, ATHRILL_STATE_SAVE, 5U);
+	TEST_CHECK(build(dtb, NULL, 0U, ops, &target, &runtime) == 0);
+	snapshot(runtime, &p, ATHRILL_STATE_CHECK, 5U);
+	snapshot(runtime, &p, ATHRILL_STATE_LOAD, 5U);
+	snapshot(runtime, &p, ATHRILL_STATE_LOADED, 0U);
+	pwm_pin(runtime, &target, clock, high);
+	if (high) {
+		pwm_pin(runtime, &target, 53999U, TRUE);
+		pwm_pin(runtime, &target, 54000U, FALSE);
+	}
+	pwm_pin(runtime, &target, 215999U, FALSE);
+	pwm_pin(runtime, &target, 216000U, TRUE);
+	pwm_pin(runtime, &target, 270000U, FALSE);
+	athrill_device_destroy(runtime);
+	for (uint32 i = 0U; i < 5U; i++) {
+		free(p.buffers[i].data);
+	}
+}
+
+static void test_rp1_pwm(void)
+{
+	const uint64 pwm = 0x80498000U;
+	const uint64 ctrl = 0x804D0004U + 8U * 18U;
+	AthrillDeviceTargetOps ops = target_ops;
+	TestTarget target = {0};
+	AthrillDeviceRuntime *runtime;
+	char dtb[1024];
+
+	ops.memory_write = rp1_message;
+	path(dtb, sizeof(dtb), "rp1-pwm.dtb");
+	TEST_CHECK(build(dtb, NULL, 0U, &ops, &target, &runtime) == 0);
+	enable_rp1(&target, 0U);
+	pci_write(&target, 0x804F0004U + 4U * 18U, 0x46U);
+	pci_write(&target, ctrl, 3U);
+	pci_write(&target, pwm + 0x34U, 1U);
+	pci_write(&target, pwm + 0x38U, 50000U);
+	pci_write(&target, pwm + 0x40U, 12500U);
+	pci_write(&target, pwm, 0x80000004U);
+	pwm_pin(runtime, &target, 27000U, TRUE);
+	restore_pwm(dtb, &ops, runtime, target.clock, TRUE);
+	pwm_pin(runtime, &target, 53999U, TRUE);
+	pwm_pin(runtime, &target, 54000U, FALSE);
+	pwm_pin(runtime, &target, 135000U, FALSE);
+	restore_pwm(dtb, &ops, runtime, target.clock, FALSE);
+	pwm_pin(runtime, &target, 215999U, FALSE);
+	pwm_pin(runtime, &target, 216000U, TRUE);
+	pci_write(&target, 0x804E0004U, 1U << 18);
+	pci_write(&target, ctrl, 5U);
+	pwm_pin(runtime, &target, 220000U, FALSE);
+	pci_write(&target, ctrl, 3U);
+	pwm_pin(runtime, &target, 230000U, TRUE);
+	pci_write(&target, pwm + 0x34U, 9U);
+	pci_write(&target, pwm, 0x80000004U);
+	pwm_pin(runtime, &target, 230000U, FALSE);
+	pwm_pin(runtime, &target, 269999U, FALSE);
+	pwm_pin(runtime, &target, 270000U, TRUE);
+	pwm_pin(runtime, &target, 432000U, FALSE);
+	athrill_device_destroy(runtime);
+}
+
 int main(int argc, char **argv)
 {
 	char dtb[1024];
@@ -1432,6 +1514,10 @@ int main(int argc, char **argv)
 	}
 	if (argc == 2 && !strcmp(argv[1], "dw-i2c")) {
 		test_dw_i2c();
+		return 0;
+	}
+	if (argc == 2 && !strcmp(argv[1], "rp1-pwm")) {
+		test_rp1_pwm();
 		return 0;
 	}
 	if (argc == 2 && !strcmp(argv[1], "rp1-gpio")) {
