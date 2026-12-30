@@ -392,9 +392,9 @@ brcm,bcm2835-spi 1
 brcm,bcm2835-aux 2
 	Aux.asserted Aux.enables Aux.ier Aux.lcr Aux.mcr Aux.cntl Aux.baud Aux.scratch Aux.overrun Fifo.count Fifo.bytes Aux.since Aux.next_rx
 	Aux.next_tx
-espressif,esp32c3-uart 1
+espressif,esp32c3-uart 2
 	Uart.ena Uart.raw Uart.reg Uart.tx_count Uart.rx_count Uart.tx Uart.rx Uart.busy Uart.out Uart.tx_end Uart.quiet
-	Uart.quiet_at Uart.irq
+	Uart.quiet_at Uart.irq Uart.since Uart.next_in
 espressif,esp32c3-flash 1
 	Flash.chip.mem Flash.chip.sr Flash.addr Flash.status Flash.w Flash.k1 Flash.k0 Flash.kc Flash.autoload Flash.freeze Flash.map
 espressif,esp32c3-sha 1
