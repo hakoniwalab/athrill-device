@@ -554,6 +554,12 @@ static uint32 frame_answer(Frame *p, uint32 tag, uint32 *v, uint32 bytes, std_bo
 	}
 }
 
+/* G02: a picture lies in the memory of the Arm or in that for pictures */
+static std_bool there(uint64 address, uint32 size)
+{
+	return address + size <= ARM_SIZE || (address >= PICTURES && address + size <= PICTURES + 0x1000000U);
+}
+
 /* M03 to M06, and the pictures: FALSE when the message is wrong */
 static std_bool tags(F *f, uint32 *m, uint32 words)
 {
@@ -608,7 +614,7 @@ static std_bool tags(F *f, uint32 *m, uint32 words)
 	if (test || other) {
 		uint32 size = fits(&wish);
 		accepted = good && size != 0U && !(allocate && release) &&
-			(allocate || release || test || f->frame.size == 0U || size == f->frame.size);
+			(!allocate || there(wish.address, size)) && (allocate || release || test || f->frame.size == 0U || size == f->frame.size);
 		if (accepted) {
 			L(G05);
 			wish.size = allocate ? size : release ? 0U : wish.size;
@@ -911,7 +917,10 @@ static const PartStep f08[] = {
 static const PartStep f09[] = {
 	SAY(1), TAKEN, ASK(0x48003, 0, 480), TAKEN, ASK(0x48003, 1281, 480), TAKEN, ASK(0x48005, 8, 0), TAKEN, ASK(0x48005, 16, 0), TAKEN, ASK(0x48006, 2, 0),
 	TAKEN, ASK(0x48007, 3, 0), TAKEN, ASK(0x48009, 1, 0), TAKEN, ASK(0x48004, 0x10000000, 720), TAKEN, ASK(0x4800a, 700, 20), TAKEN, SAY(20), TAKEN,
-	ASK(0x40014, 0, 0), TAKEN
+	ASK(0x40014, 0, 0), TAKEN,
+	/* 1280 x 720 of 32 bits: in the Arm's memory, over its end, up to the end of the other one, over it, and where nothing is */
+	ASK(0x40001, GPU | 0x100000, 0), TAKEN, ASK(0x40001, GPU | (PICTURES - 16), 0), TAKEN, ASK(0x40001, GPU | (PICTURES + 0x1000000 - 0x384000), 0), TAKEN,
+	ASK(0x40001, GPU | (PICTURES + 0x1000000 - 0x383ff0), 0), TAKEN, ASK(0x40001, GPU | 0x30000000, 0), TAKEN, ASK(0x40014, 0, 0), TAKEN
 };
 static PartStep f10[2 * MESSAGES];
 static const PartStep f11[] = {
