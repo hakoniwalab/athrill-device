@@ -136,10 +136,10 @@ What it has beside the parts of the Zero 2 W. Its interrupt controller and its t
 
 ### Raspberry Pi 5
 
-Its Ethernet only, so far. The board is not there yet.
-
 | Specification | Part | Why it is hard |
 |---|---|---|
+| [GPIO of the BCM2712](brcmstb-gpio.md) | `brcmstb_gpio.c` | a latch and an external level for each pin, with gaps between banks |
+| [SD host of the BCM2712](bcm2711-emmc2.md) | `bcm2711_emmc2.c`, `protocol_sd.c` | transfers that wait halfway and 128 configuration words |
 | [Ethernet MAC Cadence GEM, with a PHY](cadence-gem.md) | `cadence_gem.c`, `ethernet_phy.c` | rings in the guest's memory, and a frame that waits for room in them |
 
 ## Four levels

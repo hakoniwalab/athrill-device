@@ -649,7 +649,8 @@ static PartEvent event(PartRandom *random, const void *context)
 	}
 	if (what < 195U) {
 		uint32 at = 4U * part_random(random, 18);
-		return (PartEvent){READ, AT_SIZE(at + (part_random(random, 40) ? 0U : 1U), PART_PICK(random, sizes)), 0};
+		at += part_random(random, 40) ? 0U : 1U;
+		return (PartEvent){READ, AT_SIZE(at, PART_PICK(random, sizes)), 0};
 	}
 	return (PartEvent){what < 196U ? RESET : what < 198U ? SERVICE : TICK, part_random(random, 4), 0};
 }

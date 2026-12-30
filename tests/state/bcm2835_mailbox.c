@@ -853,10 +853,12 @@ static PartEvent event(PartRandom *random, const void *context)
 	(void)context;
 	if (what < 25U) {
 		uint64 v = PART_PICK(random, ids);
-		return (PartEvent){TAG, PART_PICK(random, states), v | (uint64)PART_PICK(random, values) << 32};
+		uint32 tag = PART_PICK(random, states);
+		return (PartEvent){TAG, tag, v | (uint64)PART_PICK(random, values) << 32};
 	}
 	if (what < 30U) {
-		return (PartEvent){TAG, part_random(random, 3) ? PART_PICK(random, plain) : 0x99000U + part_random(random, 20), part_random(random, 9)};
+		uint32 tag = part_random(random, 3) ? PART_PICK(random, plain) : 0x99000U + part_random(random, 20);
+		return (PartEvent){TAG, tag, part_random(random, 9)};
 	}
 	if (what < 50U) {
 		return (PartEvent){LIST, part_random(random, MESSAGES), 0};
@@ -868,7 +870,8 @@ static PartEvent event(PartRandom *random, const void *context)
 		return (PartEvent){WRITE, AT_SIZE(CONFIG, 4), part_random(random, 4)};
 	}
 	if (what < 98U) {
-		return (PartEvent){READ, AT_SIZE(PART_PICK(random, offsets), PART_PICK(random, sizes)), 0};
+		uint32 offset = PART_PICK(random, offsets);
+		return (PartEvent){READ, AT_SIZE(offset, PART_PICK(random, sizes)), 0};
 	}
 	return (PartEvent){what == 98U ? RESET : TICK, 0, 0};
 }

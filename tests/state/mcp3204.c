@@ -204,7 +204,8 @@ static PartEvent event(PartRandom *random, const void *context)
 	uint32 what = part_random(random, 40);
 	(void)context;
 	if (what < 8U) {
-		return (PartEvent){VOLTAGE, part_random(random, CHANNELS), PART_PICK(random, voltages)};
+		uint32 channel = part_random(random, CHANNELS);
+		return (PartEvent){VOLTAGE, channel, PART_PICK(random, voltages)};
 	}
 	if (what < 13U) {
 		return (PartEvent){SELECT, part_random(random, 2), 0};

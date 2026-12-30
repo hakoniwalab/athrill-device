@@ -157,7 +157,8 @@ static PartEvent event(PartRandom *r, const void *context)
 	}
 	uint32 offset = part_random(r, 30) == 0U ? PART_PICK(r, odd) :
 		part_random(r, 2) ? 4U + part_random(r, 24) : part_random(r, 4U * WORDS);
-	uint64 at = AT_SIZE(part_random(r, 2) ? offset & ~3U : offset, PART_PICK(r, sizes));
+	uint32 place = part_random(r, 2) ? offset & ~3U : offset;
+	uint64 at = AT_SIZE(place, PART_PICK(r, sizes));
 	if (kind < 80U) {
 		return (PartEvent){kind < 5U ? READ_NULL : READ, at, 0};
 	}

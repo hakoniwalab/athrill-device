@@ -544,7 +544,8 @@ static PartEvent event(PartRandom *random, const void *context)
 	static const uint32 lengths[] = {0, 1, 2, 5, 10, 100, 0x20}, marks[] = {0, 1, 3, 5, 50, 100, 200};
 	uint32 what = part_random(random, 60), scale = ((const F *)context)->p.rate == parameters[SLOW].rate ? 200U : 1U;
 	if (what < 10U) {
-		return (PartEvent){READ, AT_SIZE(PART_PICK(random, places), part_random(random, 9) ? 4 : 2), 0};
+		uint32 place = PART_PICK(random, places);
+		return (PartEvent){READ, AT_SIZE(place, part_random(random, 9) ? 4 : 2), 0};
 	}
 	if (what < 16U) {
 		return (PartEvent){WRITE, AT_SIZE(CTL, 4), PART_PICK(random, controls)};
@@ -556,13 +557,17 @@ static PartEvent event(PartRandom *random, const void *context)
 		return (PartEvent){WRITE, AT_SIZE(CM_DIV, 4), PART_PICK(random, divisors)};
 	}
 	if (what < 31U) {
-		return (PartEvent){WRITE, AT_SIZE(part_random(random, 2) ? RNG1 : RNG2, 4), scale * PART_PICK(random, lengths)};
+		uint32 place = part_random(random, 2) ? RNG1 : RNG2;
+		return (PartEvent){WRITE, AT_SIZE(place, 4), scale * PART_PICK(random, lengths)};
 	}
 	if (what < 39U) {
-		return (PartEvent){WRITE, AT_SIZE(part_random(random, 2) ? DAT1 : DAT2, 4), scale * PART_PICK(random, marks)};
+		uint32 place = part_random(random, 2) ? DAT1 : DAT2;
+		return (PartEvent){WRITE, AT_SIZE(place, 4), scale * PART_PICK(random, marks)};
 	}
 	if (what == 39U) {
-		return (PartEvent){WRITE, AT_SIZE(PART_PICK(random, places), part_random(random, 4) ? 4 : 8), part_random(random, 0x10000)};
+		uint32 place = PART_PICK(random, places);
+		uint32 size = part_random(random, 4) ? 4 : 8;
+		return (PartEvent){WRITE, AT_SIZE(place, size), part_random(random, 0x10000)};
 	}
 	return (PartEvent){what == 40U ? RESET : TICK, 0, 0};
 }

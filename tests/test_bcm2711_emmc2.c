@@ -1,6 +1,6 @@
 /*
- * The Raspberry Pi 4 SD controller. Register values and descriptor layouts
- * follow the SD Host Controller Simplified Specification 3.00.
+ * The SD controllers of the Raspberry Pi 4 and 5. Register values and descriptor
+ * layouts follow the SD Host Controller Simplified Specification 3.00.
  *
  * Copyright 2026 Hakoniwa Laboratory
  * SPDX-License-Identifier: MIT
@@ -13,6 +13,8 @@
 #include <unistd.h>
 
 #define BASE 0xFE340000U
+#define CONFIG 0x100034000ULL
+#define HIGH_RAM 0x50000000U
 #define BUS 0xC0000000U
 #define R1 0x1AU
 #define R1B 0x1BU
@@ -35,15 +37,21 @@ static char image[] = TEST_TMP_DIR "/athrill-emmc2-XXXXXX";
 static uint8 memory[0x40000];
 static uint8 disk[0x24000];
 static uint32 memory_reads, memory_writes;
+static uint64 last_write;
 static uint32 commands, last_command, last_arg, first_command, first_arg;
 static uint32 block_size, position, completed, fail_command;
 
 static sint32 get_reg(void *ctx, uint32 index, uint64 *base, uint64 *size)
 {
 	(void)ctx;
+	if (host == &athrill_device_bcm2712_sdhci_model && index == 1U) {
+		*base = CONFIG;
+		*size = 0x200U;
+		return 0;
+	}
 	TEST_CHECK(index == 0U);
 	*base = BASE;
-	*size = 0x100U;
+	*size = host == &athrill_device_bcm2712_sdhci_model ? 0x260U : 0x100U;
 	return 0;
 }
 
@@ -78,9 +86,15 @@ static sint32 memory_read(void *ctx, uint64 address, void *data, uint32 size)
 static sint32 memory_write(void *ctx, uint64 address, const void *data, uint32 size)
 {
 	(void)ctx;
-	TEST_CHECK(address < 0x40000000U && size > 0U && size <= 65536U);
+	TEST_CHECK(size > 0U && size <= 65536U);
+	last_write = address;
+	if (host == &athrill_device_bcm2712_sdhci_model) {
+		address -= HIGH_RAM;
+	} else {
+		TEST_CHECK(address < 0x40000000U);
+	}
 	memory_writes++;
-	if (address + size > sizeof(memory)) {
+	if (address >= sizeof(memory) || size > sizeof(memory) - address) {
 		return -1;
 	}
 	memcpy(memory + address, data, size);
@@ -571,6 +585,62 @@ static void large_transfer(void)
 	TEST_CHECK(memcmp(disk + 67584, disk, 67584U) == 0);
 }
 
+static void bcm2712_registers(void)
+{
+	uint64 value;
+
+	TEST_CHECK(rd(0x40) == 0x05EAC832U && rd(0x44) == 0x80002570U);
+	TEST_CHECK(rd(0xFC) == 0x10020000U);
+	for (uint32 size = 1U; size <= 4U; size *= 2U) {
+		for (uint32 offset = 0x100U; offset < 0x260U; offset += size) {
+			write_reg(offset, size, UINT32_MAX);
+			TEST_CHECK(read_reg(offset, size) == 0U);
+		}
+	}
+	TEST_CHECK(host->mmio->read(dev, BASE + 0x260U, 1U, &value) == -1);
+	TEST_CHECK(host->mmio->write(dev, BASE + 0x260U, 4U, 0U) == -1);
+	TEST_CHECK(host->mmio->read(dev, BASE + 0x101U, 2U, &value) == -1);
+	TEST_CHECK(host->mmio->write(dev, BASE + 0x25EU, 4U, 0U) == -1);
+	TEST_CHECK(host->mmio->read(dev, CONFIG - 4U, 4U, &value) == -1);
+	TEST_CHECK(host->mmio->write(dev, CONFIG + 0x200U, 4U, 0U) == -1);
+	TEST_CHECK(host->mmio->read(dev, CONFIG + 1U, 4U, &value) == -1);
+	TEST_CHECK(host->mmio->write(dev, CONFIG + 2U, 4U, 0U) == -1);
+	for (uint32 size = 1U; size <= 8U; size *= 2U) {
+		if (size != 4U) {
+			TEST_CHECK(host->mmio->read(dev, CONFIG, size, &value) == -1);
+			TEST_CHECK(host->mmio->write(dev, CONFIG, size, 0U) == -1);
+		}
+	}
+	for (uint32 offset = 0U; offset < 0x200U; offset += 4U) {
+		TEST_CHECK(host->mmio->read(dev, CONFIG + offset, 4U, &value) == 0 && value == 0U);
+		TEST_CHECK(host->mmio->write(dev, CONFIG + offset, 4U, 0xC0000001U | offset) == 0);
+	}
+	wr(0x2C, 1U << 24);
+	for (uint32 offset = 0U; offset < 0x200U; offset += 4U) {
+		TEST_CHECK(host->mmio->read(dev, CONFIG + offset, 4U, &value) == 0);
+		TEST_CHECK(value == (0xC0000001U | offset));
+	}
+	TEST_CHECK(rd(0x24) == 0x01FF0000U);
+	TEST_CHECK(host->reset(dev) == 0);
+	for (uint32 offset = 0U; offset < 0x200U; offset += 4U) {
+		TEST_CHECK(host->mmio->read(dev, CONFIG + offset, 4U, &value) == 0 && value == 0U);
+	}
+}
+
+static void bcm2712_dma(void)
+{
+	setup(512U, 1U);
+	wr(0, HIGH_RAM + 0x100U);
+	send(17, R1 | DATA, DMA | READ);
+	TEST_CHECK(rd(0x30) == 3U && completed == 1U && memory_writes == 1U);
+	TEST_CHECK(last_write == HIGH_RAM + 0x100U && memcmp(memory + 0x100U, disk, 512U) == 0);
+	setup(512U, 1U);
+	wr(0, BUS);
+	send(17, R1 | DATA, DMA | READ);
+	TEST_CHECK(last_write == BUS && memory_writes == 1U && completed == 0U);
+	TEST_CHECK(rd(0x30) == 0x02008001U && rd(0x54) == 3U);
+}
+
 static void real_card(const AthrillDeviceTargetOps *target, const AthrillDeviceResourceOps *resources)
 {
 	const AthrillDeviceModelOps *card = &athrill_device_sdcard_model;
@@ -659,5 +729,17 @@ int main(void)
 	adma_errors();
 	large_transfer();
 	real_card(&target, &resources);
+	card_ops = &fake;
+	card_instance = NULL;
+	irq = FALSE;
+	host = &athrill_device_bcm2712_sdhci_model;
+	node.matched_compatible = "brcm,bcm2712-sdhci";
+	TEST_CHECK(strcmp(host->state->type, node.matched_compatible) == 0 && host->state->version == 1U);
+	TEST_CHECK(host->create(&create, &dev) == 0);
+	TEST_CHECK(host->connect(dev, &connect) == 0);
+	TEST_CHECK(host->reset(dev) == 0);
+	bcm2712_registers();
+	bcm2712_dma();
+	host->destroy(dev);
 	return 0;
 }

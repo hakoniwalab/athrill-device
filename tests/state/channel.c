@@ -448,10 +448,14 @@ static PartEvent event(PartRandom *r, const void *context)
 		return (PartEvent){OPEN, part_random(r, 4) ? SELECT : 0, 0};
 	case BYTE:
 		return (PartEvent){BYTE, part_random(r, 8) ? part_random(r, 256) : FAIL, 0};
-	case COUNT:
-		return (PartEvent){COUNT, part_random(r, 7), part_random(r, 2)};
-	default:
-		return (PartEvent){op, part_random(r, 2), part_random(r, 0x20000)};
+	case COUNT: {
+		unsigned count = part_random(r, 7);
+		return (PartEvent){COUNT, count, part_random(r, 2)};
+	}
+	default: {
+		unsigned index = part_random(r, 2);
+		return (PartEvent){op, index, part_random(r, 0x20000)};
+	}
 	}
 }
 

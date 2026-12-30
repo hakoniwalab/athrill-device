@@ -1449,6 +1449,15 @@ bcm2835_gpio.c Bcm2835Gpio.signals[].gpio link made by create or connect
 bcm2835_gpio.c Bcm2835Gpio.signals[].pin set up from the device tree and connections
 bcm2835_gpio.c Bcm2835Gpio.target link made by create or connect
 bcm2835_gpio.c Bcm2835Gpio.target_ops link made by create or connect
+brcmstb_gpio.c BrcmstbGpio.bank_count set up from the device tree
+brcmstb_gpio.c BrcmstbGpio.banks[].lines[].value link made by connect
+brcmstb_gpio.c BrcmstbGpio.banks[].pins[].bank link made by connect
+brcmstb_gpio.c BrcmstbGpio.banks[].pins[].bit set up from the pin number
+brcmstb_gpio.c BrcmstbGpio.banks[].valid set up from the bank width
+brcmstb_gpio.c BrcmstbGpio.base set up from the device tree
+brcmstb_gpio.c BrcmstbGpio.node link made by create
+brcmstb_gpio.c BrcmstbGpio.resource_context link made by connect
+brcmstb_gpio.c BrcmstbGpio.resources link made by connect
 bcm2835_mailbox.c Bcm2835Mailbox.arm_memory set up from the device tree and connections
 bcm2835_mailbox.c Bcm2835Mailbox.base set up from the device tree and connections
 bcm2835_mailbox.c Bcm2835Mailbox.board_revision set up from the device tree and connections
@@ -1801,12 +1810,15 @@ bcm_bt.c LeLink.scanner.seen[].address.value saved by le_scanner_state
 bcm_bt.c LeLink.scanner.seen[].event saved by le_scanner_state
 bcm2711_emmc2.c Host.base set up from the device tree
 bcm2711_emmc2.c Host.card link made by reset
+bcm2711_emmc2.c Host.config_base set up from the device tree
+bcm2711_emmc2.c Host.configuration link made by create for the BCM2712
 bcm2711_emmc2.c Host.context link made by create or connect
 bcm2711_emmc2.c Host.irq.value link made by create or connect
 bcm2711_emmc2.c Host.level derived from the status on load
 bcm2711_emmc2.c Host.ops link made by create or connect
 bcm2711_emmc2.c Host.resources link made by create or connect
 bcm2711_emmc2.c Host.target link made by create or connect
+bcm2711_emmc2.c Host.variant set up from the compatible
 bcm2711_emmc2.c Host.data.direction derived from active and the mode on load
 bcm2711_emmc2.c Host.data.open derived from the mode on load
 bcm2711_emmc2.c Host.data.buffer saved by transfer_state, as far as it matters

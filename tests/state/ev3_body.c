@@ -1632,7 +1632,8 @@ static PartEvent event(PartRandom *r, const void *context)
 	unsigned m = f->p.motor[2] && part_random(r, 2) ? 2 : 0;
 	unsigned op = part_random(r, 10);
 	if (op < 3) {
-		return (PartEvent){INPUT, 2 * m + part_random(r, 2), part_random(r, 3)};
+		unsigned pin = 2 * m + part_random(r, 2);
+		return (PartEvent){INPUT, pin, part_random(r, 3)};
 	}
 	if (op == 3) {
 		return (PartEvent){DETECT, 2 * m, part_random(r, 3)};

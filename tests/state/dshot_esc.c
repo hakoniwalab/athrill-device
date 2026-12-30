@@ -759,7 +759,8 @@ static PartEvent bits(PartRandom *r, const F *f)
 		p += part_random(r, 5);
 	}
 	if ((m->gap && part_random(r, 6)) || part_random(r, 80) == 0U) {
-		return (PartEvent){RUN, i | (uint64)part_random(r, 2) << 8 | (uint64)(1U + part_random(r, 40)) << 16, p};
+		uint32 enabled = part_random(r, 2);
+		return (PartEvent){RUN, i | (uint64)enabled << 8 | (uint64)(1U + part_random(r, 40)) << 16, p};
 	}
 	if (m->k == 0U || (m->k == 1U && part_random(r, 3))) {
 		count = 1U + part_random(r, part_random(r, 10) ? 4 : 40);
@@ -778,10 +779,14 @@ static PartEvent event(PartRandom *r, const void *context)
 {
 	static const uint32 values[] = {0, 47, 48, 49, 1000, 2047, 2048, 65535};
 	switch (part_random(r, 120)) {
-	case 0:
-		return (PartEvent){part_random(r, 4) ? BYTE : RESET, part_random(r, 256), 0};
-	case 1:
-		return (PartEvent){COMMAND, part_random(r, 4), PART_PICK(r, values)};
+	case 0: {
+		unsigned op = part_random(r, 4) ? BYTE : RESET;
+		return (PartEvent){op, part_random(r, 256), 0};
+	}
+	case 1: {
+		uint32 motor = part_random(r, 4);
+		return (PartEvent){COMMAND, motor, PART_PICK(r, values)};
+	}
 	case 2:
 		return (PartEvent){ANSWER, part_random(r, 4), 0};
 	case 3:

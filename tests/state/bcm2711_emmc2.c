@@ -20,15 +20,19 @@ enum { RESET_ALL = 1 << 24, RESET_CMD = 1 << 25, RESET_DATA = 1 << 26 };
 enum { USE_ADMA2 = 0x10 };
 /* Attributes of a descriptor */
 enum { VALID = 1, END = 2, INT = 4, MOVE = 0x20, LINK = 0x30 };
-enum { WITH_CARD, EMPTY, CONFIG_COUNT };
+enum { WITH_CARD, EMPTY, BCM2712, CONFIG_COUNT };
 enum { K12 = 1 };
 enum { MOST_BLOCKS = 300 };	/* The card breaks down after so many in one event, or the test takes too long. */
 enum { MEMORY = 0x3000, BROKEN_CARD = 0xbad, LINE = 7 };
 #define BASE 0xfe340000U
+#define BASE_2712 0x100034000ULL
+#define CONFIG 0x1000U
+#define DMA_BASE 0x50000000U
 #define DO(index) ((uint32)(index) << 24)
 
 /* The card and the memory, the same for the code and for F: each byte that is read is the next number. */
 typedef struct {
+	uint32 memory_base;
 	uint32 argument;
 	uint8 next;
 	std_bool fail12;
@@ -87,21 +91,23 @@ static sint32 to_card(Around *a, const uint8 *data, uint32 size)
 
 static sint32 from_memory(const Around *a, uint64 address, void *data, uint32 size)
 {
-	if (address >= MEMORY || size > MEMORY - address) {
+	uint64 offset = address - a->memory_base;
+	if (offset >= MEMORY || size > MEMORY - offset) {
 		return -1;
 	}
-	memcpy(data, a->memory + address, size);
+	memcpy(data, a->memory + offset, size);
 	return 0;
 }
 
 static sint32 to_memory(Around *a, uint64 address, const void *data, uint32 size)
 {
-	if (address >= MEMORY || size > MEMORY - address) {
+	uint64 offset = address - a->memory_base;
+	if (offset >= MEMORY || size > MEMORY - offset) {
 		return -1;
 	}
 	part_output('m', address);
 	part_output('=', sum_of(data, size));
-	memcpy(a->memory + address, data, size);
+	memcpy(a->memory + offset, data, size);
 	return 0;
 }
 
@@ -114,10 +120,10 @@ static void poke(Around *a, uint32 address, uint64 value)
 
 /* The model and what is around it */
 
-static const AthrillDeviceModelOps *const model = &athrill_device_bcm2711_emmc2_model;
-
 typedef struct {
 	unsigned config;
+	const AthrillDeviceModelOps *model;
+	uint64 base;
 	void *host;
 	Around around;
 	AthrillDeviceNode node;
@@ -131,10 +137,18 @@ static Around *around(void *context)
 
 static sint32 get_reg(void *context, uint32 index, uint64 *address, uint64 *size)
 {
-	(void)context;
-	*address = BASE;
-	*size = 0x100;
-	return index == 0U ? 0 : -1;
+	const World *w = context;
+	if (index == 0U) {
+		*address = w->base;
+		*size = w->config == BCM2712 ? 0x260U : 0x100U;
+		return 0;
+	}
+	if (index == 1U && w->config == BCM2712) {
+		*address = w->base + CONFIG;
+		*size = 0x200U;
+		return 0;
+	}
+	return -1;
 }
 
 static sint32 get_interrupt(void *context, const char *name, uint32 index, AthrillDeviceIrqLine *line)
@@ -185,10 +199,15 @@ static void *open_world(unsigned config, std_bool restoring)
 		part_fail("no memory");
 	}
 	w->config = config;
-	w->node = (AthrillDeviceNode){ .path = "/mmc", .ops = &node, .context = w };
+	w->model = config == BCM2712 ? &athrill_device_bcm2712_sdhci_model : &athrill_device_bcm2711_emmc2_model;
+	w->base = config == BCM2712 ? BASE_2712 : BASE;
+	w->around.memory_base = config == BCM2712 ? DMA_BASE : 0U;
+	w->node = (AthrillDeviceNode){ .path = "/mmc", .ops = &node, .context = w,
+		.matched_compatible = config == BCM2712 ? "brcm,bcm2712-sdhci" : "brcm,bcm2711-emmc2" };
 	AthrillDeviceCreateArgs create = {&target, w, &w->node};
 	AthrillDeviceConnectArgs connect = {&resources, w};
-	if (model->create(&create, &w->host) != 0 || model->connect(w->host, &connect) != 0 || model->reset(w->host) != 0) {
+	if (w->model->create(&create, &w->host) != 0 || w->model->connect(w->host, &connect) != 0 ||
+	    w->model->reset(w->host) != 0) {
 		part_fail("cannot create the controller");
 	}
 	return w;
@@ -196,11 +215,19 @@ static void *open_world(unsigned config, std_bool restoring)
 
 static void close_world(void *world)
 {
-	model->destroy(((World *)world)->host);
+	World *w = world;
+	w->model->destroy(w->host);
 	free(world);
 }
 
-static void *instance(void *world) { return ((World *)world)->host; }
+/* The checker has one entry point for both saved types. */
+static void fields(void *world, const AthrillStateIo *io)
+{
+	World *w = world;
+	w->model->state->fields(w->host, io);
+}
+
+static void *instance(void *world) { return world; }
 static void carry(void *from, void *to) { ((World *)to)->around = ((World *)from)->around; }
 
 #define AT_SIZE(offset, size) ((uint64)(uint32)(offset) | (uint64)(size) << 32)
@@ -210,6 +237,7 @@ static uint32 size_of(const PartEvent *e) { return (uint32)(e->a >> 32); }
 static uint64 call(void *world, const PartEvent *e, uint64 clock)
 {
 	World *w = world;
+	const AthrillDeviceModelOps *model = w->model;
 	uint64 value = 0;
 	AthrillDeviceTickResult result = {0};
 	w->around.blocks = 0;
@@ -220,9 +248,9 @@ static uint64 call(void *world, const PartEvent *e, uint64 clock)
 		}
 		return result.next_event_interval;
 	case READ:
-		return model->mmio->read(w->host, BASE + offset_of(e), size_of(e), &value) == 0 ? value : UINT64_MAX;
+		return model->mmio->read(w->host, w->base + offset_of(e), size_of(e), &value) == 0 ? value : UINT64_MAX;
 	case WRITE:
-		return (uint64)(int64_t)model->mmio->write(w->host, BASE + offset_of(e), size_of(e), e->b);
+		return (uint64)(int64_t)model->mmio->write(w->host, w->base + offset_of(e), size_of(e), e->b);
 	case POKE:
 		poke(&w->around, (uint32)e->a, e->b);
 		return 0;
@@ -238,11 +266,13 @@ static uint64 call(void *world, const PartEvent *e, uint64 clock)
 
 #define LINES(X) X(K01) X(K02) X(K03) X(K12) X(K04) X(K05) X(K06) X(K07) X(K08) X(K09) X(K10) X(K11) X(T01) X(T02) X(T03) X(T04) X(T05) X(T06) X(B01) X(B02) X(B03) \
 	X(B04) X(B05) X(B06) X(B07) X(B08) X(P01) X(P02) X(P03) X(P04) X(P05) X(M01) X(M02) X(M03) X(S01) X(S02) X(S03) X(S04) X(A01) X(A02) X(A03) X(A04) \
-	X(A05) X(A06) X(W01) X(W02) X(W03) X(W04) X(W05) X(W06) X(W07) X(W08) X(R01) X(R02) X(Z01)
+	X(A05) X(A06) X(W01) X(W02) X(W03) X(W04) X(W05) X(W06) X(W07) X(W08) X(R01) X(R02) X(Z01) \
+	X(M04) X(R03) X(R04) X(W09) X(Z02)
 PART_LINES(LINES);
 
 typedef struct {
 	unsigned config, known;
+	uint32 words[128];
 	Around around;
 	uint32 sdma, block, argument, command, response[4], control, clocks, status, enable, signal, auto_error, adma_error, adma;
 	std_bool irq;
@@ -396,8 +426,13 @@ static uint32 data_port(F *f, std_bool in, uint32 size, uint32 value)
 	return result;
 }
 
-static std_bool window(uint32 address, uint32 length, uint32 *to)
+static std_bool window(const F *f, uint32 address, uint32 length, uint32 *to)
 {
+	if (f->config == BCM2712) {
+		L(M04);
+		*to = address;
+		return (uint64)address + length <= 0x100000000ULL;
+	}
 	*to = address >= 0xc0000000U ? address - 0xc0000000U : address;
 	return *to < 0x40000000U && (uint64)*to + length <= 0x40000000U;
 }
@@ -405,7 +440,7 @@ static std_bool window(uint32 address, uint32 length, uint32 *to)
 static std_bool move(F *f, uint32 address, uint32 length)
 {
 	uint32 at, n;
-	if (!window(address, length, &at)) {
+	if (!window(f, address, length, &at)) {
 		L(M01);
 		fail_adma(f, 3);
 		return FALSE;
@@ -459,7 +494,7 @@ static void adma(F *f)
 	for (uint32 i = 0; i < 65536U; i++) {
 		uint32 at, w[2];
 		uint8 d[8];
-		if (!window(f->adma, 8, &at) || from_memory(&f->around, at, d, 8) != 0 || !(d[0] & VALID)) {
+		if (!window(f, f->adma, 8, &at) || from_memory(&f->around, at, d, 8) != 0 || !(d[0] & VALID)) {
 			L(A01);
 			fail_adma(f, 1);
 			return;
@@ -613,12 +648,17 @@ static void reset(F *f)
 {
 	L(Z01);
 	restart(f, 1);
+	if (f->config == BCM2712) {
+		L(Z02);
+		memset(f->words, 0, sizeof(f->words));
+	}
 }
 
 static void start(void *context, unsigned config)
 {
 	F *f = context;
 	f->config = config;
+	f->around.memory_base = config == BCM2712 ? DMA_BASE : 0U;
 	reset(f);
 }
 
@@ -658,8 +698,8 @@ static uint32 read(F *f, uint32 offset)
 	case PRESENT: return present(f);
 	case STATUS: return status_of(f);
 	case CLOCK: return f->clocks | (f->clocks & 1U) << 1;
-	case 0x40: L(R02); return 0x45ee6432U;
-	case 0x44: return 0x0000a525U;
+	case 0x40: L(R02); return f->config == BCM2712 ? 0x05eac832U : 0x45ee6432U;
+	case 0x44: return f->config == BCM2712 ? 0x80002570U : 0x0000a525U;
 	case 0xfc: return 0x10020000U | (f->irq ? 1U : 0U);
 	default: return at ? *at : 0U;
 	}
@@ -712,6 +752,26 @@ static uint64 formula(void *context, const PartEvent *e, uint64 clock, unsigned 
 	case FAIL12: f->around.fail12 = e->a != 0U; return 0;
 	default: break;
 	}
+	if (f->config == BCM2712 && offset >= CONFIG && offset < CONFIG + sizeof(f->words)) {
+		if (size != 4U || offset % 4U != 0U) {
+			return UINT64_MAX;
+		}
+		uint32 *at = &f->words[(offset - CONFIG) / 4U];
+		if (e->op == READ) {
+			L(R04);
+			return *at;
+		}
+		L(W09);
+		*at = (uint32)e->b;
+		return 0;
+	}
+	if (f->config == BCM2712 && offset >= 0x100U && offset < 0x260U) {
+		L(R03);
+		if ((size != 1U && size != 2U && size != 4U) || offset % size != 0U) {
+			return UINT64_MAX;
+		}
+		return 0;
+	}
 	if ((size != 1U && size != 2U && size != 4U) || offset >= 0x100U || offset % size != 0U) {
 		return UINT64_MAX;
 	}
@@ -727,9 +787,8 @@ static uint64 formula(void *context, const PartEvent *e, uint64 clock, unsigned 
 	return 0;
 }
 
-static void x(const void *context, PartX *to)
+static void host_x(const F *f, PartX *to)
 {
-	const F *f = context;
 	const uint32 regs[] = {f->sdma, f->block, f->argument, f->command, f->response[0], f->response[1], f->response[2], f->response[3], f->control,
 		f->clocks | (f->clocks & 1U) << 1, status_of(f), f->enable, f->signal, f->auto_error, f->adma_error, f->adma};
 	for (size_t i = 0; i < PART_COUNT(regs); i++) {
@@ -750,6 +809,17 @@ static void x(const void *context, PartX *to)
 		part_x_bytes(to, "buffer", f->t.buffer, f->t.position);
 	} else if (!by_dma(f) || f->t.position != 0U) {
 		part_x_bytes(to, "buffer", f->t.buffer + f->t.position, f->t.size - f->t.position);
+	}
+}
+
+static void x(const void *context, PartX *to)
+{
+	const F *f = context;
+	host_x(f, to);
+	if (f->config == BCM2712) {
+		for (uint32 i = 0U; i < PART_COUNT(f->words); i++) {
+			part_x(to, "config", f->words[i]);
+		}
 	}
 }
 
@@ -804,7 +874,8 @@ static PartEvent event(PartRandom *random, const void *context)
 	}
 	if (what < 45U) {
 		std_bool in = part_random(random, 2) != 0U;
-		uint32 v = PART_PICK(random, modes) | (in ? IN : 0U) | (part_random(random, 5) < 3U ? BY_DMA : 0U);
+		uint32 v = PART_PICK(random, modes) | (in ? IN : 0U);
+		v |= part_random(random, 5) < 3U ? BY_DMA : 0U;
 		return (PartEvent){WRITE, AT_SIZE(CMD, 4), DO((in ? 17U : 24U) + (v & MULTI ? 1U : 0U)) | SHORT | INDEX | WITH_DATA | (part_random(random, 25) ? v : v ^ IN)};
 	}
 	if (what < 60U) {
@@ -827,7 +898,8 @@ static PartEvent event(PartRandom *random, const void *context)
 		return table_entry(random);
 	}
 	if (what < 131U) {
-		return (PartEvent){WRITE, AT_SIZE(CONTROL, 4), (value & 0xfffffee7U) | (part_random(random, 9) ? 0x100U : 0U) | (part_random(random, 2) ? USE_ADMA2 : 0U)};
+		value = (value & 0xfffffee7U) | (part_random(random, 9) ? 0x100U : 0U);
+		return (PartEvent){WRITE, AT_SIZE(CONTROL, 4), value | (part_random(random, 2) ? USE_ADMA2 : 0U)};
 	}
 	if (what < 146U) {
 		return (PartEvent){WRITE, AT_SIZE(STATUS, 4), part_random(random, 2) ? value : 0xffffffffU};
@@ -839,10 +911,12 @@ static PartEvent event(PartRandom *random, const void *context)
 		return (PartEvent){WRITE, AT_SIZE(SIGNAL, 4), value & value >> 8};
 	}
 	if (what < 166U) {
-		return (PartEvent){WRITE, AT_SIZE(CLOCK, 4), (value & 0xfffff8U) | (part_random(random, 9) ? 5U : 1U) | (part_random(random, 3) ? 0U : 1U << (24U + part_random(random, 3)))};
+		value = (value & 0xfffff8U) | (part_random(random, 9) ? 5U : 1U);
+		return (PartEvent){WRITE, AT_SIZE(CLOCK, 4), value | (part_random(random, 3) ? 0U : 1U << (24U + part_random(random, 3)))};
 	}
 	if (what < 174U) {
-		uint32 at = 4U * part_random(random, 24) + part_random(random, 4) / size * size;
+		uint32 at = 4U * part_random(random, 24);
+		at += part_random(random, 4) / size * size;
 		return (PartEvent){WRITE, AT_SIZE(at / 4U == DATA / 4U || at / 4U == CMD / 4U ? AUTO : at, size), value};
 	}
 	if (what < 176U) {
@@ -850,12 +924,13 @@ static PartEvent event(PartRandom *random, const void *context)
 	}
 	if (what < 197U) {
 		uint32 at = 4U * part_random(random, 24);
-		return (PartEvent){READ, AT_SIZE(part_random(random, 20) ? at : at + 0xb1U, part_random(random, 20) ? size : 8U), 0};
+		at += part_random(random, 20) ? 0U : 0xb1U;
+		return (PartEvent){READ, AT_SIZE(at, part_random(random, 20) ? size : 8U), 0};
 	}
 	return (PartEvent){what < 198U ? RESET : TICK, 0, 0};
 }
 
-/* F01 to F12 and S01 to S10 of the document */
+/* F01 to F14 and S01 to S10 of the document */
 #define W(offset, value, outputs) {0, {WRITE, AT_SIZE(offset, 4), value}, 0, outputs}
 #define WN(size, offset, value, outputs) {0, {WRITE, AT_SIZE(offset, size), value}, 0, outputs}
 #define R(offset, result) {0, {READ, AT_SIZE(offset, 4), 0}, result, ""}
@@ -934,6 +1009,25 @@ static const PartStep f11[] = {
 static const PartStep f12[] = {
 	W(ENABLE, 0xffffffff, ""), W(CMD, DO(13) | SHORT, ""), W(CONTROL, 0x100, ""), W(CMD, DO(13) | SHORT, ""), W(CLOCK, 5, ""), W(CMD, DO(13) | SHORT, "c13 a0")
 };
+static const PartStep f13[] = {
+	R(0x40, 0x05eac832U), R(0x44, 0x80002570U), R(0xfc, 0x10020000U),
+	W(0x100, 1U, ""), R(0x100, 0U), WN(1, 0x25f, 0xffU, ""), R(0x25c, 0U),
+	BAD(READ, 0x260, 4), BAD(WRITE, 0x101, 2), BAD(READ, CONFIG, 2), BAD(WRITE, CONFIG + 1, 4),
+	BAD(READ, CONFIG + 0x200, 4), R(CONFIG, 0U), W(CONFIG, 0xc0000000U, ""),
+	W(CONFIG + 0x44, 3U, ""), W(CONFIG + 0x1ac, 0x80000001U, ""), W(CONFIG + 0x1fc, 0xffffffffU, ""),
+	W(CLOCK, RESET_ALL, ""), R(CONFIG, 0xc0000000U), R(CONFIG + 0x44, 3U),
+	R(CONFIG + 0x1ac, 0x80000001U), R(CONFIG + 0x1fc, 0xffffffffU), R(PRESENT, 0x01ff0000U),
+	{0, {RESET, 0, 0}, 0, ""}, R(CONFIG, 0U), R(CONFIG + 0x1fc, 0U)
+};
+static const PartStep f14[] = {
+	ON_ADMA, W(CONFIG, 1U, ""), W(BLOCK, 4U, ""), ENTRY(0, MOVE | END, 4U, DMA_BASE + 0x100U),
+	W(ADMA, DMA_BASE, ""), W(CMD, DO(17) | GET | BY_DMA, "c17 a0 r4 m1342177536 =1026 e0"),
+	R(STATUS, 3U), R(ADMA, DMA_BASE + 8U), W(STATUS, -1, ""), W(ADMA, DMA_BASE, ""),
+	ENTRY(0, MOVE | END, 4U, 0xfffffffeU), W(CMD, DO(17) | GET | BY_DMA, "c17 a0"),
+	R(ADMA_ERROR, 3U), W(CONTROL, 0x100U, ""), W(SDMA, DMA_BASE + 0xffeU, ""),
+	W(CMD, DO(17) | GET | BY_DMA, "c17 a0 r4 m1342181374 =129"), R(CONFIG, 1U),
+	W(SDMA, DMA_BASE + 0x200U, "m1342177792 =193 e0"), R(SDMA, DMA_BASE + 0x202U)
+};
 static const PartStep s03[] = {	/* writing: the rest of a block comes from the new address */
 	ON, {0, {POKE, 0x200, 0x0f0e0d0c0b0a0908}, 0, ""}, W(BLOCK, 1 << 16 | 6 | 1 << 12, ""), W(SDMA, 0x1ffe, ""), W(CMD, DO(25) | PUT | COUNT | MULTI | BY_DMA, "c25 a0"), R(PRESENT, 0x01ff0106), W(SDMA, 0x200, "w6 =247298 e0"), R(STATUS, ENDED | DMA_IRQ | 1)
 };
@@ -945,7 +1039,9 @@ static const PartScript scripts[] = {
 	PART_SCRIPT("F01", WITH_CARD, f01), PART_SCRIPT("F01 empty", EMPTY, f01_empty), PART_SCRIPT("F02", WITH_CARD, f02), PART_SCRIPT("F03", WITH_CARD, f03),
 	PART_SCRIPT("F04", WITH_CARD, f04), PART_SCRIPT("F05", WITH_CARD, f05), PART_SCRIPT("F06", WITH_CARD, f06), PART_SCRIPT("F07", WITH_CARD, f07),
 	PART_SCRIPT("F07 errors", WITH_CARD, f07_errors), PART_SCRIPT("F08", WITH_CARD, f08), PART_SCRIPT("F09", WITH_CARD, f09), PART_SCRIPT("F10", WITH_CARD, f10),
-	PART_SCRIPT("F11", WITH_CARD, f11), PART_SCRIPT("F12", WITH_CARD, f12), PART_SCRIPT("S03", WITH_CARD, s03), PART_SCRIPT("S04", WITH_CARD, s04)
+	PART_SCRIPT("F11", WITH_CARD, f11), PART_SCRIPT("F12", WITH_CARD, f12),
+	PART_SCRIPT("F13", BCM2712, f13), PART_SCRIPT("F14", BCM2712, f14),
+	PART_SCRIPT("S03", WITH_CARD, s03), PART_SCRIPT("S04", WITH_CARD, s04)
 };
 
 #define AT(name, condition) static std_bool name(const void *context, const PartEvent *last, uint64 t) \
@@ -978,11 +1074,14 @@ static const PartBad bad[] = {
 
 int main(int argc, char **argv)
 {
+	static const AthrillDeviceStateOps state = {
+		ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "bcm2711-emmc2", 1, NULL, fields, NULL, NULL
+	};
 	static const uint32 waits[] = {0, 1};
 	static const char *const each[] = {"reg", NULL};
 	static const PartStep begin[] = {ON, W(BLOCK, 2 << 16 | 8, ""), W(SDMA, 0xffc, "")};
 	const PartCheck check = {
-		.name = "bcm2711-emmc2", .state = model->state, .configs = CONFIG_COUNT, .open = open_world, .close = close_world,
+		.name = "bcm2711-emmc2", .state = &state, .configs = CONFIG_COUNT, .open = open_world, .close = close_world,
 		.instance = instance, .model = call, .carry = carry, .formula_size = sizeof(F), .start = start, .formula = formula, .x = x,
 		.due = due, .conditions = conditions, .lines = line_names, .line_count = LINE_COUNT, .event = event, .tick = {TICK, 0, 0},
 		.waits = waits, .wait_count = PART_COUNT(waits), .begin = begin, .begin_count = PART_COUNT(begin), .scripts = scripts,

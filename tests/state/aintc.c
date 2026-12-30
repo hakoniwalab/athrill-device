@@ -394,7 +394,7 @@ static void conditions(const PartX *saved, const void *context, uint64 clock)
 	uint64 high = part_value(saved, "raw[3]") | part_value(saved, "enabled[3]") | part_value(saved, "levels[3]");
 	PART_CHECK(high < 32, "C01");
 	for (unsigned n = 0; n < LINES; n++) {
-		char name[16];
+		char name[24];
 		snprintf(name, sizeof(name), "channel[%u]", n);
 		PART_CHECK(part_value(saved, name) < 32, "C01");
 	}
@@ -442,10 +442,12 @@ static PartEvent event(PartRandom *random, const void *context)
 		return (PartEvent){READ, r, size};
 	} else if (kind <= 25) {
 		r = CR;
-		v = 4 * (1 + part_random(random, 2)) | 16 * part_random(random, 2);
+		v = 4 * (1 + part_random(random, 2));
+		v |= 16 * part_random(random, 2);
 	} else if (kind <= 27) {
 		r = part_random(random, 2) ? GNLR : HINLR + 4 * part_random(random, 2);
-		v = part_random(random, 8) | (part_random(random, 2) ? OVERRIDE : 0);
+		v = part_random(random, 8);
+		v |= part_random(random, 2) ? OVERRIDE : 0;
 	} else if (kind == 28) {
 		r = f->on ? HIER : GER;
 		v = 3;
