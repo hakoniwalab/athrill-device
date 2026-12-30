@@ -799,7 +799,8 @@ static PartEvent event(PartRandom *random, const void *context)
 	} else if (choice < 84) {
 		address = USER + 4 * (1 + part_random(random, 4));
 	} else if (choice < 98) {
-		address = bases[part_random(random, 4)] + 4 * part_random(random, 256);
+		address = bases[part_random(random, 4)];
+		address += 4 * part_random(random, 256);
 		return (PartEvent){part_random(random, 2), ACCESS(address, 4), value};
 	} else {
 		return (PartEvent){RESET, 0, 0};

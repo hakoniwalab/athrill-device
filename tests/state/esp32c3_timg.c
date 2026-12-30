@@ -741,7 +741,8 @@ static PartEvent event(PartRandom *random, const void *context)
 		value = part_random(random, 8) << 29;
 	} else if (choice < 86) {
 		word = CAL;
-		value = part_random(random, 8) << 12 | part_random(random, 128) << 16;
+		value = part_random(random, 8) << 12;
+		value |= part_random(random, 128) << 16;
 		value |= part_random(random, 2) << 31;
 	} else if (choice < 90) {
 		word = CAL2;
