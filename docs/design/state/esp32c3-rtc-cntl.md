@@ -148,9 +148,24 @@ Compatible and saved type `espressif,esp32s3-rtc-cntl`. The differences:
   0xEC and 0xF0, ENA_W1TS 0x138, ENA_W1TC 0x13C. The table of reset values and masks is `s3_registers`, from the SVD.
 - **The watchdog is open after a reset:** the SVD gives WDTWPROTECT the key as its reset value.
 - **Two causes:** RESET_STATE 5:0 for core 0 and 11:6 for core 1. A core, system or chip reset puts its cause into both,
-  a CPU reset (R02) only into that of core 0. C03 holds for both.
+  a CPU reset (R02) only into that of the core. C03 holds for both.
+- **Core 1 and the stalls** (TRM 10, registers OPTIONS0 and SW_CPU_STALL), with the hooks of ABI 1.41. Without a hook a reset
+  logs once and a stall is only kept:
+
+```text
+held(0) = OPTIONS0 3:2 = 2 and SW_CPU_STALL 31:26 = 21h        held(1) = OPTIONS0 1:0 = 2 and SW_CPU_STALL 25:20 = 21h
+R04  reset of core 1 with cause c : end the batch. Without a pending reset record c in RESET_STATE 11:6 and
+     request_core_reset(1, c)
+W01  OPTIONS0 bit 4 : R04(0C), after what bits 31 and 5 ask for
+T02  action 2 is there with WDTCONFIG0 bit 11 or 10. T03 : bit 11 asks for 0D, bit 10 for R04(0D)
+O01  after a write and after a reset : for each core whose held changed, set_core_stall(core, held)
+     after a restore : for both cores
+```
+
+Tests F12 (reset of core 1, both, with a pending reset, by the watchdog) and F13 (each half of the code, both cores, resets).
 
 | | Choice |
 |---|---|
-| O8 | A reset of core 1 alone (OPTIONS0 bit 4, watchdog action on the APP CPU) is only kept in the register |
-| O9 | Stalling a core through OPTIONS0 and SW_CPU_STALL is only kept. SYSTEM stalls core 1, see [Control of core 1](esp32s3-core1.md) |
+| O8 | A stall and the registers behind it outlive a core reset, as other RTC registers do. A stronger reset clears them |
+| O9 | A core that is reset while it is stalled stands before its first instruction. SYSTEM stalls core 1 too, see [Control of core 1](esp32s3-core1.md): the core runs when neither holds it |
+| O10 | One write with bits 4 and 5 resets both cores. A pending reset of core level or more suppresses that of core 1 |

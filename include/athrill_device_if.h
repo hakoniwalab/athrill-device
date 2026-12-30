@@ -34,7 +34,7 @@ typedef int std_bool; /* same size as Athrill std_types.h */
 #include "athrill_state.h"
 
 #define ATHRILL_DEVICE_ABI_MAJOR       1U
-#define ATHRILL_DEVICE_ABI_MINOR       40U
+#define ATHRILL_DEVICE_ABI_MINOR       41U
 #define ATHRILL_DEVICE_NO_EVENT        ((uint64)-1)
 #define ATHRILL_DEVICE_MAX_SPEC_CELLS  8U
 #define ATHRILL_DEVICE_PLUGIN_MAGIC    0x41544450U /* "ATDP" */
@@ -659,6 +659,14 @@ typedef struct AthrillDeviceTargetOps {
 	 * May be called at the end of build, on reset, after restore or in an MMIO
 	 * write. Check minor, struct_size and pointer. The target timebase is separate. */
 	void (*set_cpu_clock)(void *target, uint64 hz);
+	/* ABI 1.41. Optional. Restart one core, without the others and the devices,
+	 * at the next clock. Check minor, struct_size and pointer. */
+	void (*request_core_reset)(void *target, uint32 core, uint32 reason);
+	/* ABI 1.41. Optional. Hold a core before its next instruction, or let it go
+	 * on. Called for changes, also on reset, and for every core after restore.
+	 * A reset of a core or of the machine does not end it. Check minor,
+	 * struct_size and pointer. */
+	void (*set_core_stall)(void *target, uint32 core, std_bool stall);
 } AthrillDeviceTargetOps;
 
 typedef struct {

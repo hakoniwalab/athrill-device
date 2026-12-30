@@ -542,6 +542,8 @@ that settings add at the start.
 ### Extend the target ABI
 
 Append new operations at the end of the table and increment the ABI minor.
+ABI 1.41 adds the optional `request_core_reset` and `set_core_stall`, see
+[the design](device-tree-design.md).
 ABI 1.39 adds the optional `set_cpu_clock(void *target, uint64 hz)` to
 `AthrillDeviceTargetOps`. Check the minor version, the structure size through
 the end of the field and the pointer before calling it. The model may call it

@@ -173,6 +173,18 @@
 			dma-names = "tx", "rx";
 		};
 
+		/* AtomVM's SPI without a peripheral name */
+		spi3: spi@60025000 {
+			compatible = "espressif,esp32s3-spi";
+			reg = <0x60025000 0x1000>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			athrill,clock-frequencies = <40000000 80000000>;
+			interrupts = <22>;
+			dmas = <&gdma 1>, <&gdma 1>;
+			dma-names = "tx", "rx";
+		};
+
 		/* Five channels into memory, then five out of it */
 		gdma: dma-controller@6003f000 {
 			compatible = "espressif,esp32s3-gdma";
