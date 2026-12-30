@@ -43,7 +43,7 @@ sint32 sdpcm_write(Sdpcm *port, const uint8 *data, uint32 size, SdpcmPacket *pac
 		}
 	}
 	uint32 length = frame_length(frame->bytes);
-	if (length < SDPCM_HEADER || length > sizeof(frame->bytes)) {
+	if (length < SDPCM_HEADER || length > sizeof(frame->bytes) || frame->length > length) {
 		frame->length = 0;
 		return -1;
 	}
@@ -175,4 +175,34 @@ void sdpcm_read(Sdpcm *port, uint8 *data, uint32 size)
 	if (port->position == frame->length) {
 		sdpcm_abort_read(port);
 	}
+}
+
+/* What was read of the first frame does not matter any more, nor which place in the ring it has. */
+void sdpcm_state(Sdpcm *port, const AthrillStateIo *io)
+{
+	uint32 count = ATHRILL_STATE_U32(io, port, count, SDPCM_QUEUE);
+	uint32 position = ATHRILL_STATE_U32(io, port, position, UINT32_MAX);
+
+	if (io->mode == ATHRILL_STATE_LOAD) {
+		port->head = 0;
+	}
+	if (!count && position) {
+		io->refuse(io->context, "a part of no Wi-Fi frame was read");
+	}
+	for (uint32 i = 0; i < count; i++) {
+		SdpcmFrame *frame = &port->frames[(port->head + i) % SDPCM_QUEUE];
+		uint32 length = ATHRILL_STATE_U32(io, frame, length, sizeof(frame->bytes));
+		uint32 start = i ? 0 : position;
+		if (start >= length) {
+			io->refuse(io->context, "an impossible Wi-Fi frame");
+			return;
+		}
+		io->bytes(io->context, "bytes", frame->bytes + start, length - start);
+	}
+	uint32 arrived = ATHRILL_STATE_U32(io, port, incoming.length, sizeof(port->incoming.bytes));
+	io->bytes(io->context, "incoming.bytes", port->incoming.bytes, arrived);
+	ATHRILL_STATE_U8(io, port, rx_sequence, UINT8_MAX);
+	ATHRILL_STATE_U8(io, port, tx_sequence, UINT8_MAX);
+	ATHRILL_STATE_U8(io, port, tx_limit, UINT8_MAX);
+	ATHRILL_STATE_BOOL(io, port, synchronized);
 }

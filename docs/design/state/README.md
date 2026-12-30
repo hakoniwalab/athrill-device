@@ -115,6 +115,12 @@ it, the board cannot be saved yet.
 | [SPI](bcm2835-spi.md) | `bcm2835_spi.c`, `spi_bus.c` | two FIFOs, one waits for the other, and a DMA that answers within a request |
 | [mini UART](bcm2835-aux.md) | `bcm2835_aux.c` | two queues, and a terminal that is asked for its keys |
 | [CAN MCP2515](mcp2515.md) | `mcp2515.c` | a chip on SPI: a frame that is with the bus, and an instruction half read |
+| [USB of the BCM2835](bcm2835-usb.md) | `bcm2835_usb.c`, `usb_input.c` | a request half done by a keyboard, and reports that wait |
+| [SDHCI of the BCM2835](bcm2835-sdhci.md) | `bcm2835_sdhci.c`, `protocol_sd.c` | a transfer half done, and a wait for an answer |
+| [Wi-Fi chip](sdio-card.md) | `sdio_card.c`, `brcm_*.c`, `sdpcm.c`, `bcdc.c`, `virtual_ap.c` | a transfer, a scan, a connection. One with a cable ends |
+| [Bluetooth chip](bcm-bt.md) | `bcm_bt.c`, `bcm_bt_patch.c`, `h4.c`, `hci*.c`, `le_*.c` | packets on a UART, and a connection between two machines that goes on |
+| [virtio disk](virtio-block.md) | `virtio_block.c`, `virtio_mmio.c` | queues in the guest's memory, and an image that is only read |
+| [virtio network card](virtio-net.md) | `virtio_net.c`, `virtio_mmio.c` | the same queues, with a cable of the host or a bus |
 | [Ethernet W5500](w5500.md) | `w5500.c` | a chip on SPI with two buffers, and a cable of the host |
 
 ### ESP32-C3
@@ -123,11 +129,23 @@ it, the board cannot be saved yet.
 |---|---|---|
 | [UART](esp32c3-uart.md) | `esp32c3_uart.c` | two queues, a character on the line and a receive timeout |
 
-### Other boards: specifications only, these controllers cannot be saved
+### Raspberry Pi 4
+
+What it has beside the parts of the Zero 2 W. Its interrupt controller and its timers belong to the cores, in the target's repository.
 
 | Specification | Part | Why it is hard |
 |---|---|---|
-| [SD host of the BCM2711](bcm2711-emmc2.md) | `bcm2711_emmc2.c`, `protocol_sd.c` | transfers that wait halfway; no time |
+| [SD host of the BCM2711](bcm2711-emmc2.md) | `bcm2711_emmc2.c`, `protocol_sd.c` | transfers that wait halfway, for the program or for the next address; no time |
+| [A/D converter MCP3204](mcp3204.md) | `mcp3204.c` | small: a command that lies across bytes |
+| [Pulse counter of the Raspberry Pi Mouse](raspimouse-pulse-counter.md) | `raspimouse_pulse_counter.c` | small: a register's number that waits for its value |
+| [Light sensors of the Raspberry Pi Mouse](raspimouse-light-sensors.md) | `raspimouse_light_sensors.c` | small: four LEDs |
+
+### Raspberry Pi 5
+
+| Specification | Part | Why it is hard |
+|---|---|---|
+| [GPIO of the BCM2712](brcmstb-gpio.md) | `brcmstb_gpio.c` | a latch and an external level for each pin, with gaps between banks |
+| [SD host of the BCM2712](bcm2711-emmc2.md) | `bcm2711_emmc2.c`, `protocol_sd.c` | transfers that wait halfway and 128 configuration words |
 
 ## Four levels
 

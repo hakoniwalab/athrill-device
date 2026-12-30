@@ -14,5 +14,6 @@ typedef struct {
 } BcmPatch;
 
 uint8 bcm_patch_command(BcmPatch *patch, uint16 opcode, const uint8 *data, uint8 length);
+void bcm_patch_state(BcmPatch *patch, const AthrillStateIo *io);
 
 #endif

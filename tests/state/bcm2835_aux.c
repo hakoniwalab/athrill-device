@@ -11,7 +11,6 @@ enum { TICK, READ, WRITE, INPUT, KEY, RESET };
 enum { IRQ = 0, ENABLES = 4, IO = 0x40, IER = 0x44, IIR = 0x48, LCR = 0x4c, MCR = 0x50, LSR = 0x54, MSR = 0x58, SCRATCH = 0x5c, CNTL = 0x60, STAT = 0x64,
 	BAUD = 0x68, END = 0x80 };
 enum { RXON = 1, TXON = 2, DLAB = 0x80, DEPTH = 8 };
-enum { N1 = 1, N2 = 2 };
 #define BASE 0x3f215000U
 #define UART_HZ 250000000U
 #define LINE 29U
@@ -277,7 +276,7 @@ static uint64 receive(F *f, uint8 byte)
 	return 0;
 }
 
-static uint32 read_register(F *f, uint32 offset, unsigned known)
+static uint32 read_register(F *f, uint32 offset)
 {
 	uint32 room = f->tx.count < DEPTH, empty = f->tx.count == 0U, value;
 	switch (offset) {
@@ -298,11 +297,11 @@ static uint32 read_register(F *f, uint32 offset, unsigned known)
 	case STAT:
 		L(Q06);
 		value = (f->rx.count != 0U) | room << 1 | (uint32)(f->lost != 0) << 4 | empty << 8 | empty << 9 | f->rx.count << 16 | f->tx.count << 24;
-		return known & N1 ? value : value | 1U << 2 | empty << 3 | (1U - room) << 5;
+		return value | 1U << 2 | empty << 3 | (1U - room) << 5;
 	default:
 		L(Q07);
 		return offset == LCR ? f->lcr : offset == MCR ? f->mcr : offset == CNTL ? f->cntl : offset == BAUD ? f->baud
-			: offset == SCRATCH && !(known & N2) ? f->scratch : 0U;
+			: offset == SCRATCH ? f->scratch : 0U;
 	}
 }
 
@@ -349,7 +348,7 @@ static void write_register(F *f, uint32 offset, uint32 value)
 	}
 }
 
-static uint64 access(F *f, const PartEvent *e, unsigned known)
+static uint64 access(F *f, const PartEvent *e)
 {
 	uint64 offset = offset_of(e), value;
 	uint32 size = size_of(e), written = size == 1U ? (uint8)e->b : (uint32)e->b;
@@ -365,7 +364,7 @@ static uint64 access(F *f, const PartEvent *e, unsigned known)
 			L(A02);
 			value = 0;
 		} else {
-			value = read_register(f, (uint32)offset, known);
+			value = read_register(f, (uint32)offset);
 		}
 		if (offset == IO) {
 			tell(f);
@@ -437,13 +436,14 @@ static void start(void *context, unsigned config)
 static uint64 formula(void *context, const PartEvent *e, uint64 clock, unsigned known)
 {
 	F *f = context;
+	(void)known;
 	f->clock = clock;
 	switch (e->op) {
 	case TICK: return tick(f, clock);
 	case INPUT: return receive(f, (uint8)e->a);
 	case KEY: type(&f->typed, (uint8)e->a, clock); return 0;
 	case RESET: reset(f); return 0;
-	default: return access(f, e, known);
+	default: return access(f, e);
 	}
 }
 
@@ -465,6 +465,7 @@ static void x(const void *context, PartX *to)
 	part_x(to, "mcr", f->mcr);
 	part_x(to, "cntl", f->cntl);
 	part_x(to, "baud", f->baud);
+	part_x(to, "scratch", f->scratch);
 	part_x(to, "overrun", f->lost);
 	queue_x(to, &f->rx);
 	queue_x(to, &f->tx);
@@ -515,10 +516,12 @@ static PartEvent event(PartRandom *random, const void *context)
 		return (PartEvent){WRITE, AT_SIZE(ENABLES, 4), what < 2U ? 0U : 1U};
 	}
 	if (what < 26U) {
-		return (PartEvent){WRITE, AT_SIZE(IO, part_random(random, 5) ? 4 : 1), part_random(random, 0x200)};
+		uint32 size = part_random(random, 5) ? 4 : 1;
+		return (PartEvent){WRITE, AT_SIZE(IO, size), part_random(random, 0x200)};
 	}
 	if (what < 38U) {
-		return (PartEvent){f->terminal && part_random(random, 4) ? KEY : INPUT, part_random(random, 256), 0};
+		uint32 op = f->terminal && part_random(random, 4) ? KEY : INPUT;
+		return (PartEvent){op, part_random(random, 256), 0};
 	}
 	if (what < 50U) {
 		return (PartEvent){READ, AT_SIZE(IO, 4), 0};
@@ -543,7 +546,8 @@ static PartEvent event(PartRandom *random, const void *context)
 	}
 	if (what < 97U) {
 		uint32 offset = PART_PICK(random, offsets), size = PART_PICK(random, sizes);
-		return (PartEvent){part_random(random, 3) ? READ : WRITE, AT_SIZE(offset, size), part_random(random, 0x20000)};
+		uint32 op = part_random(random, 3) ? READ : WRITE;
+		return (PartEvent){op, AT_SIZE(offset, size), part_random(random, 0x20000)};
 	}
 	return (PartEvent){what == 97U ? RESET : TICK, 0, 0};
 }
@@ -566,7 +570,7 @@ static const PartStep f02[] = {
 	W(ENABLES, 7, "e0"), R(ENABLES, 7, ""), W(LCR, 0xff, "e0"), R(LCR, 0xc3, ""), W(IO, 0x10e, "e0"), W(IER, 1, "e0"), R(BAUD, 270, ""), R(IO, 14, "e0"),
 	R(IER, 1, ""), {0, {READ, AT_SIZE(BAUD, 1), 0}, 14, ""}, W(BAUD, 0x12345, "e0"), R(BAUD, 0x2345, ""), {0, {WRITE, AT_SIZE(BAUD, 1), 0x1234}, 0, "e0"},
 	R(BAUD, 0x34, ""), W(LCR, 3, "e0"), W(IER, 0xfd, "e0"), R(IER, 1, ""), W(MCR, 0xff, "e0"), R(MCR, 2, ""), W(CNTL, 0x1fc, "e0"), R(CNTL, 0xfc, ""),
-	W(SCRATCH, 0x1a5, "e0"), R(SCRATCH, 0xa5, ""), {0, {RESET, 0, 0}, 0, "e0"}, R(ENABLES, 0, "")
+	W(SCRATCH, 0x1a5, "e0"), R(SCRATCH, 0xa5, ""), {0, {RESET, 0, 0}, 0, "e0"}, R(ENABLES, 0, ""), W(ENABLES, 1, "e0"), R(SCRATCH, 0, "")
 };
 static const PartStep f03[] = {	/* two characters, each with its time */
 	ON, W(IO, 65, "e0"), T(0, 21680, ""), T(100, 21580, ""), W(IO, 0x142, "e0"), R(LSR, 0x20, ""), R(STAT, 0x02000006, ""), T(21579, 1, ""),
@@ -623,7 +627,6 @@ AT(s08, f->typed.count != 0U && f->typed.clock[0] < f->since)
 static const PartMoment moments[] = {
 	{"S01", s01}, {"S02", s02}, {"S03", s03}, {"S04", s04}, {"S05", s05}, {"S06", s06}, {"S07", s07}, {"S08", s08}
 };
-static const PartKnown known[] = {{"N1", "draft 48"}, {"N2", "draft 48"}};
 
 static std_bool quiet(const void *context) { return !((const F *)context)->irq; }
 static std_bool any(const void *context) { (void)context; return TRUE; }
@@ -647,7 +650,7 @@ int main(int argc, char **argv)
 		.instance = instance, .model = call, .carry = carry, .formula_size = sizeof(F), .start = start, .formula = formula, .x = x, .due = due,
 		.conditions = conditions, .lines = line_names, .line_count = LINE_COUNT, .event = event, .tick = {TICK, 0, 0},
 		.waits = waits, .wait_count = PART_COUNT(waits), .scripts = scripts, .script_count = PART_COUNT(scripts),
-		.moments = moments, .moment_count = PART_COUNT(moments), .known = known, .known_count = PART_COUNT(known),
+		.moments = moments, .moment_count = PART_COUNT(moments),
 		.bad = bad, .bad_count = PART_COUNT(bad), .more = more
 	};
 	return part_check_main(&check, argc, argv);

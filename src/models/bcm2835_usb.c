@@ -632,9 +632,54 @@ static sint32 usb_tick(void *instance, uint64 now, AthrillDeviceTickResult *resu
 	return 0;
 }
 
+static void usb_fields(void *instance, const AthrillStateIo *io)
+{
+	Bcm2835Usb *u = instance;
+	uint32 i;
+
+	ATHRILL_STATE_BOOL(io, u, irq_level);
+	ATHRILL_STATE_U32(io, u, core.ahb, UINT32_MAX);
+	ATHRILL_STATE_U32(io, u, core.usb, UINT32_MAX);
+	ATHRILL_STATE_U32(io, u, core.tx_fifo, UINT32_MAX);
+	ATHRILL_STATE_U32(io, u, core.interrupt, UINT32_MAX);
+	ATHRILL_STATE_U32(io, u, core.mask, UINT32_MAX);
+	ATHRILL_STATE_U32(io, u, core.rx_size, UINT32_MAX);
+	ATHRILL_STATE_U32(io, u, core.nonperiodic, UINT32_MAX);
+	ATHRILL_STATE_U32(io, u, core.periodic, UINT32_MAX);
+	ATHRILL_STATE_U32(io, u, core.config, UINT32_MAX);
+	if (ATHRILL_STATE_U32(io, u, core.interval, UINT32_MAX) == 0U) {
+		io->refuse(io->context, "a USB frame without a length");
+	}
+	ATHRILL_STATE_U32(io, u, core.channel_mask, UINT32_MAX);
+	if (((ATHRILL_STATE_U32(io, u, core.port, UINT32_MAX) & CONNECTED) != 0U) && (u->device == NULL)) {
+		io->refuse(io->context, "a USB device that is not on this board");
+	}
+	ATHRILL_STATE_U32(io, u, core.power, UINT32_MAX);
+	for (i = 0U; i < CHANNELS; i++) {
+		ATHRILL_STATE_U32(io, u, core.channels[i].character, UINT32_MAX);
+		ATHRILL_STATE_U32(io, u, core.channels[i].split, UINT32_MAX);
+		ATHRILL_STATE_U32(io, u, core.channels[i].interrupt, UINT32_MAX);
+		ATHRILL_STATE_U32(io, u, core.channels[i].mask, UINT32_MAX);
+		ATHRILL_STATE_U32(io, u, core.channels[i].transfer, UINT32_MAX);
+		ATHRILL_STATE_U32(io, u, core.channels[i].dma, UINT32_MAX);
+	}
+	ATHRILL_STATE_U64(io, u, core.start);
+	ATHRILL_STATE_U64(io, u, core.frame);
+	ATHRILL_STATE_U32(io, u, core.first_frame, UINT32_MAX);
+	ATHRILL_STATE_BOOL(io, u, told_slave);
+	ATHRILL_STATE_BOOL(io, u, told_iso);
+	if (u->device != NULL) {
+		usb_input_state(u->device, io);
+	}
+}
+
+static const AthrillDeviceStateOps usb_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "brcm,bcm2835-usb", 1, NULL, usb_fields, NULL, NULL
+};
+
 const AthrillDeviceModelOps athrill_device_bcm2835_usb_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "bcm2835-usb", "1", NULL,
 	usb_create, usb_destroy, &usb_mmio, NULL, NULL, NULL,
-	usb_connect, usb_reset, usb_tick
+	usb_connect, usb_reset, usb_tick, NULL, NULL, &usb_state
 };

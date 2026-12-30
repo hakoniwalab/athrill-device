@@ -1382,15 +1382,16 @@ static PartEvent event(PartRandom *random, const void *context)
 	}
 	if (what < 32U && f->config == BUS) {
 		uint32 slot = n ? slots[part_random(random, n)] : 0U, kind = PART_PICK(random, kinds);
-		return (PartEvent){REPLY, n && part_random(random, 20) ? f->slot[slot].tag : part_random(random, 20),
-			kind == CANCELLED || (f->slot[slot].withdrawn && part_random(random, 2)) ? CANCELLED : kind};
+		uint32 tag = n && part_random(random, 20) ? f->slot[slot].tag : part_random(random, 20);
+		return (PartEvent){REPLY, tag, kind == CANCELLED || (f->slot[slot].withdrawn && part_random(random, 2)) ? CANCELLED : kind};
 	}
 	if (what < 47U && f->config == BUS) {
 		std_bool ext = part_random(random, 3) == 0U, fd = part_random(random, 4) == 0U, remote = !fd && part_random(random, 6) == 0U;
 		uint32 length = fd ? PART_PICK(random, fd_lengths) : PART_PICK(random, data_lengths);
 		uint64 back = part_random(random, 1500);
-		return (PartEvent){RECEIVE, FRAME(ext ? PART_PICK(random, extended) : PART_PICK(random, standard),
-			ext * EXTENDED | remote * REMOTE | fd * FD | (fd && part_random(random, 2)) * FAST, length), part_random(random, 3) && back <= f->now ? f->now - back : UNKNOWN};
+		uint32 id = ext ? PART_PICK(random, extended) : PART_PICK(random, standard);
+		uint32 flags = ext * EXTENDED | remote * REMOTE | fd * FD | (fd && part_random(random, 2)) * FAST;
+		return (PartEvent){RECEIVE, FRAME(id, flags, length), part_random(random, 3) && back <= f->now ? f->now - back : UNKNOWN};
 	}
 	if (what < 52U) {
 		return (PartEvent){TICK, 0, 0};
@@ -1415,14 +1416,16 @@ static PartEvent event(PartRandom *random, const void *context)
 	}
 	if (what < 85U) {
 		static const uint32 routes[] = {IE, IE, ILS, ILE, ILE, TXBTIE, TXBCIE};
-		return SET(PART_PICK(random, routes), PART_PICK(random, masks));
+		uint32 offset = PART_PICK(random, routes);
+		return SET(offset, PART_PICK(random, masks));
 	}
 	if (what < 89U) {
 		return SET(CCCR, part_random(random, 3) ? cccr & ~BIT(part_random(random, 9)) : cccr | (part_random(random, 3) ? INIT : CSR));
 	}
 	if (what < 91U) {
 		static const uint32 locked[] = {TSCV, NBTP, TSCC, TXBC, TEST, 0x30, 0x200, HPMS, TOCV};
-		return SET(PART_PICK(random, locked), part_random(random, UINT32_MAX));
+		uint32 offset = PART_PICK(random, locked);
+		return SET(offset, part_random(random, UINT32_MAX));
 	}
 	if (what < 94U) {
 		return (PartEvent){HANDLER, part_random(random, 4), 0};

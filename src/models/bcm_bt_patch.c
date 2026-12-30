@@ -73,3 +73,14 @@ uint8 bcm_patch_command(BcmPatch *patch, uint16 opcode, const uint8 *data, uint8
 	}
 	return HCI_UNKNOWN;
 }
+
+/* Nobody reads the RAM, nor whether a patch was launched. */
+void bcm_patch_state(BcmPatch *patch, const AthrillStateIo *io)
+{
+	if (ATHRILL_STATE_BOOL(io, patch, loading)) {
+		ATHRILL_STATE_U32(io, patch, bytes, UINT32_MAX);
+		ATHRILL_STATE_U32(io, patch, records, UINT32_MAX);
+		ATHRILL_STATE_U32(io, patch, first, UINT32_MAX);
+		ATHRILL_STATE_U32(io, patch, end, UINT32_MAX);
+	}
+}

@@ -16,7 +16,6 @@ enum { COMMON = 0, SOCKET = 1, TXB = 2, RXB = 3 };	/* blocks of socket 0. Those 
 enum { MACRAW = 4, NO_IPV6 = 0x10, NO_MULTICAST = 0x20, NO_BROADCAST = 0x40, FILTER = 0x80, OPEN = 1, CLOSE = 0x10, SEND = 0x20, RECV = 0x40, OPENED = 0x42 };
 enum { SENT = 0x10, RECEIVED = 4 };
 enum { ALL = 0x4000, QUEUE = 8, LONGEST = ETHERNET_FRAME_MAX };
-enum { N1 = 1, N2 = 2 };
 
 /* P: a cable; no cable; a cable and a clock so slow that it is looked at with each tick */
 enum { CABLE, NO_CABLE, SLOW, CONFIG_COUNT };
@@ -220,7 +219,7 @@ static uint64 call(void *world, const PartEvent *e, uint64 clock)
 PART_LINES(LINES);
 
 typedef struct {
-	unsigned config, known;
+	unsigned config;
 	std_bool high, noted;
 	uint64 poll;
 	uint8 common[64], socket[8][48], tx[ALL], rx[ALL];
@@ -263,14 +262,12 @@ static void registers(F *f)
 		f->socket[n][RXBUF] = f->socket[n][TXBUF] = 2;
 		f->socket[n][S_IMR] = 0xff;
 	}
-	if (!(f->known & N2)) {
-		f->common[PTIMER] = 0x28;
-		put(f->common, PMRU, 0xffff);
-		for (unsigned n = 0; n < 8U; n++) {
-			memset(&f->socket[n][DHAR], 0xff, 6);
-			f->socket[n][S_TTL] = 0x80;
-			f->socket[n][S_FRAG] = 0x40;
-		}
+	f->common[PTIMER] = 0x28;
+	put(f->common, PMRU, 0xffff);
+	for (unsigned n = 0; n < 8U; n++) {
+		memset(&f->socket[n][DHAR], 0xff, 6);
+		f->socket[n][S_TTL] = 0x80;
+		f->socket[n][S_FRAG] = 0x40;
 	}
 	f->taken = 0;
 	line(f);
@@ -370,7 +367,7 @@ static void write_byte(F *f, unsigned block, unsigned at, uint8 value)
 		if (at < 64U && at != SIR && at != VERSIONR) {
 			std_bool only_read = at == IR || (at >= UIPR && at < PHYCFGR);
 			L(P04);
-			f->common[at] = only_read && !(f->known & N1) ? 0U : value;
+			f->common[at] = only_read ? 0U : value;
 			line(f);
 		}
 		return;
@@ -497,14 +494,13 @@ static void start(void *context, unsigned config)
 {
 	F *f = context;
 	f->config = config;
-	f->known = N1 | N2;	/* those of the reset are seen after the next one */
 	reset(f);
 }
 
 static uint64 formula(void *context, const PartEvent *e, uint64 clock, unsigned known)
 {
 	F *f = context;
-	f->known = known;
+	(void)known;
 	switch (e->op) {
 	case TICK: return tick(f, clock);
 	case SELECT: f->count = f->at = 0; return 0;
@@ -569,7 +565,9 @@ static PartEvent event(PartRandom *random, const void *context)
 		return (PartEvent){part_random(random, 3) ? TICK : RESET, 0, 0};
 	}
 	if (what < 10U) {
-		uint64 frame = FRAME(part_random(random, 4), PART_PICK(random, lengths), part_random(random, 256));
+		uint32 to = part_random(random, 4);
+		uint32 length = PART_PICK(random, lengths);
+		uint64 frame = FRAME(to, length, part_random(random, 256));
 		return (PartEvent){ARRIVES, frame | (part_random(random, 4) ? 0U : IPV6), 0};
 	}
 	if (what < 13U) {
@@ -616,7 +614,9 @@ static PartEvent event(PartRandom *random, const void *context)
 static const PartStep f01[] = {
 	DO_RESET("g1"), R(MR, COMMON, 0), R2(RTR, COMMON, 2000), R(RCR, COMMON, 8), R(PTIMER, COMMON, 0x28), R2(PMRU, COMMON, 0xffff), R(PHYCFGR, COMMON, 0xb8),
 	R(VERSIONR, COMMON, 4), R(0x40, COMMON, 0), R2(RXBUF, 29, 0x202), R(S_IMR, 29, 0xff), R(DHAR, SOCKET, 0xff), R(S_TTL, SOCKET, 0x80), R2(S_FRAG, 5, 0x4000),
-	R(S_SR, SOCKET, 0), R2(TX_FSR, SOCKET, 0x800), R2(TX_FSR, 5, 0), R(0x30, SOCKET, 0), T(0, 100, "")
+	R(S_SR, SOCKET, 0), R2(TX_FSR, SOCKET, 0x800), R2(TX_FSR, 5, 0), R(0x30, SOCKET, 0), T(0, 100, ""),
+	W(PTIMER, COMMON, 0, ""), W2(PMRU, COMMON, 0), W2(DHAR + 4, 29, 0), W(S_TTL, 29, 0, ""), W2(S_FRAG, 29, 0), W(MR, COMMON, 0x80, ""),
+	R(PTIMER, COMMON, 0x28), R2(PMRU, COMMON, 0xffff), R2(DHAR + 4, 29, 0xffff), R(S_TTL, 29, 0x80), R2(S_FRAG, 29, 0x4000)
 };
 static const PartStep f02[] = {	/* SPI: the end by the select or by the length, addresses go on */
 	HEAD(SHAR, 4), B(2, 0), B(1, 0), B(2, 0), B(3, 0), B(4, 0), B(5, 0), SEL(0), HEAD(SHAR, 0), B(0, 2), B(0, 1), B(0, 2), SEL(1), B(0, 1), B(SHAR + 5, 2),
@@ -626,7 +626,8 @@ static const PartStep f03[] = {	/* what only reads, and what clears */
 	W(SIR, COMMON, 9, ""), R(SIR, COMMON, 0), W(VERSIONR, COMMON, 9, ""), R(VERSIONR, COMMON, 4), W(S_SR, SOCKET, 9, ""), R(S_SR, SOCKET, 0),
 	W2(TX_RD, SOCKET, 9), R2(TX_RD, SOCKET, 0), W2(RX_WR, SOCKET, 9), R2(RX_WR, SOCKET, 0), W2(RX_RSR, SOCKET, 9), R2(RX_RSR, SOCKET, 0), W2(TX_FSR, 5, 9),
 	R2(TX_FSR, 5, 0), W(PHYCFGR, COMMON, 0x57, ""), R(PHYCFGR, COMMON, 0x50), W2(0x04, 5, 0x1234), R2(0x04, 5, 0x1234), W(0x30, SOCKET, 5, ""),
-	W(IR, COMMON, 0xff, ""), R(IR, COMMON, 0), W(UIPR, COMMON, 9, ""), R(UIPR, COMMON, 0)
+	W(IR, COMMON, 0xff, ""), R(IR, COMMON, 0), W2(UIPR, COMMON, 0x1234), W2(UIPR + 2, COMMON, 0x5678), W2(UPORTR, COMMON, 0x9abc),
+	R2(UIPR, COMMON, 0), R2(UIPR + 2, COMMON, 0), R2(UPORTR, COMMON, 0)
 };
 static const PartStep f04[] = {	/* a frame is sent, with its interrupt */
 	CABLE_IS(1), R(PHYCFGR, COMMON, 0xbf), W(SIMR, COMMON, 1, ""), MODE(MACRAW), DO(OPEN, ""), R(S_SR, SOCKET, 0x42), HEAD(0, 0x14), B(1, 0), B(2, 0), B(3, 0),
@@ -708,7 +709,6 @@ AT(s08, (word(f->socket[0], TX_WR) ^ word(f->socket[0], TX_RD)) > 0xffU && f->co
 static const PartMoment moments[] = {
 	{"S01", s01}, {"S02", s02}, {"S03", s03}, {"S04", s04}, {"S05", s05}, {"S06", s06}, {"S07", s07}, {"S08", s08}
 };
-static const PartKnown known[] = {{"N1", "draft 51"}, {"N2", "draft 51"}};
 
 static std_bool quiet(const void *context) { return ((const F *)context)->high; }
 static std_bool any(const void *context) { (void)context; return TRUE; }
@@ -757,7 +757,7 @@ int main(int argc, char **argv)
 		.instance = instance, .model = call, .carry = carry, .formula_size = sizeof(F), .start = start, .formula = formula, .x = x, .due = due,
 		.conditions = conditions, .lines = line_names, .line_count = LINE_COUNT, .event = event, .tick = {TICK, 0, 0},
 		.waits = waits, .wait_count = PART_COUNT(waits), .scripts = all, .script_count = PART_COUNT(all),
-		.moments = moments, .moment_count = PART_COUNT(moments), .known = known, .known_count = PART_COUNT(known),
+		.moments = moments, .moment_count = PART_COUNT(moments),
 		.bad = bad, .bad_count = PART_COUNT(bad), .more = more
 	};
 	return part_check_main(&check, argc, argv);

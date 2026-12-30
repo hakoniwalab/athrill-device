@@ -20,6 +20,7 @@
 #define FRAME_CONTROL 0x1000dU
 #define WRITE_COUNT 0x10019U
 #define READ_COUNT 0x1001bU
+#define CABLE_KEY "DEVICE_CONFIG_WIFI_TCP_PORT"
 
 enum { TERMINATE_READ = 1, TERMINATE_WRITE = 2 };
 
@@ -520,7 +521,7 @@ const AthrillSdCardOps sdio_card_ops = {command, read_data, write_data, done};
 
 static sint32 plug_in(SdioCard *card, const AthrillDeviceCreateArgs *args)
 {
-	const char *key = "DEVICE_CONFIG_WIFI_TCP_PORT";
+	const char *key = CABLE_KEY;
 	const char *text;
 	if (!args->target_ops->host_value || args->target_ops->host_value(args->target, key, &text)) {
 		return 0;
@@ -619,8 +620,60 @@ static sint32 reset(void *instance)
 	return 0;
 }
 
+static void ask(void *instance, const AthrillStateIo *io)
+{
+	const SdioCard *card = instance;
+
+	if (card->link) {
+		io->outside(io->context, "Wi-Fi over TCP", CABLE_KEY);
+	}
+}
+
+static void fields(void *instance, const AthrillStateIo *io)
+{
+	SdioCard *card = instance;
+
+	ATHRILL_STATE_U64(io, card, next_check);
+	ATHRILL_STATE_BOOL(io, card, transfer.moved);
+	if (ATHRILL_STATE_U32(io, card, transfer.size, UINT32_MAX)) {
+		ATHRILL_STATE_U32(io, card, transfer.fn, 2U);
+		ATHRILL_STATE_U32(io, card, transfer.address, UINT32_MAX);
+		ATHRILL_STATE_BOOL(io, card, transfer.write);
+		ATHRILL_STATE_BOOL(io, card, transfer.increment);
+	}
+	ATHRILL_STATE_BOOL(io, card, selected);
+	ATHRILL_STATE_U8(io, card, cccr[2], UINT8_MAX);
+	ATHRILL_STATE_U8(io, card, cccr[3], UINT8_MAX);
+	ATHRILL_STATE_U8(io, card, cccr[4], UINT8_MAX);
+	ATHRILL_STATE_U8(io, card, cccr[5], UINT8_MAX);
+	ATHRILL_STATE_U8(io, card, cccr[7], UINT8_MAX);
+	ATHRILL_STATE_U8(io, card, cccr[0x13], UINT8_MAX);
+	ATHRILL_STATE_U8(io, card, card_control, UINT8_MAX);
+	for (uint32 i = 0; i < 3; i++) {
+		ATHRILL_STATE_U16(io, card, block_size[i], UINT16_MAX);
+	}
+	brcm_backplane_state(&card->chip, io);
+	sdpcm_state(&card->port, io);
+	brcm_fmac_state(&card->fmac, io);
+}
+
+/* Who was at the other end of the cable is not there any more. The guest is told that the connection ended, so that
+ * it connects again. Without a cable all goes on as if nothing had happened. */
+static void loaded(void *instance)
+{
+	SdioCard *card = instance;
+
+	if (card->link && brcm_fmac_cut(&card->fmac)) {
+		sdpcm_drop_data(&card->port);
+	}
+}
+
+static const AthrillDeviceStateOps state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "athrill,sdio-card", 1, ask, fields, loaded, NULL
+};
+
 const AthrillDeviceModelOps athrill_device_sdio_card_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "sdio-card", "1", NULL,
-	create, destroy, NULL, NULL, NULL, NULL, connect, reset, tick
+	create, destroy, NULL, NULL, NULL, NULL, connect, reset, tick, NULL, NULL, &state
 };

@@ -79,9 +79,9 @@ D05  then write them at H01(destination), if not DEST_IGNORE.  The destination g
 D06  a block with SRC_DREQ or DEST_DREQ waits, if the peripheral PERMAP has no request
 D07  length 0 : END := 1, INT := 1 if INTEN, at := next, loaded := 0.  Then I01
 D08  at is 0 then : ACTIVE := 0
-D09  the channel's bit of enable is 0 : it waits (N2)
+D09  the channel's bit of enable is 0 : it waits
 E01  an access fails, or E02 : ACTIVE := 0, ERROR := 1, bit 2 of debug := 1
-E02  the block has TDMODE : a note, once.  loaded := 0 (N1).  Then E01
+E02  the block has TDMODE : a note, once.  loaded := 0.  Then E01
 ```
 
 A register or a peripheral that is not moved on gets the whole 4 bytes.
@@ -100,7 +100,7 @@ A register or a peripheral that is not moved on gets the whole 4 bytes.
 | F06 | ABORT, and NEXTCONBK of a block that waits | the next one, or the end |
 | F07 | wrong addresses of the block, the source, the destination | ERROR, and what was done is counted |
 | F08 | TDMODE | an error each time, one note |
-| F09 | ENABLE | the channel waits for its bit |
+| F09 | ENABLE before the start and halfway through a block | the channel waits for its bit, then goes on where it stopped |
 | F10 | a move that makes a request for another channel | served in the same call |
 | F11 | a request before the start, and over a reset | stays |
 | F12 | a ring | goes round as long as there are requests |
@@ -126,13 +126,6 @@ Each value of each channel is left out by itself. Broken blocks move something e
 
 `Bcm2835Dma`: X `channels`, `enable`, `requested`, `told_2d`. Worked out `irq_levels`, `working`. P the others.
 `Channel`: X `cs`, `block_address`, `block`, `loaded`, `debug`. P `irq`. `ControlBlock`: X.
-
-### Existing bugs
-
-| | Code | F | What a program sees | X may change |
-|---|---|---|---|---|
-| N1 | the refused 2D block stays loaded | E02 | the next ACTIVE moves it as one of one dimension | no |
-| N2 | `enable` is only kept | D09 | a channel that is switched off works | no |
 
 ### Open
 

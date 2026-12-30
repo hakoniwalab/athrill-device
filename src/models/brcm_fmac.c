@@ -851,3 +851,83 @@ sint32 brcm_fmac_request(void *context, const BcdcRequest *request, uint8 *answe
 		return unsupported(fmac, request->command, "");
 	}
 }
+
+std_bool brcm_fmac_cut(BrcmFmac *fmac)
+{
+	if (!fmac->joined) {
+		return FALSE;
+	}
+	leave(fmac, 3);
+	return TRUE;
+}
+
+static void brcm_scan_state(BrcmFmac *fmac, const AthrillStateIo *io)
+{
+	if (!ATHRILL_STATE_BOOL(io, fmac, scan.running)) {
+		return;
+	}
+	ATHRILL_STATE_U16(io, fmac, scan.sync, UINT16_MAX);
+	ATHRILL_STATE_U32(io, fmac, scan.result_ms, UINT32_MAX);
+	ATHRILL_STATE_U32(io, fmac, scan.end_ms, UINT32_MAX);
+	ATHRILL_STATE_BOOL(io, fmac, scan.aborted);
+	if (ATHRILL_STATE_BOOL(io, fmac, scan.started)) {
+		ATHRILL_STATE_U64(io, fmac, scan.start);
+	}
+}
+
+static void brcm_connection_state(BrcmFmac *fmac, const AthrillStateIo *io)
+{
+	uint32 count = ATHRILL_STATE_U32(io, fmac, pending_count, sizeof(fmac->pending) / sizeof(fmac->pending[0]));
+
+	for (uint32 i = 0; i < count; i++) {
+		BrcmEvent *event = &fmac->pending[i];
+		ATHRILL_STATE_U8(io, event, type, sizeof(fmac->events) * 8U - 1U);
+		ATHRILL_STATE_U8(io, event, status, UINT8_MAX);
+		ATHRILL_STATE_U32(io, event, reason, UINT32_MAX);
+		ATHRILL_STATE_BOOL(io, event, link);
+	}
+	if (!ATHRILL_STATE_BOOL(io, fmac, joined)) {
+		return;
+	}
+	/* Frames come only from a cable, and with one a restore ends the connection. So those that came are not counted here. */
+	ATHRILL_STATE_BOOL(io, fmac, authorized);
+	ATHRILL_STATE_U32(io, fmac, tx_packets, UINT32_MAX);
+	ATHRILL_STATE_U64(io, fmac, tx_bytes);
+}
+
+/* The access point is from the device tree. What was only noted for the person who watches is not saved. */
+void brcm_fmac_state(BrcmFmac *fmac, const AthrillStateIo *io)
+{
+	ATHRILL_STATE_BOOL(io, fmac, up);
+	ATHRILL_STATE_BOOL(io, fmac, clm_loaded);
+	if (ATHRILL_STATE_BOOL(io, fmac, clm_active)) {
+		ATHRILL_STATE_U32(io, fmac, clm_size, UINT32_MAX);
+		ATHRILL_STATE_U16(io, fmac, clm_id, UINT16_MAX);
+	}
+	brcm_scan_state(fmac, io);
+	brcm_connection_state(fmac, io);
+	ATHRILL_STATE_U32(io, fmac, auth, UINT32_MAX);
+	ATHRILL_STATE_U32(io, fmac, wsec, UINT32_MAX);
+	ATHRILL_STATE_U32(io, fmac, wpa_auth, UINT32_MAX);
+	ATHRILL_STATE_U32(io, fmac, mpc, UINT32_MAX);
+	ATHRILL_STATE_U32(io, fmac, allmulti, UINT32_MAX);
+	ATHRILL_STATE_U32(io, fmac, sleep_timeout, UINT32_MAX);
+	ATHRILL_STATE_U32(io, fmac, roam_off, UINT32_MAX);
+	ATHRILL_STATE_U32(io, fmac, beacon_timeout, UINT32_MAX);
+	ATHRILL_STATE_U32(io, fmac, preferred_band, UINT32_MAX);
+	ATHRILL_STATE_U32(io, fmac, promiscuous, UINT32_MAX);
+	ATHRILL_STATE_U32(io, fmac, frameburst, UINT32_MAX);
+	ATHRILL_STATE_U32(io, fmac, power_mode, UINT32_MAX);
+	for (uint32 i = 0; i < 3; i++) {
+		ATHRILL_STATE_U32(io, fmac, scan_times[i], UINT32_MAX);
+	}
+	ATHRILL_STATE_U32(io, fmac, alignment, UINT32_MAX);
+	ATHRILL_STATE_BOOL(io, fmac, security_ie);
+	ATHRILL_STATE_BYTES(io, fmac, mac);
+	ATHRILL_STATE_BYTES(io, fmac, events);
+	ATHRILL_STATE_BYTES(io, fmac, country);
+	uint32 multicast = ATHRILL_STATE_U32(io, fmac, multicast_size, sizeof(fmac->multicast));
+	io->bytes(io->context, "multicast", fmac->multicast, multicast);
+	uint32 preferences = ATHRILL_STATE_U32(io, fmac, preferences_size, sizeof(fmac->join_preferences));
+	io->bytes(io->context, "join_preferences", fmac->join_preferences, preferences);
+}

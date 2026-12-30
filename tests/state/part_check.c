@@ -1047,7 +1047,9 @@ static void go_on_broken(unsigned seed, Broken *b)
 		} else if (e->data != NULL && e->size == 0U) {
 			continue;	/* no data yet */
 		} else if (e->data != NULL) {
-			e->data[part_random(&r, (uint32)e->size)] = (uint8)part_random(&r, 256);
+			/* Clang draws the byte before the index in the assignment. */
+			uint8 value = (uint8)part_random(&r, 256);
+			e->data[part_random(&r, (uint32)e->size)] = value;
 		} else {
 			e->bits = broken_value(&r, e, over);
 		}

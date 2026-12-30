@@ -3,6 +3,7 @@
 #define ATHRILL_USB_DEVICE_H
 
 #include "athrill_device_if.h"
+#include "athrill_state.h"
 
 /* A transaction returns the number of bytes acknowledged (including zero),
  * or one of these handshakes. The host has already checked the address. */
@@ -20,6 +21,7 @@ struct UsbDevice {
 
 UsbDevice *usb_input_create(void);
 void usb_input_destroy(UsbDevice *device);
+void usb_input_state(UsbDevice *device, const AthrillStateIo *io);
 
 extern const AthrillDeviceInputOps usb_input_ops;
 

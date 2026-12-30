@@ -1272,7 +1272,8 @@ static PartEvent event(PartRandom *random, const void *context)
 		if (kind < 33U) {
 			return (PartEvent){KEY, PART_PICK(random, keys), byte & 1U};
 		}
-		return (PartEvent){POINTER, byte << 16 | part_random(random, 512), part_random(random, 32)};
+		unsigned pointer = byte << 16 | part_random(random, 512);
+		return (PartEvent){POINTER, pointer, part_random(random, 32)};
 	}
 	if (!f->bus || !f->sel) {
 		return (PartEvent){f->bus ? RELEASE : kind < 40U ? TRANSFER : SELECT, byte, 0};

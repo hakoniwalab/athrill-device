@@ -608,8 +608,10 @@ static PartEvent event(PartRandom *r, const void *context)
 		return (PartEvent){AIR, part_random(r, AIR_KINDS), f->now};
 	case 2:
 		return (PartEvent){KEEP, PART_PICK(r, keeps), 0};
-	case 3:
-		return (PartEvent){part_random(r, 8) ? BYTE : RESET, part_random(r, 256), 0};
+	case 3: {
+		unsigned op = part_random(r, 8) ? BYTE : RESET;
+		return (PartEvent){op, part_random(r, 256), 0};
+	}
 	case 4: case 5: case 6: case 7:
 		return (PartEvent){TICK, 0, 0};
 	default:

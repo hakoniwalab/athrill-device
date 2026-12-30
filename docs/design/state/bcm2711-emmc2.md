@@ -1,6 +1,7 @@
-# SD host of the BCM2711 (Raspberry Pi 4)
+# SD hosts of the BCM2711 (Raspberry Pi 4) and BCM2712 (Raspberry Pi 5)
 
-Code: `src/models/bcm2711_emmc2.c`, and `src/protocol_sd.c` between it and the [card](sd-card.md).
+Code: `src/models/bcm2711_emmc2.c`, and `src/protocol_sd.c` between it and the [card](sd-card.md). Tests: `tests/state/bcm2711_emmc2.c`,
+`tests/test_bcm2711_emmc2.c`.
 
 **This is the behaviour of today's model. It was not compared with the SD specification.** The sources are our requirements ADV-SDMMC-B001 to
 B006, and the systems that run with the controller. Numbers below have the prefix `ADV-EMMC2-`.
@@ -12,6 +13,10 @@ meet a transfer that waits: for the processor to read or write the data port, or
 
 | Name | From | Meaning |
 |---|---|---|
+| variant | compatible | `brcm,bcm2711-emmc2` or `brcm,bcm2712-sdhci`, each with its own saved type and version 1 |
+| host | `reg` 0 | 0x100 bytes on the BCM2711, 0x260 on the BCM2712 |
+| configuration | `reg` 1 on the BCM2712 | 0x200 bytes, word accesses only |
+| DMA address | variant | BCM2711: two windows onto the first GiB, at 0 and 0xC0000000. BCM2712: the physical address below 4 GiB |
 | `card` | a child node | the slot has a card |
 | events | processor | register reads and writes of 1, 2 or 4 bytes |
 | answers | card | `card.command`, `card.read`, `card.write`, `card.done`, at once |
@@ -33,6 +38,9 @@ Registers, each u32:
 | `enable`, `signal` | 0x34, 0x38 | |
 | `auto_error` | 0x3C | errors of automatic commands, host control 2 |
 | `adma_error`, `adma` | 0x54, 0x58 | |
+
+On the BCM2712 only, `config[128]` holds the 128 configuration words, each u32. They follow the host registers and
+any waiting transfer in the saved state.
 
 The transfer that waits, `t`:
 
@@ -58,6 +66,7 @@ The transfer that waits, `t`:
 | C02 | `t.open`: `t.remaining = 1` |
 | C03 | `t.paused` only if `t.active` and DMA |
 | C04 | `status` has bits only where a source exists (0x037F003B), `clock` only in 0x00FFFFFD |
+| C05 | `t.active`: `t.position` is less than `t.size` |
 
 ### Worked out, never saved
 
@@ -136,7 +145,8 @@ P04  write of DATA         : active, write, not DMA : they go into t.buffer, tho
 P05  the block is full or empty : close_block, port
 
 move(address, length)
-M01  not all of it is in the first GiB, at 0 or 0xC0000000 : adma_error := 3, fail(ADMA ERROR)
+M01  BCM2711: not all of it is in one window onto the first GiB : adma_error := 3, fail(ADMA ERROR)
+M04  BCM2712: address is physical. If address + length > 4 GiB : adma_error := 3, fail(ADMA ERROR)
 M02  block by block: open_block at position 0, -> memory or <- memory, position, close_block at its end
 M03  the memory refuses    : adma_error := 3, fail(ADMA ERROR)
 
@@ -147,7 +157,7 @@ S03  the end               : finish;  else t.paused := 1, raise(DMA)
 S04  a write to SDMA, t.paused : sdma, with the new address
 
 adma, for at most 65536 descriptors
-A01  8 bytes <- memory at adma;  not there or not valid : adma_error := 1, fail(ADMA ERROR)
+A01  8 bytes <- memory at adma, using the same address rules;  not there or not valid : adma_error := 1, fail(ADMA ERROR)
 A02  adma := adma + 8;  a link : adma := its address
 A03  a transfer            : length 0 is 65536;  not t.open and more than is left : adma_error := 7, fail(ADMA ERROR);  else move
 A04  INT                   : raise(DMA)
@@ -157,16 +167,24 @@ A06  too many descriptors  : adma_error := 1, fail(ADMA ERROR)
 Other registers. A write changes only the bytes it addresses. An access that is not aligned is refused
 W01  sdma, block, argument, control, adma, command, enable, signal : as written
 W02  clock                 : as written, in 0x00FFFFFD
-W03  byte 3 of CLOCK bit 0 : all registers := 0, t.active := 0, and bits 1 and 2 do not count
+W03  byte 3 of CLOCK bit 0 : all host registers := 0, t.active := 0, and bits 1 and 2 do not count
 W04                  bit 1 : status without COMMAND COMPLETE
 W05                  bit 2 : t.active := 0;  status without TRANSFER COMPLETE, DMA and both BUFFER READY
 W06  status                : the bits written as 1 go off, but not bit 15
 W07  auto_error            : bits 31:16 as written
 W08  FORCE                 : auto_error bits 15:0 are added, any of them also AUTO COMMAND ERROR;  raise(bits 31:16 & 0x037F)
 R01  reads                 : the register;  PRESENT, bit 15 of STATUS and bit 1 of CLOCK as worked out
-R02  CAPABILITIES 0x45EE6432, 0x0000A525;  0xFC: 0x10020000 | irq;  anything else 0
+R02  CAPABILITIES: BCM2711 0x45EE6432, 0x0000A525;  BCM2712 0x05EAC832, 0x80002570
+     0xFC: 0x10020000 | irq;  anything else 0
+R03  BCM2712 host 0x100 to 0x25F: read 0, ignore writes. The same sizes and alignment apply
+R04  BCM2712 configuration: read config[offset / 4] as an aligned word
+W09  BCM2712 configuration: write the aligned word to config[offset / 4]. W03 leaves it alone
 Z01  machine reset         : W03, and the slot is looked at again. The card has its own reset
+Z02  machine reset on the BCM2712: all configuration words := 0
 ```
+
+The host accepts aligned reads and writes of 1, 2 or 4 bytes. The configuration accepts aligned words only.
+Accesses outside the windows or with another size or alignment fail.
 
 ## 4. Difference only
 
@@ -194,6 +212,10 @@ The card of tests F is a stand-in that notes its calls. Tests S use the real one
 | F09 | W01-W08, R01, R02 | all sizes and offsets; the three resets; FORCE | the kept bits, and the interrupt line |
 | F10 | `irq`, raise | an event with ENABLE off; another with ENABLE on and SIGNAL off, then SIGNAL on | the first is lost; the line goes on with SIGNAL |
 | F11 | Z01 | reset while a read waits | as after power-on |
+| F13 | R02-R04, W03, W09, Z02 | BCM2712 capabilities, extra host offsets, configuration writes and both resets | zeros in the extra host space, configuration retained over W03 and cleared by Z02 |
+| F14 | M04, A01, S01-S04 | BCM2712 ADMA2 table and data above 1 GiB, a transfer crossing 4 GiB, SDMA paused with configuration set | physical addresses, ADMA error 3 at the limit, the rest of the block at the new address |
+
+The register test also checks all 128 words and a BCM2712 transfer to 0xC0000000. Memory sees that address directly.
 
 ### 2. Goes on the same: the moments
 
@@ -205,7 +227,7 @@ The card of tests F is a stand-in that notes its calls. Tests S use the real one
 | S04 | SDMA paused between two blocks | the card is asked for the next block, not for the first |
 | S05 | COMPLETE is set, the interrupt is not yet acknowledged | the line stays on; no second edge |
 | S06 | an event is in `status`, SIGNAL off | the line goes on with SIGNAL |
-| S07 | between CMD55 and ACMD41, and between ACMD41 and CMD2 | the card's start goes on |
+| S07 | between CMD55 and ACMD41, and between ACMD41 and CMD2 | the card's start goes on. It is in the test of the [card](sd-card.md) |
 | S08 | a transfer waits, and the program has written new values to `block`, `argument`, `command` | the transfer goes on with its old ones (writing `command` gives K02); the registers read the new ones, `block` with the count of B06 after the next block |
 | S09 | port write with auto CMD12, before the last four bytes | block, CMD12, `response[3]`, one TRANSFER COMPLETE |
 | S10 | open read by the port, after three blocks | goes on until 12, whose R1 tells DATA |
@@ -217,6 +239,7 @@ The list of `snapshot.md` also names a card whose clock is stopped. That is a st
 | Left out | At | What differs |
 |---|---|---|
 | each register | F09, each not 0 | the register, or the line |
+| `config[128]` | F13, after writing configuration | the words read back as 0 |
 | `sdma` | S03 | address 0 is read back |
 | `block` | S03, boundary 8 KiB, goes on at 4 KiB | where it pauses next |
 | `t.active` | S01 | zeros are read |
@@ -231,18 +254,20 @@ The list of `snapshot.md` also names a card whose clock is stopped. That is a st
 
 ## 6. Comparison with the code
 
-`Host` and `Transfer` (`bcm2711_emmc2.c:79-103`), `AthrillSdProtocol` (`protocol_sd.c:7-12`).
+`Variant`, `Configuration`, `Transfer` and `Host` (`bcm2711_emmc2.c:84-124`), `AthrillSdProtocol` (`protocol_sd.c:7-12`).
 
 | Member | Class | |
 |---|---|---|
+| `config[128]` | X | BCM2712 only, after the common fields (`:855-864`) |
 | `reg[]` | X | 16 of the 64 words. The others are always 0 |
-| `reg[STATUS]` bit 15, `reg[CLOCK]` bit 1 | worked out | `:107-112`, `:580` |
-| `level` | worked out | `irq` (`:113-117`) |
-| `data.direction` | X | `t.active`. The direction itself is in `t.mode` (`:466`) |
+| `reg[STATUS]` bit 15, `reg[CLOCK]` bit 1 | worked out | `:128-133`, `:610` |
+| `level` | worked out | `irq` (`:134-138`) |
+| `data.direction` | X | `t.active`. The direction itself is in `t.mode` (`:496`) |
 | `data.mode`, `index`, `argument`, `size`, `position`, `remaining`, `sdma_paused`, `buffer` | X | while `t.active` |
-| `data.open` | worked out | `:465` |
+| `data.open` | worked out | `:495` |
 | `pending`, `data_moved` | worked out | for this controller. In others, such as the AM1808's, it has to be shown again |
 | `ops`, `target`, `resources`, `context`, `base`, `irq`, `card` | P | |
+| `variant`, `config_base`, `configuration` | P | compatible, second window and link to the words |
 
 `pending` and `data_moved` can hold something else than worked out here after a transfer was given up, and after an ADMA2
 table that ends without data in an open transfer. Nobody can see it: the next command that reaches the card sets both
@@ -252,7 +277,7 @@ table that ends without data in an open transfer. Nobody can see it: the next co
 
 ### Checked by running
 
-Two copies of the host with a real card got the same events of a random driver that also stops halfway: port, SDMA and ADMA2,
+Two copies of the BCM2711 host with a real card got the same events of a random driver that also stops halfway: port, SDMA and ADMA2,
 reading and writing. One of them was saved and put into a new model now and then.
 
 | Test | Result |
@@ -260,7 +285,7 @@ reading and writing. One of them was saved and put into a new model now and then
 | 2. | equal in 10 runs of 3000 events with 612 restores: registers, interrupt line, memory, X and the image |
 | 3. | each member left out made a difference. For `t.paused` and `adma_error` the random runs did not. S03, and a failed ADMA2 table, did |
 
-F was compared with the code by reading only. Test 1 has not been run.
+The state test checks F against both models, including the BCM2712 configuration words with and without a waiting transfer.
 
 ### Existing bugs: the code differs from F
 
@@ -268,7 +293,7 @@ Nothing was changed in the code.
 
 | | Code | F and its source | Seen by the program |
 |---|---|---|---|
-| N2 | A command is sent although the SD clock and the bus power are off (`:482-525`) | K12: the card gets nothing. ADV-SDMMC-B001: with `power_on` and `clock_enable` | a driver that forgets them works here only |
+| N2 | A command is sent although the SD clock and the bus power are off (`:512-555`) | K12: the card gets nothing. ADV-SDMMC-B001: with `power_on` and `clock_enable` | a driver that forgets them works here only |
 
 ### Open: the source is missing or says nothing
 
@@ -276,16 +301,19 @@ F has what the code does. The third column is another possible way. It has no so
 
 | | Code | Another way | Seen by the program |
 |---|---|---|---|
-| N1 | While a transfer waits, every command but CMD12 with ABORT is refused with COMMAND INDEX ERROR (`:493-496`, K02), or without a word if that is not enabled. PRESENT says at the same time that the command line is free (`:157-158`: bit 0 is 0) | a command without data, as CMD13, is allowed then | a driver that asks for the status meanwhile gets an error |
-| N3 | PRESENT shows a card when the node exists, also without an image (`:154-156`) | an empty slot | time spent on a card that never answers |
-| N5 | A bad address of SDMA is told as an ADMA error (`:324-326, 343-345`) | an error of its own kind | the wrong text in a driver's log |
-| N6 | After W05 or T06 the card is not told and stays in the state that it had, as DATA or RCV (`:126-131`) | nothing is said. ADV-SD-002 has only the good case | CMD13 tells it until CMD12 |
+| N1 | While a transfer waits, every command but CMD12 with ABORT is refused with COMMAND INDEX ERROR (`:523-526`, K02), or without a word if that is not enabled. PRESENT says at the same time that the command line is free (`:178-179`: bit 0 is 0) | a command without data, as CMD13, is allowed then | a driver that asks for the status meanwhile gets an error |
+| N3 | PRESENT shows a card when the node exists, also without an image (`:175-177`) | an empty slot | time spent on a card that never answers |
+| N5 | A bad address of SDMA is told as an ADMA error (`:348-350, 368-370`) | an error of its own kind | the wrong text in a driver's log |
+| N6 | After W05 or T06 the card is not told and stays in the state that it had, as DATA or RCV (`:147-152`) | nothing is said. ADV-SD-002 has only the good case | CMD13 tells it until CMD12 |
 
 ### Simplifications: intended, and part of this specification
 
 | | What | Source |
 |---|---|---|
-| N4 | No transfer takes time. It is an exception to `spec/models/sdmmc.yaml`, where completion follows the bus clock | the comment in line 10 of the code |
+| N4 | No transfer takes time. It is an exception to `spec/models/sdmmc.yaml`, where completion follows the bus clock | the comment in line 15 of the code |
+| N7 | ADMA2 uses 32-bit descriptors only. The BCM2712 clears bit 28 of 0x15EAC832, giving 0x05EAC832. The second word is 0x80002570 | [Board values](https://dmesgd.nycbug.org/dmesgd?do=view&id=8519) |
+| N8 | The BCM2712 has no command queue here. Host offsets 0x100 to 0x25F read as zero | the extra registers are undocumented |
+| N9 | The card is always the node's child. Forced detection (0x000 bits 31 and 30), slot pins (0x044 bits 1:0) and the fast-mode clock (0x1AC bits 31 and 0) have no effect. Configuration starts at zero | edk2-platforms, `BrcmStbSdhciDxe.h` (BSD-2-Clause-Patent). Reset values are undocumented |
 
 ## 7. Decisions
 

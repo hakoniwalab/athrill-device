@@ -1,6 +1,6 @@
 # Type, version, members in the order of the state function.
 # Tab-indented lines continue the preceding entry.
-athrill-device 1 AthrillDeviceRuntime.gpio_lines[].level AthrillDeviceRuntime.gpio_watches[].level AthrillDeviceRuntime.bus_ports.ports[].line_busy_until AthrillDeviceRuntime.nodes[].tick_contract AthrillDeviceRuntime.nodes[].tick_due AthrillDeviceRuntime.nodes[].tick_requested
+athrill-device 2 AthrillDeviceRuntime.gpio_lines[].level AthrillDeviceRuntime.gpio_lines[].outside AthrillDeviceRuntime.gpio_watches[].level AthrillDeviceRuntime.bus_ports.ports[].line_busy_until AthrillDeviceRuntime.nodes[].tick_contract AthrillDeviceRuntime.nodes[].tick_due AthrillDeviceRuntime.nodes[].tick_requested
 arm,pl011 2
 	Pl011.irq_level Pl011.ilpr Pl011.ibrd Pl011.fbrd Pl011.lcr_h Pl011.cr Pl011.ifls Pl011.imsc Pl011.ris Pl011.dmacr Pl011.rsr
 	Pl011.head Pl011.count Pl011.fifo Pl011.overrun Pl011.timeout_armed Pl011.timeout_clock Pl011.receiver_started Pl011.since
@@ -342,6 +342,9 @@ brcm,bcm2835-pm 1
 brcm,bcm2835-gpio 1
 	Bcm2835Gpio.fsel Bcm2835Gpio.set Bcm2835Gpio.driven Bcm2835Gpio.detected Bcm2835Gpio.events Bcm2835Gpio.irq_levels
 	Bcm2835Gpio.pud Bcm2835Gpio.pull Bcm2835Gpio.told_events Bcm2835Gpio.signals[].level
+brcm,brcmstb-gpio 1
+	BrcmstbGpio.banks[].word0 BrcmstbGpio.banks[].latch BrcmstbGpio.banks[].driven BrcmstbGpio.banks[].direction
+	BrcmstbGpio.banks[].ec BrcmstbGpio.banks[].ei BrcmstbGpio.banks[].mask BrcmstbGpio.banks[].level BrcmstbGpio.told_events
 brcm,bcm2835-dma 1
 	Channel.cs Channel.block_address Channel.block.ti Channel.block.source Channel.block.destination Channel.block.length
 	Channel.block.stride Channel.block.next Channel.loaded Channel.debug Bcm2835Dma.enable Bcm2835Dma.requested
@@ -373,15 +376,15 @@ brcm,bcm2835-spi 1
 	AthrillChannel.config.count_kind AthrillChannel.config.count AthrillChannel.config.circular AthrillChannel.remaining
 	AthrillChannel.completed AthrillChannel.cycles AthrillChannel.completion_time AthrillChannel.half_reported
 	AthrillChannel.fifo[].fill AthrillChannel.fifo[].overflow AthrillChannel.fifo[].underflow AthrillChannel.fifo[].items
-brcm,bcm2835-aux 1
-	Aux.asserted Aux.enables Aux.ier Aux.lcr Aux.mcr Aux.cntl Aux.baud Aux.overrun Fifo.count Fifo.bytes Aux.since Aux.next_rx
+brcm,bcm2835-aux 2
+	Aux.asserted Aux.enables Aux.ier Aux.lcr Aux.mcr Aux.cntl Aux.baud Aux.scratch Aux.overrun Fifo.count Fifo.bytes Aux.since Aux.next_rx
 	Aux.next_tx
 espressif,esp32c3-uart 1
 	Uart.ena Uart.raw Uart.reg Uart.tx_count Uart.rx_count Uart.tx Uart.rx Uart.busy Uart.out Uart.tx_end Uart.quiet
 	Uart.quiet_at Uart.irq
-microchip,mcp2515 1
+microchip,mcp2515 2
 	Chip.high Chip.reg Chip.command Chip.phase Chip.address Chip.mask Chip.status Chip.active Chip.request Chip.deadline
-	Chip.listening_since Chip.started Chip.cancelling Chip.single_shot Chip.waking
+	Chip.listening_since Chip.started Chip.cancelling Chip.giving_up Chip.single_shot Chip.waking
 wiznet,w5500 1
 	W5500.int_level W5500.next_poll W5500.common W5500.sockets W5500.rx_read W5500.tx W5500.rx W5500.header_count W5500.address
 	W5500.control W5500.data_left W5500.told_mode
@@ -404,3 +407,75 @@ bus/athrill-device-bus 1
 	AthrillDeviceBusPort.count.cancelled AthrillDeviceBusPort.count.overflow AthrillDeviceBusPort.count.late
 	AthrillDeviceBusPort.count.lost AthrillDeviceBusPort.count.ties AthrillDeviceBusPort.count.unacknowledged
 	AthrillDeviceBusPort.count.short_frames @addresses.count Address.mac Address.port
+athrill,virtio-block 1
+	VirtioMmio.irq_level VirtioMmio.device_features_sel VirtioMmio.driver_features_sel VirtioMmio.driver_features
+	VirtioMmio.queue_sel VirtioMmio.interrupts VirtioMmio.status VirtioMmio.generation VirtioQueue.num VirtioQueue.ready
+	VirtioQueue.desc VirtioQueue.driver VirtioQueue.device VirtioQueue.next VirtioQueue.used @count @unit @data
+virtio,mmio-net 1
+	VirtioMmio.irq_level VirtioMmio.device_features_sel VirtioMmio.driver_features_sel VirtioMmio.driver_features
+	VirtioMmio.queue_sel VirtioMmio.interrupts VirtioMmio.status VirtioMmio.generation VirtioQueue.num VirtioQueue.ready
+	VirtioQueue.desc VirtioQueue.driver VirtioQueue.device VirtioQueue.next VirtioQueue.used VirtioNet.link_up
+	VirtioNet.next_poll VirtioNet.lost
+brcm,bcm2835-usb 1
+	Bcm2835Usb.irq_level Bcm2835Usb.core.ahb Bcm2835Usb.core.usb Bcm2835Usb.core.tx_fifo Bcm2835Usb.core.interrupt
+	Bcm2835Usb.core.mask Bcm2835Usb.core.rx_size Bcm2835Usb.core.nonperiodic Bcm2835Usb.core.periodic
+	Bcm2835Usb.core.config Bcm2835Usb.core.interval Bcm2835Usb.core.channel_mask Bcm2835Usb.core.port
+	Bcm2835Usb.core.power Bcm2835Usb.core.channels[].character Bcm2835Usb.core.channels[].split
+	Bcm2835Usb.core.channels[].interrupt Bcm2835Usb.core.channels[].mask Bcm2835Usb.core.channels[].transfer
+	Bcm2835Usb.core.channels[].dma Bcm2835Usb.core.start Bcm2835Usb.core.frame Bcm2835Usb.core.first_frame
+	Bcm2835Usb.told_slave Bcm2835Usb.told_iso UsbInput.address UsbInput.configured UsbInput.protocol UsbInput.leds
+	UsbInput.keys Hid.current Hid.count Hid.queue Hid.move Hid.last Hid.idle Hid.halted UsbInput.type UsbInput.request
+	UsbInput.value UsbInput.index UsbInput.sent UsbInput.left UsbInput.data UsbInput.status_in UsbInput.status_out
+	UsbInput.expect_leds
+brcm,bcm2835-sdhci 1
+	Host.level Host.dat1 Host.dreq Host.deadline Host.reg Host.length Host.position Host.block_size Host.reading
+athrill,sdio-card 1
+	SdioCard.next_check SdioCard.transfer.moved SdioCard.transfer.size SdioCard.transfer.fn SdioCard.transfer.address
+	SdioCard.transfer.write SdioCard.transfer.increment SdioCard.selected SdioCard.cccr SdioCard.cccr SdioCard.cccr
+	SdioCard.cccr SdioCard.cccr SdioCard.cccr SdioCard.card_control SdioCard.block_size BrcmBackplane.boot.image_size
+	BrcmBackplane.boot.variables BrcmBackplane.boot.end BrcmBackplane.boot.invalid BrcmBackplane.boot.ready
+	BrcmBackplane.status BrcmBackplane.mask BrcmBackplane.mailbox BrcmBackplane.host_mailbox BrcmBackplane.watermark
+	BrcmBackplane.wakeup BrcmBackplane.sr_control BrcmBackplane.window BrcmBackplane.clock BrcmBackplane.device_control
+	BrcmBackplane.pulls BrcmBackplane.sleep BrcmBackplane.pmu_control BrcmBackplane.bank_pda BrcmBackplane.bank
+	BrcmBackplane.io BrcmBackplane.reset BrcmBackplane.ram Sdpcm.count Sdpcm.position SdpcmFrame.length SdpcmFrame.bytes
+	Sdpcm.incoming.length Sdpcm.incoming.bytes Sdpcm.rx_sequence Sdpcm.tx_sequence Sdpcm.tx_limit Sdpcm.synchronized
+	BrcmFmac.up BrcmFmac.clm_loaded BrcmFmac.clm_active BrcmFmac.clm_size BrcmFmac.clm_id BrcmFmac.scan.running
+	BrcmFmac.scan.sync BrcmFmac.scan.result_ms BrcmFmac.scan.end_ms BrcmFmac.scan.aborted BrcmFmac.scan.started
+	BrcmFmac.scan.start BrcmFmac.pending_count BrcmEvent.type BrcmEvent.status BrcmEvent.reason BrcmEvent.link
+	BrcmFmac.joined BrcmFmac.authorized BrcmFmac.tx_packets BrcmFmac.tx_bytes BrcmFmac.auth BrcmFmac.wsec
+	BrcmFmac.wpa_auth BrcmFmac.mpc BrcmFmac.allmulti BrcmFmac.sleep_timeout BrcmFmac.roam_off BrcmFmac.beacon_timeout
+	BrcmFmac.preferred_band BrcmFmac.promiscuous BrcmFmac.frameburst BrcmFmac.power_mode BrcmFmac.scan_times
+	BrcmFmac.alignment BrcmFmac.security_ie BrcmFmac.mac BrcmFmac.events BrcmFmac.country BrcmFmac.multicast_size
+	BrcmFmac.multicast BrcmFmac.preferences_size BrcmFmac.join_preferences
+brcm,bcm43438-bt 1
+	Chip.powered Chip.ready Chip.next_byte Chip.air_end Chip.baud Chip.next_baud H4.used H4.needed H4.packet H4.packet
+	H4.count H4.output BcmPatch.loading BcmPatch.bytes BcmPatch.records BcmPatch.first BcmPatch.end Hci.name
+	Hci.event_mask Hci.device_class Hci.le_host Hci.page_timeout Hci.accept_timeout Hci.scan_enable Hci.iac Hci.page_scan
+	Hci.page_type LeLink.random_address LeLink.event_mask LeLink.advertiser.interval LeLink.advertiser.type
+	LeLink.advertiser.own_type LeLink.advertiser.channels LeLink.advertiser.data.length LeLink.advertiser.data.bytes
+	LeLink.advertiser.response.length LeLink.advertiser.response.bytes LeLink.advertiser.enabled LeLink.advertiser.next
+	LeLink.advertiser.random LeLink.scanner.listening.interval LeLink.scanner.listening.window LeLink.scanner.active
+	LeLink.scanner.own_type LeLink.scanner.enabled LeLink.scanner.listening.since LeLink.scanner.filter
+	LeLink.scanner.seen_count LeSeen.event LeSeen.address.type LeSeen.address.value LeLink.initiator.connections
+	LeLink.initiator.cancelled LeLink.initiator.enabled LeLink.initiator.listening.interval
+	LeLink.initiator.listening.window LeLink.initiator.listening.since LeLink.initiator.own_type
+	LeLink.initiator.peer.type LeLink.initiator.peer.value LeLink.initiator.timing.interval
+	LeLink.initiator.timing.latency LeLink.initiator.timing.timeout LeConnection.open LeConnection.role
+	LeConnection.access LeConnection.timing.interval LeConnection.timing.timeout LeConnection.base LeConnection.base_event
+	LeConnection.event LeConnection.anchor LeConnection.heard LeConnection.heard_at LeConnection.silent_events
+	LeConnection.expected LeConnection.ending LeConnection.ended LeExchange.sent LeExchange.asked LeExchange.known
+	LeExchange.status LeExchange.value LeConnection.changing LeConnection.instant LeConnection.change.interval
+	LeConnection.change.latency LeConnection.change.timeout LeConnection.first LeConnection.next LeConnection.end
+	LePacket.kind LePacket.length LePacket.bytes
+brcm,bcm2711-emmc2 1
+	Host.reg Host.data.mode Host.data.index Host.data.argument Host.data.size Host.data.remaining Host.data.sdma_paused
+	Host.data.position
+brcm,bcm2712-sdhci 1
+	Host.reg Host.data.mode Host.data.index Host.data.argument Host.data.size Host.data.remaining Host.data.sdma_paused
+	Host.data.position Configuration.config
+microchip,mcp3204 1
+	Mcp3204.clock Mcp3204.command Mcp3204.result
+athrill,raspimouse-pulse-counter 1
+	PulseCounter.count PulseCounter.selected PulseCounter.number_received
+athrill,raspimouse-light-sensors 1
+	LightSensors.sensors[].led

@@ -242,3 +242,18 @@ void hci_command(Hci *hci, uint16 opcode, const uint8 *data, uint8 length, HciRe
 		fprintf(stderr, "INFO: Bluetooth unknown command 0x%04x\n", opcode);
 	}
 }
+
+void hci_state(Hci *hci, const AthrillStateIo *io)
+{
+	ATHRILL_STATE_BYTES(io, hci, name);
+	ATHRILL_STATE_BYTES(io, hci, event_mask);
+	ATHRILL_STATE_BYTES(io, hci, device_class);
+	ATHRILL_STATE_BYTES(io, hci, le_host);
+	ATHRILL_STATE_BYTES(io, hci, page_timeout);
+	ATHRILL_STATE_BYTES(io, hci, accept_timeout);
+	ATHRILL_STATE_U8(io, hci, scan_enable, UINT8_MAX);
+	ATHRILL_STATE_BYTES(io, hci, iac);
+	ATHRILL_STATE_BYTES(io, hci, page_scan);
+	ATHRILL_STATE_U8(io, hci, page_type, UINT8_MAX);
+	le_link_state(&hci->le, io);
+}

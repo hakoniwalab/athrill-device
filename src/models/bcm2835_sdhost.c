@@ -329,6 +329,10 @@ static void write_register(Bcm2835Sdhost *s, uint32 offset, uint32 value)
 		break;
 	case SD_HBCT:
 		s->hbct = value;
+		if ((value == 0U) && (s->direction != ATHRILL_SD_DATA_NONE)) {
+			s->hsts |= HSTS_DATA_TIMEOUT;	/* blocks of no bytes have no end */
+			drop_transfer(s);
+		}
 		break;
 	case SD_HBLC:
 		s->hblc = value;
@@ -433,7 +437,10 @@ static sint32 sdhost_reset(void *instance)
 	athrill_sd_protocol_destroy(s->card);
 	s->card = NULL;
 	if (s->resources->get_sd_card(s->context, &card, &card_instance) == 0) {
-		(void)athrill_sd_protocol_create(card, card_instance, &s->card);
+		if (athrill_sd_protocol_create(card, card_instance, &s->card) != 0) {
+			fprintf(stderr, "%s: cannot use the card\n", s->node->path);
+			return -1;
+		}
 	}
 	s->cmd = 0U;
 	s->arg = 0U;

@@ -822,19 +822,24 @@ static PartEvent event(PartRandom *random, const void *context)
 	if (what < 16U) {
 		uint32 index = PART_PICK(random, indexes);
 		uint32 wait = part_random(random, 6) ? 1U : part_random(random, 4);
-		return SET(CMD, seven ? 0x1000U | wait << 8 | index | (part_random(random, 3) ? CMDTRANS : 0U) |
-			(index == 12U || !part_random(random, 9) ? CMDSTOP : 0U) : 0x400U | wait << 6 | index);
+		if (!seven) {
+			return SET(CMD, 0x400U | wait << 6 | index);
+		}
+		uint32 cmd = 0x1000U | wait << 8 | index | (part_random(random, 3) ? CMDTRANS : 0U);
+		return SET(CMD, cmd | (index == 12U || !part_random(random, 9) ? CMDSTOP : 0U));
 	}
 	if (what < 30U) {
 		uint32 direction = f->p != NONE && part_random(random, 6) ? (f->p == FROM_CARD ? DTDIR : 0U) : part_random(random, 2) * 2U;
-		return SET(DCTRL, (part_random(random, 5) ? DTEN : 0U) | direction | (part_random(random, 2) ? DMAEN : 0U));
+		uint32 enable = part_random(random, 5) ? DTEN : 0U;
+		return SET(DCTRL, enable | direction | (part_random(random, 2) ? DMAEN : 0U));
 	}
 	if (what < 38U) {
 		return SET(DLEN, PART_PICK(random, lengths));
 	}
 	if (what < 52U && !seven) {
 		std_bool write = part_random(random, 5) != 0U;
-		return (PartEvent){write && f->p != NONE ? WRITE : READ, AT_SIZE(FIFO + 4U * part_random(random, 32), size), part_random(random, UINT32_MAX)};
+		uint32 offset = FIFO + 4U * part_random(random, 32);
+		return (PartEvent){write && f->p != NONE ? WRITE : READ, AT_SIZE(offset, size), part_random(random, UINT32_MAX)};
 	}
 	if (what < 52U) {
 		return part_random(random, 2) ? SET(IDMACTRL, part_random(random, 4) != 0U) : SET(IDMABASE0, 1024U * part_random(random, 3));
@@ -859,7 +864,8 @@ static PartEvent event(PartRandom *random, const void *context)
 		return (PartEvent){HANDLER, part_random(random, 2), 0};
 	}
 	if (what < 96U) {
-		return (PartEvent){DMA, part_random(random, 6), part_random(random, 6)};
+		uint32 stream = part_random(random, 6);
+		return (PartEvent){DMA, stream, part_random(random, 6)};
 	}
 	return what < 99U ? (PartEvent){FAIL, part_random(random, 2) ? 0U : 1U << part_random(random, 5), 0} : (PartEvent){RESET, 0, 0};
 #undef SET

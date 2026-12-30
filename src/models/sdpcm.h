@@ -42,5 +42,6 @@ std_bool sdpcm_room(const Sdpcm *port);
 void sdpcm_credit(Sdpcm *port);
 void sdpcm_drop_data(Sdpcm *port);
 void sdpcm_read(Sdpcm *port, uint8 *data, uint32 size);
+void sdpcm_state(Sdpcm *port, const AthrillStateIo *io);
 
 #endif

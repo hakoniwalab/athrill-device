@@ -778,7 +778,8 @@ static PartEvent event(PartRandom *random, const void *context)
 		uint64 content = part_random(random, 1U << 20);
 		if (f->p->kind == ETHERNET) {
 			uint32 to = part_random(random, 5), by = part_random(random, 8);
-			content = to | (by < 5U ? by : n) << 4 | (part_random(random, 6) ? LONG : 0U) | part_random(random, 256) << 12;
+			content = to | (by < 5U ? by : n) << 4 | (part_random(random, 6) ? LONG : 0U);
+			content |= part_random(random, 256) << 12;
 		}
 		return (PartEvent){SUBMIT, n | from << 8 | length << 16, content};
 	}
