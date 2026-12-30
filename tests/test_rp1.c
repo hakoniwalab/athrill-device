@@ -3,6 +3,104 @@
 
 #define OFFSET 0x30000U
 #define DEVICE (CHIP_BASE + OFFSET)
+#define DMA_BASE 0x1000000000ULL
+
+typedef struct {
+	uint64 address;
+	uint32 calls;
+	uint32 size;
+	uint8 bytes[1600];
+} Dma;
+
+static sint32 dma_write(void *root, uint64 address, const void *data, uint32 size)
+{
+	Dma *dma = root;
+
+	TEST_CHECK(size <= sizeof(dma->bytes));
+	dma->calls++;
+	dma->address = address;
+	dma->size = size;
+	memcpy(dma->bytes, data, size);
+	return 0;
+}
+
+static sint32 dma_read(void *root, uint64 address, void *data, uint32 size)
+{
+	Dma *dma = root;
+
+	TEST_CHECK(size <= sizeof(dma->bytes));
+	dma->calls++;
+	dma->address = address;
+	dma->size = size;
+	memcpy(data, dma->bytes, size);
+	return 0;
+}
+
+static void dma_transfer(Link *link, Dma *dma, uint64 address, uint64 pci, uint32 size)
+{
+	uint8 frame[1600], copy[1600];
+	uint32 before = dma->calls;
+
+	for (uint32 i = 0U; i < size; i++) {
+		frame[i] = (uint8)i;
+	}
+	TEST_CHECK(link->bus->memory_write(link->target, address, frame, size) == 0);
+	TEST_CHECK(dma->calls == before + 1U && dma->address == pci && dma->size == size);
+	TEST_CHECK(link->bus->memory_read(link->target, address, copy, size) == 0);
+	TEST_CHECK(dma->calls == before + 2U && dma->address == pci && dma->size == size);
+	TEST_CHECK(memcmp(frame, copy, size) == 0);
+}
+
+static void refused(Link *link, uint64 address, uint32 size)
+{
+	uint8 data[2] = {0};
+
+	TEST_CHECK(link->bus->memory_read(link->target, address, data, size) == -1);
+	TEST_CHECK(link->bus->memory_write(link->target, address, data, size) == -1);
+}
+
+static void dma_tests(void)
+{
+	static const AthrillPciRootOps root = {dma_read, dma_write};
+	Link link;
+	Dma dma = {0};
+
+	open_link(&link, TRUE);
+	windows(&link);
+	wr(&link, 0x402CU, 0x1CU);
+	wr(&link, 0x4030U, 0x10U);
+	wr(&link, 0x4064U, 4U);
+	assign(&link);
+	TEST_CHECK(link.bus->memory_read(link.target, 0U, dma.bytes, 4U) == 0);
+	TEST_CHECK(link.address == MSI_TARGET - 0x20U);
+	wr(&link, 0x4064U, 0U);
+	/* PERST# clears the command. Enable mastering directly to exercise the root's link check. */
+	link.function->config_write(link.child, PCI_COMMAND, PCI_MASTER, 1U);
+	refused(&link, 0U, 1U);
+	TEST_CHECK(link.writes == 0U);
+
+	link.function->attach(link.child, &root, &dma);
+	link.function->config_write(link.child, PCI_COMMAND, PCI_MEMORY, 1U);
+	refused(&link, 0U, 1U);
+	TEST_CHECK(dma.calls == 0U);
+	link.function->config_write(link.child, PCI_COMMAND, PCI_MASTER, 1U);
+	dma_transfer(&link, &dma, 0U, DMA_BASE, 1U);
+	dma_transfer(&link, &dma, DMA_BASE, DMA_BASE, 1U);
+	dma_transfer(&link, &dma, DMA_BASE - 1U, 2U * DMA_BASE - 1U, 1U);
+	dma_transfer(&link, &dma, 2U * DMA_BASE - 1U, 2U * DMA_BASE - 1U, 1U);
+	dma_transfer(&link, &dma, 0x1003U, DMA_BASE + 0x1003U, 1600U);
+	dma_transfer(&link, &dma, 2U * DMA_BASE - 1601U, 2U * DMA_BASE - 1601U, 1600U);
+	refused(&link, DMA_BASE - 1U, 2U);
+	refused(&link, 2U * DMA_BASE - 1U, 2U);
+	refused(&link, 2U * DMA_BASE, 1U);
+	refused(&link, CHIP_BASE, 1U);
+	refused(&link, UINT64_MAX, 2U);
+	refused(&link, 0U, 0U);
+	link.function->attach(link.child, NULL, NULL);
+	refused(&link, 0U, 1U);
+	TEST_CHECK(dma.calls == 12U);
+	close_link(&link);
+}
 
 typedef struct {
 	uint64 address;
@@ -136,8 +234,6 @@ static void specifiers(Link *link)
 	spec.provider_compatible = "arm,gic-v3";
 	TEST_CHECK(ops->irq_resolve(link->target, &spec, &irq) == -1);
 	TEST_CHECK(ops->irq_set(link->target, (AthrillDeviceIrqLine){61U}, TRUE) == -1);
-	TEST_CHECK(ops->memory_read(link->target, 0U, &irq, 4U) == -1);
-	TEST_CHECK(ops->memory_write(link->target, 0U, &irq, 4U) == -1);
 }
 
 static void registers(Link *link)
@@ -255,6 +351,7 @@ int main(void)
 {
 	Link link;
 
+	dma_tests();
 	open_link(&link, TRUE);
 	transfers(&link);
 	specifiers(&link);
