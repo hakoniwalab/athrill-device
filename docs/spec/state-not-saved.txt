@@ -1783,3 +1783,14 @@ bcm2711_emmc2.c Host.target link made by create or connect
 bcm2711_emmc2.c Host.data.direction derived from active and the mode on load
 bcm2711_emmc2.c Host.data.open derived from the mode on load
 bcm2711_emmc2.c Host.data.buffer saved by transfer_state, as far as it matters
+mcp3204.c Mcp3204.inputs link made by create or connect
+mcp3204.c Mcp3204.inputs_instance link made by create or connect
+mcp3204.c Mcp3204.node link made by create or connect
+mcp3204.c Mcp3204.vref set up from the device tree
+raspimouse_light_sensors.c LightSensors.has_source set up from the device tree
+raspimouse_light_sensors.c LightSensors.node link made by create or connect
+raspimouse_light_sensors.c LightSensors.sensors[].ambient set up from the device tree
+raspimouse_light_sensors.c LightSensors.sensors[].reflection set up from the device tree
+raspimouse_light_sensors.c LightSensors.source link made by create or connect
+raspimouse_light_sensors.c LightSensors.source_instance link made by create or connect
+raspimouse_pulse_counter.c PulseCounter.node link made by create or connect

@@ -129,6 +129,9 @@ What it has beside the parts of the Zero 2 W. Its interrupt controller and its t
 | Specification | Part | Why it is hard |
 |---|---|---|
 | [SD host of the BCM2711](bcm2711-emmc2.md) | `bcm2711_emmc2.c`, `protocol_sd.c` | transfers that wait halfway, for the program or for the next address; no time |
+| [A/D converter MCP3204](mcp3204.md) | `mcp3204.c` | small: a command that lies across bytes |
+| [Pulse counter of the Raspberry Pi Mouse](raspimouse-pulse-counter.md) | `raspimouse_pulse_counter.c` | small: a register's number that waits for its value |
+| [Light sensors of the Raspberry Pi Mouse](raspimouse-light-sensors.md) | `raspimouse_light_sensors.c` | small: four LEDs |
 
 ## Four levels
 

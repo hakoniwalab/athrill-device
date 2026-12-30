@@ -8,9 +8,6 @@ icm45686
 icp201xx
 ina228
 mavlink_scenario
-mcp3204
-raspimouse_light_sensors
-raspimouse_pulse_counter
 riscv_mtimer
 shakti_uart
 stm32_bxcan
