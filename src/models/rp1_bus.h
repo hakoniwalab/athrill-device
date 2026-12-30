@@ -6,11 +6,17 @@
 
 #define RP1_VECTORS 61U
 #define RP1_WINDOWS 32U
+/* MSIX_CFG, RP1 Peripherals 6.1. TEST is ORed with the source.
+ * With IACK_EN, a message masks its interrupt until IACK clears the
+ * automatic mask. IACK clears itself. INTSTAT reports the raw lines.
+ */
 #define RP1_ENABLE 1U
 #define RP1_TEST 2U
 #define RP1_IACK 4U
 #define RP1_IACK_EN 8U
 #define RP1_CFG_MASK (RP1_ENABLE | RP1_TEST | RP1_IACK_EN)
+#define RP1_INTSTATL 0x108108U
+#define RP1_INTSTATH 0x10810CU
 
 typedef struct {
 	uint64 address;

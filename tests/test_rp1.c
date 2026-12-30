@@ -48,7 +48,7 @@ static void registration(Link *link, Peripheral *p)
 
 	TEST_CHECK(add(link, p, CHIP_BASE - 1U, 1U, &extra) == -1);
 	TEST_CHECK(add(link, p, CHIP_BASE, 4U, &extra) == -1);
-	TEST_CHECK(add(link, p, CHIP_BASE + 3U, 2U, &extra) == -1);
+	TEST_CHECK(add(link, p, CHIP_BASE + 7U, 2U, &extra) == -1);
 	TEST_CHECK(add(link, p, CHIP_BASE + 0x400000U, 1U, &extra) == -1);
 	TEST_CHECK(add(link, p, CHIP_BASE + 0x3FFFFFU, 2U, &extra) == -1);
 	TEST_CHECK(add(link, p, DEVICE, UINT64_MAX, &extra) == -1);
@@ -56,6 +56,11 @@ static void registration(Link *link, Peripheral *p)
 	TEST_CHECK(add(link, p, CHIP_BASE + 0x108007U, 2U, &extra) == -1);
 	TEST_CHECK(add(link, p, CHIP_BASE + 0x108808U, 4U, &extra) == -1);
 	TEST_CHECK(add(link, p, CHIP_BASE + 0x108C08U + 4U * 60U, 4U, &extra) == -1);
+	TEST_CHECK(add(link, p, CHIP_BASE + 0x108107U, 2U, &extra) == -1);
+	TEST_CHECK(add(link, p, CHIP_BASE + 0x10810CU, 4U, &extra) == -1);
+	TEST_CHECK(add(link, p, CHIP_BASE + 0x10810FU, 2U, &extra) == -1);
+	TEST_CHECK(add(link, p, CHIP_BASE + 0x108110U, 4U, &extra) == 0);
+	link->bus->mmio_unregister(link->target, extra);
 	TEST_CHECK(add(link, p, CHIP_BASE + 0x108008U + 4U * 61U, 4U, &extra) == 0);
 	link->bus->mmio_unregister(link->target, extra);
 	for (uint32 i = 0U; i < 32U; i++) {
@@ -156,6 +161,34 @@ static void registers(Link *link)
 	TEST_CHECK(read_at(link, CFG + 61U * 4U, 4U) == 0U);
 }
 
+static void raw_status(Link *link)
+{
+	const uint64 low = CHIP + 0x108108U;
+	const uint64 high = CHIP + 0x10810CU;
+	uint64 value;
+
+	TEST_CHECK(read_at(link, low, 4U) == 0U && read_at(link, high, 4U) == 0U);
+	line(link, 0U, TRUE);
+	line(link, 31U, TRUE);
+	line(link, 32U, TRUE);
+	line(link, 60U, TRUE);
+	write_at(link, SET + 4U, 4U, TEST);
+	write_at(link, SET + 4U * 33U, 4U, TEST);
+	write_at(link, low, 4U, 0U);
+	write_at(link, high, 4U, UINT32_MAX);
+	TEST_CHECK(read_at(link, low, 4U) == 0x80000001U);
+	TEST_CHECK(read_at(link, high, 4U) == 0x10000001U);
+	TEST_CHECK(port->mmio->read(link->root, high + 2U, 2U, &value) == -1);
+	TEST_CHECK(port->mmio->write(link->root, low + 1U, 1U, 0U) == -1);
+	line(link, 0U, FALSE);
+	line(link, 31U, FALSE);
+	line(link, 32U, FALSE);
+	line(link, 60U, FALSE);
+	TEST_CHECK(read_at(link, low, 4U) == 0U && read_at(link, high, 4U) == 0U);
+	write_at(link, CLEAR + 4U, 4U, TEST);
+	write_at(link, CLEAR + 4U * 33U, 4U, TEST);
+}
+
 static void edge(Link *link)
 {
 	message(link, 60U);
@@ -226,6 +259,7 @@ int main(void)
 	transfers(&link);
 	specifiers(&link);
 	registers(&link);
+	raw_status(&link);
 	edge(&link);
 	level(&link);
 	close_link(&link);

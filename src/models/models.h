@@ -92,6 +92,7 @@ extern const AthrillDeviceModelOps athrill_device_brcmstb_reset_model;
 extern const AthrillDeviceModelOps athrill_device_bcm2712_mip_model;
 extern const AthrillDeviceModelOps athrill_device_bcm2712_pcie_model;
 extern const AthrillDeviceModelOps athrill_device_rp1_model;
+extern const AthrillDeviceModelOps athrill_device_rp1_gpio_model;
 extern const AthrillDeviceModelOps athrill_device_bcm2835_spi_model;
 extern const AthrillDeviceModelOps athrill_device_bcm2835_pwm_model;
 extern const AthrillDeviceModelOps athrill_device_bcm2835_i2c_model;

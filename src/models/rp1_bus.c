@@ -7,6 +7,7 @@
 #define CHIP_BASE 0xC040000000ULL
 #define CHIP_SIZE 0x400000U
 #define CHIP_ID 0x20001927U
+#define PLATFORM 2U	/* a chip, not an FPGA: assumed to be as in the RP2040 */
 #define MSIX_CFG 0x108008U
 #define CFG_SET 0x800U
 #define CFG_CLEAR 0xC00U
@@ -23,12 +24,13 @@ static sint32 mmio_register(void *target, uint64 address, uint64 size,
 	Rp1 *r = target;
 	uint32 slot = RP1_WINDOWS;
 
-	if (address < CHIP_BASE + 4U || address >= CHIP_BASE + CHIP_SIZE ||
+	if (address < CHIP_BASE + 8U || address >= CHIP_BASE + CHIP_SIZE ||
 	    size == 0U || size > CHIP_BASE + CHIP_SIZE - address ||
 	    !ops || !ops->read || !ops->write || !token) {
 		return -1;
 	}
-	if (overlaps(address, size, CHIP_BASE + MSIX_CFG, CFG_SIZE) ||
+	if (overlaps(address, size, CHIP_BASE + RP1_INTSTATL, 8U) ||
+	    overlaps(address, size, CHIP_BASE + MSIX_CFG, CFG_SIZE) ||
 	    overlaps(address, size, CHIP_BASE + MSIX_CFG + CFG_SET, CFG_SIZE) ||
 	    overlaps(address, size, CHIP_BASE + MSIX_CFG + CFG_CLEAR, CFG_SIZE)) {
 		return -1;
@@ -158,6 +160,18 @@ static sint32 window_access(const Rp1Window *w, uint64 address, uint32 size, uin
 	return result;
 }
 
+static uint32 raw_status(const Rp1 *r, uint32 first)
+{
+	uint32 status = 0U;
+
+	for (uint32 i = first; i < RP1_VECTORS && i < first + 32U; i++) {
+		if (r->interrupts[i].line) {
+			status |= 1U << (i - first);
+		}
+	}
+	return status;
+}
+
 sint32 rp1_bus_access(Rp1 *r, uint32 offset, uint32 size, uint32 *value, std_bool write)
 {
 	uint64 address = CHIP_BASE + offset;
@@ -165,9 +179,18 @@ sint32 rp1_bus_access(Rp1 *r, uint32 offset, uint32 size, uint32 *value, std_boo
 	uint32 alias = delta & ~0x3FFU;
 	uint32 index = delta - alias;
 
-	if (offset < 4U) {
+	if (offset < 8U) {
 		if (!write) {
-			*value = pci_extract(CHIP_ID, offset, size);
+			*value = pci_extract(offset < 4U ? CHIP_ID : PLATFORM, offset & 3U, size);
+		}
+		return 0;
+	}
+	if (offset >= RP1_INTSTATL && offset < RP1_INTSTATH + 4U) {
+		if (size != 4U) {
+			return -1;
+		}
+		if (!write) {
+			*value = raw_status(r, offset == RP1_INTSTATL ? 0U : 32U);
 		}
 		return 0;
 	}

@@ -19,6 +19,7 @@ athrill_device.c AthrillDeviceRuntime.gpio_line_count set up by GPIO registratio
 athrill_device.c AthrillDeviceRuntime.gpio_watch_count set up by GPIO registration
 athrill_device.c AthrillDeviceRuntime.gpio_subscriber_count set up by GPIO registration
 athrill_device.c AthrillDeviceRuntime.gpio_lines[].handle set up from the provider and pin
+athrill_device.c AthrillDeviceRuntime.gpio_lines[].pulls set up from the GPIO provider during resolution
 athrill_device.c AthrillDeviceRuntime.gpio_lines[].follower link made by connect
 athrill_device.c AthrillDeviceRuntime.gpio_lines[].follower_instance link made by connect
 athrill_device.c AthrillDeviceRuntime.gpio_watches[].line.value set up by the watch registration
@@ -1492,6 +1493,17 @@ rp1.c Rp1.msix.ops link made by attach
 rp1.c Rp1.msix.root link made by attach
 rp1.c Rp1.msix.count set up from the fixed vector count
 rp1.c Rp1.msix.capability set up from the fixed capability offset
+rp1_gpio.c Rp1Gpio.node link made by create
+rp1_gpio.c Rp1Gpio.target_ops link made by create
+rp1_gpio.c Rp1Gpio.target link made by create
+rp1_gpio.c Rp1Gpio.resources link made by connect
+rp1_gpio.c Rp1Gpio.context link made by connect
+rp1_gpio.c Rp1Gpio.base set up from the device tree
+rp1_gpio.c Rp1Gpio.lines[].value link made by connect
+rp1_gpio.c Rp1Gpio.irqs[].value link made by connect
+rp1_gpio.c Rp1Gpio.pins[].gpio link made by connect
+rp1_gpio.c Rp1Gpio.pins[].bank set up from the pin number
+rp1_gpio.c Rp1Gpio.pins[].bit set up from the pin number
 bcm2712_mip.c Mip.base set up from the device tree
 bcm2712_mip.c Mip.count set up from the device tree
 bcm2712_mip.c Mip.levels derived from pending, mask_host and cfg on load

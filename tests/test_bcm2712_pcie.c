@@ -67,10 +67,11 @@ static void enumerate(Link *link)
 static void memory(Link *link)
 {
 	TEST_CHECK(read_at(link, CHIP, 4U) == 0x20001927U);
+	TEST_CHECK(read_at(link, CHIP + 4U, 4U) == 2U);
 	TEST_CHECK(read_at(link, CHIP + 1U, 1U) == 0x19U);
 	TEST_CHECK(read_at(link, CHIP + 2U, 2U) == 0x2000U);
-	write_at(link, CHIP + 4U, 4U, 100U);
-	TEST_CHECK(read_at(link, CHIP + 4U, 4U) == 0U);
+	write_at(link, CHIP + 8U, 4U, 100U);
+	TEST_CHECK(read_at(link, CHIP + 8U, 4U) == 0U);
 	wr(link, 0x8014U, PCI + 0xC00000U);
 	TEST_CHECK(read_at(link, CHIP, 4U) == 0xDEADDEADU);
 	TEST_CHECK(read_at(link, CHIP + 0x800000U, 4U) == 0x20001927U);

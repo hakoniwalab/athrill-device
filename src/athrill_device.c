@@ -158,6 +158,7 @@ typedef struct {
 	uint64 handle;
 	std_bool level;
 	std_bool outside;		/* what it was driven to last: an output can hide it */
+	std_bool pulls;			/* its controller tells a low drive from a pull-down */
 	AthrillDeviceGpioEdge follower;	/* told when an output changes the level */
 	void *follower_instance;
 } RuntimeGpioLine;
@@ -549,6 +550,7 @@ static const char *const brcmstb_rescal_compatibles[] = { "brcm,bcm7216-pcie-sat
 static const char *const brcmstb_reset_compatibles[] = { "brcm,brcmstb-reset" };
 static const char *const bcm2712_pcie_compatibles[] = { "brcm,bcm2712-pcie" };
 static const char *const rp1_compatibles[] = { "pci1de4,1" };
+static const char *const rp1_gpio_compatibles[] = { "raspberrypi,rp1-gpio" };
 static const char *const bcm2712_mip_compatibles[] = { "brcm,bcm2712-mip" };
 static const char *const bcm2835_spi_compatibles[] = { "brcm,bcm2835-spi" };
 static const char *const bcm2835_pwm_compatibles[] = { "brcm,bcm2835-pwm" };
@@ -659,6 +661,7 @@ static const AthrillDeviceModelRegistration builtin_models[] = {
 	{ brcmstb_reset_compatibles, 1U, &athrill_device_brcmstb_reset_model },
 	{ bcm2712_pcie_compatibles, 1U, &athrill_device_bcm2712_pcie_model },
 	{ rp1_compatibles, 1U, &athrill_device_rp1_model },
+	{ rp1_gpio_compatibles, 1U, &athrill_device_rp1_gpio_model },
 	{ bcm2712_mip_compatibles, 1U, &athrill_device_bcm2712_mip_model },
 	{ bcm2835_spi_compatibles, 1U, &athrill_device_bcm2835_spi_model },
 	{ bcm2835_pwm_compatibles, 1U, &athrill_device_bcm2835_pwm_model },
@@ -1632,6 +1635,7 @@ static RuntimeGpioLine *gpio_line_of(AthrillDeviceRuntime *runtime, uint64 handl
 	grown[runtime->gpio_line_count].handle = handle;
 	grown[runtime->gpio_line_count].level = FALSE;
 	grown[runtime->gpio_line_count].outside = FALSE;
+	grown[runtime->gpio_line_count].pulls = FALSE;
 	grown[runtime->gpio_line_count].follower = NULL;
 	grown[runtime->gpio_line_count].follower_instance = NULL;
 	return &grown[runtime->gpio_line_count++];
@@ -1640,11 +1644,21 @@ static RuntimeGpioLine *gpio_line_of(AthrillDeviceRuntime *runtime, uint64 handl
 static sint32 runtime_gpio_resolve(AthrillDeviceRuntime *runtime,
 	const AthrillDeviceSpecifier *spec, AthrillDeviceGpioLine *line)
 {
+	RuntimeGpioLine *g;
+
 	if (spec == NULL || line == NULL || spec->cell_count == 0U) {
 		return -1;
 	}
 	line->value = gpio_handle(spec->provider_path, spec->provider, spec->cells[0]);
-	return gpio_line_of(runtime, line->value, TRUE) != NULL ? 0 : -1;
+	g = gpio_line_of(runtime, line->value, TRUE);
+	if (g == NULL) {
+		return -1;
+	}
+	if (spec->provider > 0U && spec->provider <= runtime->node_count
+	    && runtime->nodes[spec->provider - 1U].model == &athrill_device_rp1_gpio_model) {
+		g->pulls = TRUE;
+	}
+	return 0;
 }
 
 static sint32 runtime_gpio_drive(AthrillDeviceRuntime *runtime,
@@ -1655,7 +1669,7 @@ static sint32 runtime_gpio_drive(AthrillDeviceRuntime *runtime,
 	if (g == NULL) {
 		return -1;
 	}
-	if (g->level == level && g->outside == level) {
+	if (g->level == level && g->outside == level && (level || !g->pulls)) {
 		return 0;
 	}
 	g->level = level;
@@ -4476,6 +4490,25 @@ void athrill_device_destroy(AthrillDeviceRuntime *runtime)
 	free(runtime);
 }
 
+/* A chip address such as the RP1's can exceed 32 bits. Use the same
+ * provider ID as gpio_resolve when the unit address does not fit.
+ */
+static uint64 host_gpio_handle(const AthrillDeviceRuntime *runtime, const char *path, uint32 pin)
+{
+	uint32 address;
+
+	if (path_unit_address(path, &address) != 0) {
+		for (uint32 i = 0U; i < runtime->node_count; i++) {
+			const NodeRecord *node = &runtime->nodes[i];
+
+			if (strcmp(node->path, path) == 0) {
+				return gpio_handle(path, node->public_node.id, pin);
+			}
+		}
+	}
+	return gpio_handle(path, 0U, pin);
+}
+
 /* ABI 1.16: a level driven onto a GPIO line from outside the models. */
 sint32 athrill_device_gpio_drive(AthrillDeviceRuntime *runtime,
 	const char *provider_path, uint32 pin, std_bool level)
@@ -4484,7 +4517,7 @@ sint32 athrill_device_gpio_drive(AthrillDeviceRuntime *runtime,
 	if (runtime == NULL || provider_path == NULL) {
 		return -1;
 	}
-	line.value = gpio_handle(provider_path, 0U, pin);
+	line.value = host_gpio_handle(runtime, provider_path, pin);
 	return runtime_gpio_drive(runtime, line, level);
 }
 
@@ -4495,7 +4528,7 @@ sint32 athrill_device_gpio_level(AthrillDeviceRuntime *runtime,
 	if (runtime == NULL || provider_path == NULL || level == NULL) {
 		return -1;
 	}
-	g = gpio_line_of(runtime, gpio_handle(provider_path, 0U, pin), FALSE);
+	g = gpio_line_of(runtime, host_gpio_handle(runtime, provider_path, pin), FALSE);
 	if (g == NULL) {
 		return -1;
 	}

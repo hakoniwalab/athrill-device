@@ -603,7 +603,7 @@ static sint32 rp1_message(void *context, uint64 address, const void *data, uint3
 	const uint8 *bytes = data;
 
 	TEST_CHECK(address == 0x3020U && size == 4U);
-	TEST_CHECK(bytes[0] == 25U && bytes[1] == 0U && bytes[2] == 0U && bytes[3] == 0U);
+	TEST_CHECK(bytes[0] == target->last_irq && bytes[1] == 0U && bytes[2] == 0U && bytes[3] == 0U);
 	target->irq_set_count++;
 	return 0;
 }
@@ -613,9 +613,34 @@ static void pci_write(TestTarget *target, uint64 address, uint32 value)
 	TEST_CHECK(target->ops->write(target->instance, address, 4U, value) == 0);
 }
 
+static void enable_rp1(TestTarget *target, uint32 vector)
+{
+	const uint64 entry = 0x80000000U + 16U * vector;
+	const uint64 cfg = 0x80400000U + 0x108008U + 4U * vector;
+	uint64 value;
+
+	target->last_irq = vector;
+	TEST_CHECK(target->registered == 2U && target->irq_resolved == 0U);
+	pci_write(target, 0x5064U, 4U);
+	TEST_CHECK(target->ops->read(target->instance, 0x9000U, 4U, &value) == 0 && value == 0x00011DE4U);
+	pci_write(target, 0x500CU, 0x80000000U);
+	pci_write(target, 0x5070U, 0x80F08000U);
+	pci_write(target, 0x502CU, 0x101CU);
+	pci_write(target, 0x50ACU, 0x3001U);
+	pci_write(target, 0x1020U, 0x80F08000U);
+	pci_write(target, 0x1004U, 6U);
+	pci_write(target, 0x9010U, 0x80000000U);
+	pci_write(target, 0x9014U, 0x80400000U);
+	pci_write(target, 0x9004U, 6U);
+	pci_write(target, entry, 0x1020U);
+	pci_write(target, entry + 8U, vector);
+	pci_write(target, entry + 12U, 0U);
+	pci_write(target, 0x90B0U, 0x80000000U);
+	pci_write(target, cfg, 9U);
+}
+
 static void test_rp1_uart(void)
 {
-	const uint64 entry = 0x80000000U + 16U * 25U;
 	const uint64 cfg = 0x80400000U + 0x108008U + 4U * 25U;
 	const uint64 uart = 0x80430000U;
 	AthrillDeviceTargetOps ops = target_ops;
@@ -627,23 +652,7 @@ static void test_rp1_uart(void)
 	ops.memory_write = rp1_message;
 	path(dtb, sizeof(dtb), "rp1-uart.dtb");
 	TEST_CHECK(build(dtb, NULL, 0U, &ops, &target, &runtime) == 0);
-	TEST_CHECK(target.registered == 2U && target.irq_resolved == 0U);
-	pci_write(&target, 0x5064U, 4U);
-	TEST_CHECK(target.ops->read(target.instance, 0x9000U, 4U, &value) == 0 && value == 0x00011DE4U);
-	pci_write(&target, 0x500CU, 0x80000000U);
-	pci_write(&target, 0x5070U, 0x80F08000U);
-	pci_write(&target, 0x502CU, 0x101CU);
-	pci_write(&target, 0x50ACU, 0x3001U);
-	pci_write(&target, 0x1020U, 0x80F08000U);
-	pci_write(&target, 0x1004U, 6U);
-	pci_write(&target, 0x9010U, 0x80000000U);
-	pci_write(&target, 0x9014U, 0x80400000U);
-	pci_write(&target, 0x9004U, 6U);
-	pci_write(&target, entry, 0x1020U);
-	pci_write(&target, entry + 8U, 25U);
-	pci_write(&target, entry + 12U, 0U);
-	pci_write(&target, 0x90B0U, 0x80000000U);
-	pci_write(&target, cfg, 9U);
+	enable_rp1(&target, 25U);
 	pci_write(&target, uart + 0x30U, 0x301U);
 	pci_write(&target, uart + 0x38U, 0x20U);
 	pci_write(&target, uart, 'A');
@@ -717,10 +726,11 @@ static void expect_failure(const char *name, TestTarget *target)
 }
 
 typedef struct {
-	StateBuffer buffers[2];
+	StateBuffer buffers[4];
 	AthrillStateIo io;
 	AthrillStateMode mode;
 	uint32 count, refused;
+	std_bool rp1;
 } Parts;
 
 static const AthrillStateIo *begin(void *context, const char *kind, const char *name,
@@ -730,6 +740,11 @@ static const AthrillStateIo *begin(void *context, const char *kind, const char *
 	if (p->count == 0U) {
 		TEST_CHECK(version == 2U);
 		TEST_CHECK(!strcmp(kind, "board") && !strcmp(name, "") && !strcmp(type, "athrill-device"));
+	} else if (p->rp1) {
+		static const char *const types[] = {"", "brcm,bcm2712-pcie", "pci1de4,1", "raspberrypi,rp1-gpio"};
+
+		TEST_CHECK(p->count < 4U && !strcmp(kind, "device") && !strcmp(type, types[p->count]));
+		TEST_CHECK(version == (p->count == 2U ? 2U : 1U));
 	} else {
 		TEST_CHECK(p->count == 1U && !strcmp(kind, "device") && !strcmp(name, "/uart@9000000"));
 		TEST_CHECK(!strcmp(type, "arm,pl011") && version == 2U);
@@ -838,6 +853,82 @@ static void test_state(void)
 	free(p.buffers[1].data);
 }
 
+static uint32 pci_read(TestTarget *target, uint64 address)
+{
+	uint64 value;
+
+	TEST_CHECK(target->ops->read(target->instance, address, 4U, &value) == 0);
+	return (uint32)value;
+}
+
+static void test_rp1_gpio(void)
+{
+	const char *gpio = "/pcie@1000/rp1@0/gpio@c0400d0000";
+	const uint64 io = 0x804D0000U;
+	const uint64 rio = 0x804E0000U;
+	const uint64 pads = 0x804F0000U;
+	const uint64 ctrl = io + 8U * 12U + 4U;
+	const uint64 ack = 0x80508808U;
+	const uint64 raw = 0x80508108U;
+	const uint32 bit = 1U << 12;
+	AthrillDeviceTargetOps ops = target_ops;
+	AthrillDeviceRuntime *a, *b;
+	TestTarget original = {0}, restored = {0};
+	Parts p = { .rp1 = TRUE };
+	char dtb[1024];
+	std_bool level;
+
+	ops.memory_write = rp1_message;
+	path(dtb, sizeof(dtb), "rp1-gpio.dtb");
+	TEST_CHECK(build(dtb, NULL, 0U, &ops, &original, &a) == 0);
+	enable_rp1(&original, 0U);
+	TEST_CHECK(athrill_device_gpio_level(a, gpio, 12U, &level) == 0 && level);
+	TEST_CHECK(athrill_device_gpio_level(a, gpio, 8U, &level) == 0 && level);
+	TEST_CHECK(athrill_device_gpio_level(a, gpio, 54U, &level) == -1);
+	/* An external low on an already low pin must still defeat a later pull-up. */
+	TEST_CHECK(athrill_device_gpio_drive(a, gpio, 10U, FALSE) == 0);
+	pci_write(&original, pads + 4U * 11U, 0x48U);
+	TEST_CHECK(athrill_device_gpio_level(a, gpio, 10U, &level) == 0 && !level);
+	TEST_CHECK(pci_read(&original, io + 8U * 10U) == 0x04400000U);
+	pci_write(&original, ctrl, 5U);
+	pci_write(&original, rio + 4U, bit);
+	pci_write(&original, pads + 4U * 13U, 0x46U);
+	TEST_CHECK(athrill_device_gpio_level(a, gpio, 12U, &level) == 0 && !level);
+	pci_write(&original, rio + 0x2000U, bit);
+	TEST_CHECK(athrill_device_gpio_level(a, gpio, 12U, &level) == 0 && level);
+	TEST_CHECK((pci_read(&original, ctrl - 4U) & 0x02200000U) == 0x02200000U);
+	TEST_CHECK(pci_read(&original, io + 0x100U) == 0U && original.irq_set_count == 0U);
+	pci_write(&original, ctrl + 0x2000U, 1U << 21);
+	TEST_CHECK(pci_read(&original, io + 0x100U) == bit && pci_read(&original, raw) == 0U);
+	pci_write(&original, io + 0x11CU, bit);
+	TEST_CHECK(pci_read(&original, raw) == 1U && original.irq_set_count == 1U);
+
+	/* Save the pending acknowledgement, the driving pad and pin 8's pull-up together. */
+	snapshot(a, &p, ATHRILL_STATE_SAVE, 4U);
+	TEST_CHECK(build(dtb, NULL, 0U, &ops, &restored, &b) == 0);
+	snapshot(b, &p, ATHRILL_STATE_CHECK, 4U);
+	snapshot(b, &p, ATHRILL_STATE_LOAD, 4U);
+	snapshot(b, &p, ATHRILL_STATE_LOADED, 0U);
+	TEST_CHECK(restored.irq_set_count == 0U && pci_read(&restored, raw) == 1U);
+	TEST_CHECK(pci_read(&restored, rio + 8U) == bit);
+	TEST_CHECK(athrill_device_gpio_level(b, gpio, 8U, &level) == 0 && level);
+	pci_write(&restored, ack, 4U);
+	TEST_CHECK(restored.irq_set_count == 1U);
+	pci_write(&restored, ctrl + 0x2000U, 1U << 28);
+	TEST_CHECK(pci_read(&restored, raw) == 0U && pci_read(&restored, io + 0x124U) == 0U);
+	pci_write(&restored, ack, 4U);
+	TEST_CHECK(restored.irq_set_count == 1U);
+	TEST_CHECK(athrill_device_gpio_drive(b, gpio, 12U, FALSE) == 0);
+	TEST_CHECK(athrill_device_gpio_level(b, gpio, 12U, &level) == 0 && level);
+	pci_write(&restored, rio + 4U, 0U);
+	TEST_CHECK(athrill_device_gpio_level(b, gpio, 12U, &level) == 0 && !level);
+	athrill_device_destroy(a);
+	athrill_device_destroy(b);
+	for (uint32 i = 0U; i < 4U; i++) {
+		free(p.buffers[i].data);
+	}
+}
+
 int main(int argc, char **argv)
 {
 	char dtb[1024];
@@ -856,6 +947,10 @@ int main(int argc, char **argv)
 		"overflow-ranges.dtb", "truncated.dtb", "bad-string-offset.dtb",
 	};
 	uint32 i;
+	if (argc == 2 && !strcmp(argv[1], "rp1-gpio")) {
+		test_rp1_gpio();
+		return 0;
+	}
 	TEST_CHECK(argc == 5);
 	test_state();
 	test_pci();

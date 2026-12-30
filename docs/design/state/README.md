@@ -143,6 +143,7 @@ What it has beside the parts of the Zero 2 W. Its interrupt controller and its t
 | [Reset lines of the BCM2712](brcmstb-reset.md) | `brcmstb_reset.c` | asserted lines in each bank |
 | [PCIe of the BCM2712](bcm2712-pcie.md) | `bcm2712_pcie.c` | bridge configuration, windows and link |
 | [RP1](rp1.md) | `rp1.c`, `pci_config.c` | configuration, MSI-X and RAM |
+| [RP1 GPIO](rp1-gpio.md) | `rp1_gpio.c` | the pin levels held by both pulls, outside drives and latched edges |
 | [MSI controller of the BCM2712](bcm2712-mip.md) | `bcm2712_mip.c` | pending messages, masks and the choice of edge or level |
 | [SD host of the BCM2712](bcm2711-emmc2.md) | `bcm2711_emmc2.c`, `protocol_sd.c` | transfers that wait halfway and 128 configuration words |
 

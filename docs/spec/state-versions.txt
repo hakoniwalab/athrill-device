@@ -351,6 +351,9 @@ brcm,brcmstb-reset 1
 	BrcmstbReset.asserted
 brcm,bcm2712-pcie 1 Pcie.config.words Pcie.reg Pcie.told_outbound Pcie.told_inbound
 pci1de4,1 2 Rp1.config.words Rp1.msix.table Rp1.msix.pending Rp1.ram Rp1.told_peripheral Rp1.interrupts[].line Rp1.interrupts[].cfg Rp1.interrupts[].waiting
+raspberrypi,rp1-gpio 1
+	Rp1Gpio.out Rp1Gpio.oe Rp1Gpio.voltage Rp1Gpio.inte Rp1Gpio.intf Rp1Gpio.pins[].ctrl Rp1Gpio.pins[].pad
+	Rp1Gpio.pins[].edges Rp1Gpio.pins[].outside Rp1Gpio.pins[].level
 brcm,bcm2712-mip 1
 	Mip.cfg Mip.mask_host Mip.mask_vpu Mip.pending Mip.told_invalid
 brcm,bcm2835-dma 1

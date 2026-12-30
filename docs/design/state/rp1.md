@@ -16,14 +16,14 @@ at 0x74 give 0x8000 for role-based error reporting, as at 0xB0 on the root.
 | BAR | Length | Contents |
 |---|---|---|
 | 0 | 16 KiB | 61 MSI-X entries at zero and two pending words at 0x2000. Gaps read zero and ignore writes. |
-| 1 | 4 MiB | Chip bus starting at 0xC040000000. The first word gives 0x20001927. |
+| 1 | 4 MiB | Chip bus starting at 0xC040000000. The first word gives 0x20001927, the second 2: a chip, not an FPGA (assumed to be as in the RP2040). |
 | 2 | 64 KiB | Little-endian RAM for aligned byte, halfword and word transfers. |
 
 ## Chip bus
 
 The RP1 supplies the target for its descendants. Up to 32 windows fit in BAR 1.
-Each must be nonempty and disjoint from other windows, the chip ID and the three
-interrupt register blocks. The root and endpoint must enable memory decoding
+Each must be nonempty and disjoint from other windows, the two words of the chip ID, MSIX_CFG
+and its aliases, and INTSTATL and INTSTATH. The root and endpoint must enable memory decoding
 and the root must forward the access. Moving the BAR changes the PCI address
 while the peripherals keep their chip addresses.
 
@@ -36,8 +36,8 @@ time, clock frequencies and the required host hooks.
 
 ## Interrupts
 
-The layout follows OpenBSD `sys/arch/arm64/dev/rpone.c` (ISC) and the RP1
-peripherals document. The provider is this RP1 node with two interrupt cells.
+The layout follows OpenBSD `sys/arch/arm64/dev/rpone.c` (ISC) and Raspberry Pi
+Ltd's *RP1 Peripherals*, section 6.1. The provider is this RP1 node with two interrupt cells.
 In `<n type>`, n selects vector 0 through 60. The model ignores type.
 
 | BAR 1 offset | Word write |
@@ -50,7 +50,14 @@ Only 32-bit accesses work. All three addresses read the same bits.
 ENABLE is bit 0, TEST is bit 1 and IACK_EN is bit 3. IACK is bit 2 and
 always reads zero. Reserved bits read zero.
 
-The input is high when the peripheral drives its line high or TEST is set.
+Section 6.1 specifies TEST, IACK and IACK_EN. TEST is ORed with the source.
+IACK clears the interrupt mask that was automatically set when the interrupt
+was generated. IACK clears itself.
+
+INTSTATL at 0x108108 gives the raw lines for vectors 0 to 31. INTSTATH at
+0x10810C gives vectors 32 to 60 in bits 0 to 28. Both are read-only words.
+The model assumes these bits show the peripheral lines before TEST.
+
 With IACK_EN clear, a rising edge sends a message if ENABLE is set. An edge
 while disabled is lost. Enabling an already high input sends nothing.
 
@@ -73,12 +80,12 @@ for the instance. PERST# leaves the peripherals and their input levels alone.
 
 Tests cover BAR sizing and relocation, memory decoding, window bounds and
 overlap, register aliases, edge and level delivery, masking and reset.
-The runtime test drives PL011 transmit on vector 25 and counts writes at
-the root. State tests resume with a pending message, a high or low input
+The runtime tests drive PL011 transmit on vector 25 and an edge on
+[RP1 GPIO](rp1-gpio.md) and count writes at the root. State tests resume with a pending message, a high or low input
 awaiting IACK, a high edge input, a sizing mask and an asserted reset.
 
 ## Simplifications
 
 Assumed subsystem zero, capability offsets, table and pending offsets and RAM
-cleared on reset. Alias reads, TEST combined with the line, lost disabled
+cleared on reset. Alias reads, raw status before TEST, lost disabled
 edges, clearing waits when disabling and the scope of PERST# are assumptions.

@@ -32,7 +32,7 @@ PROPERTY_NAMES = [
     "athrill,usb-input", "athrill,screen-input", "athrill,framebuffer-memory",
     "athrill,framebuffer-size", "athrill,pinmux", "athrill,kick-disabled",
     "clock-frequency", "enable-gpios", "gpios",
-    "device_type", "msi-ranges", "num-lanes", "athrill,structural",
+    "device_type", "msi-ranges", "num-lanes", "athrill,structural", "gpio-controller",
 ]
 STRING_BLOCK = strings(*PROPERTY_NAMES)
 STRING_OFFSETS: dict[str, int] = {}
@@ -518,6 +518,14 @@ def main() -> None:
     rp1 = [("compatible", strings("pci1de4,1")), ("reg", be32(0x10000, 0, 0, 0, 0))]
     root = node("pcie@1000", port, [node("rp1@0", rp1, [])])
 
+    def rp1_board(children: list[bytes], others: list[bytes]) -> bytes:
+        chip = node("rp1@0", rp1 + [
+            ("#address-cells", be32(2)), ("#size-cells", be32(1)),
+            ("phandle", be32(1)), ("interrupt-controller", b""), ("#interrupt-cells", be32(2)),
+        ], children)
+        ranges = ("ranges", be32(0x02000000, 0, 0x80000000, 0x80000000, 0, 0x1000000))
+        return board([node("pcie@1000", port + [ranges], [chip])] + others)
+
     def rp1_uart(vector: int = 25, outside: bool = False, parent: int = 1) -> bytes:
         def uart(offset: int, irq: int) -> bytes:
             return node(f"uart@c0{offset:x}", [
@@ -529,13 +537,15 @@ def main() -> None:
         children = [uart(0x40030000, vector)]
         if outside:
             children.append(uart(0x40400000, 26))
-        chip = node("rp1@0", rp1 + [
-            ("#address-cells", be32(2)), ("#size-cells", be32(1)),
-            ("phandle", be32(1)), ("interrupt-controller", b""), ("#interrupt-cells", be32(2)),
-        ], children)
-        ranges = ("ranges", be32(0x02000000, 0, 0x80000000, 0x80000000, 0, 0x1000000))
-        return board([node("pcie@1000", port + [ranges], [chip]),
-                      provider("intc", 2, "#interrupt-cells", 2)])
+        return rp1_board(children, [provider("intc", 2, "#interrupt-cells", 2)])
+
+    gpio = node("gpio@c0400d0000", [
+        ("compatible", strings("raspberrypi,rp1-gpio")),
+        ("reg", be32(0xC0, 0x400D0000, 0xC000, 0xC0, 0x400E0000, 0xC000, 0xC0, 0x400F0000, 0xC000)),
+        ("phandle", be32(2)), ("gpio-controller", b""), ("#gpio-cells", be32(2)),
+        ("interrupt-parent", be32(1)), ("interrupts", be32(0, 4, 1, 4, 2, 4)),
+    ], [])
+    high = node("high", [("compatible", strings("athrill,gpio-high")), ("gpios", be32(2, 12, 0))], [])
 
     def mip(phandle: int, count: int) -> bytes:
         return board([node("gic", [
@@ -551,6 +561,7 @@ def main() -> None:
         "bad-four-cells.dtb": board([node("pci", [pci[0], ("#address-cells", be32(4))], [])]),
         "pcie-rp1.dtb": board([root]),
         "rp1-uart.dtb": rp1_uart(),
+        "rp1-gpio.dtb": rp1_board([gpio], [high]),
         "rp1-outside.dtb": rp1_uart(outside=True),
         "rp1-bad-irq.dtb": rp1_uart(vector=61),
         "rp1-bad-provider.dtb": rp1_uart(parent=2),
