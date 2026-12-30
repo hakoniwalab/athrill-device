@@ -1817,6 +1817,7 @@ esp32c3_uart.c Uart.channel set up from the device tree
 esp32c3_uart.c Uart.console_read optional target hook set up by create
 esp32c3_uart.c Uart.chip set up from compatible
 esp32c3_uart.c Uart.context link made by connect
+esp32c3_uart.c Uart.stable_read the target's call
 esp32c3_uart.c Uart.frequencies set up from the device tree
 esp32c3_uart.c Uart.has_channel set up from the device tree
 esp32c3_uart.c Uart.has_line set up from the device tree
