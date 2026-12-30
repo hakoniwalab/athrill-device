@@ -1,7 +1,7 @@
 # State specifications
 
 Status: saving and restoring works for the EV3 board (`lego-ev3`), Pixhawk 4 and Pixhawk 6C, and for the
-Raspberry Pi Zero 2 W with its SD card and console only. The form of the saved files may still change.
+Raspberry Pi Zero 2 W without USB, Bluetooth, Wi-Fi and virtio, and for the buses between machines. The form of the saved files may still change.
 How to save, and the interface for a model: [Saving and restoring a device model](../snapshot.md).
 
 A state specification says what a part does next, as formulas. What has to be saved to go on with a simulation later
@@ -26,6 +26,7 @@ New here? Read this page up to *How to read a formula*, then [the UART](uart-165
 | Specification | Part | Why it is hard |
 |---|---|---|
 | [Lines and ticks of a board](runtime.md) | `athrill_device.c` | the order within one clock, levels of lines, ticks to come |
+| [Buses between machines](device-bus.md) | `device_bus.cpp` | frames on the line, answers still to come, and what a machine told after the bus worked last |
 | [Channel and SPI frame](channel.md) | `channel.c`, `protocol_spi.c` | shared: a part that owns one saves it among its own values |
 | [SPI bus](spi-bus.md) | `spi_bus.c` | shared by the SPI controllers: which chip gets a byte |
 | [16550 UART](uart-16550.md) | `uart_16550.c`, `am1808_uart.c` | small, with time, queues, latches and lines |
@@ -98,8 +99,8 @@ New here? Read this page up to *How to read a formula*, then [the UART](uart-165
 
 ### Raspberry Pi Zero 2 W
 
-Only what the board needs to run from its SD card with a console. With USB, Bluetooth, Wi-Fi, I2C, SPI, PWM or the mini UART on it, it cannot be
-saved yet.
+The SD card, the console, GPIO, I2C, SPI, PWM and the mini UART, and two chips on SPI for CAN and Ethernet. With USB, Bluetooth, Wi-Fi or virtio on
+it, the board cannot be saved yet.
 
 | Specification | Part | Why it is hard |
 |---|---|---|
@@ -109,6 +110,12 @@ saved yet.
 | [SDHOST](bcm2835-sdhost.md) | `bcm2835_sdhost.c`, `protocol_sd.c` | the data of a transfer that is only half done |
 | [Mailbox and firmware](bcm2835-mailbox.md) | `bcm2835_mailbox.c`, `screen_input.c` | many small settings that the firmware remembers |
 | [Power management](bcm2835-pm.md) | `bcm2835_pm.c` | small: a watchdog and registers |
+| [PWM](bcm2835-pwm.md) | `bcm2835_pwm.c` | edges between two clocks, which must not drift |
+| [I2C](bcm2835-i2c.md) | `bcm2835_i2c.c` | a STOP that waits, and the chip under way |
+| [SPI](bcm2835-spi.md) | `bcm2835_spi.c`, `spi_bus.c` | two FIFOs, one waits for the other, and a DMA that answers within a request |
+| [mini UART](bcm2835-aux.md) | `bcm2835_aux.c` | two queues, and a terminal that is asked for its keys |
+| [CAN MCP2515](mcp2515.md) | `mcp2515.c` | a chip on SPI: a frame that is with the bus, and an instruction half read |
+| [Ethernet W5500](w5500.md) | `w5500.c` | a chip on SPI with two buffers, and a cable of the host |
 
 ### Other boards: specifications only, these controllers cannot be saved
 

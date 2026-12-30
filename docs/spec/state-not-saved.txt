@@ -1538,3 +1538,143 @@ bcm2835_sdhost.c Bcm2835Sdhost.node link made by create or connect
 bcm2835_sdhost.c Bcm2835Sdhost.resources link made by create or connect
 bcm2835_sdhost.c Bcm2835Sdhost.target link made by create or connect
 bcm2835_sdhost.c Bcm2835Sdhost.target_ops link made by create or connect
+bcm2835_pwm.c Bcm2835Pwm.base set up from the device tree and connections
+bcm2835_pwm.c Bcm2835Pwm.channels[].dat saved by channel_fields as Channel.dat
+bcm2835_pwm.c Bcm2835Pwm.channels[].high saved by channel_fields as Channel.high
+bcm2835_pwm.c Bcm2835Pwm.channels[].line.value link made by connect
+bcm2835_pwm.c Bcm2835Pwm.channels[].mark saved by channel_fields as Channel.mark
+bcm2835_pwm.c Bcm2835Pwm.channels[].period saved by channel_fields as Channel.period
+bcm2835_pwm.c Bcm2835Pwm.channels[].rng saved by channel_fields as Channel.rng
+bcm2835_pwm.c Bcm2835Pwm.channels[].sending derived by loaded from ctl
+bcm2835_pwm.c Bcm2835Pwm.channels[].start saved by channel_fields as Channel.start
+bcm2835_pwm.c Bcm2835Pwm.channels[].start_fraction saved by channel_fields as Channel.start_fraction
+bcm2835_pwm.c Bcm2835Pwm.clock_base set up from the device tree and connections
+bcm2835_pwm.c Bcm2835Pwm.clock_hz derived by loaded from clock_ctl and clock_div
+bcm2835_pwm.c Bcm2835Pwm.node link made by create or connect
+bcm2835_pwm.c Bcm2835Pwm.resource_context link made by create or connect
+bcm2835_pwm.c Bcm2835Pwm.resources link made by create or connect
+bcm2835_pwm.c Bcm2835Pwm.restored derived set by loaded until the first advance
+bcm2835_pwm.c Bcm2835Pwm.source_hz set up from the device tree and connections
+bcm2835_pwm.c Bcm2835Pwm.target link made by create or connect
+bcm2835_pwm.c Bcm2835Pwm.target_ops link made by create or connect
+bcm2835_pwm.c Channel.line.value link made by connect
+bcm2835_pwm.c Channel.sending derived by loaded from ctl
+bcm2835_i2c.c Bcm2835I2c.base set up from the device tree and connections
+bcm2835_i2c.c Bcm2835I2c.chip link looked up by loaded from chip_at
+bcm2835_i2c.c Bcm2835I2c.chip_instance link looked up by loaded from chip_at
+bcm2835_i2c.c Bcm2835I2c.head derived from the order of the live items
+bcm2835_i2c.c Bcm2835I2c.irq.value link made by create or connect
+bcm2835_i2c.c Bcm2835I2c.node link made by create or connect
+bcm2835_i2c.c Bcm2835I2c.resource_context link made by create or connect
+bcm2835_i2c.c Bcm2835I2c.resources link made by create or connect
+bcm2835_i2c.c Bcm2835I2c.target link made by create or connect
+bcm2835_i2c.c Bcm2835I2c.target_ops link made by create or connect
+bcm2835_spi.c AthrillChannel.config.burst set up by chip attachment
+bcm2835_spi.c AthrillChannel.config.capacity set up by chip attachment
+bcm2835_spi.c AthrillChannel.config.directions set up by chip attachment
+bcm2835_spi.c AthrillChannel.config.memory_width set up by chip attachment
+bcm2835_spi.c AthrillChannel.config.notifications set up by chip attachment
+bcm2835_spi.c AthrillChannel.config.notify link made at start
+bcm2835_spi.c AthrillChannel.config.notify_context link made at start
+bcm2835_spi.c AthrillChannel.config.peripheral_width set up by chip attachment
+bcm2835_spi.c AthrillChannel.config.protocol_context link made at start
+bcm2835_spi.c AthrillChannel.config.protocol_ops link made at start
+bcm2835_spi.c AthrillChannel.config.selection.kind set up by chip attachment
+bcm2835_spi.c AthrillChannel.config.selection.value set up by chip attachment
+bcm2835_spi.c AthrillChannel.config.threshold set up by chip attachment
+bcm2835_spi.c AthrillChannel.fifo[].head derived from live item order
+bcm2835_spi.c AthrillChannel.fifo[].ready derived from fill and threshold by loaded
+bcm2835_spi.c AthrillSpiProtocol.channel link made at start
+bcm2835_spi.c AthrillSpiProtocol.child_context link made at start
+bcm2835_spi.c AthrillSpiProtocol.child_ops link made at start
+bcm2835_spi.c Bcm2835Spi.base set up from the device tree and connections
+bcm2835_spi.c Bcm2835Spi.bus.chip_count saved by spi_bus_state as SpiBus.chip_count
+bcm2835_spi.c Bcm2835Spi.bus.chips[].bus checked under SpiBus.chips[].bus
+bcm2835_spi.c Bcm2835Spi.bus.chips[].channel checked under SpiBus.chips[].channel
+bcm2835_spi.c Bcm2835Spi.bus.chips[].chip_select checked under SpiBus.chips[].chip_select
+bcm2835_spi.c Bcm2835Spi.bus.chips[].gpio_select checked under SpiBus.chips[].gpio_select
+bcm2835_spi.c Bcm2835Spi.bus.chips[].instance checked under SpiBus.chips[].instance
+bcm2835_spi.c Bcm2835Spi.bus.chips[].line.value checked under SpiBus.chips[].line.value
+bcm2835_spi.c Bcm2835Spi.bus.chips[].ops checked under SpiBus.chips[].ops
+bcm2835_spi.c Bcm2835Spi.bus.chips[].protocol checked under SpiBus.chips[].protocol
+bcm2835_spi.c Bcm2835Spi.bus.chips[].selected saved by spi_bus_state as SpiBus.chips[].selected
+bcm2835_spi.c Bcm2835Spi.bus.target checked under SpiBus.target
+bcm2835_spi.c Bcm2835Spi.bus.target_ops checked under SpiBus.target_ops
+bcm2835_spi.c Bcm2835Spi.context link made by create or connect
+bcm2835_spi.c Bcm2835Spi.has_dma set up from the device tree and connections
+bcm2835_spi.c Bcm2835Spi.irq.value link made by create or connect
+bcm2835_spi.c Bcm2835Spi.node link made by create or connect
+bcm2835_spi.c Bcm2835Spi.resources link made by create or connect
+bcm2835_spi.c Bcm2835Spi.rx.count saved by fifo_fields as Fifo.count
+bcm2835_spi.c Bcm2835Spi.rx.data saved by fifo_fields as Fifo.data
+bcm2835_spi.c Bcm2835Spi.rx.head checked under Fifo.head
+bcm2835_spi.c Bcm2835Spi.target link made by create or connect
+bcm2835_spi.c Bcm2835Spi.target_ops link made by create or connect
+bcm2835_spi.c Bcm2835Spi.tx.count saved by fifo_fields as Fifo.count
+bcm2835_spi.c Bcm2835Spi.tx.data saved by fifo_fields as Fifo.data
+bcm2835_spi.c Bcm2835Spi.tx.head checked under Fifo.head
+bcm2835_spi.c Fifo.head derived from the order of the live items
+bcm2835_spi.c SpiBus.chips[].bus link made at start
+bcm2835_spi.c SpiBus.chips[].channel link made at start
+bcm2835_spi.c SpiBus.chips[].chip_select set up from the device tree
+bcm2835_spi.c SpiBus.chips[].gpio_select set up from the device tree
+bcm2835_spi.c SpiBus.chips[].instance link made at start
+bcm2835_spi.c SpiBus.chips[].line.value link made at start
+bcm2835_spi.c SpiBus.chips[].ops link made at start
+bcm2835_spi.c SpiBus.chips[].protocol link made at start
+bcm2835_spi.c SpiBus.target link made at start
+bcm2835_spi.c SpiBus.target_ops link made at start
+bcm2835_aux.c Aux.base set up from the device tree and connections
+bcm2835_aux.c Aux.console_read set up from the device tree and connections
+bcm2835_aux.c Aux.context link made by create or connect
+bcm2835_aux.c Aux.frequency set up from the device tree and connections
+bcm2835_aux.c Aux.irq.value link made by create or connect
+bcm2835_aux.c Aux.ops link made by create or connect
+bcm2835_aux.c Aux.resources link made by create or connect
+bcm2835_aux.c Aux.rx.bytes saved by fifo_fields as Fifo.bytes
+bcm2835_aux.c Aux.rx.count saved by fifo_fields as Fifo.count
+bcm2835_aux.c Aux.rx.head checked under Fifo.head
+bcm2835_aux.c Aux.target link made by create or connect
+bcm2835_aux.c Aux.tx.bytes saved by fifo_fields as Fifo.bytes
+bcm2835_aux.c Aux.tx.count saved by fifo_fields as Fifo.count
+bcm2835_aux.c Aux.tx.head checked under Fifo.head
+bcm2835_aux.c Fifo.head derived from the order of the live items
+mcp2515.c Chip.connected set up from the device tree and connections
+mcp2515.c Chip.context link made by create or connect
+mcp2515.c Chip.interrupt.value link made by create or connect
+mcp2515.c Chip.node link made by create or connect
+mcp2515.c Chip.oscillator set up from the device tree and connections
+mcp2515.c Chip.rate.hz set up from the device tree and connections
+mcp2515.c Chip.resources link made by create or connect
+mcp2515.c Chip.target link made by create or connect
+mcp2515.c Chip.target_ops link made by create or connect
+w5500.c W5500.context link made by create or connect
+w5500.c W5500.frame dead only used within a call
+w5500.c W5500.int_line.value link made by create or connect
+w5500.c W5500.link outside begins anew
+w5500.c W5500.node link made by create or connect
+w5500.c W5500.poll_clocks derived from the rate by create
+w5500.c W5500.resources link made by create or connect
+w5500.c W5500.target link made by create or connect
+w5500.c W5500.target_ops link made by create or connect
+device_bus.cpp AthrillDeviceBus.buses saved by bus_fields
+device_bus.cpp AthrillDeviceBus.failed set up before the start
+device_bus.cpp AthrillDeviceBus.is_ready set up before the start
+device_bus.cpp AthrillDeviceBus.machine_num set up by the host
+device_bus.cpp Bus.addresses saved by address_fields
+device_bus.cpp Bus.common_time set up by the host, without one nothing is saved
+device_bus.cpp Bus.config set up from the configuration
+device_bus.cpp Bus.mutex link, for a run without a common time
+device_bus.cpp Bus.ports saved by port_fields
+device_bus.cpp AthrillDeviceBusPort.address set up from the device tree
+device_bus.cpp AthrillDeviceBusPort.bus link made by open
+device_bus.cpp AthrillDeviceBusPort.events saved as events.count
+device_bus.cpp AthrillDeviceBusPort.machine set up by the host
+device_bus.cpp AthrillDeviceBusPort.notices saved as notices.count
+device_bus.cpp AthrillDeviceBusPort.number set up from the machines and the device trees
+device_bus.cpp AthrillDeviceBusPort.requests saved as requests.count
+device_bus.cpp AthrillDeviceBusPort.taken not state, the device has read it when take returns to the runtime
+device_bus.cpp Request.bytes saved by frame_fields
+device_bus.cpp Request.frame saved by frame_fields
+device_bus.cpp Event.bytes saved by frame_fields
+device_bus.cpp AthrillDeviceBusFrame.data link to the bytes

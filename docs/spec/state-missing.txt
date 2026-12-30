@@ -2,11 +2,7 @@
 # tools/state_coverage.py compares this list with the sources. It only gets shorter: a new model has all three.
 adis16470
 bcm2711_emmc2
-bcm2835_aux
-bcm2835_i2c
-bcm2835_pwm
 bcm2835_sdhci
-bcm2835_spi
 bcm2835_usb
 bcm_bt
 bmm150
@@ -15,7 +11,6 @@ icm45686
 icp201xx
 ina228
 mavlink_scenario
-mcp2515
 mcp3204
 raspimouse_light_sensors
 raspimouse_pulse_counter
@@ -25,7 +20,6 @@ shakti_uart
 stm32_bxcan
 virtio_block
 virtio_net
-w5500
 
 # Boards on which every model has all three. The CPU and a whole run are tested in the target's repository.
 board boards/lego-ev3/ev3.dtb

@@ -58,12 +58,10 @@
 #define CLKT_RESET 0x40U
 #define FIFO_SIZE 16U
 
-typedef enum {
-	BUS_IDLE = 0,
-	BUS_WRITE,
-	BUS_READ,
-	BUS_WRITTEN			/* the last byte is sent, the STOP not yet */
-} BusState;
+#define BUS_IDLE 0U
+#define BUS_WRITE 1U
+#define BUS_READ 2U
+#define BUS_WRITTEN 3U			/* the last byte is sent, the STOP not yet */
 
 typedef struct {
 	const AthrillDeviceTargetOps *target_ops;
@@ -84,10 +82,11 @@ typedef struct {
 	uint8 fifo[FIFO_SIZE];		/* one for both directions */
 	uint32 head;
 	uint32 count;
-	BusState bus;
+	uint32 bus;
 	uint32 remaining;
 	const AthrillDeviceI2cPeripheralOps *chip;	/* NULL: nobody answered */
 	void *chip_instance;
+	uint32 chip_at;			/* its address plus 1; 0: nobody */
 } Bcm2835I2c;
 
 static void fifo_push(Bcm2835I2c *b, uint8 data)
@@ -174,6 +173,7 @@ static void stop(Bcm2835I2c *b)
 	}
 	b->bus = BUS_IDLE;
 	b->chip = NULL;
+	b->chip_at = 0U;
 }
 
 static void finish(Bcm2835I2c *b)
@@ -218,17 +218,26 @@ static void transfer(Bcm2835I2c *b)
 	}
 }
 
+/* The chip at an address, NULL without one that takes single bytes */
+static const AthrillDeviceI2cPeripheralOps *find_chip(const Bcm2835I2c *b, uint32 address, void **instance)
+{
+	const AthrillDeviceI2cPeripheralOps *chip = NULL;
+
+	*instance = NULL;
+	if ((b->resources->get_i2c_peripheral(b->resource_context, (uint16)address, &chip, instance) != 0) ||
+	    (chip->start == NULL) || (chip->write_byte == NULL) || (chip->read_byte == NULL) || (chip->stop == NULL)) {
+		chip = NULL;
+	}
+	return chip;
+}
+
 /* START, or a repeated one when the STOP is still to come */
 static void start(Bcm2835I2c *b)
 {
 	std_bool read = ((b->c & C_READ) != 0U) ? TRUE : FALSE;
-	const AthrillDeviceI2cPeripheralOps *chip = NULL;
-	void *instance = NULL;
+	void *instance;
+	const AthrillDeviceI2cPeripheralOps *chip = find_chip(b, b->address, &instance);
 
-	if ((b->resources->get_i2c_peripheral(b->resource_context, (uint16)b->address, &chip, &instance) != 0) ||
-	    (chip->start == NULL) || (chip->write_byte == NULL) || (chip->read_byte == NULL) || (chip->stop == NULL)) {
-		chip = NULL;
-	}
 	if ((b->bus != BUS_IDLE) && (instance != b->chip_instance)) {
 		stop(b);		/* another chip follows */
 	}
@@ -237,6 +246,7 @@ static void start(Bcm2835I2c *b)
 	}
 	b->chip = chip;
 	b->chip_instance = instance;
+	b->chip_at = (chip != NULL) ? (b->address + 1U) : 0U;
 	b->remaining = b->dlen;
 	b->bus = read ? BUS_READ : BUS_WRITE;
 }
@@ -418,9 +428,50 @@ static sint32 i2c_tick(void *instance, uint64 now, AthrillDeviceTickResult *resu
 	return 0;
 }
 
+static void i2c_fields(void *instance, const AthrillStateIo *io)
+{
+	Bcm2835I2c *b = instance;
+	uint32 head = b->head;
+	uint32 count;
+	uint32 i;
+
+	ATHRILL_STATE_BOOL(io, b, irq_level);
+	ATHRILL_STATE_U32(io, b, c, UINT32_MAX);
+	ATHRILL_STATE_U32(io, b, flags, UINT32_MAX);
+	ATHRILL_STATE_U32(io, b, dlen, UINT32_MAX);
+	ATHRILL_STATE_U32(io, b, address, UINT32_MAX);
+	ATHRILL_STATE_U32(io, b, div, UINT32_MAX);
+	ATHRILL_STATE_U32(io, b, del, UINT32_MAX);
+	ATHRILL_STATE_U32(io, b, clkt, UINT32_MAX);
+	count = ATHRILL_STATE_U32(io, b, count, FIFO_SIZE);
+	if (io->mode == ATHRILL_STATE_LOAD) {
+		head = 0U;
+		b->head = 0U;
+	}
+	for (i = 0U; i < count; i++) {
+		ATHRILL_STATE_U8(io, b, fifo[(head + i) % FIFO_SIZE], UINT8_MAX);
+	}
+	ATHRILL_STATE_U32(io, b, bus, UINT32_MAX);
+	ATHRILL_STATE_U32(io, b, remaining, UINT32_MAX);
+	ATHRILL_STATE_U32(io, b, chip_at, UINT32_MAX);
+}
+
+static void i2c_loaded(void *instance)
+{
+	Bcm2835I2c *b = instance;
+
+	if (b->chip_at != 0U) {
+		b->chip = find_chip(b, b->chip_at - 1U, &b->chip_instance);
+	}
+}
+
+static const AthrillDeviceStateOps i2c_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "brcm,bcm2835-i2c", 1, NULL, i2c_fields, i2c_loaded, NULL
+};
+
 const AthrillDeviceModelOps athrill_device_bcm2835_i2c_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "bcm2835-i2c", "1", NULL,
 	i2c_create, free, &i2c_mmio, NULL, NULL, NULL,
-	i2c_connect, i2c_reset, i2c_tick
+	i2c_connect, i2c_reset, i2c_tick, NULL, NULL, &i2c_state
 };

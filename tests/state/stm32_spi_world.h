@@ -1,4 +1,4 @@
-/* What is around both SPI controllers of the STM32: two chips behind GPIO lines, a DMA, and the CPU's interrupt.
+/* What is around the SPI controllers of the STM32 and the BCM2835: two chips behind GPIO lines, a DMA, and the CPU's interrupt.
  * SPDX-License-Identifier: MIT
  */
 #ifndef STM32_SPI_WORLD_H
@@ -71,6 +71,7 @@ typedef struct {
 	uint32 base;
 	uint64 clock;
 	std_bool handler;
+	std_bool dmas;			/* the node has the property. Only the BCM2835 looks */
 	SpiDma dma;
 	AthrillDeviceNode node;
 	AthrillDeviceGpioEdge edge[2];
@@ -80,8 +81,19 @@ typedef struct {
 static sint32 spi_get_u32(void *context, const char *name, uint32 index, uint32 *value)
 {
 	part_touch();
+	if (strcmp(name, "dmas") == 0) {
+		return ((World *)context)->dmas && index == 0U ? 0 : -1;
+	}
 	*value = index == 0U ? ((World *)context)->base : 0x400U;
 	return strcmp(name, "reg") == 0 && index < 2U ? 0 : -1;
+}
+
+static sint32 spi_get_reg(void *context, uint32 index, uint64 *address, uint64 *size)
+{
+	part_touch();
+	*address = ((World *)context)->base;
+	*size = 0x400;
+	return index == 0U ? 0 : -1;
 }
 
 static uint64 spi_now(void *context)
@@ -182,13 +194,13 @@ static sint32 spi_dma_request(void *context, const char *name, std_bool high)
 	return 0;
 }
 
-static World *spi_open(const AthrillDeviceModelOps *model, const char *compatible, uint32 base, SpiDma dma)
+static World *spi_open_node(const AthrillDeviceModelOps *model, const char *compatible, uint32 base, SpiDma dma, std_bool dmas)
 {
 	static const AthrillDeviceTargetOps target = {
 		.abi_major = ATHRILL_DEVICE_ABI_MAJOR, .abi_minor = ATHRILL_DEVICE_ABI_MINOR, .struct_size = sizeof(target),
 		.time_now = spi_now, .end_batch = spi_end_batch, .irq_set = spi_irq_set, .irq_is_active = spi_irq_active
 	};
-	static const AthrillDeviceNodeOps node = { .struct_size = sizeof(node), .get_u32 = spi_get_u32 };
+	static const AthrillDeviceNodeOps node = { .struct_size = sizeof(node), .get_u32 = spi_get_u32, .get_reg = spi_get_reg };
 	static const AthrillDeviceResourceOps resources = {
 		.struct_size = sizeof(resources), .get_interrupt = spi_interrupt, .get_spi_peripheral = spi_chip,
 		.get_gpio = spi_gpio, .watch_gpio = spi_watch, .dma_request = spi_dma_request
@@ -200,6 +212,7 @@ static World *spi_open(const AthrillDeviceModelOps *model, const char *compatibl
 	w->model = model;
 	w->base = base;
 	w->dma = dma;
+	w->dmas = dmas;
 	w->node = (AthrillDeviceNode){ .path = "/spi", .matched_compatible = compatible, .ops = &node, .context = w };
 	AthrillDeviceCreateArgs create = {&target, w, &w->node};
 	AthrillDeviceConnectArgs connect = {&resources, w};
@@ -207,6 +220,11 @@ static World *spi_open(const AthrillDeviceModelOps *model, const char *compatibl
 		part_fail("cannot create the part");
 	}
 	return w;
+}
+
+static inline World *spi_open(const AthrillDeviceModelOps *model, const char *compatible, uint32 base, SpiDma dma)
+{
+	return spi_open_node(model, compatible, base, dma, FALSE);
 }
 
 static void close_world(void *world)
@@ -234,7 +252,10 @@ static uint64 call(void *world, const PartEvent *e, uint64 clock)
 	switch (e->op) {
 	case TICK:
 		if (w->model->tick != NULL) {
-			part_fail("the part has a tick");
+			AthrillDeviceTickResult result = { .can_skip = FALSE };
+			if (w->model->tick(w->spi, clock, &result) != 0 || !result.can_skip || result.next_event_interval != ATHRILL_DEVICE_NO_EVENT) {
+				part_fail("the tick does something");
+			}
 		}
 		return 0;
 	case RESET:

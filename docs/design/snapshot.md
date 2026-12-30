@@ -1,8 +1,8 @@
 # Saving and restoring a device model
 
-Status: works for the EV3 board (`lego-ev3`), Pixhawk 4 and Pixhawk 6C. A board with a model that cannot be saved yet
-is refused, with the name of the part. **The form of the saved files may still change**, and a file of an older form is
-refused. Issue: hakoniwalab/athrill-device#271.
+Status: works for the EV3 board (`lego-ev3`), Pixhawk 4, Pixhawk 6C, and the Raspberry Pi Zero 2 W without USB,
+Bluetooth, Wi-Fi and virtio. A board with a model that cannot be saved yet is refused, with the name of the part. **The
+form of the saved files may still change**, and a file of an older form is refused. Issue: hakoniwalab/athrill-device#271.
 
 | To know | Read |
 |---|---|
@@ -133,7 +133,9 @@ until when the line of a bus port is busy, and, with skipping of ticks, until wh
 do ([its specification](state/runtime.md)).
 
 The bus module saves for each port its requests, notices and events in their order, the counters, the state and the
-time at which the line is free, and for Ethernet the addresses learned. The numbers of requests go on.
+time at which the line is free, and for Ethernet the addresses learned. The numbers of requests go on
+([its specification](state/device-bus.md)). All machines on the buses are in the same snapshot, so a bus has nothing
+outside.
 
 Shared helpers have functions of their own that a model calls from its `fields`: the channel and the SPI, I2C, UART, SD
 and DMA protocols, the 16550, SPI bus, SD card, IMU filter and scenario.

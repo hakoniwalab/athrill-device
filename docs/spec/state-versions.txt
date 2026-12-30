@@ -360,3 +360,44 @@ brcm,bcm2835-mbox 1
 	ScreenInputQueue.events[].down ScreenInputQueue.events[].x ScreenInputQueue.events[].y ScreenInputQueue.events[].buttons
 	ScreenInputQueue.events[].wheel ScreenInputQueue.events[].move ScreenInputQueue.held ScreenInputQueue.buttons
 	ScreenInputQueue.x ScreenInputQueue.y
+brcm,bcm2835-pwm 1
+	Bcm2835Pwm.ctl Bcm2835Pwm.dmac Bcm2835Pwm.clock_ctl Bcm2835Pwm.clock_div Bcm2835Pwm.told_unsupported Channel.rng Channel.dat
+	Channel.period Channel.mark Channel.high Channel.start Channel.start_fraction
+brcm,bcm2835-i2c 1
+	Bcm2835I2c.irq_level Bcm2835I2c.c Bcm2835I2c.flags Bcm2835I2c.dlen Bcm2835I2c.address Bcm2835I2c.div Bcm2835I2c.del
+	Bcm2835I2c.clkt Bcm2835I2c.count Bcm2835I2c.fifo Bcm2835I2c.bus Bcm2835I2c.remaining Bcm2835I2c.chip_at
+brcm,bcm2835-spi 1
+	Bcm2835Spi.irq_level Bcm2835Spi.cs Bcm2835Spi.clk Bcm2835Spi.dlen Bcm2835Spi.ltoh Bcm2835Spi.dc Fifo.count Fifo.data
+	Bcm2835Spi.told_dma Bcm2835Spi.tx_left Bcm2835Spi.rx_left Bcm2835Spi.tx_request Bcm2835Spi.rx_request SpiBus.chip_count
+	SpiBus.chips[].selected AthrillSpiProtocol.selected AthrillSpiProtocol.frame_items AthrillChannel.open
+	AthrillChannel.config.count_kind AthrillChannel.config.count AthrillChannel.config.circular AthrillChannel.remaining
+	AthrillChannel.completed AthrillChannel.cycles AthrillChannel.completion_time AthrillChannel.half_reported
+	AthrillChannel.fifo[].fill AthrillChannel.fifo[].overflow AthrillChannel.fifo[].underflow AthrillChannel.fifo[].items
+brcm,bcm2835-aux 1
+	Aux.asserted Aux.enables Aux.ier Aux.lcr Aux.mcr Aux.cntl Aux.baud Aux.overrun Fifo.count Fifo.bytes Aux.since Aux.next_rx
+	Aux.next_tx
+microchip,mcp2515 1
+	Chip.high Chip.reg Chip.command Chip.phase Chip.address Chip.mask Chip.status Chip.active Chip.request Chip.deadline
+	Chip.listening_since Chip.started Chip.cancelling Chip.single_shot Chip.waking
+wiznet,w5500 1
+	W5500.int_level W5500.next_poll W5500.common W5500.sockets W5500.rx_read W5500.tx W5500.rx W5500.header_count W5500.address
+	W5500.control W5500.data_left W5500.told_mode
+bus/athrill-device-bus 1
+	Bus.can_free Bus.worked @requests.count Request.number Request.from Request.length AthrillDeviceBusFrame.size
+	AthrillDeviceBusFrame.as.serial.baud AthrillDeviceBusFrame.as.serial.data_bits AthrillDeviceBusFrame.as.serial.parity
+	AthrillDeviceBusFrame.as.serial.stop_half_bits AthrillDeviceBusFrame.as.serial.is_break
+	AthrillDeviceBusFrame.as.can.id AthrillDeviceBusFrame.as.can.extended AthrillDeviceBusFrame.as.can.remote
+	AthrillDeviceBusFrame.as.can.fd AthrillDeviceBusFrame.as.can.bit_rate_switch AthrillDeviceBusFrame.as.can.single_shot
+	AthrillDeviceBusFrame.as.can.length @bytes @notices.count Notice.kind Notice.time Notice.value
+	AthrillDeviceBusPort.next_request AthrillDeviceBusPort.life_start AthrillDeviceBusPort.last_reset
+	AthrillDeviceBusPort.state AthrillDeviceBusPort.closed AthrillDeviceBusPort.line_free @events.count Event.event.kind
+	Event.event.time.ns Event.event.start.ns Event.event.end.ns Event.event.sender Event.event.request
+	AthrillDeviceBusFrame.size AthrillDeviceBusFrame.as.serial.baud AthrillDeviceBusFrame.as.serial.data_bits
+	AthrillDeviceBusFrame.as.serial.parity AthrillDeviceBusFrame.as.serial.stop_half_bits
+	AthrillDeviceBusFrame.as.serial.is_break AthrillDeviceBusFrame.as.can.id AthrillDeviceBusFrame.as.can.extended
+	AthrillDeviceBusFrame.as.can.remote AthrillDeviceBusFrame.as.can.fd AthrillDeviceBusFrame.as.can.bit_rate_switch
+	AthrillDeviceBusFrame.as.can.single_shot AthrillDeviceBusFrame.as.can.length @bytes AthrillDeviceBusPort.count.sent
+	AthrillDeviceBusPort.count.received AthrillDeviceBusPort.count.nobody AthrillDeviceBusPort.count.deaf
+	AthrillDeviceBusPort.count.cancelled AthrillDeviceBusPort.count.overflow AthrillDeviceBusPort.count.late
+	AthrillDeviceBusPort.count.lost AthrillDeviceBusPort.count.ties AthrillDeviceBusPort.count.unacknowledged
+	AthrillDeviceBusPort.count.short_frames @addresses.count Address.mac Address.port
