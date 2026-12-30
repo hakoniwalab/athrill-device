@@ -190,7 +190,9 @@ MMIO_MODEL_COMPATIBLES = {
     "espressif,esp32c3-gdma", "espressif,esp32s3-gdma",
     "espressif,esp32c3-saradc", "espressif,esp32s3-sens-adc",
     "espressif,esp32c3-ledc", "espressif,esp32s3-ledc",
-    "espressif,esp32c3-i2c",
+    "espressif,esp32c3-i2c", "espressif,esp32s3-i2c",
+    "espressif,esp32s3-uart", "espressif,esp32s3-systimer", "espressif,esp32s3-timg",
+    "espressif,esp32s3-flash", "espressif,esp32s3-sha", "espressif,esp32s3-rtc-cntl", "espressif,esp32s3-system",
     "brcm,bcm2711-gpio", "brcm,bcm2835-gpio", "brcm,bcm2835-spi", "brcm,bcm2835-i2c", "brcm,bcm2835-pwm",
     "virtio,mmio", "cdns,macb", "cdns,gem",
     "athrill,virtio-block",
@@ -222,6 +224,8 @@ TARGET_ARCHITECTURAL_COMPATIBLES = {
     "arm,armv7m-systick", "arm,v7m-nvic", "arm,cortex-m7", "arm,armv7m-mpu",
     # RISC-V (Erbium): the hart, its local interrupt controller and the PLIC
     "riscv", "riscv,cpu-intc", "sifive,plic-1.0.0", "espressif,esp32c3-intmtx",
+    # Xtensa (ESP32-S3)
+    "cdns,tensilica-xtensa-lx7", "espressif,esp32s3-intmtx",
 }
 
 

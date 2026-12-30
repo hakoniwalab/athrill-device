@@ -1176,6 +1176,31 @@ def main() -> None:
         blobs[f"esp32-i2c-{name}.dtb"] = board([
             provider("intc", 2, "#interrupt-cells", 1), node("i2c@60013000", props, chips),
         ])
+    clocks = be32(80000000, 40000000, 136000, 68359, 0)
+    uart = ("athrill,clock-frequencies", be32(80000000, 17500000, 40000000))
+    for name, base, properties, irq in [
+        ("uart-most", 0x60000000, [uart, ("athrill,fifo-limits", be32(1024, 512))], None),
+        ("uart-large-tx", 0x60000000, [uart, ("athrill,fifo-limits", be32(1152, 512))], None),
+        ("uart-large-rx", 0x60000000, [uart, ("athrill,fifo-limits", be32(1024, 640))], None),
+        ("timg-three", 0x6001f000, [("athrill,clock-frequencies", clocks)], be32(7, 8, 9)),
+        ("timg-two", 0x6001f000, [("athrill,clock-frequencies", clocks)], be32(7, 8)),
+        ("timg-four", 0x6001f000, [("athrill,clock-frequencies", clocks)], be32(6, 7, 8, 9)),
+        ("systimer-three", 0x60023000, [("clock-frequency", be32(16000000))], be32(7, 8, 9)),
+        ("systimer-two", 0x60023000, [("clock-frequency", be32(16000000))], be32(7, 8)),
+    ]:
+        kind = name.split("-")[0]
+        if irq is not None:
+            properties += [("interrupt-parent", be32(2)), ("interrupts", irq)]
+        blobs[f"esp32s3-{name}.dtb"] = board([
+            provider("intc", 2, "#interrupt-cells", 1),
+            device(f"{kind}@{base:x}", base, 0x1000, compatible=f"espressif,esp32s3-{kind}", extra=properties),
+        ])
+    for name, table, window in [("flash", 0x800, 0x42000000), ("flash-short-table", 0x7fc, 0x42000000),
+                                ("flash-overflow", 0x800, 0xfe010000)]:
+        values = {**flash, "reg": windows[:-4] + be32(table), "athrill,window": be32(window)}
+        blobs[f"esp32s3-{name}.dtb"] = board([
+            node("flash-controller@60002000", [("compatible", strings("espressif,esp32s3-flash")), *values.items()], []),
+        ])
     for name, size in [("sha", 0x1000), ("sha-min", 0x100), ("sha-short", 0xfc)]:
         blobs[f"esp32c3-{name}.dtb"] = board([
             device("crypto@6003b000", 0x6003b000, size, compatible="espressif,esp32c3-sha"),

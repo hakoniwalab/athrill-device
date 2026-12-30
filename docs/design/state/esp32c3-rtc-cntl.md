@@ -1,9 +1,11 @@
-# RTC controller of the ESP32-C3
+# RTC controller of the ESP32-C3 and ESP32-S3
 
 Code in `src/models/esp32c3_rtc_cntl.c`. Sources are the ESP32-C3 Technical
 Reference Manual 1.4, table 6.1-1, sections 9.3.2–3, chapter 9 registers and
 section 12.2.2, with offsets, masks and defaults from `esp32c3.svd`.
 Tests in `tests/state/esp32c3_rtc_cntl.c` and `tests/test_esp32c3_rtc_cntl.c`.
+For the ESP32-S3: its TRM 1.8, chapters 7, 10 and 13, `esp32s3.svd`, `tests/state/esp32s3_rtc_cntl.c`
+and `tests/test_esp32s3_parts.c`. The text describes the ESP32-C3. [Section 6](#6-the-esp32-s3) has what is different.
 
 ## 1. Parameters P
 
@@ -137,3 +139,18 @@ Brown-out, sleep, 32 kHz watchdog, power and stall controls are registers
 only. The three automatic time triggers are stored. Only the software
 trigger takes samples. Reset widths and secondary reset flags have no
 modelled effects.
+
+## 6. The ESP32-S3
+
+Compatible and saved type `espressif,esp32s3-rtc-cntl`. The differences:
+
+- **Other places:** CLK_CONF 0x74, WDTCONFIG0 to 4 from 0x98, WDTFEED 0xAC, WDTWPROTECT 0xB0, the second sample
+  0xEC and 0xF0, ENA_W1TS 0x138, ENA_W1TC 0x13C. The table of reset values and masks is `s3_registers`, from the SVD.
+- **The watchdog is open after a reset:** the SVD gives WDTWPROTECT the key as its reset value.
+- **Two causes:** RESET_STATE 5:0 for core 0 and 11:6 for core 1. A core, system or chip reset puts its cause into both,
+  a CPU reset (R02) only into that of core 0. C03 holds for both.
+
+| | Choice |
+|---|---|
+| O8 | A reset of core 1 alone (OPTIONS0 bit 4, watchdog action on the APP CPU) is only kept in the register |
+| O9 | Stalling a core through OPTIONS0 and SW_CPU_STALL is only kept. SYSTEM stalls core 1, see [Control of core 1](esp32s3-core1.md) |

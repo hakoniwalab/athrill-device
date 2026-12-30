@@ -9,10 +9,26 @@
 #include <string.h>
 
 enum { READ, WRITE, RESET };
+#ifndef ESP32S3
+#define MODEL athrill_device_esp32c3_system_model
 #define BASE 0x600c0000U
+#define END 0x1000U
+#define LAST (END - 4U)
+#define LAST_VALUE 0x2007150U
+#define MISC_VALUE 512U
+#define FASTEST 0U
+#else
+#define MODEL athrill_device_esp32s3_system_model
+#define BASE 0x600c0008U
+#define END 0xff8U
+#define LAST (END - 4U)
+#define LAST_VALUE 0x2101220U
+#define MISC_VALUE 0x600U
+#define FASTEST 240000000U
+#endif
 #define ACCESS(offset, size) ((uint32)(offset) | ((uint64)(size) << 32))
 
-static const AthrillDeviceModelOps *const model = &athrill_device_esp32c3_system_model;
+static const AthrillDeviceModelOps *const model = &MODEL;
 static const uint32 clocks[] = {40000000, 17500000};
 
 typedef struct {
@@ -38,7 +54,7 @@ static sint32 get_reg(void *context, uint32 index, uint64 *address, uint64 *size
 {
 	(void)context;
 	*address = index ? BASE + 0x38 : BASE;
-	*size = index ? 0xfc8 : 0x28;
+	*size = index ? END - 0x38 : 0x28;
 	return index < 2 ? 0 : -1;
 }
 
@@ -126,9 +142,9 @@ static void start(void *context, unsigned config)
 	F *f = context;
 
 	(void)config;
-	*f = (F){{[1] = 192, [2] = 12, [3] = 1, [4] = 0xf9c1e06f, [5] = 512, [7] = 510,
+	*f = (F){{[1] = 192, [2] = 12, [3] = 1, [4] = 0xf9c1e06f, [5] = MISC_VALUE, [7] = 510,
 		[8] = 255, [9] = 0x2001001, [14] = 1, [15] = 1, [16] = 5, [18] = 0x7ff00000,
-		[21] = 1, [22] = 1, [23] = 3, [24] = 3, [25] = 3, [26] = 3, [1023] = 0x2007150},
+		[21] = 1, [22] = 1, [23] = 3, [24] = 3, [25] = 3, [26] = 3, [LAST / 4] = LAST_VALUE},
 		20000000};
 }
 
@@ -140,11 +156,11 @@ static uint64 due(const void *context)
 
 static uint32 rate(uint32 sys, uint32 cpu, uint32 previous)
 {
-	static const uint32 pll[] = {80000000, 160000000, 0, 0};
+	static const uint32 pll[] = {80000000, 160000000, 0, 0, 80000000, 160000000, FASTEST, 0};
 	uint32 divisor = 1 + sys % 1024;
 	switch (sys / 1024) {
 	case 0: return clocks[0] / divisor;
-	case 1: return pll[cpu % 4] ? pll[cpu % 4] : previous;
+	case 1: return pll[cpu % 8] ? pll[cpu % 8] : previous;
 	case 2: return clocks[1] / divisor;
 	default: return previous;
 	}
@@ -163,7 +179,7 @@ static uint64 formula(void *context, const PartEvent *event, uint64 clock, unsig
 		part_output('c', f->hz);
 		return 0;
 	}
-	if ((size != 1 && size != 2 && size != 4) || offset + (uint64)size > 4096 ||
+	if ((size != 1 && size != 2 && size != 4) || offset + (uint64)size > END ||
 	    (offset < 56 && offset + size > 40)) {
 		L(A01);
 		return UINT64_MAX;
@@ -197,7 +213,7 @@ static uint64 formula(void *context, const PartEvent *event, uint64 clock, unsig
 static void x(const void *context, PartX *to)
 {
 	const F *f = context;
-	for (unsigned i = 0; i < 1024; i++) {
+	for (unsigned i = 0; i < END / 4; i++) {
 		if (i < 10 || i >= 14) {
 			part_x(to, "reg", f->reg[i]);
 		}
@@ -219,7 +235,7 @@ static void conditions(const PartX *saved, const void *context, uint64 clock)
 
 static PartEvent event(PartRandom *random, const void *context)
 {
-	static const uint32 offsets[] = {7, 8, 9, 0x24, 0x27, 0x28, 0x38, 0x57, 0x58, 0x59, 0x5a, 0xffc, 0xfff};
+	static const uint32 offsets[] = {7, 8, 9, 0x24, 0x27, 0x28, 0x38, 0x57, 0x58, 0x59, 0x5a, LAST, END - 1};
 	static const uint32 sizes[] = {1, 2, 4};
 	(void)context;
 	unsigned choice = part_random(random, 20);
@@ -238,19 +254,25 @@ static const PartStep switches[] = {
 	W(0x58, 4, 0x400, "c80000000 e0"), W(8, 1, 1, "c160000000 e0"),
 	W(0x58, 1, 2, ""), W(0x59, 1, 0xf0, "c13333333 e0"), R(0x58, 2),
 	W(0x58, 2, 0x801, "c8750000 e0"), W(0x58, 2, 0xc00, ""), R(0x58, 0xc00),
-	W(8, 1, 3, ""), W(0x58, 2, 0x400, ""), W(8, 1, 0, "c80000000 e0")
+	W(8, 1, 3, ""), W(0x58, 2, 0x400, ""), W(8, 1, 0, "c80000000 e0"),
+	/* 240 MHz, from the PLL's 480 only */
+#ifndef ESP32S3
+	W(8, 1, 6, ""), W(8, 1, 2, "")
+#else
+	W(8, 1, 6, "c240000000 e0"), W(8, 1, 2, ""), W(8, 1, 1, "c160000000 e0"), W(8, 1, 2, "")
+#endif
 };
 static const PartStep accesses[] = {
 	W(0x38, 4, 0x12345678, ""), R(0x38, 0x12345678),
 	W(0x57, 4, 0xfff80100, "c8750000 e0"), R(0x58, 0x801),
-	W(0xfff, 1, 0xab, ""), R(0xffc, 0xab007150),
+	W(END - 1, 1, 0xab, ""), R(LAST, 0xab000000U | (LAST_VALUE & 0xffffffU)),
 	{0, {READ, ACCESS(0x28, 4), 0}, -1, ""}, {0, {WRITE, ACCESS(0x26, 4), 0}, -1, ""}
 };
 
 static std_bool valid_clock(const void *context)
 {
 	const F *f = context;
-	return f->reg[22] < 0x400 || (f->reg[22] < 0x800 && f->reg[2] % 4 < 2) ||
+	return f->reg[22] < 0x400 || (f->reg[22] < 0x800 && (f->reg[2] % 4 < 2 || (FASTEST && f->reg[2] % 8 == 6))) ||
 	       (f->reg[22] >= 0x800 && f->reg[22] < 0xc00);
 }
 
@@ -268,7 +290,12 @@ int main(int argc, char **argv)
 		{"refuse inconsistent CPU clock", "the frequency is an output only"}
 	};
 	const PartCheck check = {
-		.name = "esp32c3-system", .state = model->state, .configs = 1, .open = open_world,
+#ifndef ESP32S3
+		.name = "esp32c3-system",
+#else
+		.name = "esp32s3-system",
+#endif
+		.state = model->state, .configs = 1, .open = open_world,
 		.close = close_world, .instance = instance, .model = call, .formula_size = sizeof(F), .start = start,
 		.formula = formula, .x = x, .due = due, .conditions = conditions, .lines = line_names, .line_count = LINE_COUNT,
 		.event = event, .waits = waits, .wait_count = PART_COUNT(waits), .scripts = scripts,

@@ -1,7 +1,9 @@
-# UART of the ESP32-C3
+# UART of the ESP32-C3 and ESP32-S3
 
 Code: `src/models/esp32c3_uart.c`. Manual: Espressif "ESP32-C3 Technical Reference Manual" 1.4 (TRM), chapter 26. Offsets, writable bits and reset
 values: Espressif's `esp32c3.svd`. Tests: `tests/state/esp32c3_uart.c`, `tests/test_esp32c3_uart.c`.
+For the ESP32-S3: its TRM 1.8, chapter 26, `esp32s3.svd`, `tests/state/esp32s3_uart.c` and `tests/test_esp32s3_parts.c`. The text describes the ESP32-C3;
+[section 7](#7-the-esp32-s3) has what is different.
 
 Two queues between the CPU and a terminal, and one character on the transmit line. UART0 and UART1
 are the same part. The state has version 2: version 1 had no `since` and `next_in`.
@@ -209,3 +211,21 @@ None known.
 `since` identifies which stamps the target can still deliver. `next_in` keeps the interval already
 set, even after a baud change. Both belong in the UART snapshot. The target owns the waiting
 characters. The UART asks only when it can accept one, so back pressure needs no extra byte in X.
+
+## 7. The ESP32-S3
+
+Compatible and saved type `espressif,esp32s3-uart`. It has three UARTs. X and F are the same with these values:
+
+| | ESP32-C3 | ESP32-S3 |
+|---|---|---|
+| `tx_most`, `rx_most` | UART0 512, 256; UART1 384, 128 | UART0 1024, 512; UART1 896, 384; UART2 768, 256 (TRM 26.4.2). MEM_CONF cannot ask for more than 896 |
+| shared memory | 512 bytes | 1024 bytes |
+| thresholds in CONF1, I01 | 8:0 and 17:9 | 9:0 and 19:10 |
+| timeout switched on, T02 | CONF1 21 | CONF1 23 |
+| length of the timeout, R03 | MEM_CONF 25:16 | MEM_CONF 26:17 |
+| CONF1: bits, reset | 0x3FFFFF, 0xC060 | 0xFFFFFF, 0x18060 |
+| SWFC_CONF0: bits, reset | 0x1FFFF, 0x26E0 | 0x3FFFF, 0x4CE0 |
+| SWFC_CONF1: bits, reset | 0x1FFFF, 0x2200 | 0x3FFFF, 0x4400 |
+| MEM_CONF: bits, reset | 0xFFFFFFE, 0xA0012 | 0x1FFFFFFE, 0x140012 |
+| MEM_RX_STATUS, Q04 | 0x80100 | 0x100200 |
+| the end of the batch, I02 | whenever the line is worked out | after a write, a reset and a read that makes `ready` true. A program that waits for STATUS or reads the queue does not end it otherwise |

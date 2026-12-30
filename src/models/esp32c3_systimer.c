@@ -1,4 +1,4 @@
-/* System timer of the ESP32-C3. See docs/design/state/esp32c3-systimer.md.
+/* System timer of the ESP32-C3 and ESP32-S3. See docs/design/state/esp32c3-systimer.md.
  * Copyright 2026 Hakoniwa Laboratory
  * SPDX-License-Identifier: MIT
  */
@@ -11,7 +11,8 @@
 enum {
 	CONF = 0x00, UNIT_OP = 0x04, LOAD_HI = 0x0c, TARGET_HI = 0x1c,
 	TARGET_CONF = 0x34, VALUE_HI = 0x40, COMP_LOAD = 0x50, UNIT_LOAD = 0x5c,
-	INT_ENA = 0x64, INT_RAW = 0x68, INT_CLR = 0x6c, INT_ST = 0x70, DATE = 0xfc
+	INT_ENA = 0x64, INT_RAW = 0x68, INT_CLR = 0x6c, INT_ST = 0x70, REAL_TARGET = 0x74, REAL_TARGET_END = 0x8c,
+	DATE = 0xfc
 };
 
 #define COUNT_MASK ((1ULL << 52) - 1U)
@@ -20,6 +21,15 @@ enum {
 #define PERIOD_MASK 0x3ffffffU
 
 typedef struct {
+	uint32 date;
+	std_bool real_targets;		/* registers with the counts that the comparators wait for */
+} Chip;
+
+static const Chip esp32c3 = {0x2006171U, FALSE};
+static const Chip esp32s3 = {0x2012251U, TRUE};
+
+typedef struct {
+	const Chip *chip;
 	const AthrillDeviceTargetOps *ops;
 	void *machine;
 	const AthrillDeviceResourceOps *resources;
@@ -194,6 +204,11 @@ static uint32 read_register(const Systimer *s, uint64 offset)
 	if (offset >= VALUE_HI && offset < COMP_LOAD) {
 		return half(s->kept[(offset - VALUE_HI) / 8U], offset - VALUE_HI);
 	}
+	if (s->chip->real_targets && offset >= REAL_TARGET && offset < REAL_TARGET_END) {
+		uint64 place = offset - REAL_TARGET;
+
+		return half(s->alarm[place / 8U], place ^ 4U);	/* the low half comes first */
+	}
 	return 0U;
 }
 
@@ -318,7 +333,7 @@ static sint32 write_mmio(void *instance, uint64 address, uint32 size, uint64 val
 	return 0;
 }
 
-static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
+static sint32 create(const AthrillDeviceCreateArgs *args, const Chip *chip, void **instance)
 {
 	const AthrillDeviceNode *node = args->node;
 	const void *data;
@@ -328,6 +343,7 @@ static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 	if (!s) {
 		return -1;
 	}
+	s->chip = chip;
 	s->ops = args->target_ops;
 	s->machine = args->target;
 	if (!s->ops->time_now || !s->ops->time_frequency_hz || !s->ops->end_batch ||
@@ -345,6 +361,16 @@ static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 	}
 	*instance = s;
 	return 0;
+}
+
+static sint32 create_esp32c3(const AthrillDeviceCreateArgs *args, void **instance)
+{
+	return create(args, &esp32c3, instance);
+}
+
+static sint32 create_esp32s3(const AthrillDeviceCreateArgs *args, void **instance)
+{
+	return create(args, &esp32s3, instance);
 }
 
 static sint32 connect(void *instance, const AthrillDeviceConnectArgs *args)
@@ -368,7 +394,7 @@ static sint32 reset(void *instance)
 	Systimer *s = instance;
 
 	s->conf = 0x46000000U;
-	s->date = 0x2006171U;
+	s->date = s->chip->date;
 	memset(s->load, 0, sizeof(s->load));
 	memset(s->kept, 0, sizeof(s->kept));
 	memset(s->off, 0, sizeof(s->off));
@@ -416,7 +442,7 @@ static void systimer_fields(void *instance, const AthrillStateIo *io)
 	ATHRILL_STATE_U32(io, s, irq, UINT32_MAX);
 }
 
-static const AthrillDeviceStateOps systimer_state = {
+static const AthrillDeviceStateOps esp32c3_state = {
 	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "espressif,esp32c3-systimer", 1, NULL,
 	systimer_fields, NULL, NULL
 };
@@ -424,5 +450,16 @@ static const AthrillDeviceStateOps systimer_state = {
 const AthrillDeviceModelOps athrill_device_esp32c3_systimer_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "esp32c3-systimer", "1", NULL,
-	create, free, &mmio, NULL, NULL, NULL, connect, reset, tick, NULL, NULL, &systimer_state
+	create_esp32c3, free, &mmio, NULL, NULL, NULL, connect, reset, tick, NULL, NULL, &esp32c3_state
+};
+
+static const AthrillDeviceStateOps esp32s3_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "espressif,esp32s3-systimer", 1, NULL,
+	systimer_fields, NULL, NULL
+};
+
+const AthrillDeviceModelOps athrill_device_esp32s3_systimer_model = {
+	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
+	sizeof(AthrillDeviceModelOps), "esp32s3-systimer", "1", NULL,
+	create_esp32s3, free, &mmio, NULL, NULL, NULL, connect, reset, tick, NULL, NULL, &esp32s3_state
 };
