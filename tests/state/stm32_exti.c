@@ -412,13 +412,13 @@ static void conditions(const PartX *saved, const void *context, uint64 clock)
 	const F *f = context;
 	(void)clock;
 	for (uint32 i = 0; i < WORDS; i++) {
-		char name[16];
+		char name[24];
 		const Places *at = &places[f->f7];
 		(void)snprintf(name, sizeof(name), "regs[%u]", (unsigned)i);
 		PART_CHECK(part_value(saved, name) <= LINES25 || (!f->f7 && (4U * i == at->im || 4U * i == at->em)), "C01");
 	}
 	for (uint32 i = 0; i < 4U; i++) {
-		char name[16];
+		char name[24];
 		(void)snprintf(name, sizeof(name), "syscfg[%u]", (unsigned)i);
 		PART_CHECK(part_value(saved, name) <= 0xffffU, "C01");
 	}

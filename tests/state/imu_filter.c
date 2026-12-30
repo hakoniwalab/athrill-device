@@ -149,7 +149,7 @@ static void x(const void *context, PartX *to) { filter_x(&((const F *)context)->
 
 static uint64 saved_of(const PartX *saved, const char *member, unsigned index)
 {
-	char name[16];
+	char name[24];
 	(void)snprintf(name, sizeof(name), "%s[%u]", member, index);
 	return part_value(saved, name);
 }

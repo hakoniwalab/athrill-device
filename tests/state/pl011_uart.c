@@ -848,7 +848,7 @@ static void conditions(const PartX *saved, const void *context, uint64 clock)
 	PART_CHECK((V("flow.rts") != 0U) == (f->p->child && on && (V("cr") & RTS_AUTO ? V("count") < rx_level(f) : (V("cr") & RTS_ON) != 0U)), "C07");
 	PART_CHECK((V("bus_receiving") != 0U) == (f->p->bus && on), "C08");
 	for (uint32 i = 0; i < V("count") && i < f->nrx; i++) {
-		char name[16];
+		char name[24];
 		snprintf(name, sizeof(name), "fifo[%u]", (unsigned)i);
 		PART_CHECK((V(name) & ~0x8ffULL) == 0U, "C09");
 	}

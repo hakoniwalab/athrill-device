@@ -340,7 +340,7 @@ static void conditions(const PartX *saved, const void *context, uint64 clock)
 	const F *f = context;
 	(void)clock;
 	for (unsigned i = 0; i < f->count; i++) {
-		char name[16];
+		char name[24];
 		(void)snprintf(name, sizeof(name), "pulses[%u]", i);
 		uint64 pulse = part_value(saved, name);
 		(void)snprintf(name, sizeof(name), "commands[%u]", i);

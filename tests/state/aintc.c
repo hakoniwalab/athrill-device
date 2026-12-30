@@ -394,7 +394,7 @@ static void conditions(const PartX *saved, const void *context, uint64 clock)
 	uint64 high = part_value(saved, "raw[3]") | part_value(saved, "enabled[3]") | part_value(saved, "levels[3]");
 	PART_CHECK(high < 32, "C01");
 	for (unsigned n = 0; n < LINES; n++) {
-		char name[16];
+		char name[24];
 		snprintf(name, sizeof(name), "channel[%u]", n);
 		PART_CHECK(part_value(saved, name) < 32, "C01");
 	}

@@ -340,7 +340,7 @@ static void conditions(const PartX *saved, const void *context, uint64 clock)
 	const F *f = context;
 	(void)clock;
 	for (uint32 c = 0; c < CHANNELS; c++) {
-		char sel[16], high[24];
+		char sel[24], high[24];
 		snprintf(sel, sizeof(sel), "regs[%u]", (unsigned)c);
 		snprintf(high, sizeof(high), "requested[%u]", (unsigned)(part_value(saved, sel) & 0x7fU));
 		PART_CHECK((part_value(saved, high) != 0U) == f->last[c], "C01");
