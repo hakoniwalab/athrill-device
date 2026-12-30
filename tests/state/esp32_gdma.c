@@ -450,7 +450,7 @@ static uint32 status(const F *f, uint32 group)
 	return f->reg[i] & f->reg[i + 2];
 }
 
-static void tell(F *f)
+static void notify_part(F *f)
 {
 
 	L(I01);
@@ -789,7 +789,7 @@ static void advance(F *f, uint64 clock)
 		}
 		n = first_due(f);
 	}
-	tell(f);
+	notify_part(f);
 }
 
 static uint64 stream(F *f, const PartEvent *event)
@@ -815,7 +815,7 @@ static uint64 stream(F *f, const PartEvent *event)
 			break;
 		}
 	}
-	tell(f);
+	notify_part(f);
 	if (direction == OUT) {
 		transfer_bytes(data, size);
 	}
@@ -832,7 +832,7 @@ static uint64 formula(void *context, const PartEvent *event, uint64 clock, unsig
 	switch (event->op) {
 	case RESET:
 		reset(f);
-		tell(f);
+		notify_part(f);
 		return 0;
 	case TICK:
 		advance(f, clock);
@@ -860,7 +860,7 @@ static uint64 formula(void *context, const PartEvent *event, uint64 clock, unsig
 		return read_reg(f, offset);
 	}
 	write_reg(f, offset, event->b, clock);
-	tell(f);
+	notify_part(f);
 	part_output('e', 0);
 	compare_memory(&f->memory);
 	return 0;

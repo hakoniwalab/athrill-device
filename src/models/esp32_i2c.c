@@ -235,7 +235,7 @@ static Chip address(Esp32I2c *i, uint8 data)
 	return !answered && before == number ? old : (Chip){0};
 }
 
-static void send(Esp32I2c *i, uint64 s)
+static void transmit(Esp32I2c *i, uint64 s)
 {
 	std_bool direct = (i->kept[FIFO_CONF] & NONFIFO) != 0;
 	uint32 cmd = i->cmd[i->at];
@@ -335,7 +335,7 @@ static void step(Esp32I2c *i, uint64 s)
 		tell_stop(next(i, s));
 		break;
 	case WRITE:
-		send(i, s);
+		transmit(i, s);
 		break;
 	case READ:
 		receive(i, s);

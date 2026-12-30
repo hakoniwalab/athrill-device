@@ -442,7 +442,7 @@ static uint32 status(const Esp32Gdma *g, uint32 c, uint32 offset)
 	}
 }
 
-static uint32 access(Esp32Gdma *g, uint32 offset, std_bool write, uint32 value, uint64 now)
+static uint32 access_register(Esp32Gdma *g, uint32 offset, std_bool write, uint32 value, uint64 now)
 {
 	const Chip *chip = g->chip;
 
@@ -542,7 +542,7 @@ static sint32 read_mmio(void *instance, uint64 address, uint32 size, uint64 *val
 
 	advance(g, now);
 
-	*value = offset < g->chip->window ? access(g, offset, FALSE, 0, now) : 0;
+	*value = offset < g->chip->window ? access_register(g, offset, FALSE, 0, now) : 0;
 	return 0;
 }
 
@@ -559,7 +559,7 @@ static sint32 write_mmio(void *instance, uint64 address, uint32 size, uint64 val
 	uint64 due = before == g->chip->pairs ? 0 : g->due[before];
 
 	if (address - g->base < g->chip->window) {
-		access(g, address - g->base, TRUE, value, now);
+		access_register(g, address - g->base, TRUE, value, now);
 	}
 	interrupt(g);
 	g->ops->end_batch(g->target);
