@@ -664,8 +664,9 @@ static PartEvent event(PartRandom *random, const void *context)
 	if (choice < 96) {
 		uint32 offset = part_random(random, 36) * 4U;
 		uint32 size = PART_PICK(random, sizes);
+		unsigned op = part_random(random, 2) ? WRITE : READ;
 
-		return (PartEvent){part_random(random, 2) ? WRITE : READ, ACCESS(offset, size), part_random(random, UINT32_MAX)};
+		return (PartEvent){op, ACCESS(offset, size), part_random(random, UINT32_MAX)};
 	}
 	return (PartEvent){choice == 99 ? RESET : TICK, 0, 0};
 }
