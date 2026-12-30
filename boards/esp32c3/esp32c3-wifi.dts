@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MIT
- * An ESP32-C3 beside an access point "myssid" without a password. A computer behind it gives an address by DHCP, and
- * returns what it gets by ping and on port 7 of UDP and TCP. With DEVICE_CONFIG_WIFI_TCP_PORT there is a cable of the
- * host instead of that computer.
+ * An ESP32-C3 beside an access point "myssid" without a password, so the program must not set one. A computer behind it
+ * gives an address by DHCP, and returns what it gets by ping and on port 7 of UDP and TCP. With
+ * DEVICE_CONFIG_WIFI_TCP_PORT there is a cable of the host instead of that computer.
  */
 #include "esp32c3.dts"
 #include "esp32c3-wifi.dtsi"

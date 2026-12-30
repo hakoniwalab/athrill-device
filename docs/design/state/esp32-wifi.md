@@ -3,6 +3,8 @@
 Code: `src/models/esp32_wifi.c`, `wifi_ap.c`, `virtual_ap.c`. Behind the access point: [the echo host](echo-host.md), or a cable of the host,
 `ethernet_link.c`. Tests: `tests/state/esp32_wifi.c`, `tests/test_esp32_wifi.c`.
 
+**This Wi-Fi has no password, by design. A program that uses it leaves its password empty**, and the model says so to a program that does not: section 6.
+
 **No manual describes these registers. This page has only what was seen in our own records, what public documents say, and guesses, and each
 line about the chip says which.** Nothing else may be added. How to make such a record: section 7.
 
@@ -46,7 +48,7 @@ The access point is 02:00:00:00:00:06, has no password, and offers the rates of 
 | `last` | u32 | the one of the last frame |
 | `sent` | u64 | the clock at which the frame under way is sent, 0: none |
 | `high` | bit | the line, as told last |
-| `told` | 2 bits | the notes K1 and K2 that were made |
+| `told` | bit | the note K1 was made |
 
 ### Access point, only with a name
 
@@ -54,12 +56,13 @@ The access point is 02:00:00:00:00:06, has no password, and offers the rates of 
 |---|---|---|
 | `station` | 6 bytes | who spoke last |
 | `known`, `joined` | bit | it is authenticated, it is associated |
+| `asked` | u64 | the clock at which it first asked for the name and has not authenticated since, 0: not |
 | `sequence` | u12 | of the next frame |
 | `beacon` | u64 | the clock of the next beacon |
 | `look` | u64 | with a cable: that of the next look at it |
 | `frames` | up to 16, each up to 1536 bytes | on their way to the station, without their check sequence |
 | `arrival` | u64 | the clock at which the first one arrives. No meaning without one |
-| `noted` | 6 bits | the notes K3 to K8 that were made. Also without a name |
+| `noted` | 6 bits | the notes K2 to K7 that were made. Also without a name |
 | `host` | | X of the echo host, if that is behind |
 
 ### Conditions
@@ -93,7 +96,6 @@ W02  0x84 : bit 0 is not kept, the driver waits until it is 0. If it was written
 W03  0x88 : current := v, last := 0                                                                                              R
 W04  0xC40 : cause := cause without the bits of v.  0xCAC : done := done without them                                            R
 W05  0xD08 with bits 31 and 30 : sent := t + us(200)                                                                             R, the time G
-W06  0x1400 to 0x17FC, and v <> 0 : a note, K1                                                                                   G
 I01  after a write, a tick, a reset : high := (cause & 0xC34 <> 0) -> irq, if it changed                                         G
 ```
 
@@ -106,7 +108,7 @@ T02  the frame is the bytes of the descriptors from 0x3FC00000 + 0xD08 19:0 on, 
 T03  one of them cannot be read, there are more than 16, or more than 1542 bytes, or not more than 4 : nobody hears it          G
 H01  the channel is ((a:0xC4 7:0) - 14) / 10, if that is exactly one of 1 to 13, else none                                       R 1 to 11, G 12 and 13
 N01  a frame arrives : 0x84 bit 31 is 0, or the channel is another one than ch : it is lost                                      R
-N02  current is 0, cannot be read, is not owned, or is smaller than 48 + the frame + 4 : it is lost, a note K2                   G
+N02  current is 0, cannot be read, is not owned, or is smaller than 48 + the frame + 4 : it is lost, a note K1                   G
 N03  the buffer := 48 bytes of N04, the frame, 4 bytes 0, and 0 up to a multiple of 4, but not more than size                    R
 N04  byte 0 = -50 (signal), bit 28 = 1, byte 11 = channel, word at 12 = t in us, byte 20 = -95 (noise), word at 44 = the frame + 4
      bit 28 is reserved in P. Without it the driver drops the frame                                                              P, bit 28 R
@@ -120,26 +122,27 @@ E01  all that is due is done in the order of the clock. If the tick comes later,
 ### Access point
 
 `send(type, to, body)` appends a frame: type, the addresses of the receiver, of the access point and of the source, `sequence`, then `sequence` + 1 [P].
-If there are 16 already, the frame is lost, with a note K3 and without a number. The first one arrives at t + us(200), each other one us(200) after the one
+If there are 16 already, the frame is lost, with a note K2 and without a number. The first one arrives at t + us(200), each other one us(200) after the one
 before it [G].
 
 ```text
-A01  reset : station, known, joined, sequence, arrival := 0, no frames, the echo host's reset. beacon := t + us(102400).
+A01  reset : station, known, joined, asked, sequence, arrival := 0, no frames, the echo host's reset. beacon := t + us(102400).
      look := t + us(100) with a cable
-A02  a frame of the station with less than 24 bytes : nothing.  A beacon or a probe response : a note K4, nothing.
+A02  a frame of the station with less than 24 bytes : nothing.  A beacon or a probe response : a note K3, nothing.
      No access point, another channel, or not to its address, nor a probe request to all : nothing
-A03  from another address than station : station := it, known, joined := 0
+A03  from another address than station : station := it, known, joined, asked := 0
 P01  probe request 0x40 : its name is empty or ssid : send(probe response 0x50, station, B02)                                    P
-P02  authentication 0xB0, number 1 : known := algorithm 0. joined := 0. send(0xB0, station, algorithm, 2, status 0, or 13)       P
+P02  authentication 0xB0, number 1 : known := algorithm 0. joined, asked := 0. send(0xB0, station, algorithm, 2, status 0, or 13)       P
 P03  association 0x00, reassociation 0x20. Not known : send(0xC0, station, 6), the end.  Too short : nothing.
-     status := 1 if the name is not ssid; 40 with element 48, note K5; else 0. joined := status = 0
+     status := 1 if the name is not ssid; 40 with element 48, note K4; else 0. joined := status = 0
      send(type + 0x10, station, 1, status, joined ? 0xC001 : 0, the elements 1 and 50)                                           P
 P04  disassociation 0xA0 : joined := 0.  Deauthentication 0xC0 : known, joined := 0                                              P
-P05  action 0xD0 : a note K6
-D01  a data frame. Not joined : send(0xC0, station, 7).  Protected : a note K7.  0x08, 0x88 to the access point with the header
+P05  action 0xD0 : a note K5
+P06  P01 with the name ssid, not an empty one, and not known : asked = 0 : asked := t.  Else t >= asked + us(1000000) : a note K4
+D01  a data frame. Not joined : send(0xC0, station, 7).  Protected : a note K6.  0x08, 0x88 to the access point with the header
      AA AA 03 00 00 00 : an Ethernet frame of address 3, address 2 and what follows -> behind. The others : nothing              P
 D02  an Ethernet frame from behind, joined, to station or a group : send(0x08, its destination, that header, its type and data)  P
-     It comes from station's own address : first a note K8. It goes to the station all the same
+     It comes from station's own address : first a note K7. It goes to the station all the same
 B01  t >= beacon : beacon := t + us(102400). send(beacon 0x80, all, B02)                                                         P
 B02  the time in us, 100, 1, the elements 0, 1, 3, 5, 50. Element 5 (TIM) is only in a beacon, and says that nothing waits        P
 C01  t >= look : look := t + us(100). While fewer than 8 frames wait, or not joined : the next frame of the cable : D02
@@ -152,14 +155,13 @@ Each one is made once, on stderr. The model goes on without what it names.
 
 | | |
 |---|---|
-| K1 | a key was written, but there is no encryption |
-| K2 | a frame was lost for want of a buffer |
-| K3 | a frame was lost, as too many wait |
-| K4 | the station wants to be an access point |
-| K5 | the station wants WPA2 or WPA3 |
-| K6 | it asks for something of 802.11n or later |
-| K7 | it sends encrypted frames |
-| K8 | the network has a second computer with the station's address |
+| K1 | a frame was lost for want of a buffer |
+| K2 | a frame was lost, as too many wait |
+| K3 | the station wants to be an access point |
+| K4 | the station looks for the network and does not join, or it wants WPA2 or WPA3: take the password out of the program |
+| K5 | it asks for something of 802.11n or later |
+| K6 | it sends encrypted frames |
+| K7 | the network has a second computer with the station's address |
 
 ## 4. Test specifications
 
@@ -206,11 +208,10 @@ An ESP32-C3 with a program that reads and writes these addresses, or that prints
 | G4 | N04 | bit 28 says that the frame may be used. The model always sets it | print word 0 of frames to others and of broken ones |
 | G5 | N05 | bit 24 of cause is a frame that came. Bit 14 leads to the same | count both with one and with many frames |
 | G6 | N02 | a frame without a buffer is lost, and nothing tells | give the driver one buffer |
-| G7 | W06 | 0x1400 to 0x17FC has the keys, 40 bytes each: the driver clears 0x1400 to 0x144C and 0x14A0 to 0x14EC before it joins | join with a password, and look there |
-| G8 | Z01 | all registers are 0 after a reset | read them before the driver starts |
-| G9 | T02 | only the queue of 0xD08 is used. In the records the driver took it for all frames | a program that sends with priorities |
-| G10 | T03, N06 | what broken lists do | write one |
-| G11 | H01 | channels 12 and 13 follow the same formula | scan them |
+| G7 | Z01 | all registers are 0 after a reset | read them before the driver starts |
+| G8 | T02 | only the queue of 0xD08 is used. In the records the driver took it for all frames | a program that sends with priorities |
+| G9 | T03, N06 | what broken lists do | write one |
+| G10 | H01 | channels 12 and 13 follow the same formula | scan them |
 
 ### Simplifications
 
@@ -226,12 +227,15 @@ An ESP32-C3 with a program that reads and writes these addresses, or that prints
 ## 6. Decisions
 
 - **Without `athrill,ssid` nothing is found**, as in an empty place. A name by default would be a network that nobody asked for.
+- **No password, by design.** The model is there to run a program, not to protect a network. A program sets an empty password; nothing else in it changes.
+  A program that keeps its password finds the network again and again and never joins, and its driver does not say why to the access point. So
+  the model takes a second search after a second as the sign, and says once what to do (K4). It can be wrong for a program that only looks.
 - **With a cable a restore ends the connection.** Who was at the other end is not there any more. The driver joins again by itself, as after an access point
   was switched off. Without a cable nothing is cut.
 - **The four answers stay in the Devicetree and here, not in the plain board.** Without `esp32c3-wifi.dtsi` the radio is as before.
 
 - **What comes later has a place.** Two chips in one network: each keeps its own access point, and the bus for Ethernet between machines joins what
-  is behind them. A password: the keys of the MAC, and the exchange of them in the access point. The ESP32-S3: records first, then its registers in the
+  is behind them. The ESP32-S3: records first, then its registers in the
   MAC. The access point stays as it is. None of this is there.
 
 ## 7. How the records were made

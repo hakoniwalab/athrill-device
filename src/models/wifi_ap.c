@@ -22,7 +22,7 @@ enum { OK = 0, REFUSED = 1, OTHER_ALGORITHM = 13, WITHOUT_RSN = 40 };
 enum { NOT_KNOWN = 6, NOT_JOINED = 7, LEAVING = 3 };
 enum { TELL_LOST = 1, TELL_BEACON = 2, TELL_PASSWORD = 4, TELL_BLOCKS = 8, TELL_ENCRYPTED = 16, TELL_ADDRESS = 32,
 	TELL_ALL = 63 };
-enum { AIR_US = 200, BEACON_US = 102400, LOOK_US = 100 };
+enum { AIR_US = 200, BEACON_US = 102400, LOOK_US = 100, PATIENCE_US = 1000000 };
 
 static const uint8 everybody[6] = {255, 255, 255, 255, 255, 255};
 static const uint8 snap[6] = {0xaa, 0xaa, 3, 0, 0, 0};
@@ -127,12 +127,27 @@ static const uint8 *element(const uint8 *data, uint32 size, uint8 type)
 	return NULL;
 }
 
+/* A station that wants a password never says so: it only searches again and again */
+static void want_password(WifiAp *ap)
+{
+	note(ap, TELL_PASSWORD, "a program looks for this network, but does not join. The network has no password: "
+		"if the program's Wi-Fi settings have one, take it out");
+}
+
 static void hear_probe(WifiAp *ap, const uint8 *body, uint32 size)
 {
 	const uint8 *name = element(body, size, SSID);
 
-	if (name && virtual_ap_matches(&ap->ap, name + 2, name[1])) {
-		describe(ap, PROBED, ap->station);
+	if (!name || !virtual_ap_matches(&ap->ap, name + 2, name[1])) {
+		return;
+	}
+	describe(ap, PROBED, ap->station);
+	if (name[1] && !ap->known) {
+		if (!ap->asked) {
+			ap->asked = ap->now;
+		} else if (ap->now - ap->asked >= clocks(ap, PATIENCE_US)) {
+			want_password(ap);
+		}
 	}
 }
 
@@ -146,6 +161,7 @@ static void hear_authentication(WifiAp *ap, const uint8 *body, uint32 size)
 
 	ap->known = open;
 	ap->joined = FALSE;
+	ap->asked = 0;
 	if (out) {
 		memcpy(out, body, 2);
 		out[2] = 2;
@@ -170,7 +186,7 @@ static void hear_association(WifiAp *ap, uint8 type, const uint8 *body, uint32 s
 	if (!name || !name[1] || !virtual_ap_matches(&ap->ap, name + 2, name[1])) {
 		status = REFUSED;
 	} else if (element(body + fixed, size - fixed, RSN)) {
-		note(ap, TELL_PASSWORD, "the station wants WPA2 or WPA3, but the access point has no password yet");
+		want_password(ap);
 		status = WITHOUT_RSN;
 	}
 	uint32 rates = elements(ap, NULL, RATES, RATES, 0);
@@ -215,7 +231,7 @@ static void hear_data(WifiAp *ap, const uint8 *frame, uint32 size)
 		return;
 	}
 	if (frame[1] & PROTECTED) {
-		note(ap, TELL_ENCRYPTED, "the station sends encrypted frames, which are lost");
+		note(ap, TELL_ENCRYPTED, "the station sends encrypted frames, which are lost: this network has no encryption");
 		return;
 	}
 	if (frame[0] != DATA && frame[0] != DATA_QOS) {
@@ -253,6 +269,7 @@ void wifi_ap_hear(WifiAp *ap, uint32 channel, const uint8 *frame, uint32 size, u
 		memcpy(ap->station, frame + 10, 6);
 		ap->known = FALSE;
 		ap->joined = FALSE;
+		ap->asked = 0;
 	}
 	ap->now = now;
 	const uint8 *body = frame + HEAD;
@@ -347,6 +364,7 @@ void wifi_ap_reset(WifiAp *ap, uint64 now)
 	memset(ap->station, 0, sizeof(ap->station));
 	ap->known = FALSE;
 	ap->joined = FALSE;
+	ap->asked = 0;
 	ap->sequence = 0;
 	ap->beacon = now + clocks(ap, BEACON_US);
 	ap->look = ap->link ? now + clocks(ap, LOOK_US) : 0;
@@ -439,6 +457,7 @@ void wifi_ap_state(WifiAp *ap, const AthrillStateIo *io)
 	if (ATHRILL_STATE_BOOL(io, ap, joined) && !known) {
 		io->refuse(io->context, "a station that joined without authentication");
 	}
+	ATHRILL_STATE_U64(io, ap, asked);
 	ATHRILL_STATE_U32(io, ap, sequence, 0xfff);
 	ATHRILL_STATE_U64(io, ap, beacon);
 	if (ap->link) {

@@ -3,9 +3,9 @@
  * SPDX-License-Identifier: MIT
  */
 #define LINES(X) ECHO_LINES(X) X(Z01) X(R01) X(R02) X(R03) X(R04) X(R05) \
-	X(W01) X(W02) X(W03) X(W04) X(W05) X(W06) X(I01) X(T01) X(T02) X(T03) \
+	X(W01) X(W02) X(W03) X(W04) X(W05) X(I01) X(T01) X(T02) X(T03) \
 	X(H01) X(N01) X(N02) X(N03) X(N04) X(N05) X(N06) X(E01) X(A01) X(A02) \
-	X(A03) X(P01) X(P02) X(P03) X(P04) X(P05) X(D01) X(D02) X(B01) X(B02) X(C01) X(C02)
+	X(A03) X(P01) X(P02) X(P03) X(P04) X(P05) X(P06) X(D01) X(D02) X(B01) X(B02) X(C01) X(C02)
 #include "echo_host_formula.h"
 #include "models.h"
 #include "ethernet_link.h"
@@ -585,7 +585,7 @@ typedef struct {
 	uint8 station[6];
 	std_bool known, joined;
 	uint32 sequence, count, told;
-	uint64 beacon, look, arrival;
+	uint64 beacon, look, arrival, asked;
 	AirFrame frames[QUEUE];
 	EchoF host;
 } Point;
@@ -623,6 +623,7 @@ static void reset(F *f)
 	memset(f->synthesizer, 0, sizeof(f->synthesizer));
 	L(A01);
 	memset(f->ap.station, 0, 6);
+	f->ap.asked = 0;
 	f->ap.known = f->ap.joined = FALSE;
 	f->ap.sequence = f->ap.count = 0;
 	f->ap.arrival = 0;
@@ -858,6 +859,7 @@ static void hear(F *f, const uint8 *p, uint32 size)
 	if (memcmp(ap->station, p + 10, 6)) {
 		memcpy(ap->station, p + 10, 6);
 		ap->known = ap->joined = FALSE;
+		ap->asked = 0;
 	}
 	size -= 24;
 	switch (type) {
@@ -867,6 +869,14 @@ static void hear(F *f, const uint8 *p, uint32 size)
 		L(P01);
 		if (name && (!name[1] || matches(name))) {
 			advertise(f, FALSE);
+			if (name[1] && !ap->known) {
+				L(P06);
+				if (!ap->asked) {
+					ap->asked = f->clock;
+				} else if (f->clock - ap->asked >= US(1000000)) {
+					ap->told |= 4;
+				}
+			}
 		}
 		break;
 	}
@@ -876,6 +886,7 @@ static void hear(F *f, const uint8 *p, uint32 size)
 
 			L(P02);
 			ap->known = !body[0] && !body[1];
+			ap->asked = 0;
 			ap->joined = FALSE;
 			answer[4] = ap->known ? 0 : 13;
 			send_air(f, type, ap->station, point, answer, sizeof(answer));
@@ -959,7 +970,7 @@ static void receiving(F *f, const AirFrame *frame)
 		memcpy(words, desc, sizeof(words));
 	}
 	if (!desc || !(words[0] & OWNER) || (words[0] & 4095) < length) {
-		f->told |= 2;
+		f->told |= 1;
 		return;
 	}
 	L(N03);
@@ -1163,12 +1174,6 @@ static void write_word(F *f, uint32 offset, uint32 value)
 			f->sent = f->clock + DELAY;
 		}
 		break;
-	default:
-		if (offset >= 0x1400 && offset <= 0x17fc && value) {
-			L(W06);
-			f->told |= 1;
-		}
-		break;
 	}
 	interrupt_level(f);
 	part_output('e', 0);
@@ -1225,6 +1230,7 @@ static void x(const void *context, PartX *to)
 	part_x_bytes(to, "station", ap->station, sizeof(ap->station));
 	part_x(to, "known", ap->known);
 	part_x(to, "joined", ap->joined);
+	part_x(to, "asked", ap->asked);
 	part_x(to, "sequence", ap->sequence);
 	part_x(to, "beacon", ap->beacon);
 	if (f->config == CABLE) {
@@ -1265,7 +1271,7 @@ static PartEvent event(PartRandom *r, const void *context)
 {
 	const F *f = context;
 	static const uint32 offsets[] = {0x84, 0x88, 0x90, 0xc34, 0xc3c, 0xc40, 0xca4, 0xca8,
-		0xcac, 0xcb0, 0xd08, 0xd14, 0x1320, 0x1400, 0x17fc, 0x2000, 0x304c, 0x3050, 0x30c4};
+		0xcac, 0xcb0, 0xd08, 0xd14, 0x1320, 0x2000, 0x304c, 0x3050, 0x30c4};
 	static const uint32 values[] = {0, 1, OWNER, OWNER | 1, TX_DONE, RX_DONE, UINT32_MAX, START(TX)};
 	static const unsigned frames[] = {PROBE, AUTH, ASSOC, DATA, PRIORITY, ARP, PING, UDP, TCP_SYN,
 		TCP_DATA, TCP_FIN, GROUP, DHCP, ACTION, PROTECTED, BAD_LLC, LEAVE, DEAUTH, WILDCARD};
@@ -1450,9 +1456,20 @@ static const PartStep f05_cable[] = {
 
 #define ACTIONS S(ACTION), S(ACTION), S(BEACON), S(RESPONSE)
 static const PartStep f06[] = {
-	SETUP(6), W(0x1400, 1), W(0x17fc, 2), W(0x17fc, 0), ACTIONS, GET(AUTH), GET(SECURE),
+	SETUP(6), ACTIONS, GET(AUTH), GET(SECURE),
 	GET(SECURE), GET(ASSOC), S(PROTECTED), S(PROTECTED), W(0x88, 0), GET(PROBE), GET(PROBE),
-	Z, TUNE(6), ACTIONS, W(0x1400, 1)
+	Z, TUNE(6), ACTIONS
+};
+
+/* Who looks for the network and does not join */
+static const PartStep f06_password[] = {
+	SETUP(6), S(PROBE), T(US(1000000) - DELAY - 1), S(WILDCARD), S(WRONG_NAME), GET(AUTH), GET(PROBE), S(DEAUTH),
+	S(PROBE), T(US(1000000) - 2 * DELAY), S(OTHER_STATION), S(PROBE), T(US(1000000) - 2 * DELAY - 1),
+	S(PROBE), T(1), S(PROBE), S(PROBE)
+};
+static const PartStep f06_patience[] = {
+	SETUP(6), S(PROBE), T(US(1000000) - DELAY - 1), S(PROBE), Z,
+	SETUP(6), S(PROBE), T(US(1000000) - DELAY), S(PROBE)
 };
 
 static const PartStep f06_queue[] = {
@@ -1501,6 +1518,7 @@ MOMENT(queued, f->ap.count)
 MOMENT(queue_full, f->ap.count == QUEUE)
 MOMENT(authenticated, f->ap.known && !f->ap.joined)
 MOMENT(high, f->high)
+MOMENT(asking, f->ap.asked)
 
 static std_bool cutting(const void *context, const PartEvent *last, uint64 clock)
 {
@@ -1547,19 +1565,20 @@ int main(int argc, char **argv)
 	static const uint32 waits[] = {0, 1, 160, LOOK_TIME, DELAY, DELAY + 1, US(1000), BEACON_TIME};
 	static const PartMoment moments[] = {
 		{"Sending", sending_frame}, {"Frames waiting", queued}, {"Full queue", queue_full},
-		{"Authenticated", authenticated}, {"Interrupt high", high}, {"Cable cut", cutting}
+		{"Authenticated", authenticated}, {"Interrupt high", high}, {"Asked", asking}, {"Cable cut", cutting}
 	};
 	static const PartBad bad[] = {
 		{"C01", "high", 1, low}, {"C02", "known", 0, joined},
 		{"EC01", "connections.mss", 0, opening}, {"EC02", "connections.sent", 1, opening}
 	};
-	static const char *const checks[] = {"told", "noted", NULL};
+	static const char *const checks[] = {"told", "noted", "asked", NULL};	/* only for notes */
 	const PartScript scripts[] = {
 		{"F01", EMPTY, f01, registers(), TRUE, FALSE}, {"F07 numbers", OPEN, f07_numbers, beacons(), TRUE, FALSE},
 		PART_SCRIPT("F02", OPEN, f02), PART_SCRIPT("F03", OPEN, f03), PART_SCRIPT("F04", OPEN, f04),
 		PART_SCRIPT("F05 echo", ECHO, f05), PART_SCRIPT("F05 again", ECHO, f05_again),
 		PART_APART_SCRIPT("F05 cable", CABLE, f05_cable),
-		PART_SCRIPT("F06", OPEN, f06), PART_SCRIPT("F06 full", ECHO, full),
+		PART_SCRIPT("F06", OPEN, f06), PART_SCRIPT("F06 password", OPEN, f06_password),
+		PART_SCRIPT("F06 patience", OPEN, f06_patience), PART_SCRIPT("F06 full", ECHO, full),
 		PART_APART_SCRIPT("F06 cable", CABLE, f06_queue), PART_SCRIPT("F07", OPEN, f07),
 		PART_SCRIPT("F08", OPEN, f08), PART_SCRIPT("No access point", EMPTY, no_point),
 		PART_APART_SCRIPT("C02", CABLE, cut)

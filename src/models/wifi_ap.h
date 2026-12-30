@@ -33,6 +33,7 @@ typedef struct {
 	uint8 station[6];
 	std_bool known;			/* authenticated */
 	std_bool joined;
+	uint64 asked;			/* the clock at which it asked for the name and has not joined since, or 0 */
 	uint32 sequence;		/* of the next frame */
 	uint64 beacon;			/* the clocks of the next beacon, */
 	uint64 look;			/* the next look at the cable, */

@@ -15,14 +15,14 @@ enum { MAC_SIZE = 0x3000, ANALOG_SIZE = 0x1000 };
 enum {
 	RX_CONTROL = 0x84, RX_LIST = 0x88, RX_LAST = 0x90, MASK = 0xc34, CAUSE = 0xc3c, CAUSE_CLEAR = 0xc40,
 	TX_FAILED_CLEAR = 0xca4, TX_FAILED = 0xca8, TX_DONE_CLEAR = 0xcac, TX_DONE = 0xcb0, TX_START = 0xd08,
-	READY = 0xd14, TX_RESULT = 0x1320, KEYS = 0x1400, KEYS_END = 0x1800
+	READY = 0xd14, TX_RESULT = 0x1320
 };
 enum { ANALOG_DONE = 0x4c, ANALOG_IDLE = 0x50, SYNTHESIZER = 0xc4 };
 enum { RX_ON = 1U << 31, RX_RELOAD = 1, CAUSE_TX = 1 << 7, CAUSE_RX = 1 << 24 };
 enum { SIZE_MASK = 0xfff, LINK_MASK = 0xfffff };
 /* Before a received frame, as ESP-IDF's wifi_pkt_rx_ctrl_t for the ESP32-C3 (Apache-2.0) */
 enum { INFO = 48, SIGNAL = -50, NOISE = -95, CHECK_SEQUENCE = 4 };
-enum { TELL_KEYS = 1, TELL_NO_ROOM = 2, TELL_ALL = 3 };
+enum { TELL_NO_ROOM = 1 };
 enum { AIR_US = 200, PIECES = 16 };
 #define OWNER (1U << 31)
 #define END (1U << 30)
@@ -211,11 +211,6 @@ static void write_register(Esp32Wifi *w, uint32 offset, uint32 value, uint64 now
 			w->sent = now + athrill_clocks_of_counts_up(w->rate, AIR_US, 1000000);
 		}
 		break;
-	default:
-		if (offset >= KEYS && offset < KEYS_END && value) {
-			note(w, TELL_KEYS, "a key was written, but there is no encryption yet");
-		}
-		break;
 	}
 	interrupt(w);
 }
@@ -395,7 +390,7 @@ static void fields(void *instance, const AthrillStateIo *io)
 	ATHRILL_STATE_U32(io, w, last, UINT32_MAX);
 	ATHRILL_STATE_U64(io, w, sent);
 	ATHRILL_STATE_BOOL(io, w, high);
-	ATHRILL_STATE_U32(io, w, told, TELL_ALL);
+	ATHRILL_STATE_U32(io, w, told, TELL_NO_ROOM);
 	ATHRILL_STATE_BYTES(io, w, registers);
 	ATHRILL_STATE_BYTES(io, w, synthesizer);
 	wifi_ap_state(&w->ap, io);

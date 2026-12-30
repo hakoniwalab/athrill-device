@@ -57,8 +57,16 @@ chip as here: AtomVM needs `gpio:init/1` before it uses them.
 
 ## Wi-Fi
 
+**This Wi-Fi has no password, by design. Take the password out of the Wi-Fi settings of your program**, and it joins. With AtomVM:
+
+```erlang
+network:start([{sta, [{ssid, <<"myssid">>}, {psk, <<>>}]}])
+```
+
+Keep the empty `psk`: AtomVM v0.6.6 crashes at the start of Wi-Fi if it is missing. If a program still has a password, it does not join, and the simulator says so.
+
 `esp32c3-wifi.dtb` has an access point `myssid` on channel 6, without a password. A small computer behind it gives the address 192.168.77.2 and returns what it gets by
-ping, and on port 7 of UDP and TCP. All of it is in the simulation, so each run is the same. Programs of AtomVM use it unchanged. Name, channel and that computer are in
+ping, and on port 7 of UDP and TCP. All of it is in the simulation, so each run is the same. Name, channel and that computer are in
 `esp32c3-wifi.dts`.
 
 To reach the host instead, add this line to `device_config.txt`, and run `tools/ethernet_user.py 127.0.0.1:7760` beside it. Then keep the time of the host, `DEBUG_FUNC_REAL_TIME 1`,
@@ -69,7 +77,7 @@ DEVICE_CONFIG_WIFI_TCP_PORT 7760
 ```
 
 The registers of the radio are not in any manual. The model knows what one program does with them, and
-[its specification](../../docs/design/state/esp32-wifi.md) says for each line how it is known, and what is a guess. There is no encryption, no 802.11n, and the chip cannot be
+[its specification](../../docs/design/state/esp32-wifi.md) says for each line how it is known, and what is a guess. There is no 802.11n, and the chip cannot be
 an access point. The model says so once if a program tries.
 
 ## What is not there
