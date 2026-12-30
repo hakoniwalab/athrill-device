@@ -750,7 +750,7 @@ static void x(const void *context, PartX *to)
 static void conditions(const PartX *saved, const void *context, uint64 clock)
 {
 	const F *f = context;
-	char name[24];
+	char name[32];
 	PART_CHECK(part_value(saved, "worked") <= clock && part_value(saved, "worked") % (f->p->cycle * US) == 0U, "C01");
 	PART_CHECK(f->p->kind == CAN || part_value(saved, "can_free") == 0U, "C02");
 	PART_CHECK(f->p->kind == ETHERNET || part_value(saved, "addresses.count") == 0U, "C03");
@@ -885,7 +885,6 @@ int main(int argc, char **argv)
 		"count.late", "count.lost", "count.ties", "count.unacknowledged", "count.short_frames", NULL};	/* only in the report at the end */
 	static const char left_out[] = "it and what follows would be left out: no harm, but the run would not be the same";
 	static const PartNeedless needless[] = {
-		{"limit size", "it only takes memory, up to 4 GiB, and the file is not that long"},
 		{"limit kind", "the bus passes over it"},
 		{"refuse a notice without a kind", left_out}, {"refuse a request without a length", left_out},
 		{"refuse an event without a kind", left_out}

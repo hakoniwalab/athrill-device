@@ -7,6 +7,9 @@
 namespace {
 char quiet[1024];
 }
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic ignored "-Wsubobject-linkage"	/* the module is included, not compiled as the main file */
+#endif
 #define fprintf(stream, ...) snprintf(quiet, sizeof(quiet), __VA_ARGS__)
 #include "../../src/bus/device_bus.cpp"
 #undef fprintf
@@ -17,6 +20,12 @@ bool read_bus_config(const char *, uint64_t, std::vector<BusConfig> &)
 }
 
 extern "C" {
+/* For the sanitizer: a frame of gigabytes is an error. No test has one that large by intention. */
+const char *__asan_default_options(void)
+{
+	return "max_allocation_size_mb=1024";
+}
+
 AthrillDeviceBus *bus_world_open(AthrillDeviceBusKind kind, uint64_t cycle_us, uint64_t delay_us, uint32_t ports)
 {
 	auto all = std::make_unique<AthrillDeviceBus>();
