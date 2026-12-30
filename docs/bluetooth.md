@@ -1,6 +1,7 @@
-# Bluetooth of the Raspberry Pi Zero 2 W
+# Bluetooth of the Raspberry Pi Zero 2 W and 5
 
-`bcm_bt` is the Bluetooth part of the board's radio chip, on the UART with four wires. Linux loads its firmware into it
+`bcm_bt` is the Bluetooth part of the board's radio chip, on the UART with four wires: a BCM43430A1, or with
+`athrill,chip = <43455>` the BCM4345C0 of the Raspberry Pi 5. Linux loads its firmware into it
 and drives it with HCI commands. Several machines hear each other over a bus of the kind `radio`
 ([device-bus.md](device-bus.md)): the node of the chip gets `athrill,bus = "air"`, and the bus file has
 
