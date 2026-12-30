@@ -441,3 +441,6 @@ athrill,sdio-card 1
 	BrcmFmac.preferred_band BrcmFmac.promiscuous BrcmFmac.frameburst BrcmFmac.power_mode BrcmFmac.scan_times
 	BrcmFmac.alignment BrcmFmac.security_ie BrcmFmac.mac BrcmFmac.events BrcmFmac.country BrcmFmac.multicast_size
 	BrcmFmac.multicast BrcmFmac.preferences_size BrcmFmac.join_preferences
+brcm,bcm2711-emmc2 1
+	Host.reg Host.data.mode Host.data.index Host.data.argument Host.data.size Host.data.remaining Host.data.sdma_paused
+	Host.data.position

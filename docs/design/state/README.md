@@ -122,11 +122,13 @@ it, the board cannot be saved yet.
 | [virtio network card](virtio-net.md) | `virtio_net.c`, `virtio_mmio.c` | the same queues, with a cable of the host or a bus |
 | [Ethernet W5500](w5500.md) | `w5500.c` | a chip on SPI with two buffers, and a cable of the host |
 
-### Other boards: specifications only, these controllers cannot be saved
+### Raspberry Pi 4
+
+What it has beside the parts of the Zero 2 W. Its interrupt controller and its timers belong to the cores, in the target's repository.
 
 | Specification | Part | Why it is hard |
 |---|---|---|
-| [SD host of the BCM2711](bcm2711-emmc2.md) | `bcm2711_emmc2.c`, `protocol_sd.c` | transfers that wait halfway; no time |
+| [SD host of the BCM2711](bcm2711-emmc2.md) | `bcm2711_emmc2.c`, `protocol_sd.c` | transfers that wait halfway, for the program or for the next address; no time |
 
 ## Four levels
 

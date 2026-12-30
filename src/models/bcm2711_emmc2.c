@@ -78,7 +78,7 @@
 
 typedef struct {
 	AthrillSdDataDirection direction;
-	uint32 mode;
+	uint32 mode;		/* bits 5:0 of the command register */
 	uint32 index;
 	uint32 argument;
 	uint32 size;
@@ -451,18 +451,23 @@ static void adma(Host *h)
 	adma_error(h, ADMA_FETCH);
 }
 
+static std_bool is_open(uint32 mode)
+{
+	return (mode & (MODE_MULTI | MODE_COUNT)) == MODE_MULTI;
+}
+
 static void start_data(Host *h, uint32 index, AthrillSdDataDirection direction)
 {
 	Transfer *d = &h->data;
 	uint32 block = h->reg[BLOCK / 4U];
 
-	d->mode = h->reg[COMMAND / 4U] & 0xFFFFU;
+	d->mode = h->reg[COMMAND / 4U] & 0x3FU;
 	d->size = block & 0xFFFU;
 	d->index = index;
 	d->argument = h->reg[ARGUMENT / 4U];
 	d->position = 0U;
 	d->remaining = (d->mode & MODE_COUNT) ? block >> 16 : 1U;
-	d->open = (d->mode & (MODE_MULTI | MODE_COUNT)) == MODE_MULTI;
+	d->open = is_open(d->mode);
 	d->direction = (d->mode & MODE_READ) ? ATHRILL_SD_DATA_READ : ATHRILL_SD_DATA_WRITE;
 	h->reg[ADMA_ERROR / 4U] = 0U;
 	if (d->remaining == 0U) {
@@ -719,8 +724,65 @@ static sint32 tick(void *instance, uint64 now, AthrillDeviceTickResult *result)
 	return 0;
 }
 
+/* A read has its block from the card already, a write gives it at the end of the block. */
+static void transfer_state(Host *h, const AthrillStateIo *io)
+{
+	uint8 *buffer = h->data.buffer;
+	uint32 mode = ATHRILL_STATE_U32(io, h, data.mode, UINT32_MAX);
+	std_bool reading = (mode & MODE_READ) != 0U;
+
+	ATHRILL_STATE_U32(io, h, data.index, UINT32_MAX);
+	ATHRILL_STATE_U32(io, h, data.argument, UINT32_MAX);
+	uint32 size = ATHRILL_STATE_U32(io, h, data.size, sizeof(h->data.buffer));
+	ATHRILL_STATE_U32(io, h, data.remaining, UINT32_MAX);
+	ATHRILL_STATE_BOOL(io, h, data.sdma_paused);
+	uint32 position = ATHRILL_STATE_U32(io, h, data.position, UINT32_MAX);
+	std_bool under_way = !(mode & MODE_DMA) || position != 0U;
+
+	if (position >= size) {
+		io->refuse(io->context, "an impossible SD transfer");
+		return;
+	}
+	if (!reading) {
+		io->bytes(io->context, "buffer", buffer, position);
+	} else if (under_way) {
+		io->bytes(io->context, "buffer", &buffer[position], size - position);
+	}
+	if (io->mode == ATHRILL_STATE_LOAD) {
+		h->data.direction = reading ? ATHRILL_SD_DATA_READ : ATHRILL_SD_DATA_WRITE;
+		h->data.open = is_open(mode);
+		athrill_sd_protocol_resume(h->card, under_way ? h->data.direction : ATHRILL_SD_DATA_NONE, under_way && reading);
+	}
+}
+
+static void fields(void *instance, const AthrillStateIo *io)
+{
+	/* The others are always 0. */
+	static const uint8 kept[] = {
+		SDMA, BLOCK, ARGUMENT, COMMAND, RESPONSE, RESPONSE + 4U, RESPONSE + 8U, RESPONSE + 12U,
+		CONTROL, CLOCK, STATUS, ENABLE, SIGNAL, AUTO_ERROR, ADMA_ERROR, ADMA
+	};
+	Host *h = instance;
+	std_bool active = h->data.direction != ATHRILL_SD_DATA_NONE;
+
+	for (uint32 i = 0U; i < sizeof(kept); i++) {
+		uint32 word = kept[i] / 4U;
+		ATHRILL_STATE_U32(io, h, reg[word], UINT32_MAX);
+	}
+	if (io->mode == ATHRILL_STATE_LOAD) {
+		h->level = (h->reg[STATUS / 4U] & h->reg[SIGNAL / 4U]) != 0U;
+	}
+	if (athrill_state_bool(io->value(io->context, "active", ATHRILL_STATE_TYPE_BOOL, &active, 1U))) {
+		transfer_state(h, io);
+	}
+}
+
+static const AthrillDeviceStateOps state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "brcm,bcm2711-emmc2", 1, NULL, fields, NULL, NULL
+};
+
 const AthrillDeviceModelOps athrill_device_bcm2711_emmc2_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "bcm2711-emmc2", "1", NULL,
-	create, destroy, &mmio, NULL, NULL, NULL, connect, reset, tick, NULL, NULL
+	create, destroy, &mmio, NULL, NULL, NULL, connect, reset, tick, NULL, NULL, &state
 };

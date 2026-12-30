@@ -1,6 +1,7 @@
 # SD host of the BCM2711 (Raspberry Pi 4)
 
-Code: `src/models/bcm2711_emmc2.c`, and `src/protocol_sd.c` between it and the [card](sd-card.md).
+Code: `src/models/bcm2711_emmc2.c`, and `src/protocol_sd.c` between it and the [card](sd-card.md). Tests: `tests/state/bcm2711_emmc2.c`,
+`tests/test_bcm2711_emmc2.c`.
 
 **This is the behaviour of today's model. It was not compared with the SD specification.** The sources are our requirements ADV-SDMMC-B001 to
 B006, and the systems that run with the controller. Numbers below have the prefix `ADV-EMMC2-`.
@@ -58,6 +59,7 @@ The transfer that waits, `t`:
 | C02 | `t.open`: `t.remaining = 1` |
 | C03 | `t.paused` only if `t.active` and DMA |
 | C04 | `status` has bits only where a source exists (0x037F003B), `clock` only in 0x00FFFFFD |
+| C05 | `t.active`: `t.position` is less than `t.size` |
 
 ### Worked out, never saved
 
@@ -205,7 +207,7 @@ The card of tests F is a stand-in that notes its calls. Tests S use the real one
 | S04 | SDMA paused between two blocks | the card is asked for the next block, not for the first |
 | S05 | COMPLETE is set, the interrupt is not yet acknowledged | the line stays on; no second edge |
 | S06 | an event is in `status`, SIGNAL off | the line goes on with SIGNAL |
-| S07 | between CMD55 and ACMD41, and between ACMD41 and CMD2 | the card's start goes on |
+| S07 | between CMD55 and ACMD41, and between ACMD41 and CMD2 | the card's start goes on. It is in the test of the [card](sd-card.md) |
 | S08 | a transfer waits, and the program has written new values to `block`, `argument`, `command` | the transfer goes on with its old ones (writing `command` gives K02); the registers read the new ones, `block` with the count of B06 after the next block |
 | S09 | port write with auto CMD12, before the last four bytes | block, CMD12, `response[3]`, one TRANSFER COMPLETE |
 | S10 | open read by the port, after three blocks | goes on until 12, whose R1 tells DATA |
