@@ -1269,7 +1269,8 @@ static const PartStep f06[] = {	/* received */
 static const PartStep f07[] = {	/* the filter */
 	PLUGGED, SET_UP, FILL, FILL, FILL, FILL, FILL, FILL, WR(4, CFG_ON | 0x20), IN(ALL, 60, 1), IN(STRANGER, 60, 1), IN(GROUP, 60, 1), T(100, 100, ""), WR(4, CFG_ON & ~0x100U), IN(ALL, 1515, 1), IN(SECOND, 60, 1), T(100, 100, ""),
 	WR(0x98, 0x87654321), IN(SECOND, 60, 1), T(100, 100, ""), WR(0x9c, 0xcba9), IN(SECOND, 60, 1), T(100, 100, NULL), WR(0x80, 0xffffffffU), WR(0x84, 0xffffffffU), IN(STRANGER, 60, 1), T(100, 100, NULL), WR(4, CFG_ON | 0x40),
-	IN(GROUP, 60, 1), T(100, 100, NULL), WR(4, 0x20018), WR(0x80, 0), WR(0x84, 0), IN(GROUP, 1518, 1), T(100, 100, NULL), RD(0x158, 4)
+	IN(GROUP, 60, 1), T(100, 100, NULL), WR(4, 0x20018), WR(0x80, 0), WR(0x84, 0), IN(GROUP, 1518, 1), T(100, 100, NULL), RD(0x158, 4),
+	WR(4, CFG_ON), WR(0xa0, 0x07080904), WR(0xa4, 0x506), IN(STRANGER, 60, 1), T(100, 100, NULL), RD(0x158, 1)
 };
 static const PartStep f08[] = {	/* no buffer */
 	PLUGGED, SET_UP, IN(FIRST, 60, 1), IN(FIRST, 61, 2), T(100, 100, "i1"), RD(0x20, 1), RD(0x24, 4), ACKED, T(100, 100, ""), RD(0x1a0, 1), FILL, T(50, 50, ""), T(50, 100, NULL), RD(0x158, 1), RD(0x1a0, 1), WR(0, CTL_ON | 1U << 18), FILL, T(100, 100, ""),
