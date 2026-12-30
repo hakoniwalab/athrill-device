@@ -117,6 +117,12 @@ it, the board cannot be saved yet.
 | [CAN MCP2515](mcp2515.md) | `mcp2515.c` | a chip on SPI: a frame that is with the bus, and an instruction half read |
 | [Ethernet W5500](w5500.md) | `w5500.c` | a chip on SPI with two buffers, and a cable of the host |
 
+### ESP32-C3
+
+| Specification | Part | Why it is hard |
+|---|---|---|
+| [UART](esp32c3-uart.md) | `esp32c3_uart.c` | two queues, a character on the line and a receive timeout |
+
 ### Other boards: specifications only, these controllers cannot be saved
 
 | Specification | Part | Why it is hard |
