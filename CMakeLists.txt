@@ -94,6 +94,8 @@ add_library(athrill_device STATIC
   src/models/virtio_mmio.c
   src/models/virtio_block.c
   src/models/virtio_net.c
+  src/models/cadence_gem.c
+  src/models/ethernet_phy.c
   src/models/bcm2835_gpio.c
   src/models/brcmstb_gpio.c
   src/models/brcmstb_reset.c
@@ -468,6 +470,7 @@ if(BUILD_TESTING)
   set(state_model_sdio_card sdio_card brcm_backplane brcm_boot brcm_data brcm_events brcm_fmac sdpcm bcdc virtual_ap)
   set(state_model_bcm_bt bcm_bt bcm_bt_patch h4 hci hci_le le_link le_connection)
   set(state_model_virtio_net virtio_net virtio_mmio)
+  set(state_model_cadence_gem cadence_gem ethernet_phy)
   set(state_model_virtio_block virtio_block virtio_mmio)
   set(state_model_mcp2515 mcp2515 ../can_frame)
   set(state_model_bcm2835_aux bcm2835_aux)
@@ -528,7 +531,7 @@ if(BUILD_TESTING)
       stm32_iwdg stm32_gpio stm32_exti stm32_syscfg stm32_adc stm32_i2c stm32_spi stm32h7_spi stm32_tim stm32_uart stm32_dma
       stm32_dmamux stm32_sdmmc stm32_fdcan ist8310 ms5611 fm25v02 eeprom_24lc64
       bench_sensor pwm_actuator ublox_m8 dshot_esc imu_filter icm20689 icm42688p bmi055
-      bcm2835_pm bcm2835_gpio bcm2835_dma bcm2835_sdhost bcm2835_mailbox pl011_uart bcm2835_pwm bcm2835_i2c bcm2835_spi bcm2835_aux mcp2515 w5500 virtio_block virtio_net bcm2835_usb bcm2835_sdhci sdio_card bcm_bt bcm2711_emmc2
+      bcm2835_pm bcm2835_gpio bcm2835_dma bcm2835_sdhost bcm2835_mailbox pl011_uart bcm2835_pwm bcm2835_i2c bcm2835_spi bcm2835_aux mcp2515 w5500 virtio_block virtio_net cadence_gem bcm2835_usb bcm2835_sdhci sdio_card bcm_bt bcm2711_emmc2
       mcp3204 raspimouse_light_sensors raspimouse_pulse_counter brcmstb_gpio esp32c3_uart brcmstb_rescal brcmstb_reset bcm2712_mip
       rp1_gpio)
     add_executable(test_state_${part} tests/state/${part}.c tests/state/part_check.c)
@@ -750,6 +753,7 @@ if(BUILD_TESTING)
       "${TEST_DTB_DIR}/bad-four-cells.dtb"
       "${TEST_DTB_DIR}/pcie-rp1.dtb"
       "${TEST_DTB_DIR}/rp1-uart.dtb"
+      "${TEST_DTB_DIR}/rp1-gem.dtb"
       "${TEST_DTB_DIR}/rp1-gpio.dtb"
       "${TEST_DTB_DIR}/rp1-outside.dtb"
       "${TEST_DTB_DIR}/rp1-bad-irq.dtb"
@@ -797,6 +801,7 @@ if(BUILD_TESTING)
   add_test(NAME runtime-rebuild COMMAND test_runtime_rebuild)
 
   add_executable(test_device_tree tests/test_device_tree.c tests/state_check.c)
+  target_include_directories(test_device_tree PRIVATE src/models)
   target_compile_definitions(test_device_tree PRIVATE
     ATHRILL_DEVICE_STANDALONE_TYPES TEST_DTB_DIR="${TEST_DTB_DIR}")
   target_link_libraries(test_device_tree PRIVATE athrill_device)
@@ -1015,6 +1020,11 @@ if(BUILD_TESTING)
   target_include_directories(test_virtio_net PRIVATE src/models src/net)
   target_link_libraries(test_virtio_net PRIVATE athrill_device)
   add_test(NAME virtio-net COMMAND test_virtio_net)
+  add_executable(test_cadence_gem tests/test_cadence_gem.c)
+  target_compile_definitions(test_cadence_gem PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_include_directories(test_cadence_gem PRIVATE src/models src/net)
+  target_link_libraries(test_cadence_gem PRIVATE athrill_device)
+  add_test(NAME cadence-gem COMMAND test_cadence_gem)
 
   add_executable(test_virtio_block tests/test_virtio_block.c)
   target_compile_definitions(test_virtio_block PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
@@ -1838,6 +1848,7 @@ if(BUILD_TESTING)
     COMMAND test_range_scan $<TARGET_FILE:test_plugin_range_scan>)
 
   add_test(NAME rp1-gpio-runtime COMMAND test_device_tree rp1-gpio)
+  add_test(NAME rp1-gem-runtime COMMAND test_device_tree rp1-gem)
   add_test(NAME device-tree-framework
     COMMAND test_device_tree $<TARGET_FILE:test_plugin_good> $<TARGET_FILE:test_plugin_bad>
       $<TARGET_FILE:test_plugin_old_minor> $<TARGET_FILE:test_plugin_135>)

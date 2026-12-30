@@ -350,7 +350,9 @@ brcm,bcm7216-pcie-sata-rescal 1
 brcm,brcmstb-reset 1
 	BrcmstbReset.asserted
 brcm,bcm2712-pcie 1 Pcie.config.words Pcie.reg Pcie.told_outbound Pcie.told_inbound
-pci1de4,1 2 Rp1.config.words Rp1.msix.table Rp1.msix.pending Rp1.ram Rp1.told_peripheral Rp1.interrupts[].line Rp1.interrupts[].cfg Rp1.interrupts[].waiting
+pci1de4,1 3
+	Rp1.config.words Rp1.msix.table Rp1.msix.pending Rp1.ram Rp1.told_peripheral Rp1.told_dma
+	Rp1.interrupts[].line Rp1.interrupts[].cfg Rp1.interrupts[].waiting
 raspberrypi,rp1-gpio 1
 	Rp1Gpio.out Rp1Gpio.oe Rp1Gpio.voltage Rp1Gpio.inte Rp1Gpio.intf Rp1Gpio.pins[].ctrl Rp1Gpio.pins[].pad
 	Rp1Gpio.pins[].edges Rp1Gpio.pins[].outside Rp1Gpio.pins[].level
@@ -490,3 +492,9 @@ athrill,raspimouse-pulse-counter 1
 	PulseCounter.count PulseCounter.selected PulseCounter.number_received
 athrill,raspimouse-light-sensors 1
 	LightSensors.sensors[].led
+cdns,gem 1
+	CadenceGem.irq_level CadenceGem.control CadenceGem.config CadenceGem.dma CadenceGem.tx_status CadenceGem.rx_status CadenceGem.interrupts
+	CadenceGem.mask CadenceGem.management CadenceGem.rx_base CadenceGem.tx_base CadenceGem.hash CadenceGem.rx_next CadenceGem.tx_next
+	CadenceGem.address CadenceGem.address_used CadenceGem.kept CadenceGem.tx_frames CadenceGem.tx_bytes CadenceGem.rx_frames CadenceGem.rx_bytes
+	CadenceGem.no_buffer CadenceGem.told_not_there CadenceGem.next_poll CadenceGem.held CadenceGem.held_frame EthernetPhy.registers
+	EthernetPhy.aux EthernetPhy.aux_select EthernetPhy.shadow EthernetPhy.shadow_select EthernetPhy.cable EthernetPhy.link_lost
