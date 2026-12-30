@@ -410,9 +410,17 @@ espressif,esp32c3-i2c 1
 	Esp32I2c.kept Esp32I2c.cmd Esp32I2c.raw Esp32I2c.ena Esp32I2c.tx Esp32I2c.rx Esp32I2c.tx_r Esp32I2c.rx_r
 	Esp32I2c.tx_n Esp32I2c.rx_n Esp32I2c.resp Esp32I2c.busy Esp32I2c.state Esp32I2c.at Esp32I2c.moved Esp32I2c.due
 	Esp32I2c.held Esp32I2c.addr Esp32I2c.chip Esp32I2c.reading Esp32I2c.irq
+espressif,esp32c3-ledc 1
+	Esp32Ledc.raw Esp32Ledc.ena Esp32Ledc.conf Esp32Ledc.date Esp32Ledc.irq Esp32Ledc.told
+	Esp32Ledc.tconf Esp32Ledc.res Esp32Ledc.div Esp32Ledc.tnew Esp32Ledc.start Esp32Ledc.rest Esp32Ledc.cursor Esp32Ledc.stood
+	Esp32Ledc.conf0 Esp32Ledc.hpoint Esp32Ledc.duty Esp32Ledc.conf1 Esp32Ledc.new Esp32Ledc.sel Esp32Ledc.on Esp32Ledc.h Esp32Ledc.now Esp32Ledc.fade Esp32Ledc.cycles Esp32Ledc.steps Esp32Ledc.turn Esp32Ledc.count Esp32Ledc.high Esp32Ledc.level
 espressif,esp32s3-gpio 1
 	Esp32Gpio.out Esp32Gpio.enable Esp32Gpio.status Esp32Gpio.level Esp32Gpio.pin Esp32Gpio.out_sel Esp32Gpio.mux
 	Esp32Gpio.outside Esp32Gpio.in_sel Esp32Gpio.kept Esp32Gpio.signal Esp32Gpio.strap Esp32Gpio.irq Esp32Gpio.open
+espressif,esp32s3-ledc 1
+	Esp32Ledc.raw Esp32Ledc.ena Esp32Ledc.conf Esp32Ledc.date Esp32Ledc.irq Esp32Ledc.told
+	Esp32Ledc.tconf Esp32Ledc.res Esp32Ledc.div Esp32Ledc.tnew Esp32Ledc.start Esp32Ledc.rest Esp32Ledc.cursor Esp32Ledc.stood
+	Esp32Ledc.conf0 Esp32Ledc.hpoint Esp32Ledc.duty Esp32Ledc.conf1 Esp32Ledc.new Esp32Ledc.sel Esp32Ledc.on Esp32Ledc.h Esp32Ledc.now Esp32Ledc.fade Esp32Ledc.cycles Esp32Ledc.steps Esp32Ledc.turn Esp32Ledc.count Esp32Ledc.high Esp32Ledc.level
 microchip,mcp2515 2
 	Chip.high Chip.reg Chip.command Chip.phase Chip.address Chip.mask Chip.status Chip.active Chip.request Chip.deadline
 	Chip.listening_since Chip.started Chip.cancelling Chip.giving_up Chip.single_shot Chip.waking

@@ -852,6 +852,50 @@ def main() -> None:
         if name == "button":
             children.append(button)
         blobs[f"esp32-gpio-{name}.dtb"] = board(children)
+    clocks = be32(80000000, 17500000, 40000000)
+    for name, chip, size, freq, irq, gpio, pwm in [
+        ("c3", "c3", 0x100, clocks, be32(7), 2, 3),
+        ("s3", "s3", 0x1000, clocks, be32(7), 2, 3),
+        ("plain", "c3", 0x100, clocks, None, 2, 3),
+        ("consumers", "s3", 0x100, clocks, None, 2, 3),
+        ("short", "c3", 0xfc, clocks, None, 2, 3),
+        ("no-reg", "c3", None, clocks, None, 2, 3),
+        ("missing", "c3", 0x100, None, None, 2, 3),
+        ("two", "c3", 0x100, clocks[:8], None, 2, 3),
+        ("four", "c3", 0x100, clocks + be32(1), None, 2, 3),
+        ("zero", "s3", 0x100, be32(80000000, 0, 40000000), None, 2, 3),
+        ("gpio", "c3", 0x100, clocks, None, 1, 3),
+        ("pwm", "s3", 0x100, clocks, None, 2, 2),
+        ("empty-irq", "c3", 0x100, clocks, b"", 2, 3),
+        ("extra-irq", "s3", 0x100, clocks, be32(7, 8), 2, 3),
+    ]:
+        props = [("compatible", strings(f"espressif,esp32{chip}-ledc")), ("phandle", be32(3)),
+                 ("gpio-controller", b""), ("#gpio-cells", be32(gpio)), ("#pwm-cells", be32(pwm))]
+        if size is not None:
+            props.append(("reg", be32(0x60019000, size)))
+        if freq is not None:
+            props.append(("athrill,clock-frequencies", freq))
+        if irq is not None:
+            props.extend([("interrupt-parent", be32(2)), ("interrupts", irq)])
+        children = [provider("intc", 2, "#interrupt-cells", 1), node("ledc@60019000", props, [])]
+        if name in ("c3", "s3"):
+            last = 5 if chip == "c3" else 7
+            children.append(node("gpio@60004000", [
+                ("compatible", strings(f"espressif,esp32{chip}-gpio")),
+                ("reg", be32(0x60004000, 0x1000, 0x60005000, 0x100)),
+                ("phandle", be32(1)), ("gpio-controller", b""), ("#gpio-cells", be32(2)),
+                ("interrupt-parent", be32(2)), ("interrupts", be32(8)),
+                ("athrill,output-signals", be32(45)), ("athrill,output-gpios", be32(3, last, 0)),
+            ], []))
+        if name == "consumers":
+            children.extend([
+                node("beeper", [("compatible", strings("pwm-beeper")), ("pwms", be32(3, 0, 200000, 0))], []),
+                node("pwm-actuator-map", [
+                    ("compatible", strings("athrill,pwm-actuator-map")),
+                    ("pwms", be32(3, 1, 20000000, 0)), ("pwm-names", strings("FMU_CH1")),
+                ], []),
+            ])
+        blobs[f"esp32-ledc-{name}.dtb"] = board(children)
     clocks = be32(40000000, 17500000)
     for name, size, frequencies, irq in [
         ("c3", 0x200, clocks, be32(7)), ("s3", 0x1000, clocks, be32(7)),

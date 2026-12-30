@@ -33,6 +33,7 @@ The CPU, its memory and the interrupt matrix's registers are the target's.
 | [Timer groups](../../docs/design/state/esp32c3-timg.md) | timers, watchdogs, measurement of the slow clocks |
 | [SHA](../../docs/design/state/esp32c3-sha.md) | without DMA |
 | [GPIO](../../docs/design/state/esp32-gpio.md) | 22 pins with pulls, open drain, interrupts, the GPIO matrix and the IO MUX. GPIO 9 is high at the reset: start from the flash |
+| [LEDC](../../docs/design/state/esp32-ledc.md) | six PWM channels, with fades. The GPIO matrix puts them on pins |
 | [I2C](../../docs/design/state/esp32-i2c.md) | the master, for chips that are children of the node `i2c0`. Its two signals are not on the pins |
 
 Each specification says what is not modelled.
@@ -43,7 +44,7 @@ chip as here: AtomVM needs `gpio:init/1` before it uses them.
 ## What is not there
 
 - **RTC**: its timer stands at 0 and its watchdog never ends. Nothing here resets the chip, so a program that restarts itself stops there.
-- **Wi-Fi and Bluetooth**, the PLL, ADC, SPI2, RMT, LEDC, TWAI, I2S, USB, DMA, AES, RSA and HMAC.
+- **Wi-Fi and Bluetooth**, the PLL, ADC, SPI2, RMT, TWAI, I2S, USB, DMA, AES, RSA and HMAC.
 - **Memory protection** by the SENSITIVE registers is kept, not enforced.
 
 Some addresses are not in the manual: ESP-IDF switches the radio off and sets the PLL through them. That such a register only keeps its value is a guess.
