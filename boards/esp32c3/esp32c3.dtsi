@@ -32,6 +32,12 @@
 			status = "disabled";
 		};
 
+		sha: crypto@6003b000 {
+			compatible = "espressif,esp32c3-sha";
+			reg = <0x6003b000 0x1000>;
+			status = "disabled";
+		};
+
 		/* 80 MHz APB clock, 17.5 MHz internal oscillator, 40 MHz crystal: the sources of the UARTs' clock */
 		uart0: serial@60000000 {
 			compatible = "espressif,esp32c3-uart";

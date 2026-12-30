@@ -1698,3 +1698,6 @@ device_bus.cpp Request.bytes saved by frame_fields
 device_bus.cpp Request.frame saved by frame_fields
 device_bus.cpp Event.bytes saved by frame_fields
 device_bus.cpp AthrillDeviceBusFrame.data link to the bytes
+esp32c3_sha.c Sha.base set up from reg
+esp32c3_sha.c Sha.size set up from reg
+esp32c3_sha.c Sha.told_dma the diagnostic may be repeated after a restore

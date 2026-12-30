@@ -183,7 +183,7 @@ MMIO_MODEL_COMPATIBLES = {
     "zephyr,entropy", "st,stm32-otgfs", "st,stm32-watchdog", "zephyr,crc",
     "openhwgroup,erbium-mram-controller", "riscv,machine-timer",
     "openhwgroup,shakti-uart-v1", "arm,pl011", "espressif,esp32c3-uart",
-    "espressif,esp32c3-flash",
+    "espressif,esp32c3-flash", "espressif,esp32c3-sha",
     "brcm,bcm2711-gpio", "brcm,bcm2835-gpio", "brcm,bcm2835-spi", "brcm,bcm2835-i2c", "brcm,bcm2835-pwm",
     "virtio,mmio",
     "athrill,virtio-block",

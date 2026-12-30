@@ -699,6 +699,10 @@ def main() -> None:
         props = [("compatible", strings("espressif,esp32c3-flash"))]
         props.extend((key, value) for key, value in {**flash, **changes}.items() if value is not None)
         blobs[f"esp32c3-flash-{name}.dtb"] = board([node("flash-controller@60002000", props, [])])
+    for name, size in [("sha", 0x1000), ("sha-min", 0x100), ("sha-short", 0xfc)]:
+        blobs[f"esp32c3-{name}.dtb"] = board([
+            device("crypto@6003b000", 0x6003b000, size, compatible="espressif,esp32c3-sha"),
+        ])
     (output / "flash-short.bin").write_bytes(b"\x12\x34\x56")
     (output / "flash-full.bin").write_bytes(b"\x5a" * 0x40000)
     (output / "flash-long.bin").write_bytes(bytes(0x40001))

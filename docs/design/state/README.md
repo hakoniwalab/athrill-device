@@ -123,6 +123,7 @@ it, the board cannot be saved yet.
 |---|---|---|
 | [UART](esp32c3-uart.md) | `esp32c3_uart.c` | two queues, a character on the line and a receive timeout |
 | [SPI flash](esp32c3-flash.md) | `esp32c3_flash.c`, `spi_nor.c` | the chip contents and the table that maps them into target memory |
+| [SHA](esp32c3-sha.md) | `esp32c3_sha.c`, `sha256.c` | the message block and the hash between blocks |
 
 ### Other boards: specifications only, these controllers cannot be saved
 

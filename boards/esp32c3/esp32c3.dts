@@ -17,3 +17,7 @@
 	athrill,flash = "main";
 	status = "okay";
 };
+
+&sha {
+	status = "okay";
+};

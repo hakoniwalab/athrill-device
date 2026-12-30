@@ -381,6 +381,8 @@ espressif,esp32c3-uart 1
 	Uart.quiet_at Uart.irq
 espressif,esp32c3-flash 1
 	Flash.chip.mem Flash.chip.sr Flash.addr Flash.status Flash.w Flash.k1 Flash.k0 Flash.kc Flash.autoload Flash.freeze Flash.map
+espressif,esp32c3-sha 1
+	Sha.mode Sha.blocks Sha.ena Sha.date Sha.h Sha.m
 microchip,mcp2515 1
 	Chip.high Chip.reg Chip.command Chip.phase Chip.address Chip.mask Chip.status Chip.active Chip.request Chip.deadline
 	Chip.listening_since Chip.started Chip.cancelling Chip.single_shot Chip.waking
