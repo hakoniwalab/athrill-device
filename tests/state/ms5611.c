@@ -465,8 +465,11 @@ static PartEvent event(PartRandom *r, const void *context)
 		return (PartEvent){SELECT, part_random(r, 2), 0};
 	case 5: case 6: case 7: case 8:
 		return (PartEvent){START, part_random(r, 2), 0};
-	case 9: case 10:
-		return (PartEvent){TRANSFER, part_random(r, 4), PART_PICK(r, commands) | PART_PICK(r, commands) << 8};
+	case 9: case 10: {
+		uint32 count = part_random(r, 4);
+		uint32 low = PART_PICK(r, commands);
+		return (PartEvent){TRANSFER, count, low | PART_PICK(r, commands) << 8};
+	}
 	case 11: case 12:
 		return (PartEvent){AIR, part_random(r, PART_COUNT(air)), 0};
 	case 13:

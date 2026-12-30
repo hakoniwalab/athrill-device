@@ -719,10 +719,12 @@ static PartEvent event(PartRandom *r, const void *context)
 	if (kind < 20U) {
 		uint32 offset = part_random(r, 4) ? part_random(r, 0x30) : PART_PICK(r, odd);
 		unsigned op = part_random(r, 5);
-		return (PartEvent){op == 0U ? READ_NULL : op < 3U ? READ : WRITE, AT_SIZE(offset, PART_PICK(r, odd_sizes)), part_random(r, UINT32_MAX)};
+		uint32 size = PART_PICK(r, odd_sizes);
+		return (PartEvent){op == 0U ? READ_NULL : op < 3U ? READ : WRITE, AT_SIZE(offset, size), part_random(r, UINT32_MAX)};
 	}
 	if (kind < 24U) {
-		return (PartEvent){WRITE, AT_SIZE(PART_PICK(r, plain), 4), part_random(r, UINT32_MAX)};
+		uint32 offset = PART_PICK(r, plain);
+		return (PartEvent){WRITE, AT_SIZE(offset, 4), part_random(r, UINT32_MAX)};
 	}
 	if (kind < 30U || !(f->c1 & PE)) {
 		return (PartEvent){WRITE, AT_SIZE(CR1, 4), part_random(r, 10) == 0U ? 0U : part_random(r, 2) ? ALL_INTERRUPTS : PE | part_random(r, 0x10000)};
@@ -735,7 +737,9 @@ static PartEvent event(PartRandom *r, const void *context)
 	}
 	uint32 chip = part_random(r, f->p.count);
 	uint32 c2 = f->p.chip[chip].address << 1 | (part_random(r, 12) ? part_random(r, 5) << 16 : 0xff0000U);
-	c2 |= (part_random(r, 2) ? RD : 0U) | (part_random(r, 3) ? 0U : RELOAD) | (part_random(r, 2) ? 0U : AUTOEND);
+	c2 |= part_random(r, 2) ? RD : 0U;
+	c2 |= part_random(r, 3) ? 0U : RELOAD;
+	c2 |= part_random(r, 2) ? 0U : AUTOEND;
 	if (f->link != NONE && f->reload_end && part_random(r, 2)) {
 		return (PartEvent){WRITE, AT_SIZE(CR2, 4), c2};
 	}

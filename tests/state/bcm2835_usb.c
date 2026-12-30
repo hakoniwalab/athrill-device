@@ -1051,7 +1051,11 @@ static PartEvent register_event(PartRandom *random)
 	case AHB: value = GLOBAL | (part_random(random, 12) ? USES_DMA : 0U) | (value & 0x100U); break;
 	case RSTCTL: value = part_random(random, 12) ? value & ~5U : part_random(random, 3) ? 4U : 1U; break;
 	case STATUS: value = part_random(random, 2) ? SOF : value; break;
-	case MASK: value = (part_random(random, 2) ? SOF : 0U) | (part_random(random, 2) ? OF_PORT : 0U) | (part_random(random, 2) ? OF_CHANNEL : 0U); break;
+	case MASK:
+		value = part_random(random, 2) ? SOF : 0U;
+		value |= part_random(random, 2) ? OF_PORT : 0U;
+		value |= part_random(random, 2) ? OF_CHANNEL : 0U;
+		break;
 	case CFG: value &= 7U; break;
 	case INTERVAL: value = part_random(random, 4) ? 60000U - part_random(random, 3) * 12000U : part_random(random, 2) ? 0U : 300U; break;
 	case CHANNEL_MASK: value = part_random(random, 3) ? 0xffU : value; break;
@@ -1105,7 +1109,8 @@ static PartEvent event(PartRandom *random, const void *context)
 	}
 	if (what < 175U) {
 		static const uint32 places[] = {CHAR, SPLIT, INT, INT, INT, INTMASK, INTMASK, SIZE, DMA, 0x18};
-		uint32 at = CH(part_random(random, CHANNELS), PART_PICK(random, places)), value = part_random(random, 0x10000);
+		uint32 channel = part_random(random, CHANNELS);
+		uint32 at = CH(channel, PART_PICK(random, places)), value = part_random(random, 0x10000);
 		value |= part_random(random, 0x8000) << 16;
 		if (at % 0x20U == CHAR && part_random(random, 3) != 0U) {
 			value &= ~STOP_IT;

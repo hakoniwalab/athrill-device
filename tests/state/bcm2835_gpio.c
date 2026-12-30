@@ -541,23 +541,28 @@ static PartEvent event(PartRandom *random, const void *context)
 		return (PartEvent){LINE, pin, part_random(random, 2)};
 	}
 	if (what < 35U) {
-		return (PartEvent){SIGNAL, part_random(random, 2), part_random(random, 2)};
+		uint32 signal = part_random(random, 2);
+		return (PartEvent){SIGNAL, signal, part_random(random, 2)};
 	}
 	if (what < 50U) {
 		return (PartEvent){WRITE, AT_SIZE(4U * (pin / 10U), 4), (uint64)PART_PICK(random, functions) << (3U * (pin % 10U))};
 	}
 	if (what < 60U) {
-		return (PartEvent){WRITE, AT_SIZE((part_random(random, 2) ? SET : CLR) + bank, 4), part_random(random, 4) ? mask : UINT32_MAX};
+		uint32 offset = (part_random(random, 2) ? SET : CLR) + bank;
+		return (PartEvent){WRITE, AT_SIZE(offset, 4), part_random(random, 4) ? mask : UINT32_MAX};
 	}
 	if (what < 72U) {
-		return (PartEvent){WRITE, AT_SIZE(PART_PICK(random, events) + bank, 4), part_random(random, 3) ? mask : 0U};
+		uint32 offset = PART_PICK(random, events) + bank;
+		return (PartEvent){WRITE, AT_SIZE(offset, 4), part_random(random, 3) ? mask : 0U};
 	}
 	if (what < 80U) {
 		return (PartEvent){WRITE, AT_SIZE(EDS + bank, 4), part_random(random, 2) ? mask : UINT32_MAX};
 	}
 	if (what < 98U) {
-		return (PartEvent){what < 84U ? WRITE : READ, AT_SIZE(part_random(random, 0x100) & (part_random(random, 8) ? ~3U : ~0U),
-			PART_PICK(random, sizes)), part_random(random, 0x10000)};
+		uint32 offset = part_random(random, 0x100);
+		offset &= part_random(random, 8) ? ~3U : ~0U;
+		uint32 size = PART_PICK(random, sizes);
+		return (PartEvent){what < 84U ? WRITE : READ, AT_SIZE(offset, size), part_random(random, 0x10000)};
 	}
 	return (PartEvent){what == 98U ? RESET : TICK, 0, 0};
 }

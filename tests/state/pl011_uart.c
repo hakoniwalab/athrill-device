@@ -848,7 +848,7 @@ static void conditions(const PartX *saved, const void *context, uint64 clock)
 	PART_CHECK((V("flow.rts") != 0U) == (f->p->child && on && (V("cr") & RTS_AUTO ? V("count") < rx_level(f) : (V("cr") & RTS_ON) != 0U)), "C07");
 	PART_CHECK((V("bus_receiving") != 0U) == (f->p->bus && on), "C08");
 	for (uint32 i = 0; i < V("count") && i < f->nrx; i++) {
-		char name[16];
+		char name[24];
 		snprintf(name, sizeof(name), "fifo[%u]", (unsigned)i);
 		PART_CHECK((V(name) & ~0x8ffULL) == 0U, "C09");
 	}
@@ -875,7 +875,8 @@ static PartEvent event(PartRandom *random, const void *context)
 	}
 	if (what < 65U) {
 		uint32 size = part_random(random, 20) ? 4U : part_random(random, 5);
-		return (PartEvent){READ, AT_SIZE(PART_PICK(random, reads) + (size == 4U ? 0U : part_random(random, 4)), size), 0};
+		uint32 offset = PART_PICK(random, reads);
+		return (PartEvent){READ, AT_SIZE(offset + (size == 4U ? 0U : part_random(random, 4)), size), 0};
 	}
 	if (what < 85U) {
 		if (f->p->bus) {
@@ -883,7 +884,8 @@ static PartEvent event(PartRandom *random, const void *context)
 				<< 32 : SENT_AS(9600, 8, 0);
 			return (PartEvent){FRAME, part_random(random, 256), as};
 		}
-		return (PartEvent){f->p->child || part_random(random, 3) ? INPUT : KEY, part_random(random, 256), 0};
+		uint32 op = f->p->child || part_random(random, 3) ? INPUT : KEY;
+		return (PartEvent){op, part_random(random, 256), 0};
 	}
 	if (what < 91U) {
 		return f->p->child ? (PartEvent){CTS_IS, part_random(random, 3) != 0U, 0} : (PartEvent){KEY, part_random(random, 256), 0};

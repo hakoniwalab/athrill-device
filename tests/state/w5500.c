@@ -565,7 +565,9 @@ static PartEvent event(PartRandom *random, const void *context)
 		return (PartEvent){part_random(random, 3) ? TICK : RESET, 0, 0};
 	}
 	if (what < 10U) {
-		uint64 frame = FRAME(part_random(random, 4), PART_PICK(random, lengths), part_random(random, 256));
+		uint32 to = part_random(random, 4);
+		uint32 length = PART_PICK(random, lengths);
+		uint64 frame = FRAME(to, length, part_random(random, 256));
 		return (PartEvent){ARRIVES, frame | (part_random(random, 4) ? 0U : IPV6), 0};
 	}
 	if (what < 13U) {
