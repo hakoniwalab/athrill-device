@@ -1,6 +1,8 @@
 /* docs/design/state/esp32c3-uart.md
  * Copyright 2026 Hakoniwa Laboratory
  * SPDX-License-Identifier: MIT
+ *
+ * esp32s3_uart.c includes this file for the ESP32-S3, with ESP32S3 defined.
  */
 #include "part_check.h"
 #include "models.h"
@@ -11,7 +13,7 @@
 enum { READ, WRITE, INPUT, TICK, RESET };
 enum { FIFO = 0, RAW = 4, ST = 8, ENA = 12, CLR = 16, DIV = 20, STATUS = 28,
 	CONF0 = 32, CONF1 = 36, MEM = 96, FSM = 108, CLOCK = 120, ID = 128 };
-enum { PORT, PLAIN, EXTREME, UART1, TYPED, CONFIG_COUNT };
+enum { PORT, PLAIN, EXTREME, OTHER, TYPED, CONFIG_COUNT };
 #define BASE 0x60000000U
 #define APB 0x3500000U
 #define XTAL 0x3700000U
@@ -25,11 +27,43 @@ static const uint32 hz[CONFIG_COUNT][3] = {
 	{80000000, 17500000, 40000000},
 	{80000000, 17500000, 40000000}
 };
+#ifdef ESP32S3
+enum { TX_MOST = 1024, RX_MOST = 512, OTHER_TX = 768, OTHER_RX = 256 };	/* the other one is UART2 */
+enum { THRESHOLD_BITS = 10, TIMEOUT_BIT = 23, TIMEOUT_SHIFT = 17 };
+#define MODEL athrill_device_esp32s3_uart_model
+#define CONF1_RESET 0x18060
+#define SWFC0_RESET 0x4ce0
+#define SWFC1_RESET 0x4400
+#define SWFC_MASK 0x3ffff
+#define MEM_MASK 0x1ffffffe
+#define MEM_RX_VALUE 0x100200
+/* What a read, a tick or a character tells beside the rest: nothing. See I02. */
+#define ENDS ""
+#define AND_ENDS ""
+#else
+enum { TX_MOST = 512, RX_MOST = 256, OTHER_TX = 384, OTHER_RX = 128 };
+enum { THRESHOLD_BITS = 9, TIMEOUT_BIT = 21, TIMEOUT_SHIFT = 16 };
+#define MODEL athrill_device_esp32c3_uart_model
+#define CONF1_RESET 0xc060
+#define SWFC0_RESET 0x26e0
+#define SWFC1_RESET 0x2200
+#define SWFC_MASK 0x1ffff
+#define MEM_MASK 0xffffffe
+#define MEM_RX_VALUE 0x80100
+#define ENDS "e0"
+#define AND_ENDS " e0"
+#endif
+/* What the size fields of MEM_CONF can ask for at most */
+#define ROOM(most) ((most) < 7 * 128 ? (most) : 7 * 128)
+#define CONF1_MASK (2U * (1U << TIMEOUT_BIT) - 1U)
+#define TIMEOUT_ON (1U << TIMEOUT_BIT)
+#define MEMORY(timeout, sizes) ((uint32)(timeout) << TIMEOUT_SHIFT | (sizes))
+
 static const uint32 fifo_limits[CONFIG_COUNT][2] = {
-	{512, 256}, {512, 256}, {512, 256}, {384, 128}, {512, 256}
+	{TX_MOST, RX_MOST}, {TX_MOST, RX_MOST}, {TX_MOST, RX_MOST}, {OTHER_TX, OTHER_RX}, {TX_MOST, RX_MOST}
 };
 static const uint64 rates[] = {160000000, 160000000, 1000000000, 160000000, 160000000};
-static const AthrillDeviceModelOps *const model = &athrill_device_esp32c3_uart_model;
+static const AthrillDeviceModelOps *const model = &MODEL;
 
 typedef struct {
 	void *uart;
@@ -245,7 +279,7 @@ PART_LINES(LINES);
 /* F uses word addresses and sequences, with the oldest byte first. */
 typedef struct {
 	uint32 ena, raw, word[33];
-	uint8 tx[512], rx[256], out;
+	uint8 tx[TX_MOST], rx[RX_MOST], out;
 	uint32 ntx, nrx;
 	std_bool busy, quiet, irq;
 	uint64 tx_end, quiet_at, since, next_in;
@@ -254,17 +288,17 @@ typedef struct {
 } F;
 
 static const uint32 resets[33] = {
-	[5] = 0x2b6, [6] = 8, [8] = 0x1000001c, [9] = 0xc060, [14] = 0xf0,
-	[15] = 0x26e0, [16] = 0x2200, [17] = 10, [18] = 0x40100, [20] = 0x901,
-	[21] = 0x901, [22] = 11, [23] = 0x32b, [24] = 0xa0012, [30] = 0x3701000,
+	[5] = 0x2b6, [6] = 8, [8] = 0x1000001c, [9] = CONF1_RESET, [14] = 0xf0,
+	[15] = SWFC0_RESET, [16] = SWFC1_RESET, [17] = 10, [18] = 0x40100, [20] = 0x901,
+	[21] = 0x901, [22] = 11, [23] = 0x32b, [24] = MEMORY(10, 0x12), [30] = 0x3701000,
 	[31] = 0x2008270, [32] = 0x40000500
 };
 
 static const uint32 masks[33] = {
-	[5] = 0xf00fff, [6] = 0x1ff, [8] = 0x1fffffff, [9] = 0x3fffff,
-	[13] = 0x3f, [14] = 0x3ff, [15] = 0x1ffff, [16] = 0x1ffff,
+	[5] = 0xf00fff, [6] = 0x1ff, [8] = 0x1fffffff, [9] = CONF1_MASK,
+	[13] = 0x3f, [14] = 0x3ff, [15] = SWFC_MASK, [16] = SWFC_MASK,
 	[17] = 0xff, [18] = 0xfffff, [19] = 0x3ff, [20] = 0xffff, [21] = 0xffff,
-	[22] = 0xffff, [23] = 0xffff, [24] = 0xffffffe, [30] = 0xfffffff,
+	[22] = 0xffff, [23] = 0xffff, [24] = MEM_MASK, [30] = 0xfffffff,
 	[31] = UINT32_MAX, [32] = 0x7fffffff
 };
 
@@ -333,16 +367,27 @@ static void tell(F *f)
 	if (old != f->irq && f->config != PLAIN) {
 		part_output('i', f->irq);
 	}
+#ifndef ESP32S3
 	part_output('e', 0);
+#endif
+}
+
+/* After a write, a reset and a read that makes room for a typed character */
+static void end_of_change(void)
+{
+#ifdef ESP32S3
+	L(I02);
+	part_output('e', 0);
+#endif
 }
 
 static void thresholds(F *f)
 {
 	L(I01);
-	if (f->nrx > bits(f->word[9], 8, 0)) {
+	if (f->nrx > bits(f->word[9], THRESHOLD_BITS - 1, 0)) {
 		f->raw |= 1U;
 	}
-	if (f->ntx < bits(f->word[9], 17, 9)) {
+	if (f->ntx < bits(f->word[9], 2 * THRESHOLD_BITS - 1, THRESHOLD_BITS)) {
 		f->raw |= 2U;
 	}
 	tell(f);
@@ -362,6 +407,7 @@ static void reset(F *f)
 		f->since = f->next_in = f->clock;
 	}
 	tell(f);
+	end_of_change();
 }
 
 static void start(void *context, unsigned config)
@@ -391,12 +437,27 @@ static void shift(F *f, uint64 t)
 	}
 }
 
+static std_bool listening(const F *f)
+{
+	return f->config == TYPED && receives(f->word[30]) && !bits(f->word[8], 17, 17);
+}
+
+static std_bool room(const F *f)
+{
+	return f->nrx < 128U * bits(f->word[24], 3, 1) && f->nrx < fifo_limits[f->config][1];
+}
+
 static uint32 read_word(F *f, uint32 offset)
 {
 	switch (offset) {
 	case FIFO: {
 		L(Q01);
+		std_bool full = !room(f);
 		uint8 data = f->nrx ? take(f->rx, &f->nrx) : 0;
+
+		if (full && listening(f) && room(f)) {
+			end_of_change();	/* the next typed character may come at once */
+		}
 
 		if (!f->nrx) {
 			f->quiet = FALSE;
@@ -428,7 +489,7 @@ static uint32 read_word(F *f, uint32 offset)
 	case 0x74:
 		L(Q04);
 		if (offset == 0x68) {
-			return 0x80100;
+			return MEM_RX_VALUE;
 		}
 		return offset == 0x30 || offset == 0x64 ? 0 : 0xfff;
 	case FSM:
@@ -438,16 +499,6 @@ static uint32 read_word(F *f, uint32 offset)
 		L(Q06);
 		return f->word[offset / 4U];
 	}
-}
-
-static std_bool listening(const F *f)
-{
-	return f->config == TYPED && receives(f->word[30]) && !bits(f->word[8], 17, 17);
-}
-
-static std_bool room(const F *f)
-{
-	return f->nrx < 128U * bits(f->word[24], 3, 1) && f->nrx < fifo_limits[f->config][1];
 }
 
 static void write_word(F *f, uint32 offset, uint32 w, uint64 t)
@@ -515,6 +566,7 @@ static void write_word(F *f, uint32 offset, uint32 w, uint64 t)
 	}
 	L(W08);
 	thresholds(f);
+	end_of_change();
 }
 
 static uint64 input(F *f, uint8 byte, uint64 t)
@@ -535,7 +587,7 @@ static uint64 input(F *f, uint8 byte, uint64 t)
 	L(R03);
 	f->rx[f->nrx++] = byte;
 	f->quiet = TRUE;
-	f->quiet_at = t + bit(f, 2U * bits(f->word[24], 25, 16));
+	f->quiet_at = t + bit(f, 2U * bits(f->word[24], TIMEOUT_SHIFT + 9, TIMEOUT_SHIFT));
 	thresholds(f);
 	return 0;
 }
@@ -571,7 +623,7 @@ static uint64 tick(F *f, uint64 t, const PartEvent *event)
 	if (f->quiet && t >= f->quiet_at) {
 		L(T02);
 		f->quiet = FALSE;
-		if (bits(f->word[9], 21, 21)) {
+		if (bits(f->word[9], TIMEOUT_BIT, TIMEOUT_BIT)) {
 			f->raw |= TIMEOUT;
 		}
 		thresholds(f);
@@ -664,7 +716,7 @@ static void conditions(const PartX *saved, const void *context, uint64 clock)
 
 	PART_CHECK(part_value(saved, "irq") == ((raw & part_value(saved, "ena")) != 0), "C01");
 	PART_CHECK(tx <= fifo_limits[f->config][0] && rx <= fifo_limits[f->config][1], "C02");
-	PART_CHECK((rx <= bits(limits, 8, 0) || (raw & 1U)) && (tx >= bits(limits, 17, 9) || (raw & 2U)), "C03");
+	PART_CHECK((rx <= bits(limits, THRESHOLD_BITS - 1, 0) || (raw & 1U)) && (tx >= bits(limits, 2 * THRESHOLD_BITS - 1, THRESHOLD_BITS) || (raw & 2U)), "C03");
 	PART_CHECK(!busy || !sends(clk) || part_value(saved, "tx_end") >= clock, "C04");
 	PART_CHECK(!part_value(saved, "quiet") || (rx && part_value(saved, "quiet_at") >= clock), "C05");
 	PART_CHECK((!bits(format, 18, 18) || !tx) && (!bits(format, 17, 17) || !rx), "C06");
@@ -682,7 +734,7 @@ static PartEvent event(PartRandom *random, const void *context)
 	};
 	static const uint32 formats[] = {0, 0x1c, 0x2e, 0x3e, 0x2001c, 0x4001c, 0x6001c};
 	static const uint32 dividers[] = {0, 1, 0x7002b6, 0xd00056, 0xf00fff};
-	static const uint32 memory[] = {0, 0x12, 0x22, 0x44, 0x7e, 0x10012, 0x3ff007e};
+	static const uint32 memory[] = {0, 0x12, 0x22, 0x44, 0x7e, MEMORY(1, 0x12), MEMORY(1023, 0x7e)};
 	static const uint32 sizes[] = {1, 2, 4, 4, 4, 4, 8};
 	const F *f = context;
 	uint32 choice = part_random(random, 100);
@@ -709,7 +761,7 @@ static PartEvent event(PartRandom *random, const void *context)
 		return (PartEvent){WRITE, ACCESS(MEM, 4), PART_PICK(random, memory)};
 	}
 	if (choice < 75) {
-		return (PartEvent){WRITE, ACCESS(CONF1, 4), part_random(random, 0x400000)};
+		return (PartEvent){WRITE, ACCESS(CONF1, 4), part_random(random, CONF1_MASK + 1U)};
 	}
 	if (choice < 85) {
 		uint32 offset = RAW + 4U * part_random(random, 4);
@@ -732,8 +784,8 @@ static PartEvent event(PartRandom *random, const void *context)
 #define W(offset, value) {0, {WRITE, ACCESS(offset, 4), value}, 0, "e0"}
 #define WI(offset, value, outputs) {0, {WRITE, ACCESS(offset, 4), value}, 0, outputs}
 #define R(offset, value) {0, {READ, ACCESS(offset, 4), 0}, value, ""}
-#define GET(value) {0, {READ, ACCESS(FIFO, 4), 0}, value, "e0"}
-#define IN(value) {0, {INPUT, value, 0}, 0, "e0"}
+#define GET(value) {0, {READ, ACCESS(FIFO, 4), 0}, value, ENDS}
+#define IN(value) {0, {INPUT, value, 0}, 0, ENDS}
 #define LOST(value, outputs) {0, {INPUT, value, 0}, -1, outputs}
 #define T(wait, next, outputs) {wait, {TICK, 0, 0}, next, outputs}
 #define BAD(op, offset, size) {0, {op, ACCESS(offset, size), 1}, -1, ""}
@@ -741,10 +793,10 @@ static PartEvent event(PartRandom *random, const void *context)
 
 static const PartStep f01[] = {
 	W(FIFO, 1), IN(2), RESET_STEP, GET(0), R(RAW, 2), R(ST, 0), R(ENA, 0), R(CLR, 0),
-	R(DIV, 0x2b6), R(0x18, 8), R(STATUS, 0xe000c000), R(CONF0, 0x1000001c), R(CONF1, 0xc060),
-	R(0x28, 0xfff), R(0x2c, 0xfff), R(0x30, 0), R(0x34, 0), R(0x38, 0xf0), R(0x3c, 0x26e0),
-	R(0x40, 0x2200), R(0x44, 10), R(0x48, 0x40100), R(0x4c, 0), R(0x50, 0x901), R(0x54, 0x901),
-	R(0x58, 11), R(0x5c, 0x32b), R(MEM, 0xa0012), R(0x64, 0), R(0x68, 0x80100), R(FSM, 0),
+	R(DIV, 0x2b6), R(0x18, 8), R(STATUS, 0xe000c000), R(CONF0, 0x1000001c), R(CONF1, CONF1_RESET),
+	R(0x28, 0xfff), R(0x2c, 0xfff), R(0x30, 0), R(0x34, 0), R(0x38, 0xf0), R(0x3c, SWFC0_RESET),
+	R(0x40, SWFC1_RESET), R(0x44, 10), R(0x48, 0x40100), R(0x4c, 0), R(0x50, 0x901), R(0x54, 0x901),
+	R(0x58, 11), R(0x5c, 0x32b), R(MEM, MEMORY(10, 0x12)), R(0x64, 0), R(0x68, MEM_RX_VALUE), R(FSM, 0),
 	R(0x70, 0xfff), R(0x74, 0xfff), R(CLOCK, 0x3701000), R(0x7c, 0x2008270), R(ID, 0x40000500),
 	BAD(READ, 0, 0), BAD(READ, 0, 1), BAD(WRITE, 0, 2), BAD(READ, 0, 3), BAD(WRITE, 0, 8),
 	BAD(READ, 1, 4), BAD(WRITE, 2, 4), BAD(READ, 3, 4), BAD(READ, -4, 4), BAD(WRITE, 0x84, 4),
@@ -756,15 +808,15 @@ static const PartStep f02[] = {
 	WI(ENA, UINT32_MAX, "i1 e0"), R(ENA, 0xfffff), W(CLR, UINT32_MAX), R(CLR, 0),
 	W(DIV, UINT32_MAX), R(DIV, 0xf00fff), W(0x18, UINT32_MAX), R(0x18, 0x1ff),
 	W(STATUS, UINT32_MAX), R(STATUS, 0xe000c000), W(CONF0, UINT32_MAX), R(CONF0, 0x1fffffff),
-	W(CONF1, UINT32_MAX), R(CONF1, 0x3fffff), W(0x28, UINT32_MAX), R(0x28, 0xfff),
+	W(CONF1, UINT32_MAX), R(CONF1, CONF1_MASK), W(0x28, UINT32_MAX), R(0x28, 0xfff),
 	W(0x2c, UINT32_MAX), R(0x2c, 0xfff), W(0x30, UINT32_MAX), R(0x30, 0),
 	W(0x34, UINT32_MAX), R(0x34, 0x3f), W(0x38, UINT32_MAX), R(0x38, 0x3ff),
-	W(0x3c, UINT32_MAX), R(0x3c, 0x1ffff), W(0x40, UINT32_MAX), R(0x40, 0x1ffff),
+	W(0x3c, UINT32_MAX), R(0x3c, SWFC_MASK), W(0x40, UINT32_MAX), R(0x40, SWFC_MASK),
 	W(0x44, UINT32_MAX), R(0x44, 0xff), W(0x48, UINT32_MAX), R(0x48, 0xfffff),
 	W(0x4c, UINT32_MAX), R(0x4c, 0x3ff), W(0x50, UINT32_MAX), R(0x50, 0xffff),
 	W(0x54, UINT32_MAX), R(0x54, 0xffff), W(0x58, UINT32_MAX), R(0x58, 0xffff),
-	W(0x5c, UINT32_MAX), R(0x5c, 0xffff), W(MEM, UINT32_MAX), R(MEM, 0xffffffe),
-	W(0x64, UINT32_MAX), R(0x64, 0), W(0x68, UINT32_MAX), R(0x68, 0x80100),
+	W(0x5c, UINT32_MAX), R(0x5c, 0xffff), W(MEM, UINT32_MAX), R(MEM, MEM_MASK),
+	W(0x64, UINT32_MAX), R(0x64, 0), W(0x68, UINT32_MAX), R(0x68, MEM_RX_VALUE),
 	W(FSM, UINT32_MAX), R(FSM, 0x10), W(0x70, UINT32_MAX), R(0x70, 0xfff),
 	W(0x74, UINT32_MAX), R(0x74, 0xfff), W(CLOCK, UINT32_MAX), R(CLOCK, 0xfffffff),
 	W(0x7c, UINT32_MAX), R(0x7c, UINT32_MAX), W(ID, UINT32_MAX), R(ID, 0x7fffffff),
@@ -773,29 +825,29 @@ static const PartStep f02[] = {
 
 static const PartStep f03[] = {
 	W(CLOCK, APB), W(DIV, 0x7002b6), W(FIFO, 65), T(0, 13889, ""), T(13888, 1, ""),
-	R(FSM, 16), T(1, -1, "c65 e0"), R(FSM, 0), R(RAW, 0x4002), W(CLR, DONE),
+	R(FSM, 16), T(1, -1, "c65" AND_ENDS), R(FSM, 0), R(RAW, 0x4002), W(CLR, DONE),
 	W(CLOCK, XTAL), W(DIV, 0x40015b), W(FIFO, 66), T(13889, 1, ""), R(FSM, 16),
-	T(1, -1, "c66 e0"), R(FSM, 0), R(RAW, 0x4002)
+	T(1, -1, "c66" AND_ENDS), R(FSM, 0), R(RAW, 0x4002)
 };
 
 static const PartStep f04[] = {
 	W(CLOCK, APB), W(DIV, 1), W(FIFO, 0x141), W(FIFO, 66), W(FIFO, 67),
-	R(STATUS, 0xe002c000), T(10, 10, ""), T(10, 20, "c65 e0"), R(STATUS, 0xe001c000),
-	T(20, 20, "c66 e0"), R(STATUS, 0xe000c000), R(RAW, 2), T(20, -1, "c67 e0"), R(RAW, 0x4002)
+	R(STATUS, 0xe002c000), T(10, 10, ""), T(10, 20, "c65" AND_ENDS), R(STATUS, 0xe001c000),
+	T(20, 20, "c66" AND_ENDS), R(STATUS, 0xe000c000), R(RAW, 2), T(20, -1, "c67" AND_ENDS), R(RAW, 0x4002)
 };
 
 static const PartStep f05[] = {
-	W(CLOCK, APB), W(DIV, 1), W(CONF0, 0), W(FIFO, 1), T(14, -1, "c1 e0"),
-	W(CONF0, 4), W(FIFO, 2), T(16, -1, "c2 e0"), W(CONF0, 8), W(FIFO, 3), T(18, -1, "c3 e0"),
-	W(CONF0, 0x1c), W(FIFO, 4), T(20, -1, "c4 e0"), W(CONF0, 0x2e), W(FIFO, 5), T(23, -1, "c5 e0"),
-	W(CONF0, 0x3e), W(FIFO, 6), T(24, -1, "c6 e0"), W(CONF0, 0x1c), W(DIV, 0x800002),
-	W(FIFO, 7), T(50, -1, "c7 e0"), W(CLOCK, APB + 0x10c1), W(FIFO, 8), T(0, 117, ""),
-	T(117, -1, "c8 e0"), W(CLOCK, APB + 63), W(DIV, 0), W(FIFO, 9), T(1, 1, ""), T(1, -1, "c9 e0"),
-	W(CLOCK, 0x3600000), W(DIV, 1), W(FIFO, 10), T(92, -1, "c10 e0")
+	W(CLOCK, APB), W(DIV, 1), W(CONF0, 0), W(FIFO, 1), T(14, -1, "c1" AND_ENDS),
+	W(CONF0, 4), W(FIFO, 2), T(16, -1, "c2" AND_ENDS), W(CONF0, 8), W(FIFO, 3), T(18, -1, "c3" AND_ENDS),
+	W(CONF0, 0x1c), W(FIFO, 4), T(20, -1, "c4" AND_ENDS), W(CONF0, 0x2e), W(FIFO, 5), T(23, -1, "c5" AND_ENDS),
+	W(CONF0, 0x3e), W(FIFO, 6), T(24, -1, "c6" AND_ENDS), W(CONF0, 0x1c), W(DIV, 0x800002),
+	W(FIFO, 7), T(50, -1, "c7" AND_ENDS), W(CLOCK, APB + 0x10c1), W(FIFO, 8), T(0, 117, ""),
+	T(117, -1, "c8" AND_ENDS), W(CLOCK, APB + 63), W(DIV, 0), W(FIFO, 9), T(1, 1, ""), T(1, -1, "c9" AND_ENDS),
+	W(CLOCK, 0x3600000), W(DIV, 1), W(FIFO, 10), T(92, -1, "c10" AND_ENDS)
 };
 
 /* The long scripts exercise the full queues, including the byte beyond each limit. */
-static PartStep f06[136], f07[784], f07_uart1[528], f10[136];
+static PartStep f06[136], f07[ROOM(TX_MOST) + RX_MOST + 16], f07_other[ROOM(OTHER_TX) + OTHER_RX + 16], f10[136], f19[136];
 
 static void fill_f07(PartStep *steps, uint32 tx, uint32 rx)
 {
@@ -810,7 +862,7 @@ static void fill_f07(PartStep *steps, uint32 tx, uint32 rx)
 	for (unsigned i = 0; i < rx; i++) {
 		steps[step++] = (PartStep)IN(i);
 	}
-	steps[step++] = (PartStep)LOST(1, "e0");
+	steps[step++] = (PartStep)LOST(1, ENDS);
 	steps[step++] = (PartStep)R(STATUS, full);
 	steps[step++] = (PartStep)W(MEM, 0x12);
 	steps[step++] = (PartStep)R(STATUS, full);
@@ -818,7 +870,7 @@ static void fill_f07(PartStep *steps, uint32 tx, uint32 rx)
 	steps[step++] = (PartStep)W(CONF0, 0x1c);
 	steps[step++] = (PartStep)W(MEM, 0);
 	steps[step++] = (PartStep)W(FIFO, 43);
-	steps[step++] = (PartStep)LOST(44, "e0");
+	steps[step++] = (PartStep)LOST(44, ENDS);
 	steps[step++] = (PartStep)R(STATUS, 0xe000c000);
 	steps[step++] = (PartStep)R(FSM, 0);
 	steps[step++] = (PartStep)R(RAW, 0x13);
@@ -833,20 +885,20 @@ static void fill_scripts(void)
 		f06[step++] = (PartStep)W(FIFO, i);
 	}
 	f06[step++] = (PartStep)R(STATUS, 0xe080c000);
-	f06[step++] = (PartStep)T(55520, 55520, "c0 e0");
+	f06[step++] = (PartStep)T(55520, 55520, "c0" AND_ENDS);
 	f06[step++] = (PartStep)R(STATUS, 0xe07fc000);
 	f06[step++] = (PartStep)W(FIFO, 130);
 	f06[step++] = (PartStep)R(STATUS, 0xe080c000);
-	f06[step++] = (PartStep)T(55520, 55520, "c1 e0");
+	f06[step++] = (PartStep)T(55520, 55520, "c1" AND_ENDS);
 
-	fill_f07(f07, 512, 256);
-	fill_f07(f07_uart1, 384, 128);
+	fill_f07(f07, ROOM(TX_MOST), RX_MOST);
+	fill_f07(f07_other, ROOM(OTHER_TX), OTHER_RX);
 
 	step = 0;
 	for (unsigned i = 0; i < 128; i++) {
 		f10[step++] = (PartStep)IN(i);
 	}
-	f10[step++] = (PartStep)LOST(128, "e0");
+	f10[step++] = (PartStep)LOST(128, ENDS);
 	f10[step++] = (PartStep)R(STATUS, 0xe000c080);
 	f10[step++] = (PartStep)R(RAW, 0x13);
 	f10[step++] = (PartStep)GET(0);
@@ -854,56 +906,61 @@ static void fill_scripts(void)
 	f10[step++] = (PartStep)GET(1);
 	f10[step++] = (PartStep)W(CLR, 16);
 	f10[step++] = (PartStep)R(RAW, 3);
+
+	/* A read that makes room for a typed character ends the batch on both chips. */
+	memcpy(f19, f10, sizeof(f19));
+	f19[131] = (PartStep){0, {READ, ACCESS(FIFO, 4), 0}, 0, "e0"};
+	f19[133] = (PartStep){0, {READ, ACCESS(FIFO, 4), 0}, 1, "e0"};
 }
 
 static const PartStep f08[] = {
-	W(CLOCK, 0x2500000), W(CONF1, 2U << 9), WI(ENA, 2, "i1 e0"), W(FIFO, 1), W(CLR, 2),
+	W(CLOCK, 0x2500000), W(CONF1, 2U << THRESHOLD_BITS), WI(ENA, 2, "i1 e0"), W(FIFO, 1), W(CLR, 2),
 	R(ST, 2), W(FIFO, 2), WI(RAW, 2, "i0 e0"), R(ST, 0), W(FIFO, 3), W(CLR, 2), R(RAW, 0),
-	W(DIV, 1), W(CLOCK, APB), R(ST, 0), T(20, 20, "c1 i1 e0"), R(ST, 2), T(20, 20, "c2 e0"),
-	T(20, -1, "c3 e0"), R(RAW, 0x4002)
+	W(DIV, 1), W(CLOCK, APB), R(ST, 0), T(20, 20, "c1 i1" AND_ENDS), R(ST, 2), T(20, 20, "c2" AND_ENDS),
+	T(20, -1, "c3" AND_ENDS), R(RAW, 0x4002)
 };
 
 static const PartStep f09[] = {
 	W(CONF1, 2), W(CLR, 2), W(ENA, 1), IN(1), IN(2), R(RAW, 0),
-	{0, {INPUT, 3, 0}, 0, "i1 e0"}, R(ST, 1), W(CLR, 1), R(ST, 1), GET(1),
+	{0, {INPUT, 3, 0}, 0, "i1" AND_ENDS}, R(ST, 1), W(CLR, 1), R(ST, 1), GET(1),
 	WI(CLR, 1, "i0 e0"), R(ST, 0), GET(2), GET(3), GET(0), T(0, -1, "")
 };
 
 static const PartStep f11[] = {
-	W(CLOCK, APB), W(DIV, 1), W(MEM, 0xa0012), W(CONF1, 0x200060), W(ENA, TIMEOUT),
-	IN(65), T(19, 1, ""), T(1, -1, "i1 e0"), R(RAW, 0x102), WI(CLR, TIMEOUT, "i0 e0"),
+	W(CLOCK, APB), W(DIV, 1), W(MEM, MEMORY(10, 0x12)), W(CONF1, TIMEOUT_ON | 0x60), W(ENA, TIMEOUT),
+	IN(65), T(19, 1, ""), T(1, -1, "i1" AND_ENDS), R(RAW, 0x102), WI(CLR, TIMEOUT, "i0 e0"),
 	T(20, -1, ""), IN(66), T(10, 10, ""), IN(67), T(10, 10, ""), GET(65),
-	T(10, -1, "i1 e0"), WI(CLR, TIMEOUT, "i0 e0"), GET(66), GET(67), IN(68), GET(68),
-	T(20, -1, ""), W(CONF1, 0x60), IN(69), T(20, -1, "e0"), R(RAW, 2), W(CONF1, 0x200060),
-	T(20, -1, ""), W(FIFO, 70), IN(71), T(20, -1, "c70 e0 i1 e0"), R(RAW, 0x4102),
-	WI(CLR, TIMEOUT, "i0 e0"), W(MEM, 0x12), IN(72), T(1, -1, "i1 e0")
+	T(10, -1, "i1" AND_ENDS), WI(CLR, TIMEOUT, "i0 e0"), GET(66), GET(67), IN(68), GET(68),
+	T(20, -1, ""), W(CONF1, 0x60), IN(69), T(20, -1, ENDS), R(RAW, 2), W(CONF1, TIMEOUT_ON | 0x60),
+	T(20, -1, ""), W(FIFO, 70), IN(71), T(20, -1, "c70" AND_ENDS " i1" AND_ENDS), R(RAW, 0x4102),
+	WI(CLR, TIMEOUT, "i0 e0"), W(MEM, 0x12), IN(72), T(1, -1, "i1" AND_ENDS)
 };
 
 static const PartStep f12[] = {
 	W(CLOCK, APB), W(DIV, 1), W(FIFO, 65), W(FIFO, 66), IN(67), W(CONF0, 0x6001c),
-	R(STATUS, 0xe000c000), R(FSM, 16), W(FIFO, 68), LOST(69, ""), T(20, -1, "c65 e0"),
+	R(STATUS, 0xe000c000), R(FSM, 16), W(FIFO, 68), LOST(69, ""), T(20, -1, "c65" AND_ENDS),
 	W(FIFO, 70), LOST(71, ""), R(STATUS, 0xe000c000), W(CONF0, 0x1c), W(FIFO, 72), IN(73),
-	R(STATUS, 0xe000c001), GET(73), T(20, -1, "c72 e0")
+	R(STATUS, 0xe000c001), GET(73), T(20, -1, "c72" AND_ENDS)
 };
 
 static const PartStep f13[] = {
 	W(CLOCK, APB), W(DIV, 1), W(FIFO, 65), W(FIFO, 66), T(5, 15, ""), W(CLOCK, APB | 0x800000),
 	R(FSM, 0), R(STATUS, 0xe001c000), LOST(67, ""), T(40, -1, ""), W(CLOCK, APB), T(5, 15, ""),
 	W(CLOCK, 0x2500000), R(FSM, 16), T(30, -1, ""), W(CLOCK, APB), T(19, 1, ""),
-	T(1, -1, "c66 e0"), W(FIFO, 68), W(FIFO, 69), W(CLOCK, APB | 0x4000000), R(FSM, 0),
-	W(CLOCK, APB), T(20, -1, "c69 e0"), W(FIFO, 70), W(CLOCK, 0x3400000), LOST(71, ""),
-	T(40, -1, ""), W(CLOCK, XTAL), T(40, -1, "c70 e0")
+	T(1, -1, "c66" AND_ENDS), W(FIFO, 68), W(FIFO, 69), W(CLOCK, APB | 0x4000000), R(FSM, 0),
+	W(CLOCK, APB), T(20, -1, "c69" AND_ENDS), W(FIFO, 70), W(CLOCK, 0x3400000), LOST(71, ""),
+	T(40, -1, ""), W(CLOCK, XTAL), T(40, -1, "c70" AND_ENDS)
 };
 
 static const PartStep f14[] = {
-	W(CLOCK, APB), W(DIV, 1), W(FIFO, 65), T(20, -1, "c65 e0"), R(RAW, 0x4002),
+	W(CLOCK, APB), W(DIV, 1), W(FIFO, 65), T(20, -1, "c65" AND_ENDS), R(RAW, 0x4002),
 	WI(ENA, DONE, "i1 e0"), R(ST, DONE), WI(RAW, DONE, "i0 e0"), R(RAW, 2), WI(ENA, 2, "i1 e0"),
 	W(CLR, 2), R(ST, 2), WI(ENA, 0, "i0 e0"), W(CONF1, 0), W(CLR, 2), R(RAW, 0),
-	W(ENA, 1), {0, {INPUT, 66, 0}, 0, "i1 e0"}, R(ST, 1), GET(66), WI(CLR, 1, "i0 e0")
+	W(ENA, 1), {0, {INPUT, 66, 0}, 0, "i1" AND_ENDS}, R(ST, 1), GET(66), WI(CLR, 1, "i0 e0")
 };
 
 static const PartStep f15[] = {
-	W(CLOCK, APB), W(DIV, 1), W(ENA, DONE), W(FIFO, 65), T(20, -1, "e0"), R(ST, DONE),
+	W(CLOCK, APB), W(DIV, 1), W(ENA, DONE), W(FIFO, 65), T(20, -1, ENDS), R(ST, DONE),
 	W(CLR, DONE), R(ST, 0), LOST(66, ""), GET(0)
 };
 
@@ -912,31 +969,31 @@ static const PartStep f16[] = {
 };
 
 static const PartStep f17[] = {
-	W(CLOCK, APB), W(DIV, 1), W(MEM, 0x140012),
-	{10, {TICK, 10, 'a'}, 20, "e0"}, {19, {TICK, 10, 'b'}, 1, ""},
-	{1, {TICK, 10, 'b'}, 20, "e0"}, {20, {TICK, 10, 'c'}, 20, "e0"},
+	W(CLOCK, APB), W(DIV, 1), W(MEM, MEMORY(20, 0x12)),
+	{10, {TICK, 10, 'a'}, 20, ENDS}, {19, {TICK, 10, 'b'}, 1, ""},
+	{1, {TICK, 10, 'b'}, 20, ENDS}, {20, {TICK, 10, 'c'}, 20, ENDS},
 	GET('a'), GET('b'), GET('c'), T(20, -1, "")
 };
 
 static const PartStep f18[] = {
 	W(CLOCK, APB), W(DIV, 1), W(CONF0, 0x2001cU), T(10, -1, ""), W(CONF0, 0x1c),
-	{0, {TICK, 9, 'x'}, -1, ""}, {0, {TICK, 10, 'a'}, 20, "e0"}, GET('a'),
+	{0, {TICK, 9, 'x'}, -1, ""}, {0, {TICK, 10, 'a'}, 20, ENDS}, GET('a'),
 	T(5, 15, ""), RESET_STEP, {0, {TICK, 10, 'x'}, -1, ""}
 };
 
 static const PartStep longest[] = {
-	W(CLOCK, 0x35fffff), W(DIV, 0xf00fff), W(MEM, 0x3ff0012), IN(1), T(0, 1076867024062500000ULL, ""),
-	W(CLOCK, 0x3600000), W(DIV, 0), W(FIFO, 1), T(1, 1076867024062499999ULL, "c1 e0"), GET(1), T(0, -1, "")
+	W(CLOCK, 0x35fffff), W(DIV, 0xf00fff), W(MEM, MEMORY(1023, 0x12)), IN(1), T(0, 1076867024062500000ULL, ""),
+	W(CLOCK, 0x3600000), W(DIV, 0), W(FIFO, 1), T(1, 1076867024062499999ULL, "c1" AND_ENDS), GET(1), T(0, -1, "")
 };
 
 static const PartScript scripts[] = {
 	PART_SCRIPT("F01", PORT, f01), PART_SCRIPT("F02", PORT, f02), PART_SCRIPT("F03", PORT, f03),
 	PART_SCRIPT("F04", PORT, f04), PART_SCRIPT("F05", PORT, f05), PART_SLOW_SCRIPT("F06", PORT, f06),
-	PART_SLOW_SCRIPT("F07", PORT, f07), PART_SLOW_SCRIPT("F07 UART1", UART1, f07_uart1),
+	PART_SLOW_SCRIPT("F07", PORT, f07), PART_SLOW_SCRIPT("F07 other", OTHER, f07_other),
 	PART_SCRIPT("F08", PORT, f08), PART_SCRIPT("F09", PORT, f09),
 	PART_SLOW_SCRIPT("F10", PORT, f10), PART_SCRIPT("F11", PORT, f11), PART_SCRIPT("F12", PORT, f12),
 	PART_SCRIPT("F13", PORT, f13), PART_SCRIPT("F14", PORT, f14), PART_SCRIPT("F15", PLAIN, f15),
-	PART_SCRIPT("F16", PORT, f16), PART_SCRIPT("F17", TYPED, f17), PART_SCRIPT("F18", TYPED, f18),
+	PART_SCRIPT("F16", PORT, f16), PART_SCRIPT("F17", TYPED, f17), PART_SCRIPT("F18", TYPED, f18), PART_SCRIPT("F19", TYPED, f19),
 	PART_SCRIPT("Longest timeout", EXTREME, longest)
 };
 
@@ -1038,7 +1095,7 @@ static std_bool idle(const void *context)
 {
 	const F *f = context;
 
-	return !f->irq && !f->busy && !f->nrx && !f->ntx && bits(f->word[9], 17, 9);
+	return !f->irq && !f->busy && !f->nrx && !f->ntx && bits(f->word[9], 2 * THRESHOLD_BITS - 1, THRESHOLD_BITS);
 }
 
 static std_bool transmitting(const void *context)
@@ -1062,19 +1119,19 @@ static std_bool queued(const void *context)
 	return f->ntx && !bits(f->word[8], 18, 18);
 }
 
-static std_bool uart1_idle(const void *context)
+static std_bool other_idle(const void *context)
 {
 	const F *f = context;
 
-	return f->config == UART1 && idle(f);
+	return f->config == OTHER && idle(f);
 }
 
 static const PartBad bad[] = {
 	{"C01", "irq", 1, idle},
 	{"C02", "tx_count", UINT32_MAX, idle},
 	{"C02", "rx_count", UINT32_MAX, idle},
-	{"C02", "tx_count", 385, uart1_idle},
-	{"C02", "rx_count", 129, uart1_idle},
+	{"C02", "tx_count", OTHER_TX + 1, other_idle},
+	{"C02", "rx_count", OTHER_RX + 1, other_idle},
 	{"C03", "raw", 0, idle},
 	{"C04", "tx_end", 0, transmitting},
 	{"C05", "rx_count", 0, waiting},
@@ -1087,7 +1144,12 @@ int main(int argc, char **argv)
 	static const char *const each[] = {"reg", NULL};
 	static const uint32 waits[] = {0, 1, 10, 20, 100, 13889, 55520, 1000000};
 	const PartCheck check = {
-		.name = "esp32c3-uart", .state = model->state, .configs = CONFIG_COUNT, .open = open_world, .close = close_world,
+#ifndef ESP32S3
+		.name = "esp32c3-uart",
+#else
+		.name = "esp32s3-uart",
+#endif
+		.state = model->state, .configs = CONFIG_COUNT, .open = open_world, .close = close_world,
 		.instance = instance, .model = call, .formula_size = sizeof(F), .start = start, .formula = formula, .x = x,
 		.due = due, .conditions = conditions, .lines = line_names, .line_count = LINE_COUNT, .event = event,
 		.tick = {TICK, 0, 0}, .waits = waits, .wait_count = PART_COUNT(waits),

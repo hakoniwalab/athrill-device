@@ -61,6 +61,26 @@
       "uart_controllers_with_dmas": 0
     },
     {
+      "board": "esp32s3/esp32s3.dtb",
+      "chip_compatibles": {},
+      "chip_nodes": 0,
+      "dma_controllers": 1,
+      "dma_references": 2,
+      "dt_boards": 1,
+      "dt_irq_nodes": 13,
+      "dt_mmio_nodes": 35,
+      "dt_negative_nodes": 1,
+      "dt_nodes": 37,
+      "gpio_chip_selects": 0,
+      "gpio_interrupt_consumers": 0,
+      "pwm_entries": 0,
+      "pwm_maps": 0,
+      "sd_cards": 0,
+      "uart_children": 0,
+      "uart_controllers": 0,
+      "uart_controllers_with_dmas": 0
+    },
+    {
       "board": "lego-ev3/ev3.dtb",
       "chip_compatibles": {},
       "chip_nodes": 0,
@@ -1921,6 +1941,1128 @@
       "name": "esp32c3__esp32c3__soc__dma-controller@6003f000__ADV-DMA-005.T1",
       "node_path": "/soc/dma-controller@6003f000",
       "source_file": "tests/gen/test_gen_esp32c3__esp32c3.c",
+      "test_spec_id": "ADV-DMA-005.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32s3/esp32s3.dtb",
+      "derived_properties": {
+        "mutated_property": "compatible",
+        "negative_dtb": "${ATHRILL_TRACE_BUILD_DIR}/esp32s3__esp32s3__unknown-compatible.dtb"
+      },
+      "item_id": "ADV-DT-001",
+      "known_defect": null,
+      "name": "esp32s3__esp32s3__cpus__cpu@0__ADV-DT-001.T1",
+      "node_path": "/cpus/cpu@0",
+      "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
+      "test_spec_id": "ADV-DT-001.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32s3/esp32s3.dtb",
+      "derived_properties": {
+        "enabled_compatible_nodes": [
+          "/",
+          "/soc",
+          "/soc/flash-controller@60002000",
+          "/soc/rtc-cntl@60008000",
+          "/soc/sha@6003b000",
+          "/soc/timer@6001f000",
+          "/soc/timer@60020000",
+          "/soc/timer@60023000",
+          "/soc/gpio@60004000",
+          "/soc/pwm@60019000",
+          "/soc/serial@60000000",
+          "/soc/serial@60010000",
+          "/soc/serial@6002e000",
+          "/soc/i2c@60013000",
+          "/soc/i2c@60027000",
+          "/soc/spi@60024000",
+          "/soc/dma-controller@6003f000",
+          "/soc/adc@60008800",
+          "/soc/system@600c0008",
+          "/soc/efuse@60007000",
+          "/soc/rtc-io@60008400",
+          "/soc/rtc-i2c@60008c00",
+          "/soc/apb-ctrl@60026000",
+          "/soc/spi3@60025000",
+          "/soc/usb-serial-jtag@60038000",
+          "/soc/usb-wrap@60039000",
+          "/soc/sensitive@600c1000",
+          "/soc/sensitive@600c1200",
+          "/soc/assist-debug@600ce000",
+          "/soc/wcl@600d0000",
+          "/soc/rng@60035000",
+          "/soc/apb-saradc@60040000",
+          "/soc/sens@60008840",
+          "/soc/radio-front-end@60005000",
+          "/soc/analog@6000e000",
+          "/soc/radio-front-end@6001c000",
+          "/soc/radio-baseband@6001d000"
+        ]
+      },
+      "item_id": "ADV-DT-002",
+      "known_defect": null,
+      "name": "esp32s3__esp32s3__root__ADV-DT-002.T1",
+      "node_path": "/",
+      "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
+      "test_spec_id": "ADV-DT-002.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32s3/esp32s3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1610620928,
+            "size": 1024
+          },
+          {
+            "address": 1610625024,
+            "size": 1024
+          },
+          {
+            "address": 1611415552,
+            "size": 1024
+          },
+          {
+            "address": 1611419648,
+            "size": 2048
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "esp32s3__esp32s3__soc__flash-controller@60002000__ADV-DT-003.T1",
+      "node_path": "/soc/flash-controller@60002000",
+      "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32s3/esp32s3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1610645504,
+            "size": 1024
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "esp32s3__esp32s3__soc__rtc-cntl@60008000__ADV-DT-003.T1",
+      "node_path": "/soc/rtc-cntl@60008000",
+      "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32s3/esp32s3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1610854400,
+            "size": 4096
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "esp32s3__esp32s3__soc__sha@6003b000__ADV-DT-003.T1",
+      "node_path": "/soc/sha@6003b000",
+      "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32s3/esp32s3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1610739712,
+            "size": 4096
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "esp32s3__esp32s3__soc__timer@6001f000__ADV-DT-003.T1",
+      "node_path": "/soc/timer@6001f000",
+      "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32s3/esp32s3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1610743808,
+            "size": 4096
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "esp32s3__esp32s3__soc__timer@60020000__ADV-DT-003.T1",
+      "node_path": "/soc/timer@60020000",
+      "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32s3/esp32s3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1610756096,
+            "size": 4096
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "esp32s3__esp32s3__soc__timer@60023000__ADV-DT-003.T1",
+      "node_path": "/soc/timer@60023000",
+      "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32s3/esp32s3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1610629120,
+            "size": 4096
+          },
+          {
+            "address": 1610649600,
+            "size": 256
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "esp32s3__esp32s3__soc__gpio@60004000__ADV-DT-003.T1",
+      "node_path": "/soc/gpio@60004000",
+      "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32s3/esp32s3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1610715136,
+            "size": 4096
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "esp32s3__esp32s3__soc__pwm@60019000__ADV-DT-003.T1",
+      "node_path": "/soc/pwm@60019000",
+      "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32s3/esp32s3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1610612736,
+            "size": 4096
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "esp32s3__esp32s3__soc__serial@60000000__ADV-DT-003.T1",
+      "node_path": "/soc/serial@60000000",
+      "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32s3/esp32s3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1610678272,
+            "size": 4096
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "esp32s3__esp32s3__soc__serial@60010000__ADV-DT-003.T1",
+      "node_path": "/soc/serial@60010000",
+      "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32s3/esp32s3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1610801152,
+            "size": 4096
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "esp32s3__esp32s3__soc__serial@6002e000__ADV-DT-003.T1",
+      "node_path": "/soc/serial@6002e000",
+      "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32s3/esp32s3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1610690560,
+            "size": 4096
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "esp32s3__esp32s3__soc__i2c@60013000__ADV-DT-003.T1",
+      "node_path": "/soc/i2c@60013000",
+      "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32s3/esp32s3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1610772480,
+            "size": 4096
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "esp32s3__esp32s3__soc__i2c@60027000__ADV-DT-003.T1",
+      "node_path": "/soc/i2c@60027000",
+      "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32s3/esp32s3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1610760192,
+            "size": 4096
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "esp32s3__esp32s3__soc__spi@60024000__ADV-DT-003.T1",
+      "node_path": "/soc/spi@60024000",
+      "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32s3/esp32s3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1610870784,
+            "size": 4096
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "esp32s3__esp32s3__soc__dma-controller@6003f000__ADV-DT-003.T1",
+      "node_path": "/soc/dma-controller@6003f000",
+      "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32s3/esp32s3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1610647552,
+            "size": 64
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "esp32s3__esp32s3__soc__adc@60008800__ADV-DT-003.T1",
+      "node_path": "/soc/adc@60008800",
+      "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32s3/esp32s3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1611399176,
+            "size": 40
+          },
+          {
+            "address": 1611399232,
+            "size": 4032
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "esp32s3__esp32s3__soc__system@600c0008__ADV-DT-003.T1",
+      "node_path": "/soc/system@600c0008",
+      "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32s3/esp32s3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1610641408,
+            "size": 512
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "esp32s3__esp32s3__soc__efuse@60007000__ADV-DT-003.T1",
+      "node_path": "/soc/efuse@60007000",
+      "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32s3/esp32s3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1610646528,
+            "size": 1024
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "esp32s3__esp32s3__soc__rtc-io@60008400__ADV-DT-003.T1",
+      "node_path": "/soc/rtc-io@60008400",
+      "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32s3/esp32s3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1610648576,
+            "size": 1024
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "esp32s3__esp32s3__soc__rtc-i2c@60008c00__ADV-DT-003.T1",
+      "node_path": "/soc/rtc-i2c@60008c00",
+      "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32s3/esp32s3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1610768384,
+            "size": 1024
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "esp32s3__esp32s3__soc__apb-ctrl@60026000__ADV-DT-003.T1",
+      "node_path": "/soc/apb-ctrl@60026000",
+      "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32s3/esp32s3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1610764288,
+            "size": 1024
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "esp32s3__esp32s3__soc__spi3@60025000__ADV-DT-003.T1",
+      "node_path": "/soc/spi3@60025000",
+      "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32s3/esp32s3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1610842112,
+            "size": 256
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "esp32s3__esp32s3__soc__usb-serial-jtag@60038000__ADV-DT-003.T1",
+      "node_path": "/soc/usb-serial-jtag@60038000",
+      "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32s3/esp32s3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1610846208,
+            "size": 1024
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "esp32s3__esp32s3__soc__usb-wrap@60039000__ADV-DT-003.T1",
+      "node_path": "/soc/usb-wrap@60039000",
+      "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32s3/esp32s3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1611403264,
+            "size": 512
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "esp32s3__esp32s3__soc__sensitive@600c1000__ADV-DT-003.T1",
+      "node_path": "/soc/sensitive@600c1000",
+      "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32s3/esp32s3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1611403776,
+            "size": 3584
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "esp32s3__esp32s3__soc__sensitive@600c1200__ADV-DT-003.T1",
+      "node_path": "/soc/sensitive@600c1200",
+      "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32s3/esp32s3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1611456512,
+            "size": 512
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "esp32s3__esp32s3__soc__assist-debug@600ce000__ADV-DT-003.T1",
+      "node_path": "/soc/assist-debug@600ce000",
+      "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32s3/esp32s3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1611464704,
+            "size": 4096
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "esp32s3__esp32s3__soc__wcl@600d0000__ADV-DT-003.T1",
+      "node_path": "/soc/wcl@600d0000",
+      "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32s3/esp32s3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1610829824,
+            "size": 4096
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "esp32s3__esp32s3__soc__rng@60035000__ADV-DT-003.T1",
+      "node_path": "/soc/rng@60035000",
+      "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32s3/esp32s3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1610874880,
+            "size": 1024
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "esp32s3__esp32s3__soc__apb-saradc@60040000__ADV-DT-003.T1",
+      "node_path": "/soc/apb-saradc@60040000",
+      "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32s3/esp32s3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1610647616,
+            "size": 960
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "esp32s3__esp32s3__soc__sens@60008840__ADV-DT-003.T1",
+      "node_path": "/soc/sens@60008840",
+      "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32s3/esp32s3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1610633216,
+            "size": 8192
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "esp32s3__esp32s3__soc__radio-front-end@60005000__ADV-DT-003.T1",
+      "node_path": "/soc/radio-front-end@60005000",
+      "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32s3/esp32s3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1610670080,
+            "size": 4096
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "esp32s3__esp32s3__soc__analog@6000e000__ADV-DT-003.T1",
+      "node_path": "/soc/analog@6000e000",
+      "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32s3/esp32s3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1610727424,
+            "size": 4096
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "esp32s3__esp32s3__soc__radio-front-end@6001c000__ADV-DT-003.T1",
+      "node_path": "/soc/radio-front-end@6001c000",
+      "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32s3/esp32s3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1610731520,
+            "size": 4096
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "esp32s3__esp32s3__soc__radio-baseband@6001d000__ADV-DT-003.T1",
+      "node_path": "/soc/radio-baseband@6001d000",
+      "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32s3/esp32s3.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              39
+            ],
+            "provider_path": "/soc/interrupt-controller@600c2000"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "esp32s3__esp32s3__soc__rtc-cntl@60008000__ADV-DT-004.T1",
+      "node_path": "/soc/rtc-cntl@60008000",
+      "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32s3/esp32s3.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              50
+            ],
+            "provider_path": "/soc/interrupt-controller@600c2000"
+          },
+          {
+            "cells": [
+              51
+            ],
+            "provider_path": "/soc/interrupt-controller@600c2000"
+          },
+          {
+            "cells": [
+              52
+            ],
+            "provider_path": "/soc/interrupt-controller@600c2000"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "esp32s3__esp32s3__soc__timer@6001f000__ADV-DT-004.T1",
+      "node_path": "/soc/timer@6001f000",
+      "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32s3/esp32s3.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              53
+            ],
+            "provider_path": "/soc/interrupt-controller@600c2000"
+          },
+          {
+            "cells": [
+              54
+            ],
+            "provider_path": "/soc/interrupt-controller@600c2000"
+          },
+          {
+            "cells": [
+              55
+            ],
+            "provider_path": "/soc/interrupt-controller@600c2000"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "esp32s3__esp32s3__soc__timer@60020000__ADV-DT-004.T1",
+      "node_path": "/soc/timer@60020000",
+      "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32s3/esp32s3.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              57
+            ],
+            "provider_path": "/soc/interrupt-controller@600c2000"
+          },
+          {
+            "cells": [
+              58
+            ],
+            "provider_path": "/soc/interrupt-controller@600c2000"
+          },
+          {
+            "cells": [
+              59
+            ],
+            "provider_path": "/soc/interrupt-controller@600c2000"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "esp32s3__esp32s3__soc__timer@60023000__ADV-DT-004.T1",
+      "node_path": "/soc/timer@60023000",
+      "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32s3/esp32s3.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              16
+            ],
+            "provider_path": "/soc/interrupt-controller@600c2000"
+          },
+          {
+            "cells": [
+              17
+            ],
+            "provider_path": "/soc/interrupt-controller@600c2000"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "esp32s3__esp32s3__soc__gpio@60004000__ADV-DT-004.T1",
+      "node_path": "/soc/gpio@60004000",
+      "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32s3/esp32s3.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              35
+            ],
+            "provider_path": "/soc/interrupt-controller@600c2000"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "esp32s3__esp32s3__soc__pwm@60019000__ADV-DT-004.T1",
+      "node_path": "/soc/pwm@60019000",
+      "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32s3/esp32s3.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              27
+            ],
+            "provider_path": "/soc/interrupt-controller@600c2000"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "esp32s3__esp32s3__soc__serial@60000000__ADV-DT-004.T1",
+      "node_path": "/soc/serial@60000000",
+      "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32s3/esp32s3.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              28
+            ],
+            "provider_path": "/soc/interrupt-controller@600c2000"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "esp32s3__esp32s3__soc__serial@60010000__ADV-DT-004.T1",
+      "node_path": "/soc/serial@60010000",
+      "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32s3/esp32s3.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              29
+            ],
+            "provider_path": "/soc/interrupt-controller@600c2000"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "esp32s3__esp32s3__soc__serial@6002e000__ADV-DT-004.T1",
+      "node_path": "/soc/serial@6002e000",
+      "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32s3/esp32s3.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              42
+            ],
+            "provider_path": "/soc/interrupt-controller@600c2000"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "esp32s3__esp32s3__soc__i2c@60013000__ADV-DT-004.T1",
+      "node_path": "/soc/i2c@60013000",
+      "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32s3/esp32s3.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              43
+            ],
+            "provider_path": "/soc/interrupt-controller@600c2000"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "esp32s3__esp32s3__soc__i2c@60027000__ADV-DT-004.T1",
+      "node_path": "/soc/i2c@60027000",
+      "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32s3/esp32s3.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              21
+            ],
+            "provider_path": "/soc/interrupt-controller@600c2000"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "esp32s3__esp32s3__soc__spi@60024000__ADV-DT-004.T1",
+      "node_path": "/soc/spi@60024000",
+      "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32s3/esp32s3.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              66
+            ],
+            "provider_path": "/soc/interrupt-controller@600c2000"
+          },
+          {
+            "cells": [
+              67
+            ],
+            "provider_path": "/soc/interrupt-controller@600c2000"
+          },
+          {
+            "cells": [
+              68
+            ],
+            "provider_path": "/soc/interrupt-controller@600c2000"
+          },
+          {
+            "cells": [
+              69
+            ],
+            "provider_path": "/soc/interrupt-controller@600c2000"
+          },
+          {
+            "cells": [
+              70
+            ],
+            "provider_path": "/soc/interrupt-controller@600c2000"
+          },
+          {
+            "cells": [
+              71
+            ],
+            "provider_path": "/soc/interrupt-controller@600c2000"
+          },
+          {
+            "cells": [
+              72
+            ],
+            "provider_path": "/soc/interrupt-controller@600c2000"
+          },
+          {
+            "cells": [
+              73
+            ],
+            "provider_path": "/soc/interrupt-controller@600c2000"
+          },
+          {
+            "cells": [
+              74
+            ],
+            "provider_path": "/soc/interrupt-controller@600c2000"
+          },
+          {
+            "cells": [
+              75
+            ],
+            "provider_path": "/soc/interrupt-controller@600c2000"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "esp32s3__esp32s3__soc__dma-controller@6003f000__ADV-DT-004.T1",
+      "node_path": "/soc/dma-controller@6003f000",
+      "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32s3/esp32s3.dtb",
+      "derived_properties": {
+        "dtb_size": 7524
+      },
+      "item_id": "ADV-DT-005",
+      "known_defect": null,
+      "name": "esp32s3__esp32s3__root__ADV-DT-005.T1",
+      "node_path": "/",
+      "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
+      "test_spec_id": "ADV-DT-005.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32s3/esp32s3.dtb",
+      "derived_properties": {
+        "references": [
+          {
+            "consumer_path": "/soc/spi@60024000",
+            "index": 0,
+            "name": "tx",
+            "provider": {
+              "cells": [
+                0
+              ],
+              "provider_compatible": "espressif,esp32s3-gdma",
+              "provider_path": "/soc/dma-controller@6003f000"
+            }
+          },
+          {
+            "consumer_path": "/soc/spi@60024000",
+            "index": 1,
+            "name": "rx",
+            "provider": {
+              "cells": [
+                0
+              ],
+              "provider_compatible": "espressif,esp32s3-gdma",
+              "provider_path": "/soc/dma-controller@6003f000"
+            }
+          }
+        ]
+      },
+      "item_id": "ADV-DMA-005",
+      "known_defect": null,
+      "name": "esp32s3__esp32s3__soc__dma-controller@6003f000__ADV-DMA-005.T1",
+      "node_path": "/soc/dma-controller@6003f000",
+      "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
       "test_spec_id": "ADV-DMA-005.T1",
       "will_fail": false
     },

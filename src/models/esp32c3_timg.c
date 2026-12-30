@@ -1,4 +1,4 @@
-/* Timer group of the ESP32-C3. See docs/design/state/esp32c3-timg.md.
+/* Timer group of the ESP32-C3 and ESP32-S3. See docs/design/state/esp32c3-timg.md.
  * Copyright 2026 Hakoniwa Laboratory
  * SPDX-License-Identifier: MIT
  */
@@ -11,7 +11,7 @@
 
 enum {
 	CONFIG = 0x00, LO = 0x04, HI = 0x08, UPDATE = 0x0c,
-	ALARM_LO = 0x10, ALARM_HI = 0x14, LOAD_LO = 0x18, LOAD_HI = 0x1c, LOAD = 0x20,
+	ALARM_LO = 0x10, ALARM_HI = 0x14, LOAD_LO = 0x18, LOAD_HI = 0x1c, LOAD = 0x20, TIMER_SIZE = 0x24,
 	WCONFIG = 0x48, PRESCALE = 0x4c, HOLD0 = 0x50, HOLD1 = 0x54, HOLD2 = 0x58, HOLD3 = 0x5c,
 	FEED = 0x60, PROTECT = 0x64, CALI = 0x68, CALI1 = 0x6c,
 	INT_ENA = 0x70, INT_RAW = 0x74, INT_ST = 0x78, INT_CLR = 0x7c, CALI2 = 0x80,
@@ -29,12 +29,34 @@ enum {
 #define BOOT_PROTECT (1U << 14)
 #define UNLOCK 0x50d83aa1U
 #define REPEAT (1U << 12)
-#define DIVIDER_RESET (1U << 12)
 /* What the running count depends on: run, direction, divider and clock. */
 #define COUNT_BITS 0xdfffe200U
 #define VALUE_MASK 0x1ffffffU
+#define TIMERS 2U
 
 typedef struct {
+	const char *name;
+	uint32 timers;
+	uint32 divider_reset;		/* a bit of T0CONFIG, or 0 */
+	uint32 wconf_bits;
+	uint32 clocks;			/* the bits of REGCLK that switch clocks. Without one the clock is always there */
+	uint32 clk_bits, clk, date;	/* REGCLK and the date after a reset */
+} Chip;
+
+static const Chip esp32c3 = {
+	"esp32c3-timg", 1, 1U << 12, 0xffbff000U, TIMER_CLOCK | WATCHDOG_CLOCK, 0xe0000000U, 0x60000000U, 0x2006191U
+};
+static const Chip esp32s3 = {
+	"esp32s3-timg", 2, 0, 0xff9ff000U, 0, 0x80000000U, 0, 0x2003071U
+};
+
+typedef struct {
+	uint32 conf;
+	uint64 val, at, kept, alarm, load;
+} Timer;
+
+typedef struct {
+	const Chip *chip;
 	const AthrillDeviceTargetOps *ops;
 	void *machine;
 	const AthrillDeviceResourceOps *resources;
@@ -42,12 +64,11 @@ typedef struct {
 	uint64 base, size, rate;
 	uint32 clocks[5];
 	std_bool boot, has_lines, warned;
-	AthrillDeviceIrqLine lines[2];
+	AthrillDeviceIrqLine lines[TIMERS + 1U];
 	AthrillDeviceResetController controller;
 	uint32 causes[2];
 
-	uint32 conf;
-	uint64 val, at, kept, alarm, load;
+	Timer timer[TIMERS];
 	uint32 wconf, pre, hold[4], key, stage;
 	uint64 from;
 	std_bool waiting;
@@ -96,19 +117,24 @@ static uint64 crossing(const Timg *s, uint64 since, uint64 k, uint32 hz, uint32 
 	return since + seconds * s->rate + extra;
 }
 
-static std_bool runs(const Timg *s)
+static std_bool has_clock(const Timg *s, uint32 clock)
 {
-	return (s->conf & RUN) && (s->clk & TIMER_CLOCK);
+	return !(s->chip->clocks & clock) || (s->clk & clock);
 }
 
-static uint32 timer_hz(const Timg *s)
+static std_bool runs(const Timg *s, const Timer *t)
 {
-	return s->clocks[(s->conf >> 9) & 1U];
+	return (t->conf & RUN) && has_clock(s, TIMER_CLOCK);
 }
 
-static uint32 timer_divider(const Timg *s)
+static uint32 timer_hz(const Timg *s, const Timer *t)
 {
-	uint32 divider = (s->conf >> 13) & 0xffffU;
+	return s->clocks[(t->conf >> 9) & 1U];
+}
+
+static uint32 timer_divider(const Timer *t)
+{
+	uint32 divider = (t->conf >> 13) & 0xffffU;
 
 	if (!divider) {
 		return 65536;
@@ -116,47 +142,55 @@ static uint32 timer_divider(const Timg *s)
 	return divider == 1 ? 2 : divider;
 }
 
-static uint64 count(const Timg *s, uint64 now)
+static uint64 count(const Timg *s, const Timer *t, uint64 now)
 {
-	if (!runs(s) || now < s->at) {
-		return s->val;
+	if (!runs(s, t) || now < t->at) {
+		return t->val;
 	}
-	uint64 delta = counts(s, now - s->at, timer_hz(s), timer_divider(s));
+	uint64 delta = counts(s, now - t->at, timer_hz(s, t), timer_divider(t));
 
-	return (s->val + ((s->conf & UP) ? delta : -delta)) & COUNT_MASK;
+	return (t->val + ((t->conf & UP) ? delta : -delta)) & COUNT_MASK;
 }
 
-static uint64 distance(const Timg *s, uint64 value)
+static uint64 distance(const Timer *t, uint64 value)
 {
-	return ((s->conf & UP) ? s->alarm - value : value - s->alarm) & COUNT_MASK;
+	return ((t->conf & UP) ? t->alarm - value : value - t->alarm) & COUNT_MASK;
 }
 
-static uint64 alarm_time(const Timg *s, uint64 now)
+static uint64 alarm_time(const Timg *s, const Timer *t, uint64 now)
 {
-	uint64 remaining = distance(s, count(s, now));
-	uint32 hz = timer_hz(s);
-	uint32 divider = timer_divider(s);
+	uint64 remaining = distance(t, count(s, t, now));
+	uint32 hz = timer_hz(s, t);
+	uint32 divider = timer_divider(t);
 
 	if (!remaining || remaining > HALF_RANGE) {
 		/* The alarm was already due at the start of this run, or
 		 * the tick arrived after the crossing. */
-		uint64 initial = distance(s, s->val);
+		uint64 initial = distance(t, t->val);
 
-		return initial > HALF_RANGE ? s->at : crossing(s, s->at, initial, hz, divider);
+		return initial > HALF_RANGE ? t->at : crossing(s, t->at, initial, hz, divider);
 	}
 	/* A whole group of divider seconds advances the timer by hz
 	 * counts. Keep the phase even after the counter wraps. */
-	uint64 elapsed = now - s->at;
+	uint64 elapsed = now - t->at;
 	uint64 groups = elapsed / s->rate / divider;
-	uint64 start = s->at + groups * divider * s->rate;
+	uint64 start = t->at + groups * divider * s->rate;
 	uint64 partial = counts(s, now - start, hz, divider);
 
 	return crossing(s, start, partial + remaining, hz, divider);
 }
 
+/* What depends on the clock has to be worked out before the clock changes. */
+static void hold_count(const Timg *s, Timer *t, uint64 now)
+{
+	t->val = count(s, t, now);
+	t->at = now;
+}
+
 static std_bool wruns(const Timg *s)
 {
-	return !s->waiting && (s->clk & WATCHDOG_CLOCK) && ((s->wconf & RUN) || (s->boot && (s->wconf & BOOT_PROTECT)));
+	return !s->waiting && has_clock(s, WATCHDOG_CLOCK) &&
+	       ((s->wconf & RUN) || (s->boot && (s->wconf & BOOT_PROTECT)));
 }
 
 static uint32 watchdog_hz(const Timg *s)
@@ -206,11 +240,11 @@ static void configure_watchdog(Timg *s, uint64 offset, uint32 value, uint64 now)
 	}
 	s->from = now;
 	if (offset == WCONFIG) {
-		s->wconf = value & 0xffbff000U;
+		s->wconf = value & s->chip->wconf_bits;
 	} else if (offset == PRESCALE) {
 		s->pre = value >> 16;
 	} else {
-		s->clk = value & 0xe0000000U;
+		s->clk = value & s->chip->clk_bits;
 	}
 	if (!running && wruns(s)) {
 		feed(s, now);
@@ -237,7 +271,7 @@ static void request_reset(Timg *s)
 		return;
 	}
 	if (!s->warned) {
-		fprintf(stderr, "esp32c3-timg: target cannot reset on watchdog timeout\n");
+		fprintf(stderr, "%s: target cannot reset on watchdog timeout\n", s->chip->name);
 		s->warned = TRUE;
 	}
 }
@@ -256,7 +290,7 @@ static std_bool watchdog(Timg *s, uint64 now)
 		uint32 act = action(s, s->stage);
 
 		if (act == 1) {
-			s->raw |= 2U;
+			s->raw |= 1U << s->chip->timers;
 		} else if (act >= 2) {
 			if (s->controller.ops) {
 				/* Only the first reset counts, even on a late tick. After a
@@ -340,7 +374,7 @@ static void tell(Timg *s)
 
 	s->irq = level;
 	if (s->has_lines) {
-		for (unsigned i = 0; i < 2; i++) {
+		for (unsigned i = 0; i <= s->chip->timers; i++) {
 			if (changed & (1U << i)) {
 				(void)s->ops->irq_set(s->machine, s->lines[i], (level & (1U << i)) != 0);
 			}
@@ -348,19 +382,27 @@ static void tell(Timg *s)
 	}
 }
 
-static std_bool update(Timg *s, uint64 now, std_bool new_alarm)
+static void update_timer(Timg *s, Timer *t, uint32 bit, uint64 now, std_bool new_alarm)
 {
-	if (runs(s) && (s->conf & ALARM_ON)) {
-		uint64 remaining = distance(s, count(s, now));
+	if (runs(s, t) && (t->conf & ALARM_ON)) {
+		uint64 remaining = distance(t, count(s, t, now));
 
 		if (!remaining || remaining > HALF_RANGE) {
-			s->raw |= 1U;
-			s->conf &= ~ALARM_ON;
-			if (s->conf & RELOAD) {
-				s->at = new_alarm ? now : alarm_time(s, now);
-				s->val = s->load;
+			s->raw |= bit;
+			t->conf &= ~ALARM_ON;
+			if (t->conf & RELOAD) {
+				t->at = new_alarm ? now : alarm_time(s, t, now);
+				t->val = t->load;
 			}
 		}
+	}
+}
+
+/* new_alarms: a bit for each timer whose alarm was switched on or changed just now */
+static std_bool update(Timg *s, uint64 now, uint32 new_alarms)
+{
+	for (unsigned i = 0; i < s->chip->timers; i++) {
+		update_timer(s, &s->timer[i], 1U << i, now, (new_alarms & (1U << i)) != 0U);
 	}
 	std_bool requested = watchdog(s, now);
 	if (s->mode == 1 && now >= s->ends) {
@@ -375,9 +417,17 @@ static sint32 tick(void *instance, uint64 now, AthrillDeviceTickResult *result)
 	Timg *s = instance;
 	uint64 next = ATHRILL_DEVICE_NO_EVENT;
 
-	update(s, now, FALSE);
-	if (runs(s) && (s->conf & ALARM_ON)) {
-		next = alarm_time(s, now);
+	update(s, now, 0);
+	for (unsigned i = 0; i < s->chip->timers; i++) {
+		const Timer *t = &s->timer[i];
+
+		if (runs(s, t) && (t->conf & ALARM_ON)) {
+			uint64 alarm = alarm_time(s, t, now);
+
+			if (alarm < next) {
+				next = alarm;
+			}
+		}
 	}
 	if (wruns(s)) {
 		uint64 end = s->from;
@@ -408,23 +458,34 @@ static std_bool valid(const Timg *s, uint64 address, uint32 size)
 	return size == 4 && !(address & 3U) && address >= s->base && address - s->base <= s->size - 4;
 }
 
-static uint32 read_register(const Timg *s, uint64 offset)
+static uint32 read_timer(const Timer *t, uint64 offset)
 {
 	switch (offset) {
 	case CONFIG:
-		return s->conf;
+		return t->conf;
 	case LO:
-		return s->kept;
+		return t->kept;
 	case HI:
-		return s->kept >> 32;
+		return t->kept >> 32;
 	case ALARM_LO:
-		return s->alarm;
+		return t->alarm;
 	case ALARM_HI:
-		return s->alarm >> 32;
+		return t->alarm >> 32;
 	case LOAD_LO:
-		return s->load;
+		return t->load;
 	case LOAD_HI:
-		return s->load >> 32;
+		return t->load >> 32;
+	default:
+		return 0;
+	}
+}
+
+static uint32 read_register(const Timg *s, uint64 offset)
+{
+	if (offset < (uint64)s->chip->timers * TIMER_SIZE) {
+		return read_timer(&s->timer[offset / TIMER_SIZE], offset % TIMER_SIZE);
+	}
+	switch (offset) {
 	case WCONFIG:
 		return s->wconf;
 	case PRESCALE:
@@ -476,39 +537,47 @@ static uint64 replace_half(uint64 old, uint64 offset, uint32 value)
 	return (old & ~((uint64)UINT32_MAX)) | value;
 }
 
-static void write_register(Timg *s, uint64 offset, uint32 value, uint64 now)
+static void write_timer(const Timg *s, Timer *t, uint64 offset, uint32 value, uint64 now)
 {
 	switch (offset) {
 	case CONFIG:
 		/* The divider goes on when only the alarm is switched on again. */
-		if ((value & DIVIDER_RESET) || ((value ^ s->conf) & COUNT_BITS)) {
-			s->val = count(s, now);
-			s->at = now;
+		if ((value & s->chip->divider_reset) || ((value ^ t->conf) & COUNT_BITS)) {
+			hold_count(s, t, now);
 		}
-		s->conf = value & 0xffffe600U;
+		t->conf = value & 0xffffe600U;
 		break;
 	case UPDATE:
-		s->kept = count(s, now);
+		t->kept = count(s, t, now);
 		break;
 	case LOAD:
-		s->val = s->load;
-		s->at = now;
+		t->val = t->load;
+		t->at = now;
 		break;
 	case ALARM_LO:
 	case ALARM_HI:
-		s->alarm = replace_half(s->alarm, offset, value);
+		t->alarm = replace_half(t->alarm, offset, value);
 		break;
 	case LOAD_LO:
 	case LOAD_HI:
-		s->load = replace_half(s->load, offset, value);
+		t->load = replace_half(t->load, offset, value);
 		break;
+	default:
+		break;
+	}
+}
+
+static void write_register(Timg *s, uint64 offset, uint32 value, uint64 now)
+{
+	switch (offset) {
 	case REGCLK:
-		if ((value ^ s->clk) & TIMER_CLOCK) {
-			s->val = count(s, now);
-			s->at = now;
+		if ((value ^ s->clk) & s->chip->clocks & TIMER_CLOCK) {
+			for (unsigned i = 0; i < s->chip->timers; i++) {
+				hold_count(s, &s->timer[i], now);
+			}
 		}
-		if (s->key != UNLOCK) {
-			s->clk = value & 0xe0000000U;
+		if (s->key != UNLOCK || !s->chip->clocks) {
+			s->clk = value & s->chip->clk_bits;
 			break;
 		}
 		configure_watchdog(s, offset, value, now);
@@ -545,7 +614,7 @@ static void write_register(Timg *s, uint64 offset, uint32 value, uint64 now)
 		}
 		break;
 	case INT_ENA:
-		s->ena = value & 3U;
+		s->ena = value & ((2U << s->chip->timers) - 1U);
 		break;
 	case INT_CLR:
 		s->raw &= ~value;
@@ -567,18 +636,29 @@ static sint32 write_mmio(void *instance, uint64 address, uint32 size, uint64 val
 	}
 	uint64 offset = address - s->base;
 	uint64 now = s->ops->time_now(s->machine);
-	uint64 old_alarm = s->alarm;
-	std_bool was_on = (s->conf & ALARM_ON) != 0U;
+	uint32 new_alarms = 0;
 
-	write_register(s, offset, value, now);
-	if (!update(s, now, old_alarm != s->alarm || (!was_on && (s->conf & ALARM_ON)))) {
+	if (offset < (uint64)s->chip->timers * TIMER_SIZE) {
+		unsigned i = (unsigned)(offset / TIMER_SIZE);
+		Timer *t = &s->timer[i];
+		uint64 old_alarm = t->alarm;
+		std_bool was_on = (t->conf & ALARM_ON) != 0U;
+
+		write_timer(s, t, offset % TIMER_SIZE, value, now);
+		if (old_alarm != t->alarm || (!was_on && (t->conf & ALARM_ON))) {
+			new_alarms = 1U << i;
+		}
+	} else {
+		write_register(s, offset, value, now);
+	}
+	if (!update(s, now, new_alarms)) {
 		s->ops->end_batch(s->machine);
 	}
 	s->resources->request_tick(s->context);
 	return 0;
 }
 
-static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
+static sint32 create(const AthrillDeviceCreateArgs *args, const Chip *chip, void **instance)
 {
 	const AthrillDeviceNode *node = args->node;
 	const char *frequencies = "athrill,clock-frequencies";
@@ -589,6 +669,7 @@ static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 	if (!s) {
 		return -1;
 	}
+	s->chip = chip;
 	s->ops = args->target_ops;
 	s->machine = args->target;
 	if (!s->ops || !s->ops->time_now || !s->ops->time_frequency_hz || !s->ops->end_batch ||
@@ -611,7 +692,7 @@ static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 		return -1;
 	}
 	s->has_lines = node->ops->get_property(node->context, "interrupts", &data, &length) == 0;
-	if (s->has_lines && (!s->ops->irq_set || length != 8)) {
+	if (s->has_lines && (!s->ops->irq_set || length != 4U * (chip->timers + 1U))) {
 		free(s);
 		return -1;
 	}
@@ -632,6 +713,16 @@ static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 	return 0;
 }
 
+static sint32 create_esp32c3(const AthrillDeviceCreateArgs *args, void **instance)
+{
+	return create(args, &esp32c3, instance);
+}
+
+static sint32 create_esp32s3(const AthrillDeviceCreateArgs *args, void **instance)
+{
+	return create(args, &esp32s3, instance);
+}
+
 static sint32 connect(void *instance, const AthrillDeviceConnectArgs *args)
 {
 	Timg *s = instance;
@@ -648,7 +739,7 @@ static sint32 connect(void *instance, const AthrillDeviceConnectArgs *args)
 		return -1;
 	}
 	if (s->has_lines) {
-		for (unsigned i = 0; i < 2; i++) {
+		for (unsigned i = 0; i <= s->chip->timers; i++) {
 			if (s->resources->get_interrupt(s->context, NULL, i, &s->lines[i])) {
 				return -1;
 			}
@@ -661,12 +752,9 @@ static sint32 reset(void *instance)
 {
 	Timg *s = instance;
 
-	s->conf = 0x60002000U;
-	s->val = 0;
-	s->at = 0;
-	s->kept = 0;
-	s->alarm = 0;
-	s->load = 0;
+	for (unsigned i = 0; i < TIMERS; i++) {
+		s->timer[i] = (Timer){.conf = 0x60002000U};
+	}
 	s->wconf = 0x4c000U;
 	s->pre = 1;
 	s->hold[0] = 0x18cba80U;
@@ -683,8 +771,8 @@ static sint32 reset(void *instance)
 	s->ends = 0;
 	s->ena = 0;
 	s->raw = 0;
-	s->clk = 0x60000000U;
-	s->date = 0x2006191U;
+	s->clk = s->chip->clk;
+	s->date = s->chip->date;
 	tell(s);
 	s->ops->end_batch(s->machine);
 	return 0;
@@ -699,12 +787,16 @@ static void timg_fields(void *instance, const AthrillStateIo *io)
 {
 	Timg *s = instance;
 
-	ATHRILL_STATE_U32(io, s, conf, UINT32_MAX);
-	ATHRILL_STATE_U64(io, s, val);
-	ATHRILL_STATE_U64(io, s, at);
-	ATHRILL_STATE_U64(io, s, kept);
-	ATHRILL_STATE_U64(io, s, alarm);
-	ATHRILL_STATE_U64(io, s, load);
+	for (unsigned i = 0; i < s->chip->timers; i++) {
+		Timer *t = &s->timer[i];
+
+		ATHRILL_STATE_U32(io, t, conf, UINT32_MAX);
+		ATHRILL_STATE_U64(io, t, val);
+		ATHRILL_STATE_U64(io, t, at);
+		ATHRILL_STATE_U64(io, t, kept);
+		ATHRILL_STATE_U64(io, t, alarm);
+		ATHRILL_STATE_U64(io, t, load);
+	}
 	ATHRILL_STATE_U32(io, s, wconf, UINT32_MAX);
 	ATHRILL_STATE_U32(io, s, pre, UINT32_MAX);
 	for (unsigned i = 0; i < 4; i++) {
@@ -729,7 +821,7 @@ static void timg_fields(void *instance, const AthrillStateIo *io)
 	}
 }
 
-static const AthrillDeviceStateOps timg_state = {
+static const AthrillDeviceStateOps esp32c3_state = {
 	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "espressif,esp32c3-timg", 2, NULL,
 	timg_fields, NULL, NULL
 };
@@ -737,5 +829,16 @@ static const AthrillDeviceStateOps timg_state = {
 const AthrillDeviceModelOps athrill_device_esp32c3_timg_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "esp32c3-timg", "1", NULL,
-	create, free, &mmio, NULL, NULL, NULL, connect, reset, tick, NULL, NULL, &timg_state
+	create_esp32c3, free, &mmio, NULL, NULL, NULL, connect, reset, tick, NULL, NULL, &esp32c3_state
+};
+
+static const AthrillDeviceStateOps esp32s3_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "espressif,esp32s3-timg", 1, NULL,
+	timg_fields, NULL, NULL
+};
+
+const AthrillDeviceModelOps athrill_device_esp32s3_timg_model = {
+	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
+	sizeof(AthrillDeviceModelOps), "esp32s3-timg", "1", NULL,
+	create_esp32s3, free, &mmio, NULL, NULL, NULL, connect, reset, tick, NULL, NULL, &esp32s3_state
 };

@@ -1,4 +1,4 @@
-/* ESP32-C3 SPI flash, cache registers and flash window.
+/* SPI flash, cache registers and flash window of the ESP32-C3 and the ESP32-S3.
  * Copyright 2026 Hakoniwa Laboratory
  * SPDX-License-Identifier: MIT
  */
@@ -9,20 +9,16 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define ENTRIES 128U
+#define MOST_ENTRIES 512U
 #define BLOCK_SIZE 65536U
-#define EMPTY 0x100U
-#define BLOCK_MASK 0xffU
-#define ENTRY_MASK (EMPTY | BLOCK_MASK)
 #define NAME_MAX_LEN 16U
 
 enum { SPI1, SPI0, CACHE, TABLE, WINDOWS };
 enum {
 	CMD = 0, ADDR = 4, CTRL = 8, USER = 0x18, USER1 = 0x1c, USER2 = 0x20,
-	MOSI_DLEN = 0x24, MISO_DLEN = 0x28, RD_STATUS = 0x2c, W0 = 0x58,
-	INT_ENA = 0xc0, INT_CLR = 0xc4, INT_RAW = 0xc8, INT_ST = 0xcc
+	MOSI_DLEN = 0x24, MISO_DLEN = 0x28, RD_STATUS = 0x2c, W0 = 0x58
 };
-enum { LOCK = 0x1c, SYNC = 0x28, PRELOAD = 0x34, AUTOLOAD = 0x40, STATE = 0xb0, FREEZE = 0xcc };
+enum { AUTOLOAD = 0x40, FREEZE = 0xcc };	/* ESP32-C3 */
 
 typedef struct {
 	uint32 offset, mask, reset;
@@ -33,7 +29,7 @@ static const Register spi1[] = {
 	{USER, 0xff00f200, 0x80000000}, {USER1, 0xfc00003f, 0x5c000007}, {USER2, 0xf000ffff, 0x70000000},
 	{MOSI_DLEN, 0x3ff, 0}, {MISO_DLEN, 0x3ff, 0}, {0x34, 0x603, 2}, {0x3c, 0x1fa, 0},
 	{0x98, 0xfffe, 0x14}, {0x9c, 0xffffffff, 0x8002000}, {0xa0, 0xffffffff, 0x5757a},
-	{0xa4, 0xff, 0}, {0xa8, 0x1e, 0}, {INT_ENA, 0x1f, 0}, {0xdc, 1, 1}, {0x3fc, 0xfffffff, 0x2007170}
+	{0xa4, 0xff, 0}, {0xa8, 0x1e, 0}, {0xc0, 0x1f, 0}, {0xdc, 1, 1}, {0x3fc, 0xfffffff, 0x2007170}
 };
 
 static const Register spi0[] = {
@@ -60,18 +56,93 @@ static const Register cache[] = {
 	{0x3fc, 0xfffffff, 0x2007160}
 };
 
+static const Register s3_spi1[] = {
+	{0x8, 0x1fceff8, 0x2ca000}, {0xc, 0xfff, 0xffc}, {0x10, 0x80000000, 0x0}, {0x14, 0x80ffffff, 0x30103},
+	{0x18, 0xff00f200, 0x80000000}, {0x1c, 0xfc00003f, 0x5c000007}, {0x20, 0xf000ffff, 0x70000000},
+	{0x24, 0x3ff, 0x0}, {0x28, 0x3ff, 0x0}, {0x30, 0xffffffff, 0x0}, {0x34, 0xe03, 0x2}, {0x3c, 0x1fa, 0x0},
+	{0x98, 0xffff, 0x14}, {0x9c, 0x3f, 0x0}, {0xa0, 0x1ffff, 0xeaf4}, {0xa4, 0x7d, 0x0}, {0xa8, 0x1e, 0x0},
+	{0xe0, 0x7f7fcfff, 0x20}, {0xe8, 0x1, 0x1}, {0xf0, 0xf, 0x0}, {0x3fc, 0xfffffff, 0x2101040}
+};
+
+static const Register s3_spi0[] = {
+	{0x8, 0x1bc63f8, 0x2c2000}, {0xc, 0x40000003, 0x0}, {0x10, 0xfe007fff, 0x2c21},
+	{0x14, 0x80ffffff, 0x30103}, {0x18, 0x240002c0, 0x0}, {0x1c, 0xfc00003f, 0x5c000007},
+	{0x20, 0xf000ffff, 0x70000000}, {0x2c, 0xff0000, 0x0}, {0x30, 0xffffffff, 0x0}, {0x34, 0x780, 0x0},
+	{0x3c, 0x1ff, 0x0}, {0x40, 0xfffcfff, 0x55c070}, {0x44, 0x7fffff, 0x0}, {0x48, 0xf000ffff, 0x0},
+	{0x4c, 0xf000ffff, 0x0}, {0x50, 0x80ffffff, 0x30103}, {0xa8, 0x1f, 0x0}, {0xac, 0x7ffffff, 0x0},
+	{0xb0, 0x3ffff, 0x0}, {0xb4, 0x1ff, 0x0}, {0xbc, 0x1f, 0x0}, {0xc0, 0x7ffffff, 0x0}, {0xc4, 0x3ffff, 0x0},
+	{0xc8, 0x1ff, 0x0}, {0xcc, 0x1ff, 0xa}, {0xdc, 0x7f01ffff, 0xb084}, {0xe0, 0x7f7fffff, 0x3020},
+	{0xe4, 0x7f7fffff, 0x3020}, {0xe8, 0x1, 0x1}, {0xec, 0x3, 0x0}, {0xf0, 0x14, 0x0},
+	{0x3fc, 0xfffffff, 0x2101040}
+};
+
+/* Without the locks, syncs and the like, which are always done */
+static const Register s3_cache[] = {
+	{0x0, 0x1d, 0x0}, {0x4, 0x3, 0x3}, {0x8, 0x7, 0x5}, {0xc, 0x3, 0x0}, {0x10, 0xffffffff, 0x0},
+	{0x14, 0xffffffff, 0x0}, {0x18, 0xffffffff, 0x0}, {0x20, 0xffffffff, 0x0}, {0x24, 0xffff, 0x0},
+	{0x2c, 0xffffffff, 0x0}, {0x30, 0x7fffff, 0x0}, {0x38, 0xffffffff, 0x0}, {0x3c, 0xffff, 0x0},
+	{0x44, 0xffffffff, 0x0}, {0x48, 0xffff, 0x0}, {0x4c, 0x3f7, 0x8}, {0x50, 0xffffffff, 0x0},
+	{0x54, 0x7ffffff, 0x0}, {0x58, 0xffffffff, 0x0}, {0x5c, 0x7ffffff, 0x0}, {0x60, 0xf, 0x0},
+	{0x64, 0x3, 0x3}, {0x68, 0x7, 0x5}, {0x6c, 0x3, 0x0}, {0x70, 0xffffffff, 0x0}, {0x74, 0xffffffff, 0x0},
+	{0x78, 0xffffffff, 0x0}, {0x80, 0xffffffff, 0x0}, {0x84, 0xffff, 0x0}, {0x8c, 0xffffffff, 0x0},
+	{0x90, 0x7fffff, 0x0}, {0x98, 0xffffffff, 0x0}, {0x9c, 0xffff, 0x0}, {0xa0, 0x3f7, 0x8},
+	{0xa4, 0xffffffff, 0x0}, {0xa8, 0x7ffffff, 0x0}, {0xac, 0xffffffff, 0x0}, {0xb0, 0x7ffffff, 0x0},
+	{0xb4, 0xffffffff, 0x44000000}, {0xb8, 0xffffffff, 0x47ffffff}, {0xbc, 0xffffffff, 0x0},
+	{0xc0, 0xffffffff, 0x0}, {0xdc, 0x1ff, 0x0}, {0xe8, 0x1f, 0x0}, {0xf4, 0x1f, 0x0}, {0x128, 0x3, 0x0},
+	{0x12c, 0x7, 0x5}, {0x134, 0x3, 0x0}, {0x138, 0x7, 0x7}, {0x13c, 0x1, 0x0}, {0x140, 0x12, 0x0},
+	{0x144, 0x12, 0x0}, {0x148, 0xffffff, 0x0}, {0x14c, 0x7, 0x7}, {0x150, 0x3, 0x4}, {0x154, 0x3, 0x4},
+	{0x158, 0x1, 0x1}, {0x15c, 0x1, 0x1}, {0x160, 0x1, 0x0}, {0x164, 0x1, 0x1}, {0x180, 0x3, 0x0},
+	{0x184, 0x7, 0x0}, {0x188, 0xffffffff, 0x0}, {0x18c, 0xffffffff, 0x0}, {0x3fc, 0xfffffff, 0x2012310}
+};
+
 #define COUNT(a) (sizeof(a) / sizeof((a)[0]))
 
+/* Bits that say: done, or idle */
 typedef struct {
+	uint32 offset, ones;
+} Done;
+
+static const Done c3_done[] = {{0x1c, 4}, {0x28, 2}, {0x34, 2}, {AUTOLOAD, 8}, {0xb0, 1}};
+static const Done s3_done[] = {
+	{0x1c, 4}, {0x28, 8}, {0x34, 2}, {0x40, 2}, {0x4c, 8}, {0x7c, 4}, {0x88, 2}, {0x94, 2}, {0xa0, 8}, {0x130, 0x1001}
+};
+
+typedef struct {
+	const Register *tables[TABLE];
+	uint32 counts[TABLE];
+	const Done *done;
+	uint32 done_count;
+	uint32 freeze[2];	/* a cache each: frozen at once when bit 0 is written */
+	uint32 entries;		/* of the address table */
+	uint16 empty;		/* the bit of an entry that shows nothing; those above count, too */
+	uint16 entry_mask;
+	std_bool old_names;	/* AUTOLOAD and FREEZE have their own values */
+} Chip;
+
+static const Chip c3 = {
+	.tables = {spi1, spi0, cache}, .counts = {COUNT(spi1), COUNT(spi0), COUNT(cache)},
+	.done = c3_done, .done_count = COUNT(c3_done), .freeze = {FREEZE, FREEZE},
+	.entries = 128, .empty = 0x100, .entry_mask = 0x1ff, .old_names = TRUE
+};
+
+/* Bit 15 of an entry: the external RAM, which is not there */
+static const Chip s3 = {
+	.tables = {s3_spi1, s3_spi0, s3_cache}, .counts = {COUNT(s3_spi1), COUNT(s3_spi0), COUNT(s3_cache)},
+	.done = s3_done, .done_count = COUNT(s3_done), .freeze = {0x150, 0x154},
+	.entries = MOST_ENTRIES, .empty = 0x4000, .entry_mask = 0xffff
+};
+
+typedef struct {
+	const Chip *type;
 	const AthrillDeviceTargetOps *ops;
 	void *target;
 	uint64 base[WINDOWS];
 	uint32 window;
 	SpiNor chip;
 	uint32 addr, status, w[16];
-	uint32 k1[COUNT(spi1)], k0[COUNT(spi0)], kc[COUNT(cache)];
+	uint32 k1[32], k0[40], kc[80];
 	uint32 autoload, freeze;
-	uint16 map[ENTRIES];
+	uint16 map[MOST_ENTRIES];
 } Flash;
 
 static sint32 show_block(Flash *f, uint32 i)
@@ -85,7 +156,7 @@ static sint32 show_block(Flash *f, uint32 i)
 
 static sint32 show_window(Flash *f)
 {
-	for (uint32 i = 0; i < ENTRIES; i++) {
+	for (uint32 i = 0; i < f->type->entries; i++) {
 		if (show_block(f, i)) {
 			return -1;
 		}
@@ -97,7 +168,7 @@ static void changed(void *context, uint32 offset, uint32 length)
 {
 	Flash *f = context;
 
-	for (uint32 i = 0; i < ENTRIES; i++) {
+	for (uint32 i = 0; i < f->type->entries; i++) {
 		uint32 start = f->map[i] * BLOCK_SIZE;
 		uint32 end = start + BLOCK_SIZE;
 
@@ -126,21 +197,20 @@ static sint32 reset(void *instance)
 	f->addr = 0;
 	f->status = 0;
 	memset(f->w, 0, sizeof(f->w));
-	reset_table(f->k1, spi1, COUNT(spi1));
-	reset_table(f->k0, spi0, COUNT(spi0));
-	reset_table(f->kc, cache, COUNT(cache));
+	reset_table(f->k1, f->type->tables[SPI1], f->type->counts[SPI1]);
+	reset_table(f->k0, f->type->tables[SPI0], f->type->counts[SPI0]);
+	reset_table(f->kc, f->type->tables[CACHE], f->type->counts[CACHE]);
 	f->autoload = 0;
 	f->freeze = 0;
-	for (uint32 i = 0; i < ENTRIES; i++) {
-		f->map[i] = EMPTY;
+	for (uint32 i = 0; i < f->type->entries; i++) {
+		f->map[i] = f->type->empty;
 	}
 	return show_window(f);
 }
 
 static uint32 *reg(Flash *f, uint32 bank, uint32 offset, uint32 *mask)
 {
-	const Register *tables[] = {spi1, spi0, cache};
-	const uint32 counts[] = {COUNT(spi1), COUNT(spi0), COUNT(cache)};
+	const Register *table = f->type->tables[bank];
 	uint32 *values[] = {f->k1, f->k0, f->kc};
 
 	*mask = UINT32_MAX;
@@ -155,17 +225,17 @@ static uint32 *reg(Flash *f, uint32 bank, uint32 offset, uint32 *mask)
 			return &f->w[(offset - W0) / 4U];
 		}
 	}
-	if (bank == CACHE && offset == AUTOLOAD) {
+	if (f->type->old_names && bank == CACHE && offset == AUTOLOAD) {
 		*mask = 0x77;
 		return &f->autoload;
 	}
-	if (bank == CACHE && offset == FREEZE) {
+	if (f->type->old_names && bank == CACHE && offset == FREEZE) {
 		*mask = 3;
 		return &f->freeze;
 	}
-	for (uint32 i = 0; i < counts[bank]; i++) {
-		if (tables[bank][i].offset == offset) {
-			*mask = tables[bank][i].mask;
+	for (uint32 i = 0; i < f->type->counts[bank]; i++) {
+		if (table[i].offset == offset) {
+			*mask = table[i].mask;
 			return &values[bank][i];
 		}
 	}
@@ -298,7 +368,7 @@ static sint32 decode(const Flash *f, uint64 address, uint32 size, uint32 *offset
 		return -1;
 	}
 	for (uint32 bank = 0; bank < WINDOWS; bank++) {
-		uint32 limit = bank == TABLE ? ENTRIES * 4U : 0x400U;
+		uint32 limit = bank == TABLE ? f->type->entries * 4U : 0x400U;
 
 		if (address - f->base[bank] < limit) {
 			*offset = address - f->base[bank];
@@ -321,7 +391,7 @@ static sint32 read_mmio(void *instance, uint64 address, uint32 size, uint64 *val
 		*value = f->map[offset / 4U];
 		return 0;
 	}
-	if (bank == SPI1 && (offset == CMD || offset == INT_RAW || offset == INT_ST || offset == INT_CLR)) {
+	if (bank == SPI1 && offset == CMD) {
 		*value = 0;
 		return 0;
 	}
@@ -329,23 +399,13 @@ static sint32 read_mmio(void *instance, uint64 address, uint32 size, uint64 *val
 
 	*value = word ? *word : 0;
 	if (bank == CACHE) {
-		switch (offset) {
-		case LOCK:
-			*value = 4;
-			break;
-		case SYNC:
-		case PRELOAD:
-			*value = 2;
-			break;
-		case STATE:
-			*value = 1;
-			break;
-		case AUTOLOAD:
-			*value |= 8;
-			break;
-		case FREEZE:
-			*value |= (f->freeze & 1U) << 2;
-			break;
+		for (uint32 i = 0; i < f->type->done_count; i++) {
+			if (f->type->done[i].offset == offset) {
+				*value |= f->type->done[i].ones;
+			}
+		}
+		if (offset == f->type->freeze[0] || offset == f->type->freeze[1]) {
+			*value |= (*value & 1U) << 2;
 		}
 	}
 	return 0;
@@ -362,7 +422,7 @@ static sint32 write_mmio(void *instance, uint64 address, uint32 size, uint64 val
 	}
 	if (bank == TABLE) {
 		uint32 i = offset / 4U;
-		uint16 entry = value & ENTRY_MASK;
+		uint16 entry = value & f->type->entry_mask;
 
 		if (entry != f->map[i]) {
 			f->map[i] = entry;
@@ -404,7 +464,7 @@ static sint32 parameters(Flash *f, const AthrillDeviceNode *node)
 	uint32 id[3];
 
 	for (uint32 i = 0; i < WINDOWS; i++) {
-		uint32 minimum = i == TABLE ? ENTRIES * 4U : 0x400U;
+		uint32 minimum = i == TABLE ? f->type->entries * 4U : 0x400U;
 
 		if (node->ops->get_reg(node->context, i, &f->base[i], &size) != 0 ||
 		    size < minimum || f->base[i] % 4U) {
@@ -429,8 +489,9 @@ static sint32 parameters(Flash *f, const AthrillDeviceNode *node)
 		f->chip.id[i] = id[i];
 	}
 	if (!read_cells(node, "athrill,window", 1, &f->window) || f->window % BLOCK_SIZE ||
-	    f->window > UINT32_MAX - (ENTRIES * BLOCK_SIZE - 1U)) {
-		fprintf(stderr, "%s: athrill,window must start an 8 MiB window aligned to 64 KiB\n", node->path);
+	    f->window > UINT32_MAX - (f->type->entries * BLOCK_SIZE - 1U)) {
+		fprintf(stderr, "%s: athrill,window must start a window of %u MiB aligned to 64 KiB\n", node->path,
+			f->type->entries / 16U);
 		return -1;
 	}
 	return 0;
@@ -494,7 +555,7 @@ static void destroy(void *instance)
 	free(f);
 }
 
-static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
+static sint32 create(const AthrillDeviceCreateArgs *args, void **instance, const Chip *type)
 {
 	const AthrillDeviceNode *node = args->node;
 	const AthrillDeviceTargetOps *ops = args->target_ops;
@@ -508,6 +569,7 @@ static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 	if (!f) {
 		return -1;
 	}
+	f->type = type;
 	f->ops = ops;
 	f->target = args->target;
 	if (parameters(f, node) != 0) {
@@ -523,6 +585,16 @@ static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 	return 0;
 }
 
+static sint32 create_c3(const AthrillDeviceCreateArgs *args, void **instance)
+{
+	return create(args, instance, &c3);
+}
+
+static sint32 create_s3(const AthrillDeviceCreateArgs *args, void **instance)
+{
+	return create(args, instance, &s3);
+}
+
 static void fields(void *instance, const AthrillStateIo *io)
 {
 	Flash *f = instance;
@@ -536,18 +608,20 @@ static void fields(void *instance, const AthrillStateIo *io)
 	for (uint32 i = 0; i < COUNT(f->w); i++) {
 		ATHRILL_STATE_U32(io, f, w[i], UINT32_MAX);
 	}
-	for (uint32 i = 0; i < COUNT(f->k1); i++) {
+	for (uint32 i = 0; i < f->type->counts[SPI1]; i++) {
 		ATHRILL_STATE_U32(io, f, k1[i], UINT32_MAX);
 	}
-	for (uint32 i = 0; i < COUNT(f->k0); i++) {
+	for (uint32 i = 0; i < f->type->counts[SPI0]; i++) {
 		ATHRILL_STATE_U32(io, f, k0[i], UINT32_MAX);
 	}
-	for (uint32 i = 0; i < COUNT(f->kc); i++) {
+	for (uint32 i = 0; i < f->type->counts[CACHE]; i++) {
 		ATHRILL_STATE_U32(io, f, kc[i], UINT32_MAX);
 	}
-	ATHRILL_STATE_U32(io, f, autoload, UINT32_MAX);
-	ATHRILL_STATE_U32(io, f, freeze, UINT32_MAX);
-	for (uint32 i = 0; i < ENTRIES; i++) {
+	if (f->type->old_names) {
+		ATHRILL_STATE_U32(io, f, autoload, UINT32_MAX);
+		ATHRILL_STATE_U32(io, f, freeze, UINT32_MAX);
+	}
+	for (uint32 i = 0; i < f->type->entries; i++) {
 		ATHRILL_STATE_U16(io, f, map[i], UINT16_MAX);
 	}
 }
@@ -561,6 +635,10 @@ static const AthrillDeviceStateOps flash_state = {
 	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "espressif,esp32c3-flash", 1, NULL, fields, loaded, NULL
 };
 
+static const AthrillDeviceStateOps s3_flash_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "espressif,esp32s3-flash", 1, NULL, fields, loaded, NULL
+};
+
 static const AthrillDeviceMmioOps mmio = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR, sizeof(AthrillDeviceMmioOps), read_mmio, write_mmio
 };
@@ -571,9 +649,22 @@ const AthrillDeviceModelOps athrill_device_esp32c3_flash_model = {
 	.struct_size = sizeof(AthrillDeviceModelOps),
 	.model_name = "esp32c3-flash",
 	.model_version = "1",
-	.create = create,
+	.create = create_c3,
 	.destroy = destroy,
 	.mmio = &mmio,
 	.reset = reset,
 	.state = &flash_state
+};
+
+const AthrillDeviceModelOps athrill_device_esp32s3_flash_model = {
+	.abi_major = ATHRILL_DEVICE_ABI_MAJOR,
+	.abi_minor = ATHRILL_DEVICE_ABI_MINOR,
+	.struct_size = sizeof(AthrillDeviceModelOps),
+	.model_name = "esp32s3-flash",
+	.model_version = "1",
+	.create = create_s3,
+	.destroy = destroy,
+	.mmio = &mmio,
+	.reset = reset,
+	.state = &s3_flash_state
 };
