@@ -6,6 +6,12 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS ON)
 include(CTest)
 include(GNUInstallDirs)
+
+# Built with AddressSanitizer on macOS, a plugin that is loaded, closed and loaded again is reported as a
+# variable defined twice (odr-violation), though it is one variable. With an indicator per variable it is not.
+if(APPLE AND CMAKE_C_COMPILER_ID MATCHES "Clang" AND CMAKE_C_FLAGS MATCHES "-fsanitize=[a-z,-]*address")
+  add_compile_options(-fsanitize-address-use-odr-indicator)
+endif()
 set(HAKO_ROBOT_RUNTIME_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../hakoniwa-robot-runtime/include"
   CACHE PATH "Robot Runtime headers")
 
@@ -451,6 +457,7 @@ if(BUILD_TESTING)
   set(state_model_raspimouse_light_sensors raspimouse_light_sensors)
   set(state_model_raspimouse_pulse_counter raspimouse_pulse_counter)
   set(state_model_sdio_card sdio_card brcm_backplane brcm_boot brcm_data brcm_events brcm_fmac sdpcm bcdc virtual_ap)
+  set(state_model_bcm_bt bcm_bt bcm_bt_patch h4 hci hci_le le_link le_connection)
   set(state_model_virtio_net virtio_net virtio_mmio)
   set(state_model_virtio_block virtio_block virtio_mmio)
   set(state_model_mcp2515 mcp2515 ../can_frame)
@@ -506,7 +513,7 @@ if(BUILD_TESTING)
       stm32_iwdg stm32_gpio stm32_exti stm32_syscfg stm32_adc stm32_i2c stm32_spi stm32h7_spi stm32_tim stm32_uart stm32_dma
       stm32_dmamux stm32_sdmmc stm32_fdcan ist8310 ms5611 fm25v02 eeprom_24lc64
       bench_sensor pwm_actuator ublox_m8 dshot_esc imu_filter icm20689 icm42688p bmi055
-      bcm2835_pm bcm2835_gpio bcm2835_dma bcm2835_sdhost bcm2835_mailbox pl011_uart bcm2835_pwm bcm2835_i2c bcm2835_spi bcm2835_aux mcp2515 w5500 virtio_block virtio_net bcm2835_usb bcm2835_sdhci sdio_card bcm2711_emmc2
+      bcm2835_pm bcm2835_gpio bcm2835_dma bcm2835_sdhost bcm2835_mailbox pl011_uart bcm2835_pwm bcm2835_i2c bcm2835_spi bcm2835_aux mcp2515 w5500 virtio_block virtio_net bcm2835_usb bcm2835_sdhci sdio_card bcm_bt bcm2711_emmc2
       mcp3204 raspimouse_light_sensors raspimouse_pulse_counter)
     add_executable(test_state_${part} tests/state/${part}.c tests/state/part_check.c)
     target_compile_definitions(test_state_${part} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)

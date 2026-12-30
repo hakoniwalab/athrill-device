@@ -105,3 +105,24 @@ void h4_receive(H4 *h4, uint8 data, const H4Host *host, void *context)
 		h4->used = 0U;
 	}
 }
+
+/* The packets for the host begin at the start of the buffer after a restore. */
+uint32 h4_state(H4 *h4, const AthrillStateIo *io)
+{
+	uint32 used = ATHRILL_STATE_U32(io, h4, used, UINT32_MAX);
+
+	if (used) {
+		const uint32 kept = used < sizeof(h4->packet) ? used : sizeof(h4->packet);
+
+		ATHRILL_STATE_U32(io, h4, needed, UINT32_MAX);
+		(void)ATHRILL_STATE_U8(io, h4, packet[0], 5U);
+		io->bytes(io->context, "packet", h4->packet + 1, kept - 1U);
+	}
+	uint32 count = ATHRILL_STATE_U32(io, h4, count, sizeof(h4->output));
+
+	if (io->mode == ATHRILL_STATE_LOAD) {
+		h4->head = 0U;
+	}
+	io->bytes(io->context, "output", h4->output + h4->head, count);
+	return count;
+}

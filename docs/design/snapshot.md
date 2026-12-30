@@ -1,8 +1,8 @@
 # Saving and restoring a device model
 
-Status: works for the EV3 board (`lego-ev3`), Pixhawk 4, Pixhawk 6C, and the Raspberry Pi Zero 2 W without USB,
-Bluetooth, Wi-Fi and virtio. A board with a model that cannot be saved yet is refused, with the name of the part. **The
-form of the saved files may still change**, and a file of an older form is refused. Issue: hakoniwalab/athrill-device#271.
+Status: works for the EV3 board (`lego-ev3`), Pixhawk 4, Pixhawk 6C, and the Raspberry Pi Zero 2 W. A board with
+a model that cannot be saved yet is refused, with the name of the part. **The form of the saved files may still change**,
+and a file of an older form is refused. Issue: hakoniwalab/athrill-device#271.
 
 | To know | Read |
 |---|---|
@@ -231,13 +231,13 @@ The whole-machine tests are in toppers/athrill.
 
 ## Boards
 
-The first is done. Of the second, `pixhawk4` and `pixhawk6c` can be saved. The third is the plan.
+The first is done. Of the second, `pixhawk4` and `pixhawk6c` can be saved. Of the third, the Zero 2 W.
 
 | Order | Board | Adds |
 |---|---|---|
 | 1 | AM1808 with an ARM926, `lego-ev3` | the runtime, channels, 16550, SPI, DMA, SD card, PWM, PRU, step worker |
 | 2 | STM32, `pixhawk4` and the others | timers, DMA streams made at run time, sensors' FIFOs and filters, CAN, DShot, FRAM |
-| 3 | BCM2711 with Linux | large memory and disks, USB, Wi-Fi and Bluetooth, several cores |
+| 3 | BCM2837 and BCM2711 with Linux | large memory and disks, USB, Wi-Fi and Bluetooth, several cores |
 
 A board is done when no model on it is missing, the tool has nothing to report and the tests pass with tick skipping on
 and off. Models with physics are part of a board only once their library has the functions.

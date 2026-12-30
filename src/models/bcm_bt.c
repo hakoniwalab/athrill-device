@@ -311,8 +311,31 @@ static const UartFlowOps uart = {
 	bind, rts_changed
 };
 
+static void fields(void *instance, const AthrillStateIo *io)
+{
+	Chip *chip = instance;
+
+	ATHRILL_STATE_BOOL(io, chip, powered);
+	ATHRILL_STATE_U64(io, chip, ready);
+	uint64 next = ATHRILL_STATE_U64(io, chip, next_byte);
+	ATHRILL_STATE_U64(io, chip, air_end);
+	if (!ATHRILL_STATE_U32(io, chip, baud, UINT32_MAX)) {
+		io->refuse(io->context, "a Bluetooth chip without a speed");
+	}
+	ATHRILL_STATE_U32(io, chip, next_baud, UINT32_MAX);
+	if (!h4_state(&chip->h4, io) && next) {
+		io->refuse(io->context, "a byte is on its way to the host, but there is none");
+	}
+	bcm_patch_state(&chip->patch, io);
+	hci_state(&chip->hci, io);
+}
+
+static const AthrillDeviceStateOps state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "brcm,bcm43438-bt", 1, NULL, fields, NULL, NULL
+};
+
 const AthrillDeviceModelOps athrill_device_bcm_bt_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "bcm-bt", "1", NULL,
-	create, free, NULL, NULL, NULL, &uart.uart, connect, reset, tick
+	create, free, NULL, NULL, NULL, &uart.uart, connect, reset, tick, NULL, NULL, &state
 };

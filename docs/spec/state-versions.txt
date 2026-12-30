@@ -441,6 +441,26 @@ athrill,sdio-card 1
 	BrcmFmac.preferred_band BrcmFmac.promiscuous BrcmFmac.frameburst BrcmFmac.power_mode BrcmFmac.scan_times
 	BrcmFmac.alignment BrcmFmac.security_ie BrcmFmac.mac BrcmFmac.events BrcmFmac.country BrcmFmac.multicast_size
 	BrcmFmac.multicast BrcmFmac.preferences_size BrcmFmac.join_preferences
+brcm,bcm43438-bt 1
+	Chip.powered Chip.ready Chip.next_byte Chip.air_end Chip.baud Chip.next_baud H4.used H4.needed H4.packet H4.packet
+	H4.count H4.output BcmPatch.loading BcmPatch.bytes BcmPatch.records BcmPatch.first BcmPatch.end Hci.name
+	Hci.event_mask Hci.device_class Hci.le_host Hci.page_timeout Hci.accept_timeout Hci.scan_enable Hci.iac Hci.page_scan
+	Hci.page_type LeLink.random_address LeLink.event_mask LeLink.advertiser.interval LeLink.advertiser.type
+	LeLink.advertiser.own_type LeLink.advertiser.channels LeLink.advertiser.data.length LeLink.advertiser.data.bytes
+	LeLink.advertiser.response.length LeLink.advertiser.response.bytes LeLink.advertiser.enabled LeLink.advertiser.next
+	LeLink.advertiser.random LeLink.scanner.listening.interval LeLink.scanner.listening.window LeLink.scanner.active
+	LeLink.scanner.own_type LeLink.scanner.enabled LeLink.scanner.listening.since LeLink.scanner.filter
+	LeLink.scanner.seen_count LeSeen.event LeSeen.address.type LeSeen.address.value LeLink.initiator.connections
+	LeLink.initiator.cancelled LeLink.initiator.enabled LeLink.initiator.listening.interval
+	LeLink.initiator.listening.window LeLink.initiator.listening.since LeLink.initiator.own_type
+	LeLink.initiator.peer.type LeLink.initiator.peer.value LeLink.initiator.timing.interval
+	LeLink.initiator.timing.latency LeLink.initiator.timing.timeout LeConnection.open LeConnection.role
+	LeConnection.access LeConnection.timing.interval LeConnection.timing.timeout LeConnection.base LeConnection.base_event
+	LeConnection.event LeConnection.anchor LeConnection.heard LeConnection.heard_at LeConnection.silent_events
+	LeConnection.expected LeConnection.ending LeConnection.ended LeExchange.sent LeExchange.asked LeExchange.known
+	LeExchange.status LeExchange.value LeConnection.changing LeConnection.instant LeConnection.change.interval
+	LeConnection.change.latency LeConnection.change.timeout LeConnection.first LeConnection.next LeConnection.end
+	LePacket.kind LePacket.length LePacket.bytes
 brcm,bcm2711-emmc2 1
 	Host.reg Host.data.mode Host.data.index Host.data.argument Host.data.size Host.data.remaining Host.data.sdma_paused
 	Host.data.position

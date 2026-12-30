@@ -42,5 +42,6 @@ void hci_command(Hci *hci, uint16 opcode, const uint8 *data, uint8 length, HciRe
 /* Disconnect and Read Remote Version Information */
 void hci_link_command(LeLink *link, uint16 opcode, const uint8 *data, uint8 length, HciReply *reply);
 void hci_le_command(LeLink *link, uint16 opcode, const uint8 *data, uint8 length, HciReply *reply);
+void hci_state(Hci *hci, const AthrillStateIo *io);
 
 #endif
