@@ -123,7 +123,7 @@ it, the board cannot be saved yet.
 | [virtio network card](virtio-net.md) | `virtio_net.c`, `virtio_mmio.c` | the same queues, with a cable of the host or a bus |
 | [Ethernet W5500](w5500.md) | `w5500.c` | a chip on SPI with two buffers, and a cable of the host |
 
-### ESP32-C3
+### ESP32-C3 and ESP32-S3
 
 | Specification | Part | Why it is hard |
 |---|---|---|
@@ -135,6 +135,12 @@ it, the board cannot be saved yet.
 | [RTC controller](esp32c3-rtc-cntl.md) | `esp32c3_rtc_cntl.c` | reset causes, clock changes, an alarm and the RTC watchdog |
 | [Timer group](esp32c3-timg.md) | `esp32c3_timg.c` | a 54-bit timer, a four-stage watchdog and a clock measurement |
 | [Interrupt controller](esp32c3-intmtx.md) | `esp32c3_intmtx.c` | shared inputs, latched rises and priority selection |
+| [GPIO](esp32-gpio.md) | `esp32_gpio.c` | the matrix, outside drives, interrupt latches and strapping levels until the first access |
+| [SPI](esp32-spi.md) | `esp32_spi.c`, `spi_bus.c` | one deadline for a transaction, with a clock gate, a frame held open and DMA in both directions |
+| [GDMA](esp32-gdma.md) | `esp32_gdma.c` | descriptors in memory, partially moved buffers and timed copies |
+| [ADC](esp32-adc.md) | `esp32_adc.c` | two conversions with separate deadlines and voltages sampled at completion |
+| [LEDC](esp32-ledc.md) | `esp32_ledc.c` | four fractional timers, channel settings that wait for an overflow and fades |
+| [I2C](esp32-i2c.md) | `esp32_i2c.c` | a command list, two RAMs and a transfer that can wait for the clock or hold the bus across END |
 
 ### Raspberry Pi 4
 

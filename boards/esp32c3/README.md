@@ -34,6 +34,12 @@ The CPU, its memory and the interrupt matrix's registers are the target's.
 | [RTC controller](../../docs/design/state/esp32c3-rtc-cntl.md) | 48-bit timer, alarm, RTC watchdog and reset causes |
 | [Timer groups](../../docs/design/state/esp32c3-timg.md) | timers, watchdogs, measurement of the slow clocks |
 | [SHA](../../docs/design/state/esp32c3-sha.md) | without DMA |
+| [GPIO](../../docs/design/state/esp32-gpio.md) | 22 pins with pulls, open drain, interrupts, the GPIO matrix and the IO MUX. GPIO 9 is high at the reset: start from the flash |
+| [LEDC](../../docs/design/state/esp32-ledc.md) | six PWM channels, with fades. The GPIO matrix puts them on pins |
+| [DMA](../../docs/design/state/esp32-gdma.md) | copies in memory, and the streams of the parts that name it in `dmas` |
+| [SPI2](../../docs/design/state/esp32-spi.md) | the master, with DMA. Chips are children of the node `spi2`. Without one a read gives FF |
+| [ADC](../../docs/design/state/esp32-adc.md) | single conversions of a voltage that another model gives, `io-channels` of the node `adc`. Without one an input has 0 V |
+| [I2C](../../docs/design/state/esp32-i2c.md) | the master, for chips that are children of the node `i2c0`. Its two signals are not on the pins |
 
 The CPU starts at 20 MHz from the 40 MHz crystal. Firmware can select the
 divided crystal, the divided 17.5 MHz RC_FAST clock or the PLL at 80 or
@@ -44,11 +50,13 @@ The timer groups route their watchdog resets through RTC_CNTL. CPU restarts
 need the target's ABI 1.38 hook. Core resets keep RTC registers. The RTC
 timer continues through CPU, core and system resets.
 
+A button is a `gpio-keys` node with `gpios = <&gpio 9 1>`, as on the [EV3](../lego-ev3/README.md#buttons). GPIO 4 to 7 belong to JTAG after a reset, on the
+chip as here: AtomVM needs `gpio:init/1` before it uses them.
+
 ## What is not there
 
-- **GPIO**: the registers keep their values, no pin moves. The strapping pins say: start from the flash.
 - **RTC**: sleep, brown-out and the 32 kHz watchdog are registers only. The super watchdog never expires.
-- **Wi-Fi and Bluetooth**, the PLL, ADC, I2C, SPI2, RMT, LEDC, TWAI, I2S, USB, DMA, AES, RSA and HMAC.
+- **Wi-Fi and Bluetooth**, the PLL, RMT, TWAI, I2S, USB, AES, RSA and HMAC.
 - **Memory protection** by the SENSITIVE registers is kept, not enforced.
 
 Some addresses are not in the manual: ESP-IDF switches the radio off and sets the PLL through them. That such a register only keeps its value is a guess.

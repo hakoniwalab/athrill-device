@@ -409,6 +409,48 @@ espressif,esp32c3-rtc-cntl 1
 	Rtc.reg Rtc.val Rtc.at Rtc.phase Rtc.alarm Rtc.stage Rtc.past Rtc.pending Rtc.irq Rtc.sleep_warned
 espressif,esp32c3-system 1
 	System.reg System.hz
+espressif,esp32c3-gdma 1
+	Esp32Gdma.kept Esp32Gdma.raw Esp32Gdma.ena Esp32Gdma.irq Esp32Gdma.runs Esp32Gdma.desc Esp32Gdma.pos
+	Esp32Gdma.bf0 Esp32Gdma.bf1 Esp32Gdma.next Esp32Gdma.eof Esp32Gdma.bfr Esp32Gdma.due
+espressif,esp32c3-gpio 1
+	Esp32Gpio.out Esp32Gpio.enable Esp32Gpio.status Esp32Gpio.level Esp32Gpio.pin Esp32Gpio.out_sel Esp32Gpio.mux
+	Esp32Gpio.outside Esp32Gpio.in_sel Esp32Gpio.kept Esp32Gpio.signal Esp32Gpio.strap Esp32Gpio.irq Esp32Gpio.open
+espressif,esp32c3-saradc 1
+	Esp32Adc.kept Esp32Adc.raw Esp32Adc.ena Esp32Adc.data Esp32Adc.done Esp32Adc.due Esp32Adc.chan Esp32Adc.att Esp32Adc.irq
+espressif,esp32c3-i2c 1
+	Esp32I2c.kept Esp32I2c.cmd Esp32I2c.raw Esp32I2c.ena Esp32I2c.tx Esp32I2c.rx Esp32I2c.tx_r Esp32I2c.rx_r
+	Esp32I2c.tx_n Esp32I2c.rx_n Esp32I2c.resp Esp32I2c.busy Esp32I2c.state Esp32I2c.at Esp32I2c.moved Esp32I2c.due
+	Esp32I2c.held Esp32I2c.addr Esp32I2c.chip Esp32I2c.reading Esp32I2c.irq
+espressif,esp32c3-ledc 1
+	Esp32Ledc.raw Esp32Ledc.ena Esp32Ledc.conf Esp32Ledc.date Esp32Ledc.irq Esp32Ledc.told
+	Esp32Ledc.tconf Esp32Ledc.res Esp32Ledc.div Esp32Ledc.tnew Esp32Ledc.start Esp32Ledc.rest Esp32Ledc.cursor Esp32Ledc.stood
+	Esp32Ledc.conf0 Esp32Ledc.hpoint Esp32Ledc.duty Esp32Ledc.conf1 Esp32Ledc.new Esp32Ledc.sel Esp32Ledc.on Esp32Ledc.h Esp32Ledc.now Esp32Ledc.fade Esp32Ledc.cycles Esp32Ledc.steps Esp32Ledc.turn Esp32Ledc.count Esp32Ledc.high Esp32Ledc.level
+espressif,esp32c3-spi 1
+	Esp32Spi.kept Esp32Spi.raw Esp32Spi.ena Esp32Spi.w Esp32Spi.due Esp32Spi.held Esp32Spi.irq
+	SpiBus.chip_count
+	SpiBus.chips[].selected AthrillSpiProtocol.selected AthrillSpiProtocol.frame_items AthrillChannel.open
+	AthrillChannel.config.count_kind AthrillChannel.config.count AthrillChannel.config.circular AthrillChannel.remaining
+	AthrillChannel.completed AthrillChannel.cycles AthrillChannel.completion_time AthrillChannel.half_reported
+	AthrillChannel.fifo[].fill AthrillChannel.fifo[].overflow AthrillChannel.fifo[].underflow AthrillChannel.fifo[].items
+espressif,esp32s3-gdma 1
+	Esp32Gdma.kept Esp32Gdma.raw Esp32Gdma.ena Esp32Gdma.irq Esp32Gdma.runs Esp32Gdma.desc Esp32Gdma.pos
+	Esp32Gdma.bf0 Esp32Gdma.bf1 Esp32Gdma.next Esp32Gdma.eof Esp32Gdma.bfr Esp32Gdma.due
+espressif,esp32s3-gpio 1
+	Esp32Gpio.out Esp32Gpio.enable Esp32Gpio.status Esp32Gpio.level Esp32Gpio.pin Esp32Gpio.out_sel Esp32Gpio.mux
+	Esp32Gpio.outside Esp32Gpio.in_sel Esp32Gpio.kept Esp32Gpio.signal Esp32Gpio.strap Esp32Gpio.irq Esp32Gpio.open
+espressif,esp32s3-sens-adc 1
+	Esp32Adc.kept Esp32Adc.raw Esp32Adc.ena Esp32Adc.data Esp32Adc.done Esp32Adc.due Esp32Adc.chan Esp32Adc.att Esp32Adc.irq
+espressif,esp32s3-ledc 1
+	Esp32Ledc.raw Esp32Ledc.ena Esp32Ledc.conf Esp32Ledc.date Esp32Ledc.irq Esp32Ledc.told
+	Esp32Ledc.tconf Esp32Ledc.res Esp32Ledc.div Esp32Ledc.tnew Esp32Ledc.start Esp32Ledc.rest Esp32Ledc.cursor Esp32Ledc.stood
+	Esp32Ledc.conf0 Esp32Ledc.hpoint Esp32Ledc.duty Esp32Ledc.conf1 Esp32Ledc.new Esp32Ledc.sel Esp32Ledc.on Esp32Ledc.h Esp32Ledc.now Esp32Ledc.fade Esp32Ledc.cycles Esp32Ledc.steps Esp32Ledc.turn Esp32Ledc.count Esp32Ledc.high Esp32Ledc.level
+espressif,esp32s3-spi 1
+	Esp32Spi.kept Esp32Spi.raw Esp32Spi.ena Esp32Spi.w Esp32Spi.due Esp32Spi.held Esp32Spi.irq
+	SpiBus.chip_count
+	SpiBus.chips[].selected AthrillSpiProtocol.selected AthrillSpiProtocol.frame_items AthrillChannel.open
+	AthrillChannel.config.count_kind AthrillChannel.config.count AthrillChannel.config.circular AthrillChannel.remaining
+	AthrillChannel.completed AthrillChannel.cycles AthrillChannel.completion_time AthrillChannel.half_reported
+	AthrillChannel.fifo[].fill AthrillChannel.fifo[].overflow AthrillChannel.fifo[].underflow AthrillChannel.fifo[].items
 microchip,mcp2515 2
 	Chip.high Chip.reg Chip.command Chip.phase Chip.address Chip.mask Chip.status Chip.active Chip.request Chip.deadline
 	Chip.listening_since Chip.started Chip.cancelling Chip.giving_up Chip.single_shot Chip.waking

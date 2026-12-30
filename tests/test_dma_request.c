@@ -1,5 +1,5 @@
 /*
- * ABI 1.14 DMA request lines (dma_provide, dma_request, get_dma_master)
+ * ABI 1.14 DMA request lines and ABI 1.40 streams (dma_provide, dma_request, get_dma_master)
  * through the runtime, with the STM32 DMAMUX model as the request router
  * (tests/dtb dma-request.dtb, models in tests/test_plugin_dma.c).
  *
@@ -11,6 +11,7 @@
  *   the master taking c (dma-masters in order, dma-requests each: channels
  *   0-7 master 7, 8-15 master 8), as stream c minus that master's first
  *   channel (RM0433: DMAMUX1 channel 8 drives DMA2 stream 0).
+ * Copyright 2026 Hakoniwa Laboratory
  * SPDX-License-Identifier: MIT
  */
 #include "athrill_device_if.h"
@@ -23,6 +24,7 @@
 #define REQUESTER	0x6000U
 #define MASTER0		0x5000U
 #define MASTER1		0x5100U
+#define STREAM_ONLY	0x5200U
 #define DMAMUX		0x40020800U
 
 typedef struct {
@@ -157,10 +159,39 @@ static uint64 stream(uint64 master, uint32 s)
 	return rd(master + 0x40U + 4U * s);
 }
 
+static sint32 bytes(uint32 name, uint32 flags)
+{
+	wr(REQUESTER + 8, 4, (name << 8) | flags);
+	return (sint32)(uint32)rd(REQUESTER + 4);
+}
+
+static void streams(uint64 requester)
+{
+	uint32 requests = target.dma_requests;
+
+	TEST_CHECK(bytes(0, 3) == -1 && bytes(1, 3) == -1 && bytes(2, 3) == -1);
+	uint64 legacy = rd(MASTER0);
+
+	TEST_CHECK(bytes(4, 3) == -1 && rd(MASTER0) == legacy);
+	TEST_CHECK(bytes(5, 3) == -1 && bytes(7, 3) == -1);
+	TEST_CHECK(request(3, TRUE) == -1 && rd(STREAM_ONLY) == 0 && target.dma_requests == requests);
+	wr(REQUESTER + 0x10, 1, 0x34);
+	wr(REQUESTER + 0x11, 1, 0x56);
+	wr(REQUESTER + 0x12, 1, 0x78);
+	TEST_CHECK(bytes(3, 16 | 32 | 5) == 3);
+	TEST_CHECK(rd(STREAM_ONLY) == 1 && rd(STREAM_ONLY + 4) == requester &&
+		rd(STREAM_ONLY + 8) == 4 && rd(STREAM_ONLY + 12) == 1 &&
+		rd(STREAM_ONLY + 16) == 5 && rd(STREAM_ONLY + 24) == 1);
+	wr(REQUESTER + 0x10, 1, 0);
+	wr(REQUESTER + 0x11, 1, 0);
+	TEST_CHECK(bytes(3, 2) == 2 && rd(REQUESTER + 0x10) == 0x34 && rd(REQUESTER + 0x11) == 0x56);
+	TEST_CHECK(bytes(3, 0) == 0 && bytes(6, 1) == -1 && rd(STREAM_ONLY) == 4);
+}
+
 int main(int argc, char **argv)
 {
 	char dtb[1024];
-	AthrillDevicePluginPath plugins[2];
+	AthrillDevicePluginPath plugins[3];
 	AthrillDeviceBuildOptions options;
 	AthrillDeviceRuntime *runtime = NULL;
 	uint64 requester_id;
@@ -171,14 +202,16 @@ int main(int argc, char **argv)
 	plugins[0].library_path = argv[1];
 	plugins[1].compatible = "vendor,dma-requester";
 	plugins[1].library_path = argv[1];
+	plugins[2].compatible = "vendor,dma-stream";
+	plugins[2].library_path = argv[1];
 	memset(&options, 0, sizeof(options));
 	options.dtb_path = dtb;
 	options.plugins = plugins;
-	options.plugin_count = 2U;
+	options.plugin_count = 3U;
 	options.maximum_dtb_size = 1024U * 1024U;
 	memset(&target, 0, sizeof(target));
 	TEST_CHECK(athrill_device_build(&options, &target_ops, &target, &runtime) == 0);
-	TEST_CHECK(runtime != NULL && target.registered == 4U);
+	TEST_CHECK(runtime != NULL && target.registered == 5U);
 	TEST_CHECK(athrill_device_reset(runtime) == 0);
 
 	/* "tx": the model master directly (tuple 1: stream 3, channel 4), the
@@ -236,6 +269,7 @@ int main(int argc, char **argv)
 		TEST_CHECK(rd(MASTER0) == before);
 	}
 
+	streams(requester_id);
 	athrill_device_destroy(runtime);
 	puts("dma request lines: ok");
 	return 0;

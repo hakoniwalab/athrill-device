@@ -548,6 +548,17 @@ static const char *const esp32c3_sha_compatibles[] = { "espressif,esp32c3-sha" }
 static const char *const esp32c3_systimer_compatibles[] = { "espressif,esp32c3-systimer" };
 static const char *const esp32c3_rtc_cntl_compatibles[] = { "espressif,esp32c3-rtc-cntl" };
 static const char *const esp32c3_system_compatibles[] = { "espressif,esp32c3-system" };
+static const char *const esp32c3_gpio_compatibles[] = { "espressif,esp32c3-gpio" };
+static const char *const esp32c3_spi_compatibles[] = { "espressif,esp32c3-spi" };
+static const char *const esp32c3_gdma_compatibles[] = { "espressif,esp32c3-gdma" };
+static const char *const esp32s3_gpio_compatibles[] = { "espressif,esp32s3-gpio" };
+static const char *const esp32s3_spi_compatibles[] = { "espressif,esp32s3-spi" };
+static const char *const esp32s3_gdma_compatibles[] = { "espressif,esp32s3-gdma" };
+static const char *const esp32c3_saradc_compatibles[] = { "espressif,esp32c3-saradc" };
+static const char *const esp32s3_sens_adc_compatibles[] = { "espressif,esp32s3-sens-adc" };
+static const char *const esp32c3_ledc_compatibles[] = { "espressif,esp32c3-ledc" };
+static const char *const esp32s3_ledc_compatibles[] = { "espressif,esp32s3-ledc" };
+static const char *const esp32_i2c_compatibles[] = { "espressif,esp32c3-i2c" };
 static const char *const esp32c3_timg_compatibles[] = { "espressif,esp32c3-timg" };
 /* Armv8-A (Raspberry Pi 4) */
 static const char *const pl011_uart_compatibles[] = { "arm,pl011" };
@@ -666,6 +677,17 @@ static const AthrillDeviceModelRegistration builtin_models[] = {
 	{ esp32c3_systimer_compatibles, 1U, &athrill_device_esp32c3_systimer_model },
 	{ esp32c3_rtc_cntl_compatibles, 1U, &athrill_device_esp32c3_rtc_cntl_model },
 	{ esp32c3_system_compatibles, 1U, &athrill_device_esp32c3_system_model },
+	{ esp32c3_gpio_compatibles, 1U, &athrill_device_esp32c3_gpio_model },
+	{ esp32c3_spi_compatibles, 1U, &athrill_device_esp32c3_spi_model },
+	{ esp32c3_gdma_compatibles, 1U, &athrill_device_esp32c3_gdma_model },
+	{ esp32s3_gpio_compatibles, 1U, &athrill_device_esp32s3_gpio_model },
+	{ esp32s3_spi_compatibles, 1U, &athrill_device_esp32s3_spi_model },
+	{ esp32s3_gdma_compatibles, 1U, &athrill_device_esp32s3_gdma_model },
+	{ esp32c3_saradc_compatibles, 1U, &athrill_device_esp32c3_saradc_model },
+	{ esp32s3_sens_adc_compatibles, 1U, &athrill_device_esp32s3_sens_adc_model },
+	{ esp32c3_ledc_compatibles, 1U, &athrill_device_esp32c3_ledc_model },
+	{ esp32s3_ledc_compatibles, 1U, &athrill_device_esp32s3_ledc_model },
+	{ esp32_i2c_compatibles, 1U, &athrill_device_esp32_i2c_model },
 	{ esp32c3_timg_compatibles, 1U, &athrill_device_esp32c3_timg_model },
 	{ pl011_uart_compatibles, 1U, &athrill_device_pl011_uart_model },
 	{ aux_compatibles, 1U, &athrill_device_bcm2835_aux_model },
@@ -1659,6 +1681,13 @@ static RuntimeGpioLine *gpio_line_of(AthrillDeviceRuntime *runtime, uint64 handl
 	return &grown[runtime->gpio_line_count++];
 }
 
+static std_bool gpio_has_pulls(const AthrillDeviceModelOps *model)
+{
+	return model == &athrill_device_rp1_gpio_model ||
+		model == &athrill_device_esp32c3_gpio_model ||
+		model == &athrill_device_esp32s3_gpio_model;
+}
+
 static sint32 runtime_gpio_resolve(AthrillDeviceRuntime *runtime,
 	const AthrillDeviceSpecifier *spec, AthrillDeviceGpioLine *line)
 {
@@ -1673,7 +1702,7 @@ static sint32 runtime_gpio_resolve(AthrillDeviceRuntime *runtime,
 		return -1;
 	}
 	if (spec->provider > 0U && spec->provider <= runtime->node_count
-	    && runtime->nodes[spec->provider - 1U].model == &athrill_device_rp1_gpio_model) {
+	    && gpio_has_pulls(runtime->nodes[spec->provider - 1U].model)) {
 		g->pulls = TRUE;
 	}
 	return 0;
@@ -2130,14 +2159,20 @@ static int specifier_count(NodeRecord *node, const char *property,
 	const char *cell_property, uint32 *result);
 static int native_controller(const NodeRecord *controller);
 
+static std_bool has_dma_stream(const AthrillDeviceDmaProviderOps *ops)
+{
+	return ops != NULL && ops->struct_size >= offsetof(AthrillDeviceDmaProviderOps, stream) + sizeof(ops->stream) &&
+	       ops->stream != NULL;
+}
+
 /* ABI 1.14: a DMA controller or request router model takes its lines. */
 static sint32 resource_dma_provide(void *context,
 	const AthrillDeviceDmaProviderOps *ops, void *instance)
 {
 	NodeRecord *node = context;
 	if (ops == NULL || !abi_header_ok(ops->abi_major, ops->abi_minor,
-	    ops->struct_size, sizeof(AthrillDeviceDmaProviderOps)) ||
-	    ops->request == NULL ||
+	    ops->struct_size, offsetof(AthrillDeviceDmaProviderOps, stream)) ||
+	    (ops->request == NULL && !has_dma_stream(ops)) ||
 	    fdt_getprop(node->runtime->dtb, node->offset, "#dma-cells", NULL) == NULL ||
 	    node->dma_provider != NULL) {
 		return -1;
@@ -2205,7 +2240,8 @@ static sint32 resource_dma_request(void *context, const char *name,
 		matched++;
 		provider = &runtime->nodes[t->provider - 1U];
 		if (provider->dma_provider != NULL) {
-			if (provider->dma_provider->request(provider->dma_provider_instance,
+			if (provider->dma_provider->request == NULL ||
+			    provider->dma_provider->request(provider->dma_provider_instance,
 			    &t->line, asserted) != 0) {
 				result = -1;
 			}
@@ -2218,6 +2254,38 @@ static sint32 resource_dma_request(void *context, const char *name,
 		}
 	}
 	return matched != 0U ? result : -1;
+}
+
+/* Resolve the whole name before moving any bytes. */
+static sint32 resource_dma_stream(void *context, const char *name, void *data,
+	uint32 length, std_bool to_memory, std_bool last)
+{
+	NodeRecord *node = context;
+	const DmaTuple *match = NULL;
+
+	if (name == NULL || name[0] == 0 || decode_dma_tuples(node) != 0) {
+		return -1;
+	}
+	for (uint32 i = 0; i < node->dma_tuple_count; i++) {
+		const DmaTuple *tuple = &node->dma_tuples[i];
+
+		if (strcmp(tuple->name, name) == 0) {
+			if (match != NULL) {
+				return -1;
+			}
+			match = tuple;
+		}
+	}
+	if (match == NULL) {
+		return -1;
+	}
+	NodeRecord *provider = &node->runtime->nodes[match->provider - 1U];
+
+	if (!has_dma_stream(provider->dma_provider)) {
+		return -1;
+	}
+	return provider->dma_provider->stream(provider->dma_provider_instance, &match->line,
+		data, length, to_memory, last);
 }
 
 /* ABI 1.14: for a request router, its index-th dma-masters entry. */
@@ -2870,7 +2938,8 @@ static const AthrillDeviceResourceOps resource_ops = {
 	resource_bus_frame_start, resource_get_analog_channel,
 	resource_ev3_input_provide, resource_get_ev3_input,
 	resource_watch_gpio_drive, resource_pci_function_provide,
-	resource_get_pci_function, resource_resolve_interrupt, resource_get_reset_controller
+	resource_get_pci_function, resource_resolve_interrupt, resource_get_reset_controller,
+	resource_dma_stream
 };
 
 static int add_spec_dependencies(AthrillDeviceRuntime *runtime, NodeRecord *node,
@@ -2954,9 +3023,15 @@ static int node_has_compatible(const NodeRecord *node, const char *wanted)
 	return 0;
 }
 
+static std_bool is_esp32_spi(const NodeRecord *node)
+{
+	return node->model == &athrill_device_esp32c3_spi_model ||
+		node->model == &athrill_device_esp32s3_spi_model;
+}
+
 static int is_spi_controller(const NodeRecord *node)
 {
-	return node_has_compatible(node, "st,stm32h7-spi") ||
+	return is_esp32_spi(node) || node_has_compatible(node, "st,stm32h7-spi") ||
 		node_has_compatible(node, "st,stm32-spi-fifo") ||
 		node_has_compatible(node, "st,stm32-spi") ||
 		node_has_compatible(node, "brcm,bcm2835-spi") ||
@@ -2968,6 +3043,7 @@ static int is_i2c_controller(const NodeRecord *node)
 {
 	return node_has_compatible(node, "st,stm32-i2c-v2") ||
 		node_has_compatible(node, "brcm,bcm2835-i2c") ||
+		node_has_compatible(node, "espressif,esp32c3-i2c") ||
 		node_has_compatible(node, "athrill,test-i2c-controller");
 }
 
@@ -3745,6 +3821,18 @@ static int bind_bus_children(AthrillDeviceRuntime *runtime)
 			AthrillDeviceSpecifier gpio = {0};
 			std_bool hardware_cs = node_has_compatible(parent, "ti,da830-spi") &&
 				fdt_getprop(runtime->dtb, parent->offset, "cs-gpios", NULL) == NULL;
+			if (is_esp32_spi(parent) && reg != NULL && length == 4) {
+				uint32 number = fdt32_to_cpu(*reg);
+				uint32 count;
+
+				/* GPIO entries override the first lines of the controller. */
+				if (number >= 8 || specifier_count(parent, "cs-gpios", "#gpio-cells", &count) != 0 ||
+				    (number >= count && number >= 6)) {
+					error_line("spi-bind", node->path, "reg", "invalid-chip-select");
+					return -1;
+				}
+				hardware_cs = number >= count;
+			}
 			if (!abi_header_ok(node->model->spi->abi_major,
 				node->model->spi->abi_minor, node->model->spi->struct_size,
 				sizeof(AthrillDeviceSpiPeripheralOps)) ||
