@@ -405,3 +405,8 @@ athrill,virtio-block 1
 	VirtioMmio.irq_level VirtioMmio.device_features_sel VirtioMmio.driver_features_sel VirtioMmio.driver_features
 	VirtioMmio.queue_sel VirtioMmio.interrupts VirtioMmio.status VirtioMmio.generation VirtioQueue.num VirtioQueue.ready
 	VirtioQueue.desc VirtioQueue.driver VirtioQueue.device VirtioQueue.next VirtioQueue.used @count @unit @data
+virtio,mmio-net 1
+	VirtioMmio.irq_level VirtioMmio.device_features_sel VirtioMmio.driver_features_sel VirtioMmio.driver_features
+	VirtioMmio.queue_sel VirtioMmio.interrupts VirtioMmio.status VirtioMmio.generation VirtioQueue.num VirtioQueue.ready
+	VirtioQueue.desc VirtioQueue.driver VirtioQueue.device VirtioQueue.next VirtioQueue.used VirtioNet.link_up
+	VirtioNet.next_poll VirtioNet.lost

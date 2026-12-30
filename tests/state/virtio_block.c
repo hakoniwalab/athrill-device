@@ -232,6 +232,7 @@ static uint64 call(void *world, const PartEvent *e, uint64 clock)
 	if (model->tick(w->disk, clock, &result) != 0 || result.next_event_interval != ATHRILL_DEVICE_NO_EVENT) {
 		part_fail("a disk has no time");
 	}
+	begins(w->mem, e, RESET);
 	switch (e->op) {
 	case READ:
 		return model->mmio->read(w->disk, BASE + at, size, &value) == 0 ? value : UINT64_MAX;
@@ -255,6 +256,32 @@ typedef struct {
 	Disk disk;
 	unsigned config;
 } F;
+
+typedef struct {
+	uint64 address;
+	uint32 size, flags;
+} Piece;
+
+/* The pieces of a chain, their number, or -1 */
+static int chain(const Virtio *v, const Queue *q, uint32 slot, Piece pieces[256])
+{
+	L(V19);
+	for (uint32 i = 0; i < q->num; i++) {
+		uint8 d[16];
+		if (slot >= q->num || mem_read(v->mem, q->at[0] + 16U * (uint64)slot, d, 16) != 0) {
+			return -1;
+		}
+		pieces[i] = (Piece){little(d, 8), (uint32)little(d + 8, 4), (uint32)little(d + 12, 2)};
+		if (pieces[i].flags & INDIRECT) {
+			return -1;
+		}
+		if (!(pieces[i].flags & MORE)) {
+			return (int)i + 1;
+		}
+		slot = (uint32)little(d + 14, 2);
+	}
+	return -1;
+}
 
 /* The bytes of pieces, one after the other */
 typedef struct {
@@ -437,6 +464,7 @@ static uint64 formula(void *context, const PartEvent *e, uint64 clock, unsigned 
 	uint32 at = (uint32)e->a & 0xffffU, size = (uint32)(e->a >> 16);
 	(void)clock;
 	(void)known;
+	begins(f->v.mem, e, RESET);
 	switch (e->op) {
 	case READ: return virtio_read(&f->v, &device, at, size);
 	case WRITE: return virtio_write(&f->v, &device, at, size, (uint32)e->b);
@@ -514,8 +542,8 @@ static const PartStep f05[] = {	/* answers with an error: outside, not a whole s
 static const PartStep f06[] = {START, ASK(PLAIN, OUT, 1, 0), GO("a4608 d258 a516 d29069 a514 d132355 i1 b1")};	/* read only */
 static const PartStep f07[] = {	/* wrong chains: it needs a reset */
 	START, WRONG(SHORT_HEAD, IN), START, WRONG(NO_ANSWER, IN), START, WRONG(MIXED, IN), START, WRONG(FAR, IN), START, WRONG(FAR, OUT), START, WRONG(WRONG_FLAG, IN),
-	START, WRONG(CIRCLE, IN), START, WRONG(NO_SLOT, IN), START, WRONG(ANSWER_FAR, IN), START, WRONG(MANY, FLUSH), START, WRONG(INDIRECT_ONE, IN), START, WRONG(HEAD_FAR, IN),
-	START, WRONG(WRAPS, IN), START, WRONG(FAR, ID)
+	START, WRONG(CIRCLE, IN), START, WRONG(NO_SLOT, IN), START, WRONG(ANSWER_FAR, IN), START, WRONG(INDIRECT_ONE, IN), START, WRONG(HEAD_FAR, IN),
+	START, WRONG(WRAPS, IN), START, WRONG(FAR, ID), START, ASK(MANY, FLUSH, 0, 0), {0, {WRITE, NOTIFY | 4U << 16, 0}, 0, NULL}, RD(STATUS, 79), RD(BITS, 3)
 };
 static const PartStep f08[] = {	/* wrong queues */
 	START, WR(DRIVER + 4, UINT32_MAX), WR(DRIVER, UINT32_MAX), {0, {WRITE, NOTIFY | 4U << 16, 0}, 0, "i1 b1"}, RD(STATUS, 79), WR(STATUS, 15), RD(STATUS, 79), GO("b1"),

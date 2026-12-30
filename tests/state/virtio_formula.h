@@ -95,6 +95,16 @@ static void offer(uint8 *mem, unsigned queue, unsigned head)
 	set_little(mem + driver_at(queue) + 2U, 2, index + 1U);
 }
 
+/* A driver that starts again has empty rings */
+static void begins(uint8 *mem, const PartEvent *e, unsigned reset)
+{
+	if (e->op == reset || (e->op == WRITE && e->a == (STATUS | 4U << 16) && e->b == 0U)) {
+		for (unsigned queue = 0; queue < 2U; queue++) {
+			memset(mem + driver_at(queue), 0, 0x200);
+		}
+	}
+}
+
 /* F */
 
 typedef struct {
@@ -274,32 +284,6 @@ static int next_chain(const Virtio *v, const Queue *q, uint16 *head)
 	}
 	*head = (uint16)little(two, 2);
 	return 1;
-}
-
-typedef struct {
-	uint64 address;
-	uint32 size, flags;
-} Piece;
-
-/* The pieces of a chain, their number, or -1 */
-static int chain(const Virtio *v, const Queue *q, uint32 slot, Piece pieces[256])
-{
-	VIRTIO_LINE(V19);
-	for (uint32 i = 0; i < q->num; i++) {
-		uint8 d[16];
-		if (slot >= q->num || mem_read(v->mem, q->at[0] + 16U * (uint64)slot, d, 16) != 0) {
-			return -1;
-		}
-		pieces[i] = (Piece){little(d, 8), (uint32)little(d + 8, 4), (uint32)little(d + 12, 2)};
-		if (pieces[i].flags & INDIRECT) {
-			return -1;
-		}
-		if (!(pieces[i].flags & MORE)) {
-			return (int)i + 1;
-		}
-		slot = (uint32)little(d + 14, 2);
-	}
-	return -1;
 }
 
 static int give_back(Virtio *v, Queue *q, uint16 head, uint32 size)

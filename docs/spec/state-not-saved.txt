@@ -1697,3 +1697,22 @@ virtio_block.c VirtioMmio.read_config link made by create or connect
 virtio_block.c VirtioMmio.target link made by create or connect
 virtio_block.c VirtioMmio.target_ops link made by create or connect
 virtio_block.c VirtioMmio.working_changed link made by create or connect
+virtio_net.c VirtioMmio.base set up from the device tree
+virtio_net.c VirtioMmio.device_id set up by the device
+virtio_net.c VirtioMmio.features set up by the device
+virtio_net.c VirtioMmio.irq.value link made by create or connect
+virtio_net.c VirtioMmio.node link made by create or connect
+virtio_net.c VirtioMmio.notify link made by create or connect
+virtio_net.c VirtioMmio.queue_count set up by the device
+virtio_net.c VirtioMmio.queues link the queues of the device, saved with them
+virtio_net.c VirtioMmio.read_config link made by create or connect
+virtio_net.c VirtioMmio.target link made by create or connect
+virtio_net.c VirtioMmio.target_ops link made by create or connect
+virtio_net.c VirtioMmio.working_changed link made by create or connect
+virtio_net.c VirtioNet.bits_per_second set up from the bus
+virtio_net.c VirtioNet.context link made by create or connect
+virtio_net.c VirtioNet.link outside begins anew
+virtio_net.c VirtioNet.mac set up from the device tree
+virtio_net.c VirtioNet.packet dead only used within a call
+virtio_net.c VirtioNet.poll_clocks derived from the rate by create
+virtio_net.c VirtioNet.resources link made by create or connect
