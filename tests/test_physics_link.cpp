@@ -19,6 +19,9 @@
 
 namespace {
 
+/* The start of the names of this test's files: CTest runs the tests at the same time */
+std::string scratch, sensors_file;
+
 namespace sa = hakoniwa::sensor_adapter;
 using namespace hako::sensor_device;
 
@@ -155,11 +158,11 @@ bool start(const char *physics, const char *sensors, HakoSensorLink **link, std:
 
 const char *writeSensors()
 {
-	static const char *file = "physics-link-sensors.json";
-	std::ofstream("physics-link-imu.json") << "{}\n";
-	std::ofstream(file) << "{\"sensors\": [{\"name\": \"imu0\", \"type\": \"imu\", \"implementation\": \"echo\","
-		" \"config\": \"physics-link-imu.json\"}]}\n";
-	return file;
+	const std::string imu = scratch + "imu.json";
+	std::ofstream(imu) << "{}\n";
+	std::ofstream(sensors_file) << "{\"sensors\": [{\"name\": \"imu0\", \"type\": \"imu\", \"implementation\": \"echo\","
+		" \"config\": \"" << imu << "\"}]}\n";
+	return sensors_file.c_str();
 }
 
 void checkOrder()
@@ -219,13 +222,13 @@ void checkFailure()
 
 const char *writeLidar(const char *body)
 {
-	static const char *file = "physics-link-sensors.json";
-	std::ofstream("physics-link-lidar.json") << "{\"type\": \"lidar\", \"update_rate\": 500, \"scan_mode\": \"instant\","
+	const std::string lidar = scratch + "lidar.json";
+	std::ofstream(lidar) << "{\"type\": \"lidar\", \"update_rate\": 500, \"scan_mode\": \"instant\","
 		" \"scan\": {\"horizontal\": {\"samples\": 3, \"min_angle\": -0.5, \"max_angle\": 0.5}},"
 		" \"range\": {\"min\": 0.1, \"max\": 30}}\n";
-	std::ofstream(file) << "{\"sensors\": [{\"name\": \"front\", \"type\": \"lidar\", \"implementation\": \"reference\","
-		" \"config\": \"physics-link-lidar.json\", \"body\": \"" << body << "\", \"mount\": {\"positionM\": [0.5, 0, 0]}}]}\n";
-	return file;
+	std::ofstream(sensors_file) << "{\"sensors\": [{\"name\": \"front\", \"type\": \"lidar\", \"implementation\": \"reference\","
+		" \"config\": \"" << lidar << "\", \"body\": \"" << body << "\", \"mount\": {\"positionM\": [0.5, 0, 0]}}]}\n";
+	return sensors_file.c_str();
 }
 
 void checkLidar()
@@ -318,6 +321,10 @@ HAKO_SENSOR_ADAPTER_DEFINE_IMPLEMENTATION(echo)
 
 int main(int argc, char **argv)
 {
+	if (argc == 2) {
+		scratch = std::string("physics-link-") + argv[1] + "-";
+		sensors_file = scratch + "sensors.json";
+	}
 	switch (argc == 2 ? std::atoi(argv[1]) : 0) {
 	case 1: checkOrder(); break;
 	case 2: checkFailure(); break;

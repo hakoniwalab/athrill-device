@@ -426,7 +426,21 @@ static const AthrillDeviceTargetOps target_ops = {
 };
 
 static const char *const target_compatibles[] = {
+	"athrill,register-block",
 	"espressif,esp32c3",
+	"espressif,esp32c3-flash",
+	"espressif,esp32c3-gdma",
+	"espressif,esp32c3-gpio",
+	"espressif,esp32c3-i2c",
+	"espressif,esp32c3-intmtx",
+	"espressif,esp32c3-ledc",
+	"espressif,esp32c3-rtc-cntl",
+	"espressif,esp32c3-saradc",
+	"espressif,esp32c3-sha",
+	"espressif,esp32c3-spi",
+	"espressif,esp32c3-system",
+	"espressif,esp32c3-systimer",
+	"espressif,esp32c3-timg",
 	"espressif,esp32c3-uart",
 	"riscv",
 	"simple-bus",
@@ -1250,10 +1264,122 @@ static int case_esp32c3__esp32c3__root__ADV_DT_002_T1(void)
 {
 	uint32 index;
 	CHECK(build_board() == 0);
-	CHECK(count_lines(captured_stderr, "DEVICE_MODEL path=") == 3U);
+	CHECK(count_lines(captured_stderr, "DEVICE_MODEL path=") == 27U);
 	CHECK(count_model_path(captured_stderr, "/") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc") == 1U);
+	CHECK(count_model_path(captured_stderr, "/soc/flash-controller@60002000") == 1U);
+	CHECK(count_model_path(captured_stderr, "/soc/rtc-cntl@60008000") == 1U);
+	CHECK(count_model_path(captured_stderr, "/soc/timer@6001f000") == 1U);
+	CHECK(count_model_path(captured_stderr, "/soc/timer@60020000") == 1U);
+	CHECK(count_model_path(captured_stderr, "/soc/timer@60023000") == 1U);
+	CHECK(count_model_path(captured_stderr, "/soc/crypto@6003b000") == 1U);
+	CHECK(count_model_path(captured_stderr, "/soc/gpio@60004000") == 1U);
+	CHECK(count_model_path(captured_stderr, "/soc/pwm@60019000") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc/serial@60000000") == 1U);
+	CHECK(count_model_path(captured_stderr, "/soc/serial@60010000") == 1U);
+	CHECK(count_model_path(captured_stderr, "/soc/i2c@60013000") == 1U);
+	CHECK(count_model_path(captured_stderr, "/soc/spi@60024000") == 1U);
+	CHECK(count_model_path(captured_stderr, "/soc/dma-controller@6003f000") == 1U);
+	CHECK(count_model_path(captured_stderr, "/soc/adc@60040000") == 1U);
+	CHECK(count_model_path(captured_stderr, "/soc/efuse@60008800") == 1U);
+	CHECK(count_model_path(captured_stderr, "/soc/apb-ctrl@60026000") == 1U);
+	CHECK(count_model_path(captured_stderr, "/soc/usb-serial-jtag@60043000") == 1U);
+	CHECK(count_model_path(captured_stderr, "/soc/system@600c0000") == 1U);
+	CHECK(count_model_path(captured_stderr, "/soc/sensitive@600c1000") == 1U);
+	CHECK(count_model_path(captured_stderr, "/soc/assist-debug@600ce000") == 1U);
+	CHECK(count_model_path(captured_stderr, "/soc/radio-front-end@60005000") == 1U);
+	CHECK(count_model_path(captured_stderr, "/soc/radio-front-end@60006000") == 1U);
+	CHECK(count_model_path(captured_stderr, "/soc/analog@6000e000") == 1U);
+	CHECK(count_model_path(captured_stderr, "/soc/radio-front-end@6001c000") == 1U);
+	CHECK(count_model_path(captured_stderr, "/soc/radio-baseband@6001d000") == 1U);
+	destroy_board();
+	return 0;
+}
+
+static int case_esp32c3__esp32c3__soc__flash_controller_60002000__ADV_DT_003_T1(void)
+{
+	uint32 index;
+	CHECK(build_board() == 0);
+	{ static const ExpectedWindow expected[] = {{1610620928ULL, 1024ULL}, {1610625024ULL, 1024ULL}, {1611415552ULL, 1024ULL}, {1611419648ULL, 512ULL}, {1610645504ULL, 2048ULL}, {1610739712ULL, 4096ULL}, {1610743808ULL, 4096ULL}, {1610756096ULL, 4096ULL}, {1610854400ULL, 4096ULL}, {1610629120ULL, 4096ULL}, {1610649600ULL, 256ULL}, {1610715136ULL, 4096ULL}, {1610612736ULL, 4096ULL}, {1610678272ULL, 4096ULL}, {1610690560ULL, 4096ULL}, {1610760192ULL, 4096ULL}, {1610870784ULL, 1024ULL}, {1610874880ULL, 1024ULL}, {1610647552ULL, 512ULL}, {1610768384ULL, 1024ULL}, {1610887168ULL, 256ULL}, {1611399168ULL, 40ULL}, {1611399224ULL, 4040ULL}, {1611403264ULL, 4096ULL}, {1611456512ULL, 512ULL}, {1610633216ULL, 4096ULL}, {1610637312ULL, 4096ULL}, {1610670080ULL, 4096ULL}, {1610727424ULL, 4096ULL}, {1610731520ULL, 4096ULL}};
+	  CHECK(mmio_set_matches(expected, sizeof(expected) / sizeof(expected[0])));
+	  CHECK(mmio_pairwise_disjoint()); }
+	destroy_board();
+	return 0;
+}
+
+static int case_esp32c3__esp32c3__soc__rtc_cntl_60008000__ADV_DT_003_T1(void)
+{
+	uint32 index;
+	CHECK(build_board() == 0);
+	{ static const ExpectedWindow expected[] = {{1610620928ULL, 1024ULL}, {1610625024ULL, 1024ULL}, {1611415552ULL, 1024ULL}, {1611419648ULL, 512ULL}, {1610645504ULL, 2048ULL}, {1610739712ULL, 4096ULL}, {1610743808ULL, 4096ULL}, {1610756096ULL, 4096ULL}, {1610854400ULL, 4096ULL}, {1610629120ULL, 4096ULL}, {1610649600ULL, 256ULL}, {1610715136ULL, 4096ULL}, {1610612736ULL, 4096ULL}, {1610678272ULL, 4096ULL}, {1610690560ULL, 4096ULL}, {1610760192ULL, 4096ULL}, {1610870784ULL, 1024ULL}, {1610874880ULL, 1024ULL}, {1610647552ULL, 512ULL}, {1610768384ULL, 1024ULL}, {1610887168ULL, 256ULL}, {1611399168ULL, 40ULL}, {1611399224ULL, 4040ULL}, {1611403264ULL, 4096ULL}, {1611456512ULL, 512ULL}, {1610633216ULL, 4096ULL}, {1610637312ULL, 4096ULL}, {1610670080ULL, 4096ULL}, {1610727424ULL, 4096ULL}, {1610731520ULL, 4096ULL}};
+	  CHECK(mmio_set_matches(expected, sizeof(expected) / sizeof(expected[0])));
+	  CHECK(mmio_pairwise_disjoint()); }
+	destroy_board();
+	return 0;
+}
+
+static int case_esp32c3__esp32c3__soc__timer_6001f000__ADV_DT_003_T1(void)
+{
+	uint32 index;
+	CHECK(build_board() == 0);
+	{ static const ExpectedWindow expected[] = {{1610620928ULL, 1024ULL}, {1610625024ULL, 1024ULL}, {1611415552ULL, 1024ULL}, {1611419648ULL, 512ULL}, {1610645504ULL, 2048ULL}, {1610739712ULL, 4096ULL}, {1610743808ULL, 4096ULL}, {1610756096ULL, 4096ULL}, {1610854400ULL, 4096ULL}, {1610629120ULL, 4096ULL}, {1610649600ULL, 256ULL}, {1610715136ULL, 4096ULL}, {1610612736ULL, 4096ULL}, {1610678272ULL, 4096ULL}, {1610690560ULL, 4096ULL}, {1610760192ULL, 4096ULL}, {1610870784ULL, 1024ULL}, {1610874880ULL, 1024ULL}, {1610647552ULL, 512ULL}, {1610768384ULL, 1024ULL}, {1610887168ULL, 256ULL}, {1611399168ULL, 40ULL}, {1611399224ULL, 4040ULL}, {1611403264ULL, 4096ULL}, {1611456512ULL, 512ULL}, {1610633216ULL, 4096ULL}, {1610637312ULL, 4096ULL}, {1610670080ULL, 4096ULL}, {1610727424ULL, 4096ULL}, {1610731520ULL, 4096ULL}};
+	  CHECK(mmio_set_matches(expected, sizeof(expected) / sizeof(expected[0])));
+	  CHECK(mmio_pairwise_disjoint()); }
+	destroy_board();
+	return 0;
+}
+
+static int case_esp32c3__esp32c3__soc__timer_60020000__ADV_DT_003_T1(void)
+{
+	uint32 index;
+	CHECK(build_board() == 0);
+	{ static const ExpectedWindow expected[] = {{1610620928ULL, 1024ULL}, {1610625024ULL, 1024ULL}, {1611415552ULL, 1024ULL}, {1611419648ULL, 512ULL}, {1610645504ULL, 2048ULL}, {1610739712ULL, 4096ULL}, {1610743808ULL, 4096ULL}, {1610756096ULL, 4096ULL}, {1610854400ULL, 4096ULL}, {1610629120ULL, 4096ULL}, {1610649600ULL, 256ULL}, {1610715136ULL, 4096ULL}, {1610612736ULL, 4096ULL}, {1610678272ULL, 4096ULL}, {1610690560ULL, 4096ULL}, {1610760192ULL, 4096ULL}, {1610870784ULL, 1024ULL}, {1610874880ULL, 1024ULL}, {1610647552ULL, 512ULL}, {1610768384ULL, 1024ULL}, {1610887168ULL, 256ULL}, {1611399168ULL, 40ULL}, {1611399224ULL, 4040ULL}, {1611403264ULL, 4096ULL}, {1611456512ULL, 512ULL}, {1610633216ULL, 4096ULL}, {1610637312ULL, 4096ULL}, {1610670080ULL, 4096ULL}, {1610727424ULL, 4096ULL}, {1610731520ULL, 4096ULL}};
+	  CHECK(mmio_set_matches(expected, sizeof(expected) / sizeof(expected[0])));
+	  CHECK(mmio_pairwise_disjoint()); }
+	destroy_board();
+	return 0;
+}
+
+static int case_esp32c3__esp32c3__soc__timer_60023000__ADV_DT_003_T1(void)
+{
+	uint32 index;
+	CHECK(build_board() == 0);
+	{ static const ExpectedWindow expected[] = {{1610620928ULL, 1024ULL}, {1610625024ULL, 1024ULL}, {1611415552ULL, 1024ULL}, {1611419648ULL, 512ULL}, {1610645504ULL, 2048ULL}, {1610739712ULL, 4096ULL}, {1610743808ULL, 4096ULL}, {1610756096ULL, 4096ULL}, {1610854400ULL, 4096ULL}, {1610629120ULL, 4096ULL}, {1610649600ULL, 256ULL}, {1610715136ULL, 4096ULL}, {1610612736ULL, 4096ULL}, {1610678272ULL, 4096ULL}, {1610690560ULL, 4096ULL}, {1610760192ULL, 4096ULL}, {1610870784ULL, 1024ULL}, {1610874880ULL, 1024ULL}, {1610647552ULL, 512ULL}, {1610768384ULL, 1024ULL}, {1610887168ULL, 256ULL}, {1611399168ULL, 40ULL}, {1611399224ULL, 4040ULL}, {1611403264ULL, 4096ULL}, {1611456512ULL, 512ULL}, {1610633216ULL, 4096ULL}, {1610637312ULL, 4096ULL}, {1610670080ULL, 4096ULL}, {1610727424ULL, 4096ULL}, {1610731520ULL, 4096ULL}};
+	  CHECK(mmio_set_matches(expected, sizeof(expected) / sizeof(expected[0])));
+	  CHECK(mmio_pairwise_disjoint()); }
+	destroy_board();
+	return 0;
+}
+
+static int case_esp32c3__esp32c3__soc__crypto_6003b000__ADV_DT_003_T1(void)
+{
+	uint32 index;
+	CHECK(build_board() == 0);
+	{ static const ExpectedWindow expected[] = {{1610620928ULL, 1024ULL}, {1610625024ULL, 1024ULL}, {1611415552ULL, 1024ULL}, {1611419648ULL, 512ULL}, {1610645504ULL, 2048ULL}, {1610739712ULL, 4096ULL}, {1610743808ULL, 4096ULL}, {1610756096ULL, 4096ULL}, {1610854400ULL, 4096ULL}, {1610629120ULL, 4096ULL}, {1610649600ULL, 256ULL}, {1610715136ULL, 4096ULL}, {1610612736ULL, 4096ULL}, {1610678272ULL, 4096ULL}, {1610690560ULL, 4096ULL}, {1610760192ULL, 4096ULL}, {1610870784ULL, 1024ULL}, {1610874880ULL, 1024ULL}, {1610647552ULL, 512ULL}, {1610768384ULL, 1024ULL}, {1610887168ULL, 256ULL}, {1611399168ULL, 40ULL}, {1611399224ULL, 4040ULL}, {1611403264ULL, 4096ULL}, {1611456512ULL, 512ULL}, {1610633216ULL, 4096ULL}, {1610637312ULL, 4096ULL}, {1610670080ULL, 4096ULL}, {1610727424ULL, 4096ULL}, {1610731520ULL, 4096ULL}};
+	  CHECK(mmio_set_matches(expected, sizeof(expected) / sizeof(expected[0])));
+	  CHECK(mmio_pairwise_disjoint()); }
+	destroy_board();
+	return 0;
+}
+
+static int case_esp32c3__esp32c3__soc__gpio_60004000__ADV_DT_003_T1(void)
+{
+	uint32 index;
+	CHECK(build_board() == 0);
+	{ static const ExpectedWindow expected[] = {{1610620928ULL, 1024ULL}, {1610625024ULL, 1024ULL}, {1611415552ULL, 1024ULL}, {1611419648ULL, 512ULL}, {1610645504ULL, 2048ULL}, {1610739712ULL, 4096ULL}, {1610743808ULL, 4096ULL}, {1610756096ULL, 4096ULL}, {1610854400ULL, 4096ULL}, {1610629120ULL, 4096ULL}, {1610649600ULL, 256ULL}, {1610715136ULL, 4096ULL}, {1610612736ULL, 4096ULL}, {1610678272ULL, 4096ULL}, {1610690560ULL, 4096ULL}, {1610760192ULL, 4096ULL}, {1610870784ULL, 1024ULL}, {1610874880ULL, 1024ULL}, {1610647552ULL, 512ULL}, {1610768384ULL, 1024ULL}, {1610887168ULL, 256ULL}, {1611399168ULL, 40ULL}, {1611399224ULL, 4040ULL}, {1611403264ULL, 4096ULL}, {1611456512ULL, 512ULL}, {1610633216ULL, 4096ULL}, {1610637312ULL, 4096ULL}, {1610670080ULL, 4096ULL}, {1610727424ULL, 4096ULL}, {1610731520ULL, 4096ULL}};
+	  CHECK(mmio_set_matches(expected, sizeof(expected) / sizeof(expected[0])));
+	  CHECK(mmio_pairwise_disjoint()); }
+	destroy_board();
+	return 0;
+}
+
+static int case_esp32c3__esp32c3__soc__pwm_60019000__ADV_DT_003_T1(void)
+{
+	uint32 index;
+	CHECK(build_board() == 0);
+	{ static const ExpectedWindow expected[] = {{1610620928ULL, 1024ULL}, {1610625024ULL, 1024ULL}, {1611415552ULL, 1024ULL}, {1611419648ULL, 512ULL}, {1610645504ULL, 2048ULL}, {1610739712ULL, 4096ULL}, {1610743808ULL, 4096ULL}, {1610756096ULL, 4096ULL}, {1610854400ULL, 4096ULL}, {1610629120ULL, 4096ULL}, {1610649600ULL, 256ULL}, {1610715136ULL, 4096ULL}, {1610612736ULL, 4096ULL}, {1610678272ULL, 4096ULL}, {1610690560ULL, 4096ULL}, {1610760192ULL, 4096ULL}, {1610870784ULL, 1024ULL}, {1610874880ULL, 1024ULL}, {1610647552ULL, 512ULL}, {1610768384ULL, 1024ULL}, {1610887168ULL, 256ULL}, {1611399168ULL, 40ULL}, {1611399224ULL, 4040ULL}, {1611403264ULL, 4096ULL}, {1611456512ULL, 512ULL}, {1610633216ULL, 4096ULL}, {1610637312ULL, 4096ULL}, {1610670080ULL, 4096ULL}, {1610727424ULL, 4096ULL}, {1610731520ULL, 4096ULL}};
+	  CHECK(mmio_set_matches(expected, sizeof(expected) / sizeof(expected[0])));
+	  CHECK(mmio_pairwise_disjoint()); }
 	destroy_board();
 	return 0;
 }
@@ -1262,9 +1388,317 @@ static int case_esp32c3__esp32c3__soc__serial_60000000__ADV_DT_003_T1(void)
 {
 	uint32 index;
 	CHECK(build_board() == 0);
-	{ static const ExpectedWindow expected[] = {{1610612736ULL, 4096ULL}};
+	{ static const ExpectedWindow expected[] = {{1610620928ULL, 1024ULL}, {1610625024ULL, 1024ULL}, {1611415552ULL, 1024ULL}, {1611419648ULL, 512ULL}, {1610645504ULL, 2048ULL}, {1610739712ULL, 4096ULL}, {1610743808ULL, 4096ULL}, {1610756096ULL, 4096ULL}, {1610854400ULL, 4096ULL}, {1610629120ULL, 4096ULL}, {1610649600ULL, 256ULL}, {1610715136ULL, 4096ULL}, {1610612736ULL, 4096ULL}, {1610678272ULL, 4096ULL}, {1610690560ULL, 4096ULL}, {1610760192ULL, 4096ULL}, {1610870784ULL, 1024ULL}, {1610874880ULL, 1024ULL}, {1610647552ULL, 512ULL}, {1610768384ULL, 1024ULL}, {1610887168ULL, 256ULL}, {1611399168ULL, 40ULL}, {1611399224ULL, 4040ULL}, {1611403264ULL, 4096ULL}, {1611456512ULL, 512ULL}, {1610633216ULL, 4096ULL}, {1610637312ULL, 4096ULL}, {1610670080ULL, 4096ULL}, {1610727424ULL, 4096ULL}, {1610731520ULL, 4096ULL}};
 	  CHECK(mmio_set_matches(expected, sizeof(expected) / sizeof(expected[0])));
 	  CHECK(mmio_pairwise_disjoint()); }
+	destroy_board();
+	return 0;
+}
+
+static int case_esp32c3__esp32c3__soc__serial_60010000__ADV_DT_003_T1(void)
+{
+	uint32 index;
+	CHECK(build_board() == 0);
+	{ static const ExpectedWindow expected[] = {{1610620928ULL, 1024ULL}, {1610625024ULL, 1024ULL}, {1611415552ULL, 1024ULL}, {1611419648ULL, 512ULL}, {1610645504ULL, 2048ULL}, {1610739712ULL, 4096ULL}, {1610743808ULL, 4096ULL}, {1610756096ULL, 4096ULL}, {1610854400ULL, 4096ULL}, {1610629120ULL, 4096ULL}, {1610649600ULL, 256ULL}, {1610715136ULL, 4096ULL}, {1610612736ULL, 4096ULL}, {1610678272ULL, 4096ULL}, {1610690560ULL, 4096ULL}, {1610760192ULL, 4096ULL}, {1610870784ULL, 1024ULL}, {1610874880ULL, 1024ULL}, {1610647552ULL, 512ULL}, {1610768384ULL, 1024ULL}, {1610887168ULL, 256ULL}, {1611399168ULL, 40ULL}, {1611399224ULL, 4040ULL}, {1611403264ULL, 4096ULL}, {1611456512ULL, 512ULL}, {1610633216ULL, 4096ULL}, {1610637312ULL, 4096ULL}, {1610670080ULL, 4096ULL}, {1610727424ULL, 4096ULL}, {1610731520ULL, 4096ULL}};
+	  CHECK(mmio_set_matches(expected, sizeof(expected) / sizeof(expected[0])));
+	  CHECK(mmio_pairwise_disjoint()); }
+	destroy_board();
+	return 0;
+}
+
+static int case_esp32c3__esp32c3__soc__i2c_60013000__ADV_DT_003_T1(void)
+{
+	uint32 index;
+	CHECK(build_board() == 0);
+	{ static const ExpectedWindow expected[] = {{1610620928ULL, 1024ULL}, {1610625024ULL, 1024ULL}, {1611415552ULL, 1024ULL}, {1611419648ULL, 512ULL}, {1610645504ULL, 2048ULL}, {1610739712ULL, 4096ULL}, {1610743808ULL, 4096ULL}, {1610756096ULL, 4096ULL}, {1610854400ULL, 4096ULL}, {1610629120ULL, 4096ULL}, {1610649600ULL, 256ULL}, {1610715136ULL, 4096ULL}, {1610612736ULL, 4096ULL}, {1610678272ULL, 4096ULL}, {1610690560ULL, 4096ULL}, {1610760192ULL, 4096ULL}, {1610870784ULL, 1024ULL}, {1610874880ULL, 1024ULL}, {1610647552ULL, 512ULL}, {1610768384ULL, 1024ULL}, {1610887168ULL, 256ULL}, {1611399168ULL, 40ULL}, {1611399224ULL, 4040ULL}, {1611403264ULL, 4096ULL}, {1611456512ULL, 512ULL}, {1610633216ULL, 4096ULL}, {1610637312ULL, 4096ULL}, {1610670080ULL, 4096ULL}, {1610727424ULL, 4096ULL}, {1610731520ULL, 4096ULL}};
+	  CHECK(mmio_set_matches(expected, sizeof(expected) / sizeof(expected[0])));
+	  CHECK(mmio_pairwise_disjoint()); }
+	destroy_board();
+	return 0;
+}
+
+static int case_esp32c3__esp32c3__soc__spi_60024000__ADV_DT_003_T1(void)
+{
+	uint32 index;
+	CHECK(build_board() == 0);
+	{ static const ExpectedWindow expected[] = {{1610620928ULL, 1024ULL}, {1610625024ULL, 1024ULL}, {1611415552ULL, 1024ULL}, {1611419648ULL, 512ULL}, {1610645504ULL, 2048ULL}, {1610739712ULL, 4096ULL}, {1610743808ULL, 4096ULL}, {1610756096ULL, 4096ULL}, {1610854400ULL, 4096ULL}, {1610629120ULL, 4096ULL}, {1610649600ULL, 256ULL}, {1610715136ULL, 4096ULL}, {1610612736ULL, 4096ULL}, {1610678272ULL, 4096ULL}, {1610690560ULL, 4096ULL}, {1610760192ULL, 4096ULL}, {1610870784ULL, 1024ULL}, {1610874880ULL, 1024ULL}, {1610647552ULL, 512ULL}, {1610768384ULL, 1024ULL}, {1610887168ULL, 256ULL}, {1611399168ULL, 40ULL}, {1611399224ULL, 4040ULL}, {1611403264ULL, 4096ULL}, {1611456512ULL, 512ULL}, {1610633216ULL, 4096ULL}, {1610637312ULL, 4096ULL}, {1610670080ULL, 4096ULL}, {1610727424ULL, 4096ULL}, {1610731520ULL, 4096ULL}};
+	  CHECK(mmio_set_matches(expected, sizeof(expected) / sizeof(expected[0])));
+	  CHECK(mmio_pairwise_disjoint()); }
+	destroy_board();
+	return 0;
+}
+
+static int case_esp32c3__esp32c3__soc__dma_controller_6003f000__ADV_DT_003_T1(void)
+{
+	uint32 index;
+	CHECK(build_board() == 0);
+	{ static const ExpectedWindow expected[] = {{1610620928ULL, 1024ULL}, {1610625024ULL, 1024ULL}, {1611415552ULL, 1024ULL}, {1611419648ULL, 512ULL}, {1610645504ULL, 2048ULL}, {1610739712ULL, 4096ULL}, {1610743808ULL, 4096ULL}, {1610756096ULL, 4096ULL}, {1610854400ULL, 4096ULL}, {1610629120ULL, 4096ULL}, {1610649600ULL, 256ULL}, {1610715136ULL, 4096ULL}, {1610612736ULL, 4096ULL}, {1610678272ULL, 4096ULL}, {1610690560ULL, 4096ULL}, {1610760192ULL, 4096ULL}, {1610870784ULL, 1024ULL}, {1610874880ULL, 1024ULL}, {1610647552ULL, 512ULL}, {1610768384ULL, 1024ULL}, {1610887168ULL, 256ULL}, {1611399168ULL, 40ULL}, {1611399224ULL, 4040ULL}, {1611403264ULL, 4096ULL}, {1611456512ULL, 512ULL}, {1610633216ULL, 4096ULL}, {1610637312ULL, 4096ULL}, {1610670080ULL, 4096ULL}, {1610727424ULL, 4096ULL}, {1610731520ULL, 4096ULL}};
+	  CHECK(mmio_set_matches(expected, sizeof(expected) / sizeof(expected[0])));
+	  CHECK(mmio_pairwise_disjoint()); }
+	destroy_board();
+	return 0;
+}
+
+static int case_esp32c3__esp32c3__soc__adc_60040000__ADV_DT_003_T1(void)
+{
+	uint32 index;
+	CHECK(build_board() == 0);
+	{ static const ExpectedWindow expected[] = {{1610620928ULL, 1024ULL}, {1610625024ULL, 1024ULL}, {1611415552ULL, 1024ULL}, {1611419648ULL, 512ULL}, {1610645504ULL, 2048ULL}, {1610739712ULL, 4096ULL}, {1610743808ULL, 4096ULL}, {1610756096ULL, 4096ULL}, {1610854400ULL, 4096ULL}, {1610629120ULL, 4096ULL}, {1610649600ULL, 256ULL}, {1610715136ULL, 4096ULL}, {1610612736ULL, 4096ULL}, {1610678272ULL, 4096ULL}, {1610690560ULL, 4096ULL}, {1610760192ULL, 4096ULL}, {1610870784ULL, 1024ULL}, {1610874880ULL, 1024ULL}, {1610647552ULL, 512ULL}, {1610768384ULL, 1024ULL}, {1610887168ULL, 256ULL}, {1611399168ULL, 40ULL}, {1611399224ULL, 4040ULL}, {1611403264ULL, 4096ULL}, {1611456512ULL, 512ULL}, {1610633216ULL, 4096ULL}, {1610637312ULL, 4096ULL}, {1610670080ULL, 4096ULL}, {1610727424ULL, 4096ULL}, {1610731520ULL, 4096ULL}};
+	  CHECK(mmio_set_matches(expected, sizeof(expected) / sizeof(expected[0])));
+	  CHECK(mmio_pairwise_disjoint()); }
+	destroy_board();
+	return 0;
+}
+
+static int case_esp32c3__esp32c3__soc__efuse_60008800__ADV_DT_003_T1(void)
+{
+	uint32 index;
+	CHECK(build_board() == 0);
+	{ static const ExpectedWindow expected[] = {{1610620928ULL, 1024ULL}, {1610625024ULL, 1024ULL}, {1611415552ULL, 1024ULL}, {1611419648ULL, 512ULL}, {1610645504ULL, 2048ULL}, {1610739712ULL, 4096ULL}, {1610743808ULL, 4096ULL}, {1610756096ULL, 4096ULL}, {1610854400ULL, 4096ULL}, {1610629120ULL, 4096ULL}, {1610649600ULL, 256ULL}, {1610715136ULL, 4096ULL}, {1610612736ULL, 4096ULL}, {1610678272ULL, 4096ULL}, {1610690560ULL, 4096ULL}, {1610760192ULL, 4096ULL}, {1610870784ULL, 1024ULL}, {1610874880ULL, 1024ULL}, {1610647552ULL, 512ULL}, {1610768384ULL, 1024ULL}, {1610887168ULL, 256ULL}, {1611399168ULL, 40ULL}, {1611399224ULL, 4040ULL}, {1611403264ULL, 4096ULL}, {1611456512ULL, 512ULL}, {1610633216ULL, 4096ULL}, {1610637312ULL, 4096ULL}, {1610670080ULL, 4096ULL}, {1610727424ULL, 4096ULL}, {1610731520ULL, 4096ULL}};
+	  CHECK(mmio_set_matches(expected, sizeof(expected) / sizeof(expected[0])));
+	  CHECK(mmio_pairwise_disjoint()); }
+	destroy_board();
+	return 0;
+}
+
+static int case_esp32c3__esp32c3__soc__apb_ctrl_60026000__ADV_DT_003_T1(void)
+{
+	uint32 index;
+	CHECK(build_board() == 0);
+	{ static const ExpectedWindow expected[] = {{1610620928ULL, 1024ULL}, {1610625024ULL, 1024ULL}, {1611415552ULL, 1024ULL}, {1611419648ULL, 512ULL}, {1610645504ULL, 2048ULL}, {1610739712ULL, 4096ULL}, {1610743808ULL, 4096ULL}, {1610756096ULL, 4096ULL}, {1610854400ULL, 4096ULL}, {1610629120ULL, 4096ULL}, {1610649600ULL, 256ULL}, {1610715136ULL, 4096ULL}, {1610612736ULL, 4096ULL}, {1610678272ULL, 4096ULL}, {1610690560ULL, 4096ULL}, {1610760192ULL, 4096ULL}, {1610870784ULL, 1024ULL}, {1610874880ULL, 1024ULL}, {1610647552ULL, 512ULL}, {1610768384ULL, 1024ULL}, {1610887168ULL, 256ULL}, {1611399168ULL, 40ULL}, {1611399224ULL, 4040ULL}, {1611403264ULL, 4096ULL}, {1611456512ULL, 512ULL}, {1610633216ULL, 4096ULL}, {1610637312ULL, 4096ULL}, {1610670080ULL, 4096ULL}, {1610727424ULL, 4096ULL}, {1610731520ULL, 4096ULL}};
+	  CHECK(mmio_set_matches(expected, sizeof(expected) / sizeof(expected[0])));
+	  CHECK(mmio_pairwise_disjoint()); }
+	destroy_board();
+	return 0;
+}
+
+static int case_esp32c3__esp32c3__soc__usb_serial_jtag_60043000__ADV_DT_003_T1(void)
+{
+	uint32 index;
+	CHECK(build_board() == 0);
+	{ static const ExpectedWindow expected[] = {{1610620928ULL, 1024ULL}, {1610625024ULL, 1024ULL}, {1611415552ULL, 1024ULL}, {1611419648ULL, 512ULL}, {1610645504ULL, 2048ULL}, {1610739712ULL, 4096ULL}, {1610743808ULL, 4096ULL}, {1610756096ULL, 4096ULL}, {1610854400ULL, 4096ULL}, {1610629120ULL, 4096ULL}, {1610649600ULL, 256ULL}, {1610715136ULL, 4096ULL}, {1610612736ULL, 4096ULL}, {1610678272ULL, 4096ULL}, {1610690560ULL, 4096ULL}, {1610760192ULL, 4096ULL}, {1610870784ULL, 1024ULL}, {1610874880ULL, 1024ULL}, {1610647552ULL, 512ULL}, {1610768384ULL, 1024ULL}, {1610887168ULL, 256ULL}, {1611399168ULL, 40ULL}, {1611399224ULL, 4040ULL}, {1611403264ULL, 4096ULL}, {1611456512ULL, 512ULL}, {1610633216ULL, 4096ULL}, {1610637312ULL, 4096ULL}, {1610670080ULL, 4096ULL}, {1610727424ULL, 4096ULL}, {1610731520ULL, 4096ULL}};
+	  CHECK(mmio_set_matches(expected, sizeof(expected) / sizeof(expected[0])));
+	  CHECK(mmio_pairwise_disjoint()); }
+	destroy_board();
+	return 0;
+}
+
+static int case_esp32c3__esp32c3__soc__system_600c0000__ADV_DT_003_T1(void)
+{
+	uint32 index;
+	CHECK(build_board() == 0);
+	{ static const ExpectedWindow expected[] = {{1610620928ULL, 1024ULL}, {1610625024ULL, 1024ULL}, {1611415552ULL, 1024ULL}, {1611419648ULL, 512ULL}, {1610645504ULL, 2048ULL}, {1610739712ULL, 4096ULL}, {1610743808ULL, 4096ULL}, {1610756096ULL, 4096ULL}, {1610854400ULL, 4096ULL}, {1610629120ULL, 4096ULL}, {1610649600ULL, 256ULL}, {1610715136ULL, 4096ULL}, {1610612736ULL, 4096ULL}, {1610678272ULL, 4096ULL}, {1610690560ULL, 4096ULL}, {1610760192ULL, 4096ULL}, {1610870784ULL, 1024ULL}, {1610874880ULL, 1024ULL}, {1610647552ULL, 512ULL}, {1610768384ULL, 1024ULL}, {1610887168ULL, 256ULL}, {1611399168ULL, 40ULL}, {1611399224ULL, 4040ULL}, {1611403264ULL, 4096ULL}, {1611456512ULL, 512ULL}, {1610633216ULL, 4096ULL}, {1610637312ULL, 4096ULL}, {1610670080ULL, 4096ULL}, {1610727424ULL, 4096ULL}, {1610731520ULL, 4096ULL}};
+	  CHECK(mmio_set_matches(expected, sizeof(expected) / sizeof(expected[0])));
+	  CHECK(mmio_pairwise_disjoint()); }
+	destroy_board();
+	return 0;
+}
+
+static int case_esp32c3__esp32c3__soc__sensitive_600c1000__ADV_DT_003_T1(void)
+{
+	uint32 index;
+	CHECK(build_board() == 0);
+	{ static const ExpectedWindow expected[] = {{1610620928ULL, 1024ULL}, {1610625024ULL, 1024ULL}, {1611415552ULL, 1024ULL}, {1611419648ULL, 512ULL}, {1610645504ULL, 2048ULL}, {1610739712ULL, 4096ULL}, {1610743808ULL, 4096ULL}, {1610756096ULL, 4096ULL}, {1610854400ULL, 4096ULL}, {1610629120ULL, 4096ULL}, {1610649600ULL, 256ULL}, {1610715136ULL, 4096ULL}, {1610612736ULL, 4096ULL}, {1610678272ULL, 4096ULL}, {1610690560ULL, 4096ULL}, {1610760192ULL, 4096ULL}, {1610870784ULL, 1024ULL}, {1610874880ULL, 1024ULL}, {1610647552ULL, 512ULL}, {1610768384ULL, 1024ULL}, {1610887168ULL, 256ULL}, {1611399168ULL, 40ULL}, {1611399224ULL, 4040ULL}, {1611403264ULL, 4096ULL}, {1611456512ULL, 512ULL}, {1610633216ULL, 4096ULL}, {1610637312ULL, 4096ULL}, {1610670080ULL, 4096ULL}, {1610727424ULL, 4096ULL}, {1610731520ULL, 4096ULL}};
+	  CHECK(mmio_set_matches(expected, sizeof(expected) / sizeof(expected[0])));
+	  CHECK(mmio_pairwise_disjoint()); }
+	destroy_board();
+	return 0;
+}
+
+static int case_esp32c3__esp32c3__soc__assist_debug_600ce000__ADV_DT_003_T1(void)
+{
+	uint32 index;
+	CHECK(build_board() == 0);
+	{ static const ExpectedWindow expected[] = {{1610620928ULL, 1024ULL}, {1610625024ULL, 1024ULL}, {1611415552ULL, 1024ULL}, {1611419648ULL, 512ULL}, {1610645504ULL, 2048ULL}, {1610739712ULL, 4096ULL}, {1610743808ULL, 4096ULL}, {1610756096ULL, 4096ULL}, {1610854400ULL, 4096ULL}, {1610629120ULL, 4096ULL}, {1610649600ULL, 256ULL}, {1610715136ULL, 4096ULL}, {1610612736ULL, 4096ULL}, {1610678272ULL, 4096ULL}, {1610690560ULL, 4096ULL}, {1610760192ULL, 4096ULL}, {1610870784ULL, 1024ULL}, {1610874880ULL, 1024ULL}, {1610647552ULL, 512ULL}, {1610768384ULL, 1024ULL}, {1610887168ULL, 256ULL}, {1611399168ULL, 40ULL}, {1611399224ULL, 4040ULL}, {1611403264ULL, 4096ULL}, {1611456512ULL, 512ULL}, {1610633216ULL, 4096ULL}, {1610637312ULL, 4096ULL}, {1610670080ULL, 4096ULL}, {1610727424ULL, 4096ULL}, {1610731520ULL, 4096ULL}};
+	  CHECK(mmio_set_matches(expected, sizeof(expected) / sizeof(expected[0])));
+	  CHECK(mmio_pairwise_disjoint()); }
+	destroy_board();
+	return 0;
+}
+
+static int case_esp32c3__esp32c3__soc__radio_front_end_60005000__ADV_DT_003_T1(void)
+{
+	uint32 index;
+	CHECK(build_board() == 0);
+	{ static const ExpectedWindow expected[] = {{1610620928ULL, 1024ULL}, {1610625024ULL, 1024ULL}, {1611415552ULL, 1024ULL}, {1611419648ULL, 512ULL}, {1610645504ULL, 2048ULL}, {1610739712ULL, 4096ULL}, {1610743808ULL, 4096ULL}, {1610756096ULL, 4096ULL}, {1610854400ULL, 4096ULL}, {1610629120ULL, 4096ULL}, {1610649600ULL, 256ULL}, {1610715136ULL, 4096ULL}, {1610612736ULL, 4096ULL}, {1610678272ULL, 4096ULL}, {1610690560ULL, 4096ULL}, {1610760192ULL, 4096ULL}, {1610870784ULL, 1024ULL}, {1610874880ULL, 1024ULL}, {1610647552ULL, 512ULL}, {1610768384ULL, 1024ULL}, {1610887168ULL, 256ULL}, {1611399168ULL, 40ULL}, {1611399224ULL, 4040ULL}, {1611403264ULL, 4096ULL}, {1611456512ULL, 512ULL}, {1610633216ULL, 4096ULL}, {1610637312ULL, 4096ULL}, {1610670080ULL, 4096ULL}, {1610727424ULL, 4096ULL}, {1610731520ULL, 4096ULL}};
+	  CHECK(mmio_set_matches(expected, sizeof(expected) / sizeof(expected[0])));
+	  CHECK(mmio_pairwise_disjoint()); }
+	destroy_board();
+	return 0;
+}
+
+static int case_esp32c3__esp32c3__soc__radio_front_end_60006000__ADV_DT_003_T1(void)
+{
+	uint32 index;
+	CHECK(build_board() == 0);
+	{ static const ExpectedWindow expected[] = {{1610620928ULL, 1024ULL}, {1610625024ULL, 1024ULL}, {1611415552ULL, 1024ULL}, {1611419648ULL, 512ULL}, {1610645504ULL, 2048ULL}, {1610739712ULL, 4096ULL}, {1610743808ULL, 4096ULL}, {1610756096ULL, 4096ULL}, {1610854400ULL, 4096ULL}, {1610629120ULL, 4096ULL}, {1610649600ULL, 256ULL}, {1610715136ULL, 4096ULL}, {1610612736ULL, 4096ULL}, {1610678272ULL, 4096ULL}, {1610690560ULL, 4096ULL}, {1610760192ULL, 4096ULL}, {1610870784ULL, 1024ULL}, {1610874880ULL, 1024ULL}, {1610647552ULL, 512ULL}, {1610768384ULL, 1024ULL}, {1610887168ULL, 256ULL}, {1611399168ULL, 40ULL}, {1611399224ULL, 4040ULL}, {1611403264ULL, 4096ULL}, {1611456512ULL, 512ULL}, {1610633216ULL, 4096ULL}, {1610637312ULL, 4096ULL}, {1610670080ULL, 4096ULL}, {1610727424ULL, 4096ULL}, {1610731520ULL, 4096ULL}};
+	  CHECK(mmio_set_matches(expected, sizeof(expected) / sizeof(expected[0])));
+	  CHECK(mmio_pairwise_disjoint()); }
+	destroy_board();
+	return 0;
+}
+
+static int case_esp32c3__esp32c3__soc__analog_6000e000__ADV_DT_003_T1(void)
+{
+	uint32 index;
+	CHECK(build_board() == 0);
+	{ static const ExpectedWindow expected[] = {{1610620928ULL, 1024ULL}, {1610625024ULL, 1024ULL}, {1611415552ULL, 1024ULL}, {1611419648ULL, 512ULL}, {1610645504ULL, 2048ULL}, {1610739712ULL, 4096ULL}, {1610743808ULL, 4096ULL}, {1610756096ULL, 4096ULL}, {1610854400ULL, 4096ULL}, {1610629120ULL, 4096ULL}, {1610649600ULL, 256ULL}, {1610715136ULL, 4096ULL}, {1610612736ULL, 4096ULL}, {1610678272ULL, 4096ULL}, {1610690560ULL, 4096ULL}, {1610760192ULL, 4096ULL}, {1610870784ULL, 1024ULL}, {1610874880ULL, 1024ULL}, {1610647552ULL, 512ULL}, {1610768384ULL, 1024ULL}, {1610887168ULL, 256ULL}, {1611399168ULL, 40ULL}, {1611399224ULL, 4040ULL}, {1611403264ULL, 4096ULL}, {1611456512ULL, 512ULL}, {1610633216ULL, 4096ULL}, {1610637312ULL, 4096ULL}, {1610670080ULL, 4096ULL}, {1610727424ULL, 4096ULL}, {1610731520ULL, 4096ULL}};
+	  CHECK(mmio_set_matches(expected, sizeof(expected) / sizeof(expected[0])));
+	  CHECK(mmio_pairwise_disjoint()); }
+	destroy_board();
+	return 0;
+}
+
+static int case_esp32c3__esp32c3__soc__radio_front_end_6001c000__ADV_DT_003_T1(void)
+{
+	uint32 index;
+	CHECK(build_board() == 0);
+	{ static const ExpectedWindow expected[] = {{1610620928ULL, 1024ULL}, {1610625024ULL, 1024ULL}, {1611415552ULL, 1024ULL}, {1611419648ULL, 512ULL}, {1610645504ULL, 2048ULL}, {1610739712ULL, 4096ULL}, {1610743808ULL, 4096ULL}, {1610756096ULL, 4096ULL}, {1610854400ULL, 4096ULL}, {1610629120ULL, 4096ULL}, {1610649600ULL, 256ULL}, {1610715136ULL, 4096ULL}, {1610612736ULL, 4096ULL}, {1610678272ULL, 4096ULL}, {1610690560ULL, 4096ULL}, {1610760192ULL, 4096ULL}, {1610870784ULL, 1024ULL}, {1610874880ULL, 1024ULL}, {1610647552ULL, 512ULL}, {1610768384ULL, 1024ULL}, {1610887168ULL, 256ULL}, {1611399168ULL, 40ULL}, {1611399224ULL, 4040ULL}, {1611403264ULL, 4096ULL}, {1611456512ULL, 512ULL}, {1610633216ULL, 4096ULL}, {1610637312ULL, 4096ULL}, {1610670080ULL, 4096ULL}, {1610727424ULL, 4096ULL}, {1610731520ULL, 4096ULL}};
+	  CHECK(mmio_set_matches(expected, sizeof(expected) / sizeof(expected[0])));
+	  CHECK(mmio_pairwise_disjoint()); }
+	destroy_board();
+	return 0;
+}
+
+static int case_esp32c3__esp32c3__soc__radio_baseband_6001d000__ADV_DT_003_T1(void)
+{
+	uint32 index;
+	CHECK(build_board() == 0);
+	{ static const ExpectedWindow expected[] = {{1610620928ULL, 1024ULL}, {1610625024ULL, 1024ULL}, {1611415552ULL, 1024ULL}, {1611419648ULL, 512ULL}, {1610645504ULL, 2048ULL}, {1610739712ULL, 4096ULL}, {1610743808ULL, 4096ULL}, {1610756096ULL, 4096ULL}, {1610854400ULL, 4096ULL}, {1610629120ULL, 4096ULL}, {1610649600ULL, 256ULL}, {1610715136ULL, 4096ULL}, {1610612736ULL, 4096ULL}, {1610678272ULL, 4096ULL}, {1610690560ULL, 4096ULL}, {1610760192ULL, 4096ULL}, {1610870784ULL, 1024ULL}, {1610874880ULL, 1024ULL}, {1610647552ULL, 512ULL}, {1610768384ULL, 1024ULL}, {1610887168ULL, 256ULL}, {1611399168ULL, 40ULL}, {1611399224ULL, 4040ULL}, {1611403264ULL, 4096ULL}, {1611456512ULL, 512ULL}, {1610633216ULL, 4096ULL}, {1610637312ULL, 4096ULL}, {1610670080ULL, 4096ULL}, {1610727424ULL, 4096ULL}, {1610731520ULL, 4096ULL}};
+	  CHECK(mmio_set_matches(expected, sizeof(expected) / sizeof(expected[0])));
+	  CHECK(mmio_pairwise_disjoint()); }
+	destroy_board();
+	return 0;
+}
+
+static int case_esp32c3__esp32c3__soc__rtc_cntl_60008000__ADV_DT_004_T1(void)
+{
+	uint32 index;
+	CHECK(build_board() == 0);
+	{ static const uint32 wanted[] = {27U};
+	  CHECK(find_irq("/soc/interrupt-controller@600c2000", wanted, 1U)); }
+	destroy_board();
+	return 0;
+}
+
+static int case_esp32c3__esp32c3__soc__timer_6001f000__ADV_DT_004_T1(void)
+{
+	uint32 index;
+	CHECK(build_board() == 0);
+	{ static const uint32 wanted[] = {32U};
+	  CHECK(find_irq("/soc/interrupt-controller@600c2000", wanted, 1U)); }
+	{ static const uint32 wanted[] = {33U};
+	  CHECK(find_irq("/soc/interrupt-controller@600c2000", wanted, 1U)); }
+	destroy_board();
+	return 0;
+}
+
+static int case_esp32c3__esp32c3__soc__timer_60020000__ADV_DT_004_T1(void)
+{
+	uint32 index;
+	CHECK(build_board() == 0);
+	{ static const uint32 wanted[] = {34U};
+	  CHECK(find_irq("/soc/interrupt-controller@600c2000", wanted, 1U)); }
+	{ static const uint32 wanted[] = {35U};
+	  CHECK(find_irq("/soc/interrupt-controller@600c2000", wanted, 1U)); }
+	destroy_board();
+	return 0;
+}
+
+static int case_esp32c3__esp32c3__soc__timer_60023000__ADV_DT_004_T1(void)
+{
+	uint32 index;
+	CHECK(build_board() == 0);
+	{ static const uint32 wanted[] = {37U};
+	  CHECK(find_irq("/soc/interrupt-controller@600c2000", wanted, 1U)); }
+	{ static const uint32 wanted[] = {38U};
+	  CHECK(find_irq("/soc/interrupt-controller@600c2000", wanted, 1U)); }
+	{ static const uint32 wanted[] = {39U};
+	  CHECK(find_irq("/soc/interrupt-controller@600c2000", wanted, 1U)); }
+	destroy_board();
+	return 0;
+}
+
+static int case_esp32c3__esp32c3__soc__gpio_60004000__ADV_DT_004_T1(void)
+{
+	uint32 index;
+	CHECK(build_board() == 0);
+	{ static const uint32 wanted[] = {16U};
+	  CHECK(find_irq("/soc/interrupt-controller@600c2000", wanted, 1U)); }
+	destroy_board();
+	return 0;
+}
+
+static int case_esp32c3__esp32c3__soc__pwm_60019000__ADV_DT_004_T1(void)
+{
+	uint32 index;
+	CHECK(build_board() == 0);
+	{ static const uint32 wanted[] = {23U};
+	  CHECK(find_irq("/soc/interrupt-controller@600c2000", wanted, 1U)); }
+	destroy_board();
+	return 0;
+}
+
+static int case_esp32c3__esp32c3__soc__serial_60000000__ADV_DT_004_T1(void)
+{
+	uint32 index;
+	CHECK(build_board() == 0);
+	{ static const uint32 wanted[] = {21U};
+	  CHECK(find_irq("/soc/interrupt-controller@600c2000", wanted, 1U)); }
+	destroy_board();
+	return 0;
+}
+
+static int case_esp32c3__esp32c3__soc__serial_60010000__ADV_DT_004_T1(void)
+{
+	uint32 index;
+	CHECK(build_board() == 0);
+	{ static const uint32 wanted[] = {22U};
+	  CHECK(find_irq("/soc/interrupt-controller@600c2000", wanted, 1U)); }
+	destroy_board();
+	return 0;
+}
+
+static int case_esp32c3__esp32c3__soc__i2c_60013000__ADV_DT_004_T1(void)
+{
+	uint32 index;
+	CHECK(build_board() == 0);
+	{ static const uint32 wanted[] = {29U};
+	  CHECK(find_irq("/soc/interrupt-controller@600c2000", wanted, 1U)); }
+	destroy_board();
+	return 0;
+}
+
+static int case_esp32c3__esp32c3__soc__spi_60024000__ADV_DT_004_T1(void)
+{
+	uint32 index;
+	CHECK(build_board() == 0);
+	{ static const uint32 wanted[] = {19U};
+	  CHECK(find_irq("/soc/interrupt-controller@600c2000", wanted, 1U)); }
+	destroy_board();
+	return 0;
+}
+
+static int case_esp32c3__esp32c3__soc__dma_controller_6003f000__ADV_DT_004_T1(void)
+{
+	uint32 index;
+	CHECK(build_board() == 0);
+	{ static const uint32 wanted[] = {44U};
+	  CHECK(find_irq("/soc/interrupt-controller@600c2000", wanted, 1U)); }
+	{ static const uint32 wanted[] = {45U};
+	  CHECK(find_irq("/soc/interrupt-controller@600c2000", wanted, 1U)); }
+	{ static const uint32 wanted[] = {46U};
+	  CHECK(find_irq("/soc/interrupt-controller@600c2000", wanted, 1U)); }
+	destroy_board();
+	return 0;
+}
+
+static int case_esp32c3__esp32c3__soc__adc_60040000__ADV_DT_004_T1(void)
+{
+	uint32 index;
+	CHECK(build_board() == 0);
+	{ static const uint32 wanted[] = {43U};
+	  CHECK(find_irq("/soc/interrupt-controller@600c2000", wanted, 1U)); }
 	destroy_board();
 	return 0;
 }
@@ -1285,6 +1719,22 @@ static int case_esp32c3__esp32c3__root__ADV_DT_005_T1(void)
 	return 0;
 }
 
+static int case_esp32c3__esp32c3__soc__dma_controller_6003f000__ADV_DMA_005_T1(void)
+{
+	uint32 index;
+	CHECK(build_board() == 0);
+	CHECK(count_model_path(captured_stderr, "/soc/dma-controller@6003f000") == 1U);
+	CHECK(count_dma_provider("/soc/dma-controller@6003f000") == 2U);
+	{ static const uint32 wanted[] = {0U};
+	  CHECK(find_dma("/soc/dma-controller@6003f000", wanted, 1U,
+	                 0U, "tx")); }
+	{ static const uint32 wanted[] = {0U};
+	  CHECK(find_dma("/soc/dma-controller@6003f000", wanted, 1U,
+	                 1U, "rx")); }
+	destroy_board();
+	return 0;
+}
+
 int main(int argc, char **argv)
 {
 	if (argc < 2) { fprintf(stderr, "usage: %s CASE [PLUGIN]\n", argv[0]); return 2; }
@@ -1293,8 +1743,45 @@ int main(int argc, char **argv)
 	if (atexit(remove_pwm_trace) != 0) return 2;
 	if (strcmp(argv[1], "esp32c3__esp32c3__cpus__cpu@0__ADV-DT-001.T1") == 0) return case_esp32c3__esp32c3__cpus__cpu_0__ADV_DT_001_T1();
 	if (strcmp(argv[1], "esp32c3__esp32c3__root__ADV-DT-002.T1") == 0) return case_esp32c3__esp32c3__root__ADV_DT_002_T1();
+	if (strcmp(argv[1], "esp32c3__esp32c3__soc__flash-controller@60002000__ADV-DT-003.T1") == 0) return case_esp32c3__esp32c3__soc__flash_controller_60002000__ADV_DT_003_T1();
+	if (strcmp(argv[1], "esp32c3__esp32c3__soc__rtc-cntl@60008000__ADV-DT-003.T1") == 0) return case_esp32c3__esp32c3__soc__rtc_cntl_60008000__ADV_DT_003_T1();
+	if (strcmp(argv[1], "esp32c3__esp32c3__soc__timer@6001f000__ADV-DT-003.T1") == 0) return case_esp32c3__esp32c3__soc__timer_6001f000__ADV_DT_003_T1();
+	if (strcmp(argv[1], "esp32c3__esp32c3__soc__timer@60020000__ADV-DT-003.T1") == 0) return case_esp32c3__esp32c3__soc__timer_60020000__ADV_DT_003_T1();
+	if (strcmp(argv[1], "esp32c3__esp32c3__soc__timer@60023000__ADV-DT-003.T1") == 0) return case_esp32c3__esp32c3__soc__timer_60023000__ADV_DT_003_T1();
+	if (strcmp(argv[1], "esp32c3__esp32c3__soc__crypto@6003b000__ADV-DT-003.T1") == 0) return case_esp32c3__esp32c3__soc__crypto_6003b000__ADV_DT_003_T1();
+	if (strcmp(argv[1], "esp32c3__esp32c3__soc__gpio@60004000__ADV-DT-003.T1") == 0) return case_esp32c3__esp32c3__soc__gpio_60004000__ADV_DT_003_T1();
+	if (strcmp(argv[1], "esp32c3__esp32c3__soc__pwm@60019000__ADV-DT-003.T1") == 0) return case_esp32c3__esp32c3__soc__pwm_60019000__ADV_DT_003_T1();
 	if (strcmp(argv[1], "esp32c3__esp32c3__soc__serial@60000000__ADV-DT-003.T1") == 0) return case_esp32c3__esp32c3__soc__serial_60000000__ADV_DT_003_T1();
+	if (strcmp(argv[1], "esp32c3__esp32c3__soc__serial@60010000__ADV-DT-003.T1") == 0) return case_esp32c3__esp32c3__soc__serial_60010000__ADV_DT_003_T1();
+	if (strcmp(argv[1], "esp32c3__esp32c3__soc__i2c@60013000__ADV-DT-003.T1") == 0) return case_esp32c3__esp32c3__soc__i2c_60013000__ADV_DT_003_T1();
+	if (strcmp(argv[1], "esp32c3__esp32c3__soc__spi@60024000__ADV-DT-003.T1") == 0) return case_esp32c3__esp32c3__soc__spi_60024000__ADV_DT_003_T1();
+	if (strcmp(argv[1], "esp32c3__esp32c3__soc__dma-controller@6003f000__ADV-DT-003.T1") == 0) return case_esp32c3__esp32c3__soc__dma_controller_6003f000__ADV_DT_003_T1();
+	if (strcmp(argv[1], "esp32c3__esp32c3__soc__adc@60040000__ADV-DT-003.T1") == 0) return case_esp32c3__esp32c3__soc__adc_60040000__ADV_DT_003_T1();
+	if (strcmp(argv[1], "esp32c3__esp32c3__soc__efuse@60008800__ADV-DT-003.T1") == 0) return case_esp32c3__esp32c3__soc__efuse_60008800__ADV_DT_003_T1();
+	if (strcmp(argv[1], "esp32c3__esp32c3__soc__apb-ctrl@60026000__ADV-DT-003.T1") == 0) return case_esp32c3__esp32c3__soc__apb_ctrl_60026000__ADV_DT_003_T1();
+	if (strcmp(argv[1], "esp32c3__esp32c3__soc__usb-serial-jtag@60043000__ADV-DT-003.T1") == 0) return case_esp32c3__esp32c3__soc__usb_serial_jtag_60043000__ADV_DT_003_T1();
+	if (strcmp(argv[1], "esp32c3__esp32c3__soc__system@600c0000__ADV-DT-003.T1") == 0) return case_esp32c3__esp32c3__soc__system_600c0000__ADV_DT_003_T1();
+	if (strcmp(argv[1], "esp32c3__esp32c3__soc__sensitive@600c1000__ADV-DT-003.T1") == 0) return case_esp32c3__esp32c3__soc__sensitive_600c1000__ADV_DT_003_T1();
+	if (strcmp(argv[1], "esp32c3__esp32c3__soc__assist-debug@600ce000__ADV-DT-003.T1") == 0) return case_esp32c3__esp32c3__soc__assist_debug_600ce000__ADV_DT_003_T1();
+	if (strcmp(argv[1], "esp32c3__esp32c3__soc__radio-front-end@60005000__ADV-DT-003.T1") == 0) return case_esp32c3__esp32c3__soc__radio_front_end_60005000__ADV_DT_003_T1();
+	if (strcmp(argv[1], "esp32c3__esp32c3__soc__radio-front-end@60006000__ADV-DT-003.T1") == 0) return case_esp32c3__esp32c3__soc__radio_front_end_60006000__ADV_DT_003_T1();
+	if (strcmp(argv[1], "esp32c3__esp32c3__soc__analog@6000e000__ADV-DT-003.T1") == 0) return case_esp32c3__esp32c3__soc__analog_6000e000__ADV_DT_003_T1();
+	if (strcmp(argv[1], "esp32c3__esp32c3__soc__radio-front-end@6001c000__ADV-DT-003.T1") == 0) return case_esp32c3__esp32c3__soc__radio_front_end_6001c000__ADV_DT_003_T1();
+	if (strcmp(argv[1], "esp32c3__esp32c3__soc__radio-baseband@6001d000__ADV-DT-003.T1") == 0) return case_esp32c3__esp32c3__soc__radio_baseband_6001d000__ADV_DT_003_T1();
+	if (strcmp(argv[1], "esp32c3__esp32c3__soc__rtc-cntl@60008000__ADV-DT-004.T1") == 0) return case_esp32c3__esp32c3__soc__rtc_cntl_60008000__ADV_DT_004_T1();
+	if (strcmp(argv[1], "esp32c3__esp32c3__soc__timer@6001f000__ADV-DT-004.T1") == 0) return case_esp32c3__esp32c3__soc__timer_6001f000__ADV_DT_004_T1();
+	if (strcmp(argv[1], "esp32c3__esp32c3__soc__timer@60020000__ADV-DT-004.T1") == 0) return case_esp32c3__esp32c3__soc__timer_60020000__ADV_DT_004_T1();
+	if (strcmp(argv[1], "esp32c3__esp32c3__soc__timer@60023000__ADV-DT-004.T1") == 0) return case_esp32c3__esp32c3__soc__timer_60023000__ADV_DT_004_T1();
+	if (strcmp(argv[1], "esp32c3__esp32c3__soc__gpio@60004000__ADV-DT-004.T1") == 0) return case_esp32c3__esp32c3__soc__gpio_60004000__ADV_DT_004_T1();
+	if (strcmp(argv[1], "esp32c3__esp32c3__soc__pwm@60019000__ADV-DT-004.T1") == 0) return case_esp32c3__esp32c3__soc__pwm_60019000__ADV_DT_004_T1();
+	if (strcmp(argv[1], "esp32c3__esp32c3__soc__serial@60000000__ADV-DT-004.T1") == 0) return case_esp32c3__esp32c3__soc__serial_60000000__ADV_DT_004_T1();
+	if (strcmp(argv[1], "esp32c3__esp32c3__soc__serial@60010000__ADV-DT-004.T1") == 0) return case_esp32c3__esp32c3__soc__serial_60010000__ADV_DT_004_T1();
+	if (strcmp(argv[1], "esp32c3__esp32c3__soc__i2c@60013000__ADV-DT-004.T1") == 0) return case_esp32c3__esp32c3__soc__i2c_60013000__ADV_DT_004_T1();
+	if (strcmp(argv[1], "esp32c3__esp32c3__soc__spi@60024000__ADV-DT-004.T1") == 0) return case_esp32c3__esp32c3__soc__spi_60024000__ADV_DT_004_T1();
+	if (strcmp(argv[1], "esp32c3__esp32c3__soc__dma-controller@6003f000__ADV-DT-004.T1") == 0) return case_esp32c3__esp32c3__soc__dma_controller_6003f000__ADV_DT_004_T1();
+	if (strcmp(argv[1], "esp32c3__esp32c3__soc__adc@60040000__ADV-DT-004.T1") == 0) return case_esp32c3__esp32c3__soc__adc_60040000__ADV_DT_004_T1();
 	if (strcmp(argv[1], "esp32c3__esp32c3__root__ADV-DT-005.T1") == 0) return case_esp32c3__esp32c3__root__ADV_DT_005_T1();
+	if (strcmp(argv[1], "esp32c3__esp32c3__soc__dma-controller@6003f000__ADV-DMA-005.T1") == 0) return case_esp32c3__esp32c3__soc__dma_controller_6003f000__ADV_DMA_005_T1();
 	fprintf(stderr, "unknown generated trace case: %s\n", argv[1]);
 	return 2;
 }

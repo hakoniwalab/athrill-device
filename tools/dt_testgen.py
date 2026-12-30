@@ -183,6 +183,14 @@ MMIO_MODEL_COMPATIBLES = {
     "zephyr,entropy", "st,stm32-otgfs", "st,stm32-watchdog", "zephyr,crc",
     "openhwgroup,erbium-mram-controller", "riscv,machine-timer",
     "openhwgroup,shakti-uart-v1", "arm,pl011", "espressif,esp32c3-uart",
+    "espressif,esp32c3-flash", "espressif,esp32c3-sha", "espressif,esp32c3-systimer", "espressif,esp32c3-timg",
+    "espressif,esp32c3-rtc-cntl", "espressif,esp32c3-system",
+    "espressif,esp32c3-gpio", "espressif,esp32s3-gpio",
+    "espressif,esp32c3-spi", "espressif,esp32s3-spi",
+    "espressif,esp32c3-gdma", "espressif,esp32s3-gdma",
+    "espressif,esp32c3-saradc", "espressif,esp32s3-sens-adc",
+    "espressif,esp32c3-ledc", "espressif,esp32s3-ledc",
+    "espressif,esp32c3-i2c",
     "brcm,bcm2711-gpio", "brcm,bcm2835-gpio", "brcm,bcm2835-spi", "brcm,bcm2835-i2c", "brcm,bcm2835-pwm",
     "virtio,mmio", "cdns,macb", "cdns,gem",
     "athrill,virtio-block",
@@ -213,7 +221,7 @@ TARGET_ARCHITECTURAL_COMPATIBLES = {
     "arm,arm926ej-s", "ti,cp-intc",
     "arm,armv7m-systick", "arm,v7m-nvic", "arm,cortex-m7", "arm,armv7m-mpu",
     # RISC-V (Erbium): the hart, its local interrupt controller and the PLIC
-    "riscv", "riscv,cpu-intc", "sifive,plic-1.0.0",
+    "riscv", "riscv,cpu-intc", "sifive,plic-1.0.0", "espressif,esp32c3-intmtx",
 }
 
 

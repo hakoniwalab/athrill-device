@@ -65,6 +65,7 @@ typedef struct {
 	uint32 frequencies[3];
 	uint32 tx_most, rx_most;
 	std_bool has_channel, has_line;
+	std_bool (*console_read)(void *target, uint32 channel, uint64 since, uint8 *data);
 	uint32 channel;
 	AthrillDeviceIrqLine line;
 
@@ -74,6 +75,7 @@ typedef struct {
 	std_bool busy, quiet, irq;
 	uint8 out;
 	uint64 tx_end, quiet_at;
+	uint64 since, next_in;
 } Uart;
 
 static uint32 source(const Uart *u)
@@ -95,6 +97,23 @@ static std_bool receives(const Uart *u)
 	uint32 clock = u->reg[CLK_CONF];
 
 	return source(u) && (clock & (CORE_ENABLE | RX_ENABLE | CORE_RESET | RX_RESET)) == (CORE_ENABLE | RX_ENABLE);
+}
+
+static std_bool listening(const Uart *u)
+{
+	return receives(u) && !(u->reg[CONF0] & (1U << 17));
+}
+
+static std_bool rx_full(const Uart *u)
+{
+	uint32 room = FIFO_BLOCK * ((u->reg[MEM_CONF] >> 1) & 7U);
+
+	return u->rx_count >= room || u->rx_count >= u->rx_most;
+}
+
+static std_bool can_fetch(const Uart *u)
+{
+	return u->console_read && listening(u) && !rx_full(u);
 }
 
 static uint64 clocks(const Uart *u, uint32 half_bits)
@@ -174,25 +193,29 @@ static void begin(Uart *u, uint64 now)
 	}
 }
 
+static void enqueue(Uart *u, uint8 data, uint64 now)
+{
+	uint32 timeout = (u->reg[MEM_CONF] & MEM_CONF_TIMEOUT) >> MEM_CONF_TIMEOUT_SHIFT;
+
+	u->rx[(u->rx_head + u->rx_count) % RX_DEPTH] = data;
+	u->rx_count++;
+	u->quiet = TRUE;
+	u->quiet_at = deadline(now, clocks(u, 2U * timeout));
+}
+
 static sint32 receive(void *instance, uint8 data)
 {
 	Uart *u = instance;
-	uint32 memory = u->reg[MEM_CONF];
-	uint32 room = FIFO_BLOCK * ((memory >> 1) & 7U);
 
-	if (!receives(u) || (u->reg[CONF0] & (1U << 17))) {
+	if (!listening(u)) {
 		return -1;
 	}
-	if (u->rx_count >= room || u->rx_count >= u->rx_most) {
+	if (rx_full(u)) {
 		u->raw |= 1U << 4;
 		update(u);
 		return -1;
 	}
-	u->rx[(u->rx_head + u->rx_count) % RX_DEPTH] = data;
-	u->rx_count++;
-	u->quiet = TRUE;
-	uint32 timeout = (memory & MEM_CONF_TIMEOUT) >> MEM_CONF_TIMEOUT_SHIFT;
-	u->quiet_at = deadline(u->ops->time_now(u->target), clocks(u, 2U * timeout));
+	enqueue(u, data, u->ops->time_now(u->target));
 	u->resources->request_tick(u->context);
 	update(u);
 	return 0;
@@ -212,9 +235,14 @@ static uint32 read_register(Uart *u, uint32 offset)
 		uint8 data = 0;
 
 		if (u->rx_count) {
+			std_bool full = rx_full(u);
+
 			data = u->rx[u->rx_head];
 			u->rx_head = (u->rx_head + 1U) % RX_DEPTH;
 			u->rx_count--;
+			if (full && can_fetch(u)) {
+				u->resources->request_tick(u->context);
+			}
 		}
 		if (!u->rx_count) {
 			u->quiet = FALSE;
@@ -298,6 +326,8 @@ static sint32 write_mmio(void *instance, uint64 address, uint32 size, uint64 val
 	}
 	uint32 offset = (uint32)(address - u->base);
 	std_bool running = sends(u);
+	std_bool was_listening = u->console_read && listening(u);
+	std_bool had_room = was_listening && !rx_full(u);
 	write_register(u, offset, (uint32)value);
 	if (offset == registers[CONF0].offset) {
 		if (u->reg[CONF0] & (1U << 18)) {
@@ -323,6 +353,13 @@ static sint32 write_mmio(void *instance, uint64 address, uint32 size, uint64 val
 			u->resources->request_tick(u->context);
 		}
 	}
+	if (u->console_read && !was_listening && listening(u)) {
+		u->since = u->ops->time_now(u->target);
+		u->next_in = u->since;
+		u->resources->request_tick(u->context);
+	} else if (was_listening && !had_room && can_fetch(u)) {
+		u->resources->request_tick(u->context);
+	}
 	update(u);
 	return 0;
 }
@@ -330,6 +367,7 @@ static sint32 write_mmio(void *instance, uint64 address, uint32 size, uint64 val
 static sint32 tick(void *instance, uint64 now, AthrillDeviceTickResult *result)
 {
 	Uart *u = instance;
+	uint8 data;
 
 	if (u->busy && sends(u) && now >= u->tx_end) {
 		if (u->has_channel) {
@@ -349,6 +387,11 @@ static sint32 tick(void *instance, uint64 now, AthrillDeviceTickResult *result)
 		}
 		update(u);
 	}
+	if (can_fetch(u) && now >= u->next_in && u->console_read(u->target, u->channel, u->since, &data)) {
+		enqueue(u, data, now);
+		u->next_in = deadline(now, character(u));
+		update(u);
+	}
 	result->contract = ATHRILL_DEVICE_TICK_DEADLINE;
 	result->can_skip = TRUE;
 	result->next_event_interval = ATHRILL_DEVICE_NO_EVENT;
@@ -357,6 +400,9 @@ static sint32 tick(void *instance, uint64 now, AthrillDeviceTickResult *result)
 	}
 	if (u->quiet && u->quiet_at - now < result->next_event_interval) {
 		result->next_event_interval = u->quiet_at - now;
+	}
+	if (can_fetch(u) && u->next_in > now && u->next_in - now < result->next_event_interval) {
+		result->next_event_interval = u->next_in - now;
 	}
 	return 0;
 }
@@ -401,6 +447,10 @@ static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 		free(u);
 		return -1;
 	}
+	if (u->has_channel && u->ops->abi_minor >= 25U &&
+	    u->ops->struct_size >= offsetof(AthrillDeviceTargetOps, console_read) + sizeof(u->console_read)) {
+		u->console_read = u->ops->console_read;
+	}
 	u->has_line = node->ops->get_property(node->context, "interrupts", &data, &length) == 0;
 	*instance = u;
 	return 0;
@@ -434,6 +484,8 @@ static sint32 reset(void *instance)
 	u->rx_count = 0U;
 	u->busy = FALSE;
 	u->quiet = FALSE;
+	u->since = u->console_read ? u->ops->time_now(u->target) : 0U;
+	u->next_in = u->since;
 	tell(u);
 	return 0;
 }
@@ -470,10 +522,12 @@ static void uart_fields(void *instance, const AthrillStateIo *io)
 	ATHRILL_STATE_BOOL(io, u, quiet);
 	ATHRILL_STATE_U64(io, u, quiet_at);
 	ATHRILL_STATE_BOOL(io, u, irq);
+	ATHRILL_STATE_U64(io, u, since);
+	ATHRILL_STATE_U64(io, u, next_in);
 }
 
 static const AthrillDeviceStateOps uart_state = {
-	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "espressif,esp32c3-uart", 1, NULL, uart_fields, NULL, NULL
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "espressif,esp32c3-uart", 2, NULL, uart_fields, NULL, NULL
 };
 
 const AthrillDeviceModelOps athrill_device_esp32c3_uart_model = {

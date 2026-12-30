@@ -2,6 +2,7 @@
 #include "part_check.h"
 
 #include <inttypes.h>
+#include <limits.h>
 #include <setjmp.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -42,6 +43,8 @@ typedef struct {
 	size_t at;
 	AthrillStateMode mode;
 	const char *omit;		/* keeps the value that a new part has */
+	size_t omit_length;		/* of the name, without [index] */
+	unsigned omit_index;		/* UINT_MAX: all */
 	size_t change;			/* put changed_to in place of this entry */
 	uint64 changed_to;
 	const char *without;		/* the check that is switched off */
@@ -176,6 +179,21 @@ uint32 part_random(PartRandom *random, uint32 below)
 
 /* X, as F or the code has it */
 
+/* rx.bytes[(head + i) % 16] and data[i].word: only the names of the members */
+static void member(const char *name, char *text, size_t size)
+{
+	size_t length = 0;
+	unsigned depth = 0;
+	for (const char *c = name; *c != '\0'; c++) {
+		depth += *c == '[';
+		if (depth == 0 && *c != ' ' && length + 1U < size) {
+			text[length++] = *c;
+		}
+		depth -= *c == ']';
+	}
+	text[length] = '\0';
+}
+
 static Entry *add(PartX *x, const char *name)
 {
 	if (x->count == x->room) {
@@ -184,16 +202,7 @@ static Entry *add(PartX *x, const char *name)
 	}
 	Entry *e = &x->entries[x->count++];
 	memset(e, 0, sizeof(*e));
-	/* rx.bytes[(head + i) % 16] and data[i].word: only the names of the members */
-	size_t length = 0;
-	unsigned depth = 0;
-	for (const char *c = name; *c != '\0'; c++) {
-		depth += *c == '[';
-		if (depth == 0 && *c != ' ' && length + 1U < sizeof(e->name)) {
-			e->name[length++] = *c;
-		}
-		depth -= *c == ']';
-	}
+	member(name, e->name, sizeof(e->name));
 	for (size_t k = 0, i = x->found; k < x->names; k++, i = i + 1U < x->names ? i + 1U : 0U) {
 		const Entry *before = &x->entries[x->latest[i]];
 		if (strcmp(before->name, e->name) == 0) {
@@ -302,12 +311,10 @@ static void put(AthrillStateType type, void *field, uint64 bits)
 /* The saved value that belongs to this call. Without an omitted member all of them have to be in place. */
 static Entry *saved(Pass *p, const char *name)
 {
-	PartX wanted = {0};
-	Entry key = *add(&wanted, name);
-	free(wanted.entries);
-	free(wanted.latest);
+	char key[sizeof(p->x->entries->name)];
+	member(name, key, sizeof(key));
 	for (size_t i = p->at; i < p->x->count; i++) {
-		if (strcmp(p->x->entries[i].name, key.name) == 0) {
+		if (strcmp(p->x->entries[i].name, key) == 0) {
 			p->misplaced |= i != p->at;
 			p->at = i + 1U;
 			return &p->x->entries[i];
@@ -319,12 +326,8 @@ static Entry *saved(Pass *p, const char *name)
 
 static std_bool omitted(const Pass *p, const Entry *e)
 {
-	size_t length = strlen(e->name);
-	if (p->omit == NULL || strncmp(p->omit, e->name, length) != 0) {
-		return FALSE;
-	}
-	/* As unit() writes it, without the time that this takes */
-	return p->omit[length] == '\0' || (p->omit[length] == '[' && strtoul(p->omit + length + 1U, NULL, 10) == e->index);
+	return p->omit != NULL && (p->omit_index == UINT_MAX || p->omit_index == e->index) &&
+		strncmp(p->omit, e->name, p->omit_length) == 0 && e->name[p->omit_length] == '\0';
 }
 
 static std_bool switched_off(const Pass *p, const char *kind, const char *name)
@@ -471,7 +474,14 @@ static void go_through(Pass *p, AthrillStateMode mode, void *world)
 
 static Pass pass(PartX *x, const char *omit)
 {
-	return (Pass){ .x = x, .omit = omit, .change = SIZE_MAX };
+	Pass p = { .x = x, .omit = omit, .omit_index = UINT_MAX, .change = SIZE_MAX };
+	if (omit != NULL) {	/* as unit() writes it */
+		p.omit_length = strcspn(omit, "[");
+		if (omit[p.omit_length] == '[') {
+			p.omit_index = (unsigned)strtoul(omit + p.omit_length + 1U, NULL, 10);
+		}
+	}
+	return p;
 }
 
 static void save(void *world, PartX *x)
@@ -801,6 +811,23 @@ static void free_x(PartX *x)
 	free(x->latest);
 }
 
+/* The memory of the last machines, for the next ones */
+static PartX spare[3];
+
+static void put_back(PartX *x, PartX *place)
+{
+	clear(x);
+	free_x(place);
+	*place = *x;
+}
+
+static PartX take(PartX *place)
+{
+	PartX x = *place;
+	memset(place, 0, sizeof(*place));
+	return x;
+}
+
 static void done(Machines *m)
 {
 	output = NULL;
@@ -811,9 +838,9 @@ static void done(Machines *m)
 	if (m->restored != NULL) {
 		part->close(m->restored);
 	}
-	free_x(&m->x);
-	free_x(&m->x2);
-	free_x(&m->xf);
+	put_back(&m->x, &spare[0]);
+	put_back(&m->x2, &spare[1]);
+	put_back(&m->xf, &spare[2]);
 	free(m->f);
 	free(m);
 }
@@ -824,6 +851,9 @@ static Machines *machines(void)
 	memset(m, 0, sizeof(*m));
 	m->f = room(NULL, part->formula_size);
 	memset(m->f, 0, part->formula_size);
+	m->x = take(&spare[0]);
+	m->x2 = take(&spare[1]);
+	m->xf = take(&spare[2]);
 	return m;
 }
 
@@ -1249,6 +1279,9 @@ int part_check_main(const PartCheck *check, int argc, char **argv)
 	}
 	printf("%s: %zu lines, %zu moments, %zu values, %u missing\n", part->name, part->line_count, part->moment_count,
 		names.count, missing);
+	for (size_t i = 0; i < PART_COUNT(spare); i++) {
+		free_x(&spare[i]);
+	}
 	free(names.names);
 	free(line_hits);
 	free(moment_hits);

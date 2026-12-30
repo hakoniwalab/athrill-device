@@ -3,7 +3,8 @@
 Code: `src/models/esp32c3_uart.c`. Manual: Espressif "ESP32-C3 Technical Reference Manual" 1.4 (TRM), chapter 26. Offsets, writable bits and reset
 values: Espressif's `esp32c3.svd`. Tests: `tests/state/esp32c3_uart.c`, `tests/test_esp32c3_uart.c`.
 
-Two queues between the CPU and a terminal, and one character on the line. UART0 and UART1 are the same part.
+Two queues between the CPU and a terminal, and one character on the transmit line. UART0 and UART1
+are the same part. The state has version 2: version 1 had no `since` and `next_in`.
 
 ## 1. Parameters P
 
@@ -14,8 +15,9 @@ Two queues between the CPU and a terminal, and one character on the line. UART0 
 | `apb`, `fast`, `xtal` | `athrill,clock-frequencies` | the three clocks that CLK_CONF can choose, in Hz |
 | `tx_most`, `rx_most` | `athrill,fifo-limits` | how long the queues can be made: 512 and 256 for UART0, 384 and 128 for UART1 (TRM 26.4.2). A multiple of 128, not above 512 and 256 |
 | `channel?` | `athrill,console-channel` | the terminal. Without it, what is sent goes nowhere and nothing comes |
+| `pull` | channel and target | a channel is present and the target provides `console_read` in the ABI 1.25 or later table, within its size |
 | `rate` | the target | clocks in a second |
-| events | CPU, terminal | read, write, reset, tick, a character |
+| events | CPU, terminal | read, write, reset, tick, a character delivered directly, or typed input waiting at the target |
 
 ## 2. Hidden state X
 
@@ -30,6 +32,10 @@ Two queues between the CPU and a terminal, and one character on the line. UART0 
 | `quiet` | bit | the receiver waits for its timeout |
 | `quiet_at` | u64 | when it is over. No meaning if not `quiet` |
 | `irq` | bit | the line, as told last |
+| `since` | u64 | the clock at which the receiver last came on or was reset |
+| `next_in` | u64 | the earliest clock for the next typed character |
+
+Without `pull`, both clocks are 0 and have no meaning.
 
 Table K, with the writable bits and the value after a reset:
 
@@ -54,6 +60,8 @@ Table K, with the writable bits and the value after a reset:
 | `source` | CLK_CONF 21:20 = 1 `apb`, 2 `fast`, 3 `xtal`, 0 none |
 | `sends` | CLK_CONF 22 and 24 are 1, 23 and 26 are 0, and there is a `source` |
 | `receives` | CLK_CONF 22 and 25 are 1, 23 and 27 are 0, and there is a `source` |
+| `listening` | `receives` and CONF0 17 is 0 |
+| `ready` | `pull`, `listening` and `|rx| < rx_room` |
 | `bit(n)` | n / 2 bits on the line, in clocks, rounded up, at least 1: `n * d * (a * (N + 1) + b) / (32 * a * source)` seconds, with `d` = 16 * CLKDIV 11:0 + CLKDIV 23:20 (0 counts as 1), `N` = CLK_CONF 19:12, `a` = CLK_CONF 11:6, `b` = CLK_CONF 5:0. With CLK_CONF 11:6 = 0 `a` is 1 and `b` is 0 |
 | `character` | `bit(2 * (6 + CONF0 3:2 + CONF0 bit 1) + s)`, with `s` = 2, 2, 3, 4 for CONF0 5:4 = 0 to 3 |
 
@@ -68,13 +76,14 @@ Table K, with the writable bits and the value after a reset:
 | C05 | with `quiet`, `rx` is not empty and `quiet_at` is not in the past |
 | C06 | `tx` is empty if CONF0 18 is 1, `rx` if CONF0 17 is 1 |
 | C07 | `tx` is empty if `sends` and not `busy`. `busy` is 0 if CLK_CONF 23 or 26 is 1 |
+| C08 | With `pull`, `since <= t` and `since <= next_in`. Otherwise both are 0 |
 
 ## 3. F
 
 `D` is the offset, `z` the size, `w` the value, `t` the clock.
 
 ```text
-Z01  reset : ena := 0, raw := 2, reg := table K, tx, rx := empty, busy, quiet := 0. I02
+Z01  reset : ena := 0, raw := 2, reg := table K, tx, rx := empty, busy, quiet := 0. With pull, since := t, next_in := t. I02
 A01  z is not 4, D not a multiple of 4 or above 0x80 : return -1
 Q01  read 0x00 : the oldest of rx, taken out, or 0 without one. If rx is empty now, quiet := 0. I01
 Q02  read INT_RAW : raw. INT_ST : raw & ena. INT_ENA : ena. INT_CLR : 0
@@ -90,18 +99,29 @@ W05  write CLK_CONF : reg. If CLK_CONF 23 or 26 is 1 now, busy := 0. If sends wa
 W06  write any other register of table K : reg. ID bit 31 is not kept: a value counts at once, so an update is always over
 W07  write STATUS, LOWPULSE, HIGHPULSE, RXD_CNT, MEM_TX_STATUS, MEM_RX_STATUS, FSM_STATUS, POSPULSE, NEGPULSE, INT_ST : nothing
 W08  after each write I01
-R01  a character comes, not receives or CONF0 17 is 1 : it is not taken
+R01  a character comes directly, not listening : it is not taken
 R02  rx has rx_room characters or more : it is not taken, raw bit 4 := 1. I01
 R03  else rx takes it. quiet := 1, quiet_at := t + bit(2 * MEM_CONF 25:16). I01
+R04  after a write, with pull, listening became true : since := t, next_in := t. Ask for a tick
+R05  tick, ready, t >= next_in : call console_read(target, channel, since, &data). If one comes, R03, next_in := t + character
 T01  tick, busy, sends, t >= tx_end : -> out to the terminal. busy := 0. If tx is empty raw bit 14 := 1. T03, I01
 T02  tick, quiet, t >= quiet_at : quiet := 0. With CONF1 21 raw bit 8 := 1. I01
 T03  sends, not busy, tx not empty : out := the oldest of tx, taken out. busy := 1, tx_end := t + character
-T04  the next tick : at tx_end with busy and sends, or at quiet_at with quiet, whichever comes first
+T04  the next tick : the earliest of tx_end with busy and sends, quiet_at with quiet, and T05
+T05  ready and next_in > t : at next_in
 I01  |rx| > CONF1 8:0 : raw bit 0 := 1. |tx| < CONF1 17:9 : raw bit 1 := 1. I02
 I02  irq := raw & ena is not 0. -> the line if it changed. -> the end of the batch
 ```
 
-At the same clock T01 comes before T02.
+At the same clock T01 comes before T02, then R05. The target discards bytes stamped before
+`since` and returns the oldest remaining byte. A full queue leaves typed characters waiting at
+the target. This sets no RXFIFO_OVF. R02 applies to direct input.
+
+The runtime asks for a tick on reset and on `athrill_device_console_arrived`. A FIFO read or
+an increase in `rx_room` that makes `ready` true asks for a tick too. Clearing CONF0 17 after
+a queue reset uses R04. A tick that comes early keeps the deadline. A late tick starts the
+next interval at its own clock. A change of baud rate affects the interval set by the next
+fetch. Deadlines saturate at the largest u64.
 
 ## 4. Test specifications
 
@@ -118,13 +138,18 @@ At the same clock T01 comes before T02.
 | F07 | larger queues by MEM_CONF, one of size 0 | 256, 512; nothing gets in. With UART1's limits 384 and 128 |
 | F08 | TXFIFO_EMPTY: cleared below and at the threshold | it comes back at once below it, and stays away at it |
 | F09 | RXFIFO_FULL at the threshold and one more | only with one more. Cleared after reading |
-| F10 | one character too many in | it is lost, RXFIFO_OVF |
+| F10 | one direct character too many in | it is lost, RXFIFO_OVF |
 | F11 | timeout: with one character, begun anew by the next, `rx` read empty before, switched off | once, at its time, or not |
 | F12 | queue resets kept at 1, then 0 | nothing gets in until 0 |
 | F13 | the core held in reset with a character on the line, clocks off and on again | that character is lost, those in `tx` leave later; with clocks off it takes its whole time again |
 | F14 | INT_RAW and INT_CLR written, INT_ENA | the line follows |
 | F15 | no terminal, no interrupt line | it works, and sends nowhere |
 | F16 | the ID register's update bit | 0 when read |
+| F17 | three typed together, at 115200 and 921600 bit/s, every clock, at deadlines and late | first at arrival, one per character time. A rate change leaves the current deadline in place |
+| F18 | clocks off, core or receiver held in reset, CONF0 17, reset | discard earlier stamps, take a byte stamped at or after the start |
+| F19 | 128 in `rx`, two waiting, a read then more room by MEM_CONF | one more after each change, all in order, RXFIFO_OVF clear |
+| F20 | typed bytes at the threshold and above, then silence | RXFIFO_FULL above the threshold, RX_TIMEOUT after the last byte |
+| F21 | UART1 without a channel, ABI 1.24, a short table, a null hook | no polls, the original ticks and direct input |
 
 ### Goes on the same
 
@@ -141,6 +166,8 @@ Each script and the random runs, restored after each step and at these moments:
 | S07 | the timeout was seen, characters are still there |
 | S08 | the interrupt is high, and an interrupt seen is not switched on |
 | S09 | queues larger than after a reset |
+| S10 | between typed characters, with more waiting at the target |
+| S11 | the receiver has just come on, with an older byte waiting |
 
 ### Nothing too much, and broken values
 
@@ -169,7 +196,7 @@ None known.
 - Break, IrDA, RS485, loopback, automatic baud rate, AT command and wake-up detection, hardware and software flow control and inverted lines are only
   kept in their registers. Parity only takes time.
 - TX_IDLE_NUM, a pause between transfers, is not there.
-- A character that comes in takes no time, and has no errors.
+- Direct input takes no time. Typed input takes effect on the fetch, with a character time before the next fetch. Neither has line errors.
 - Both UARTs share 512 bytes of memory on the chip. Here each has its own, and a queue that is made larger does not take the other's.
 - The clock and reset bits for the UARTs in the SYSTEM registers do nothing here.
 - A value for the core's clock domain counts at once, not only after ID bit 31 (REG_UPDATE) was written.
@@ -178,3 +205,7 @@ None known.
 ## 6. Decisions
 
 `irq` follows from the rest. It is saved as it is what the interrupt controller was told, and is compared.
+
+`since` identifies which stamps the target can still deliver. `next_in` keeps the interval already
+set, even after a baud change. Both belong in the UART snapshot. The target owns the waiting
+characters. The UART asks only when it can accept one, so back pressure needs no extra byte in X.

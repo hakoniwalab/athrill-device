@@ -25,6 +25,7 @@ add_library(athrill_device STATIC
   src/bus_ports.c
   src/athrill_device.c
   src/aintc.c
+  src/esp32c3_intmtx.c
   src/models/am1808_timer.c
   src/models/am1808_uart.c
   src/models/uart_16550.c
@@ -84,6 +85,19 @@ add_library(athrill_device STATIC
   src/models/pl011_uart.c
   src/models/bcm2835_aux.c
   src/models/esp32c3_uart.c
+  src/models/esp32c3_flash.c
+  src/models/esp32c3_sha.c
+  src/models/esp32c3_systimer.c
+  src/models/esp32c3_rtc_cntl.c
+  src/models/esp32c3_system.c
+  src/models/esp32c3_timg.c
+  src/models/esp32_gpio.c
+  src/models/esp32_spi.c
+  src/models/esp32_gdma.c
+  src/models/esp32_adc.c
+  src/models/esp32_ledc.c
+  src/models/esp32_i2c.c
+  src/models/spi_nor.c
   src/models/bcm_bt.c
   src/models/bcm_bt_patch.c
   src/models/h4.c
@@ -449,6 +463,7 @@ if(BUILD_TESTING)
   set(state_model_am1808_ehrpwm am1808_ehrpwm am1808_pwm)
   set(state_model_am1808_ecap am1808_ecap am1808_pwm)
   set(state_model_aintc ../aintc)
+  set(state_model_esp32c3_intmtx ../esp32c3_intmtx)
   set(state_model_channel) # the broken test has it anyway
   set(state_model_st7586s st7586s screen_input spi_bus)
   set(state_model_spi_bus spi_bus)
@@ -480,6 +495,18 @@ if(BUILD_TESTING)
   set(state_model_mcp2515 mcp2515 ../can_frame)
   set(state_model_bcm2835_aux bcm2835_aux)
   set(state_model_esp32c3_uart esp32c3_uart)
+  set(state_model_esp32c3_flash esp32c3_flash spi_nor)
+  set(state_model_esp32c3_sha esp32c3_sha ../sha256)
+  set(state_model_esp32c3_systimer esp32c3_systimer)
+  set(state_model_esp32c3_rtc_cntl esp32c3_rtc_cntl)
+  set(state_model_esp32c3_system esp32c3_system)
+  set(state_model_esp32c3_timg esp32c3_timg)
+  set(state_model_esp32_gpio esp32_gpio)
+  set(state_model_esp32_spi esp32_spi spi_bus)
+  set(state_model_esp32_gdma esp32_gdma)
+  set(state_model_esp32_adc esp32_adc)
+  set(state_model_esp32_ledc esp32_ledc)
+  set(state_model_esp32_i2c esp32_i2c)
   set(state_model_bcm2835_spi bcm2835_spi spi_bus)
   set(state_model_bcm2835_i2c bcm2835_i2c)
   set(state_model_dw_i2c dw_i2c)
@@ -542,7 +569,7 @@ if(BUILD_TESTING)
       bench_sensor pwm_actuator ublox_m8 dshot_esc imu_filter icm20689 icm42688p bmi055
       bcm2835_pm bcm2835_gpio bcm2835_dma bcm2835_sdhost bcm2835_mailbox pl011_uart bcm2835_pwm bcm2835_i2c bcm2835_spi bcm2835_aux mcp2515 w5500 virtio_block virtio_net cadence_gem bcm2835_usb bcm2835_sdhci sdio_card bcm_bt bcm2711_emmc2
       mcp3204 raspimouse_light_sensors raspimouse_pulse_counter brcmstb_gpio esp32c3_uart brcmstb_rescal brcmstb_reset bcm2712_mip
-      rp1_gpio rp1_pwm dw_i2c dw_ssi dw_axi_dmac)
+      rp1_gpio esp32c3_flash esp32c3_sha esp32c3_systimer esp32c3_rtc_cntl esp32c3_system esp32c3_timg esp32c3_intmtx esp32_gpio esp32_spi esp32_gdma esp32_adc esp32_ledc esp32_i2c rp1_pwm dw_i2c dw_ssi dw_axi_dmac)
     add_executable(test_state_${part} tests/state/${part}.c tests/state/part_check.c)
     target_compile_definitions(test_state_${part} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
     target_include_directories(test_state_${part} PRIVATE tests tests/state src/models src/net)
@@ -899,7 +926,7 @@ if(BUILD_TESTING)
     target_link_libraries(test_${model}_state PRIVATE athrill_device)
     add_test(NAME ${model}-state COMMAND test_${model}_state)
   endforeach()
-  foreach(model IN ITEMS aintc am1808 am1808_edma am1808_spi am1808_mmc am1808_pruss am1808_mcasp am1808_pwm)
+  foreach(model IN ITEMS aintc esp32c3_intmtx am1808 am1808_edma am1808_spi am1808_mmc am1808_pruss am1808_mcasp am1808_pwm)
     add_executable(test_${model} tests/test_${model}.c)
     target_compile_definitions(test_${model} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
     target_include_directories(test_${model} PRIVATE src/models)
@@ -1018,7 +1045,7 @@ if(BUILD_TESTING)
   target_include_directories(test_uart_16550 PRIVATE src/models)
   target_link_libraries(test_uart_16550 PRIVATE athrill_device)
   add_test(NAME uart-16550 COMMAND test_uart_16550)
-  foreach(model bcm2835_aux esp32c3_uart uart_flow bcm_bt bcm_bt_patch hci hci_init le_link le_connection)
+  foreach(model bcm2835_aux esp32c3_uart esp32c3_flash esp32c3_sha esp32c3_systimer esp32c3_rtc_cntl esp32c3_system esp32c3_timg uart_flow bcm_bt bcm_bt_patch hci hci_init le_link le_connection)
     add_executable(test_${model} tests/test_${model}.c)
     target_compile_definitions(test_${model} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
     target_include_directories(test_${model} PRIVATE src/models)
@@ -1026,8 +1053,28 @@ if(BUILD_TESTING)
     string(REPLACE "_" "-" name "${model}")
     add_test(NAME ${name} COMMAND test_${model})
   endforeach()
+  target_sources(test_esp32c3_uart PRIVATE tests/state_check.c)
   target_compile_definitions(test_esp32c3_uart PRIVATE TEST_DTB_DIR="${TEST_DTB_DIR}")
   add_dependencies(test_esp32c3_uart generate-test-dtbs)
+  target_compile_definitions(test_esp32c3_flash PRIVATE TEST_DTB_DIR="${TEST_DTB_DIR}")
+  target_compile_definitions(test_esp32c3_sha PRIVATE TEST_DTB_DIR="${TEST_DTB_DIR}")
+  target_compile_definitions(test_esp32c3_systimer PRIVATE TEST_DTB_DIR="${TEST_DTB_DIR}")
+  target_compile_definitions(test_esp32c3_rtc_cntl PRIVATE TEST_DTB_DIR="${TEST_DTB_DIR}")
+  target_compile_definitions(test_esp32c3_system PRIVATE TEST_DTB_DIR="${TEST_DTB_DIR}")
+  target_sources(test_esp32c3_system PRIVATE tests/state_check.c)
+  target_compile_definitions(test_esp32c3_timg PRIVATE TEST_DTB_DIR="${TEST_DTB_DIR}")
+  add_dependencies(test_esp32c3_flash generate-test-dtbs)
+  add_dependencies(test_esp32c3_sha generate-test-dtbs)
+  add_dependencies(test_esp32c3_systimer generate-test-dtbs)
+  add_dependencies(test_esp32c3_rtc_cntl generate-test-dtbs)
+  add_dependencies(test_esp32c3_system generate-test-dtbs)
+  add_dependencies(test_esp32c3_timg generate-test-dtbs)
+  target_compile_definitions(test_state_esp32c3_flash PRIVATE TEST_DTB_DIR="${TEST_DTB_DIR}")
+  add_dependencies(test_state_esp32c3_flash generate-test-dtbs)
+  if(TARGET test_state_esp32c3_flash_broken)
+    target_compile_definitions(test_state_esp32c3_flash_broken PRIVATE TEST_DTB_DIR="${TEST_DTB_DIR}")
+    add_dependencies(test_state_esp32c3_flash_broken generate-test-dtbs)
+  endif()
   add_executable(test_virtio_net tests/test_virtio_net.c)
   target_compile_definitions(test_virtio_net PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
   target_include_directories(test_virtio_net PRIVATE src/models src/net)
@@ -1106,14 +1153,30 @@ if(BUILD_TESTING)
   set_tests_properties(screen-vnc PROPERTIES TIMEOUT 30)
   foreach(model bcm2835_sdhost bcm2835_sdhci bcm2711_emmc2 sdio_card sdio_transfer sdhci_dma brcm_backplane brcm_boot
       sdpcm bcdc brcm_scan brcm_join brcm_data brcmstb_rescal brcmstb_reset bcm2712_mip bcm2712_pcie pci_config rp1
-      rp1_gpio rp1_pwm dw_i2c dw_ssi dw_axi_dmac)
+      rp1_gpio esp32_gpio esp32_spi esp32_gdma esp32_adc esp32_ledc esp32_i2c rp1_pwm dw_i2c dw_ssi dw_axi_dmac)
     string(REPLACE "_" "-" test_name ${model})
     add_executable(test_${model} tests/test_${model}.c)
     target_compile_definitions(test_${model} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
     target_include_directories(test_${model} PRIVATE src/models)
     target_link_libraries(test_${model} PRIVATE athrill_device)
-    add_test(NAME ${test_name} COMMAND test_${model})
+    if(model STREQUAL "esp32_gdma")
+      add_test(NAME ${test_name} COMMAND test_${model} $<TARGET_FILE:test_plugin_dma>)
+    else()
+      add_test(NAME ${test_name} COMMAND test_${model})
+    endif()
   endforeach()
+  target_compile_definitions(test_esp32_gpio PRIVATE TEST_DTB_DIR="${TEST_DTB_DIR}")
+  add_dependencies(test_esp32_gpio generate-test-dtbs)
+  target_compile_definitions(test_esp32_spi PRIVATE TEST_DTB_DIR="${TEST_DTB_DIR}")
+  add_dependencies(test_esp32_spi generate-test-dtbs)
+  target_compile_definitions(test_esp32_gdma PRIVATE TEST_DTB_DIR="${TEST_DTB_DIR}")
+  add_dependencies(test_esp32_gdma generate-test-dtbs test_plugin_dma)
+  target_compile_definitions(test_esp32_adc PRIVATE TEST_DTB_DIR="${TEST_DTB_DIR}")
+  add_dependencies(test_esp32_adc generate-test-dtbs)
+  target_compile_definitions(test_esp32_ledc PRIVATE TEST_DTB_DIR="${TEST_DTB_DIR}")
+  add_dependencies(test_esp32_ledc generate-test-dtbs)
+  target_compile_definitions(test_esp32_i2c PRIVATE TEST_DTB_DIR="${TEST_DTB_DIR}")
+  add_dependencies(test_esp32_i2c generate-test-dtbs)
   add_executable(test_state_bcm2712_pcie tests/state/bcm2712_pcie.c tests/state_check.c)
   target_compile_definitions(test_state_bcm2712_pcie PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
   target_include_directories(test_state_bcm2712_pcie PRIVATE tests src/models)
@@ -1321,7 +1384,6 @@ if(BUILD_TESTING)
     target_link_libraries(test_physics_link PRIVATE ${CMAKE_DL_LIBS})
     foreach(number 1 2 3 4)
       add_test(NAME ADV-PHYSICS-00${number}.T1 COMMAND test_physics_link ${number})
-      set_tests_properties(ADV-PHYSICS-00${number}.T1 PROPERTIES RESOURCE_LOCK physics-link-files)
     endforeach()
   else()
     message(STATUS "ADV-SENSOR-HOST-006 and ADV-PHYSICS are not tested: set HAKONIWA_SENSOR_ADAPTER_DIR and HAKO_NLOHMANN_JSON_INCLUDE_DIR")
@@ -1836,6 +1898,16 @@ if(BUILD_TESTING)
   target_include_directories(test_plugin_135 PRIVATE include)
   set_target_properties(test_plugin_135 PROPERTIES PREFIX "")
 
+  add_library(test_plugin_137 MODULE tests/test_plugin.c)
+  target_compile_definitions(test_plugin_137 PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES TEST_PLUGIN_137)
+  target_include_directories(test_plugin_137 PRIVATE include)
+  set_target_properties(test_plugin_137 PROPERTIES PREFIX "")
+
+  add_library(test_plugin_138 MODULE tests/test_plugin.c)
+  target_compile_definitions(test_plugin_138 PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES TEST_PLUGIN_138)
+  target_include_directories(test_plugin_138 PRIVATE include)
+  set_target_properties(test_plugin_138 PROPERTIES PREFIX "")
+
   add_library(test_plugin_dma MODULE tests/test_plugin_dma.c)
   target_compile_definitions(test_plugin_dma PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
   target_include_directories(test_plugin_dma PRIVATE include)
@@ -1844,7 +1916,7 @@ if(BUILD_TESTING)
   target_compile_definitions(test_dma_request PRIVATE
     ATHRILL_DEVICE_STANDALONE_TYPES TEST_DTB_DIR="${TEST_DTB_DIR}")
   target_link_libraries(test_dma_request PRIVATE athrill_device)
-  add_dependencies(test_dma_request generate-test-dtbs)
+  add_dependencies(test_dma_request generate-test-dtbs test_plugin_dma)
   add_test(NAME dma-request-lines
     COMMAND test_dma_request $<TARGET_FILE:test_plugin_dma>)
 
@@ -1868,7 +1940,8 @@ if(BUILD_TESTING)
   add_test(NAME dw-ssi-runtime COMMAND test_device_tree dw-ssi)
   add_test(NAME device-tree-framework
     COMMAND test_device_tree $<TARGET_FILE:test_plugin_good> $<TARGET_FILE:test_plugin_bad>
-      $<TARGET_FILE:test_plugin_old_minor> $<TARGET_FILE:test_plugin_135>)
+      $<TARGET_FILE:test_plugin_old_minor> $<TARGET_FILE:test_plugin_135> $<TARGET_FILE:test_plugin_137>
+      $<TARGET_FILE:test_plugin_138>)
   add_test(NAME channel-engine COMMAND test_channel)
   add_test(NAME channel-state COMMAND test_channel_state)
   add_test(NAME protocol-spi COMMAND test_spi_protocol)
@@ -1887,6 +1960,7 @@ endif()
 install(TARGETS athrill_device EXPORT athrill-device-targets
   ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
 install(FILES include/athrill_aintc.h include/athrill_device_if.h include/athrill_channel.h
+  include/athrill_esp32c3_intmtx.h
   include/athrill_state.h
   include/athrill_protocol_spi.h
   include/athrill_protocol_i2c.h

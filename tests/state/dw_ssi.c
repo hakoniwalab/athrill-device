@@ -70,7 +70,7 @@ static uint32 raw(const F *f)
 	return f->flags + tx + 16U * rx;
 }
 
-static uint64 access(void *context, const PartEvent *e);
+static uint64 spi_access(void *context, const PartEvent *e);
 
 static void update_lines(F *f)
 {
@@ -86,7 +86,7 @@ static void update_lines(F *f)
 	if (f->ask_rx != ((f->reg[DMACR / 4] & 1U) && f->nr)) {
 		L(R01);
 		f->ask_rx = !f->ask_rx;
-		spi_dma_told(&f->dma, FALSE, f->ask_rx, access, f);
+		spi_dma_told(&f->dma, FALSE, f->ask_rx, spi_access, f);
 	}
 	uint32 enables = f->reg[DMACR / 4];
 	std_bool space = f->nt < ROOM && f->nt <= f->reg[80U / 4];
@@ -96,7 +96,7 @@ static void update_lines(F *f)
 	if (f->ask_tx != ((enables & 2U) && f->reg[EN / 4] && space)) {
 		L(R02);
 		f->ask_tx = !f->ask_tx;
-		spi_dma_told(&f->dma, TRUE, f->ask_tx, access, f);
+		spi_dma_told(&f->dma, TRUE, f->ask_tx, spi_access, f);
 	}
 }
 
@@ -252,7 +252,7 @@ static void write_register(F *f, uint32 d, uint32 w)
 	}
 }
 
-static uint64 access(void *context, const PartEvent *e)
+static uint64 spi_access(void *context, const PartEvent *e)
 {
 	F *f = context;
 	uint64 d = offset_of(e);
@@ -295,7 +295,7 @@ static uint64 formula(void *context, const PartEvent *e, uint64 clock, unsigned 
 		spi_dma_set(&f->dma, e);
 		return 0U;
 	}
-	uint64 value = access(f, e);
+	uint64 value = spi_access(f, e);
 	if (f->warnings != before) {
 		part_output('n', f->warnings & ~before);
 	}

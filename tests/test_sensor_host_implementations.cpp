@@ -13,6 +13,7 @@
 namespace {
 
 int failures = 0;
+std::string scratch;	/* the start of the names of this test's files: CTest runs the tests at the same time */
 
 void check(bool condition, const std::string& what)
 {
@@ -25,13 +26,13 @@ void check(bool condition, const std::string& what)
 std::string sensor(const std::string& name, const std::string& type, const std::string& implementation)
 {
 	return "{\"name\": \"" + name + "\", \"type\": \"" + type + "\", \"implementation\": \"" + implementation
-		+ "\", \"config\": \"sensor-host-006-sensor.json\"}";
+		+ "\", \"config\": \"" + scratch + "sensor.json\"}";
 }
 
 /* Starts the runtime with this configuration; what it wrote to std::cerr is in errors. */
-bool start(SensorHostRuntime& runtime, const std::string& file, const std::string& implementations,
-	const std::string& sensors, std::string& errors)
+bool start(SensorHostRuntime& runtime, const std::string& implementations, const std::string& sensors, std::string& errors)
 {
+	const std::string file = scratch + "sensors.json";
 	std::ofstream(file) << "{\"implementations\": {" << implementations << "}, \"sensors\": [" << sensors << "]}\n";
 	std::ostringstream captured;
 	std::streambuf *previous = std::cerr.rdbuf(captured.rdbuf());
@@ -51,7 +52,7 @@ void checkChosen(const std::string& one, const std::string& two)
 	SensorHostRuntime runtime;
 	for (const char *run : {"first start", "start after a reset"}) {
 		std::string errors;
-		check(start(runtime, "sensor-host-006-1.json", entry("one", one) + ", " + entry("two", two),
+		check(start(runtime, entry("one", one) + ", " + entry("two", two),
 			sensor("a", "imu", "two") + ", " + sensor("b", "imu", "built_in") + ", " + sensor("c", "imu", "one"),
 			errors), std::string(run) + ": " + errors);
 		check(runtime.step(0U, {}, {}), "step");
@@ -91,7 +92,7 @@ void checkRefused(const std::string& one)
 	for (const auto& c : cases) {
 		SensorHostRuntime runtime;
 		std::string errors;
-		check(!start(runtime, "sensor-host-006-2.json", c.implementations, c.sensors, errors),
+		check(!start(runtime, c.implementations, c.sensors, errors),
 			std::string(c.what) + ": it must not start");
 		for (const char *word : c.expected) {
 			check(errors.find(word) != std::string::npos, std::string(c.what) + ": \"" + word + "\" is not in: " + errors);
@@ -104,7 +105,7 @@ void checkUnused()
 {
 	SensorHostRuntime runtime;
 	std::string errors;
-	check(start(runtime, "sensor-host-006-3.json", entry("other", "no-such-library.so"),
+	check(start(runtime, entry("other", "no-such-library.so"),
 		sensor("imu0", "imu", "built_in"), errors), "it starts: " + errors);
 }
 
@@ -116,7 +117,8 @@ int main(int argc, char **argv)
 		std::fprintf(stderr, "usage: %s <1|2|3> <library of one> <library of two>\n", argv[0]);
 		return 2;
 	}
-	std::ofstream("sensor-host-006-sensor.json") << "{}\n";	/* the made-up sensors do not read it */
+	scratch = std::string("sensor-host-006-") + argv[1] + "-";
+	std::ofstream(scratch + "sensor.json") << "{}\n";	/* the made-up sensors do not read it */
 	switch (std::atoi(argv[1])) {
 	case 1: checkChosen(argv[2], argv[3]); break;
 	case 2: checkRefused(argv[2]); break;
