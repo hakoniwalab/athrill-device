@@ -134,6 +134,13 @@ What it has beside the parts of the Zero 2 W. Its interrupt controller and its t
 | [Pulse counter of the Raspberry Pi Mouse](raspimouse-pulse-counter.md) | `raspimouse_pulse_counter.c` | small: a register's number that waits for its value |
 | [Light sensors of the Raspberry Pi Mouse](raspimouse-light-sensors.md) | `raspimouse_light_sensors.c` | small: four LEDs |
 
+### Raspberry Pi 5
+
+| Specification | Part | Why it is hard |
+|---|---|---|
+| [GPIO of the BCM2712](brcmstb-gpio.md) | `brcmstb_gpio.c` | a latch and an external level for each pin, with gaps between banks |
+| [SD host of the BCM2712](bcm2711-emmc2.md) | `bcm2711_emmc2.c`, `protocol_sd.c` | transfers that wait halfway and 128 configuration words |
+
 ## Four levels
 
 Nothing is written twice. A level refers to the lines of the one above it.

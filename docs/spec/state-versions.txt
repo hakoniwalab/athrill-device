@@ -342,6 +342,9 @@ brcm,bcm2835-pm 1
 brcm,bcm2835-gpio 1
 	Bcm2835Gpio.fsel Bcm2835Gpio.set Bcm2835Gpio.driven Bcm2835Gpio.detected Bcm2835Gpio.events Bcm2835Gpio.irq_levels
 	Bcm2835Gpio.pud Bcm2835Gpio.pull Bcm2835Gpio.told_events Bcm2835Gpio.signals[].level
+brcm,brcmstb-gpio 1
+	BrcmstbGpio.banks[].word0 BrcmstbGpio.banks[].latch BrcmstbGpio.banks[].driven BrcmstbGpio.banks[].direction
+	BrcmstbGpio.banks[].ec BrcmstbGpio.banks[].ei BrcmstbGpio.banks[].mask BrcmstbGpio.banks[].level BrcmstbGpio.told_events
 brcm,bcm2835-dma 1
 	Channel.cs Channel.block_address Channel.block.ti Channel.block.source Channel.block.destination Channel.block.length
 	Channel.block.stride Channel.block.next Channel.loaded Channel.debug Bcm2835Dma.enable Bcm2835Dma.requested
@@ -464,6 +467,9 @@ brcm,bcm43438-bt 1
 brcm,bcm2711-emmc2 1
 	Host.reg Host.data.mode Host.data.index Host.data.argument Host.data.size Host.data.remaining Host.data.sdma_paused
 	Host.data.position
+brcm,bcm2712-sdhci 1
+	Host.reg Host.data.mode Host.data.index Host.data.argument Host.data.size Host.data.remaining Host.data.sdma_paused
+	Host.data.position Configuration.config
 microchip,mcp3204 1
 	Mcp3204.clock Mcp3204.command Mcp3204.result
 athrill,raspimouse-pulse-counter 1

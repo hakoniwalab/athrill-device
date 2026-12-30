@@ -1,16 +1,21 @@
 /*
- * The Raspberry Pi 4's SD card controller (brcm,bcm2711-emmc2), following
- * the SD Association's SD Host Controller Simplified Specification 3.00.
+ * The SD card controllers of the Raspberry Pi 4 (brcm,bcm2711-emmc2), following
+ * the SD Association's SD Host Controller Simplified Specification 3.00, and of
+ * the Raspberry Pi 5 (brcm,bcm2712-sdhci), by its difference to the first one.
  *
- *   reg, interrupts
+ *   reg, interrupts. The BCM2712 has a second reg for configuration.
  *   The card is the node's child (zephyr,sdmmc-disk, sdcard.c).
+ *
+ * Boards with a BCM2712 report the capabilities 0x15EAC832, 0x80002570. Here bit 28 is
+ * clear: ADMA2 has 32-bit descriptors only. The configuration is kept, without an effect
+ * on the pins, the detection of the card or the clock.
  *
  * The command is answered as soon as its high byte is written. PIO gives
  * access to one block at a time. SDMA stops at a boundary until the address
  * is written again. ADMA2 follows the table in memory. No transfer takes time.
  *
  * Left out: tuning, 1.8 V signalling (host control 2 is kept), 64-bit ADMA2,
- * SDIO card interrupts, suspend/resume, boot, eMMC and CRC errors.
+ * command queue, SDIO card interrupts, suspend/resume, boot, eMMC and CRC errors.
  *
  * Copyright 2026 Hakoniwa Laboratory
  * SPDX-License-Identifier: MIT
@@ -77,6 +82,19 @@
 #define MAX_DESCRIPTORS 65536U
 
 typedef struct {
+	uint32 host_size;
+	uint32 capabilities[2];
+	std_bool direct_dma;
+} Variant;
+
+static const Variant bcm2711 = {REGISTERS, {0x45EE6432U, 0x0000A525U}, FALSE};
+static const Variant bcm2712 = {0x260U, {0x05EAC832U, 0x80002570U}, TRUE};
+
+typedef struct {
+	uint32 config[128];
+} Configuration;
+
+typedef struct {
 	AthrillSdDataDirection direction;
 	uint32 mode;		/* bits 5:0 of the command register */
 	uint32 index;
@@ -95,6 +113,9 @@ typedef struct {
 	const AthrillDeviceResourceOps *resources;
 	void *context;
 	uint64 base;
+	const Variant *variant;
+	uint64 config_base;
+	Configuration *configuration;
 	AthrillDeviceIrqLine irq;
 	std_bool level;
 	AthrillSdProtocol *card;
@@ -291,9 +312,13 @@ static uint32 pio(Host *h, AthrillSdDataDirection direction, uint32 size, uint32
 	return result;
 }
 
-/* The two windows onto the first GiB, on the two revisions of the chip. */
-static std_bool physical(uint32 address, uint32 length, uint64 *result)
+static std_bool physical(const Host *h, uint32 address, uint32 length, uint64 *result)
 {
+	if (h->variant->direct_dma) {
+		*result = address;
+		return length - 1U <= UINT32_MAX - address;
+	}
+	/* The two windows onto the first GiB on the BCM2711. */
 	if (address >= 0xC0000000U) {
 		address -= 0xC0000000U;
 	}
@@ -321,7 +346,7 @@ static std_bool move_data(Host *h, uint32 address, uint32 length)
 	Transfer *d = &h->data;
 	uint64 memory;
 
-	if (!physical(address, length, &memory)) {
+	if (!physical(h, address, length, &memory)) {
 		adma_error(h, ADMA_MOVE);
 		return FALSE;
 	}
@@ -396,7 +421,7 @@ static std_bool descriptor(Host *h, uint32 *attributes)
 	uint64 memory;
 	uint8 entry[8];
 
-	if (!physical(table, sizeof(entry), &memory) ||
+	if (!physical(h, table, sizeof(entry), &memory) ||
 	    h->ops->memory_read(h->target, memory, entry, sizeof(entry)) != 0 ||
 	    !(entry[0] & ADMA_VALID)) {
 		adma_error(h, ADMA_FETCH);
@@ -535,9 +560,9 @@ static uint32 read_register(const Host *h, uint32 offset)
 	case PRESENT:
 		return present(h);
 	case CAPABILITIES:
-		return 0x45EE6432U;
+		return h->variant->capabilities[0];
 	case CAPABILITIES + 4U:
-		return 0x0000A525U;
+		return h->variant->capabilities[1];
 	case VERSION:
 		return 0x10020000U | (h->level ? 1U : 0U);
 	default:
@@ -608,8 +633,18 @@ static void write_register(Host *h, uint32 offset, uint32 mask, uint32 value)
 static std_bool valid(const Host *h, uint64 address, uint32 size)
 {
 	return (size == 1U || size == 2U || size == 4U) &&
-		address >= h->base && address - h->base < REGISTERS &&
+		address >= h->base && address - h->base < h->variant->host_size &&
 		((address - h->base) & (size - 1U)) == 0U;
+}
+
+static uint32 *config_word(Host *h, uint64 address, uint32 size)
+{
+	uint64 offset = address - h->config_base;
+
+	if (h->configuration == NULL || size != 4U || offset >= sizeof(*h->configuration) || offset % 4U != 0U) {
+		return NULL;
+	}
+	return &h->configuration->config[offset / 4U];
 }
 
 static sint32 read_mmio(void *instance, uint64 address, uint32 size, uint64 *value)
@@ -617,14 +652,21 @@ static sint32 read_mmio(void *instance, uint64 address, uint32 size, uint64 *val
 	Host *h = instance;
 
 	if (!valid(h, address, size)) {
-		return -1;
+		uint32 *word = config_word(h, address, size);
+		if (word == NULL) {
+			return -1;
+		}
+		*value = *word;
+		return 0;
 	}
 	uint32 offset = (uint32)(address - h->base);
 	uint32 word = offset & ~3U;
 	uint32 shift = (offset & 3U) * 8U;
 	uint32 mask = UINT32_MAX >> (32U - size * 8U);
 
-	if (word == DATA) {
+	if (word >= REGISTERS) {
+		*value = 0U;
+	} else if (word == DATA) {
 		*value = pio(h, ATHRILL_SD_DATA_READ, size, 0U);
 	} else {
 		*value = (read_register(h, word) >> shift) & mask;
@@ -637,9 +679,17 @@ static sint32 write_mmio(void *instance, uint64 address, uint32 size, uint64 val
 	Host *h = instance;
 
 	if (!valid(h, address, size)) {
-		return -1;
+		uint32 *word = config_word(h, address, size);
+		if (word == NULL) {
+			return -1;
+		}
+		*word = (uint32)value;
+		return 0;
 	}
 	uint32 offset = (uint32)(address - h->base);
+	if (offset >= REGISTERS) {
+		return 0;
+	}
 	uint32 word = offset & ~3U;
 	uint32 shift = (offset & 3U) * 8U;
 	uint32 mask = UINT32_MAX >> (32U - size * 8U);
@@ -661,17 +711,34 @@ static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 {
 	const AthrillDeviceNode *node = args->node;
 	const AthrillDeviceTargetOps *ops = args->target_ops;
+	const Variant *variant = &bcm2711;
 	uint64 base, size;
 
+	if (node->matched_compatible != NULL && strcmp(node->matched_compatible, "brcm,bcm2712-sdhci") == 0) {
+		variant = &bcm2712;
+	}
 	if (ops == NULL || ops->irq_set == NULL || ops->memory_read == NULL ||
 	    ops->memory_write == NULL || node->ops->get_reg == NULL ||
-	    node->ops->get_reg(node->context, 0U, &base, &size) != 0 || size < REGISTERS) {
+	    node->ops->get_reg(node->context, 0U, &base, &size) != 0 || size < variant->host_size) {
 		return -1;
 	}
 	Host *h = calloc(1U, sizeof(*h));
 	if (h == NULL) {
 		return -1;
 	}
+	if (variant == &bcm2712) {
+		if (node->ops->get_reg(node->context, 1U, &h->config_base, &size) != 0 ||
+		    size < sizeof(*h->configuration)) {
+			free(h);
+			return -1;
+		}
+		h->configuration = calloc(1U, sizeof(*h->configuration));
+		if (h->configuration == NULL) {
+			free(h);
+			return -1;
+		}
+	}
+	h->variant = variant;
 	h->base = base;
 	h->ops = ops;
 	h->target = args->target;
@@ -698,6 +765,9 @@ static sint32 reset(void *instance)
 	void *card;
 
 	reset_lines(h, 1U);
+	if (h->configuration != NULL) {
+		memset(h->configuration, 0, sizeof(*h->configuration));
+	}
 	athrill_sd_protocol_destroy(h->card);
 	h->card = NULL;
 	if (h->resources->get_sd_card(h->context, &ops, &card) == 0) {
@@ -711,6 +781,7 @@ static void destroy(void *instance)
 	Host *h = instance;
 
 	athrill_sd_protocol_destroy(h->card);
+	free(h->configuration);
 	free(h);
 }
 
@@ -781,8 +852,29 @@ static const AthrillDeviceStateOps state = {
 	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "brcm,bcm2711-emmc2", 1, NULL, fields, NULL, NULL
 };
 
+static void bcm2712_fields(void *instance, const AthrillStateIo *io)
+{
+	Host *h = instance;
+	Configuration *c = h->configuration;
+
+	fields(instance, io);
+	for (uint32 i = 0U; i < 128U; i++) {
+		ATHRILL_STATE_U32(io, c, config[i], UINT32_MAX);
+	}
+}
+
+static const AthrillDeviceStateOps bcm2712_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "brcm,bcm2712-sdhci", 1, NULL, bcm2712_fields, NULL, NULL
+};
+
 const AthrillDeviceModelOps athrill_device_bcm2711_emmc2_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "bcm2711-emmc2", "1", NULL,
 	create, destroy, &mmio, NULL, NULL, NULL, connect, reset, tick, NULL, NULL, &state
+};
+
+const AthrillDeviceModelOps athrill_device_bcm2712_sdhci_model = {
+	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
+	sizeof(AthrillDeviceModelOps), "bcm2712-sdhci", "1", NULL,
+	create, destroy, &mmio, NULL, NULL, NULL, connect, reset, tick, NULL, NULL, &bcm2712_state
 };

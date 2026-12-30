@@ -94,6 +94,7 @@ add_library(athrill_device STATIC
   src/models/virtio_block.c
   src/models/virtio_net.c
   src/models/bcm2835_gpio.c
+  src/models/brcmstb_gpio.c
   src/models/bcm2835_spi.c
   src/models/bcm2835_i2c.c
   src/models/bcm2835_pwm.c
@@ -465,6 +466,7 @@ if(BUILD_TESTING)
   set(state_model_bcm2835_spi bcm2835_spi spi_bus)
   set(state_model_bcm2835_i2c bcm2835_i2c)
   set(state_model_bcm2835_gpio bcm2835_gpio)
+  set(state_model_brcmstb_gpio brcmstb_gpio)
   set(state_model_bcm2835_dma bcm2835_dma ../protocol_dma)
   set(state_model_bcm2835_sdhost bcm2835_sdhost ../protocol_sd)
   set(state_model_bcm2835_mailbox bcm2835_mailbox screen_input)
@@ -514,7 +516,7 @@ if(BUILD_TESTING)
       stm32_dmamux stm32_sdmmc stm32_fdcan ist8310 ms5611 fm25v02 eeprom_24lc64
       bench_sensor pwm_actuator ublox_m8 dshot_esc imu_filter icm20689 icm42688p bmi055
       bcm2835_pm bcm2835_gpio bcm2835_dma bcm2835_sdhost bcm2835_mailbox pl011_uart bcm2835_pwm bcm2835_i2c bcm2835_spi bcm2835_aux mcp2515 w5500 virtio_block virtio_net bcm2835_usb bcm2835_sdhci sdio_card bcm_bt bcm2711_emmc2
-      mcp3204 raspimouse_light_sensors raspimouse_pulse_counter)
+      mcp3204 raspimouse_light_sensors raspimouse_pulse_counter brcmstb_gpio)
     add_executable(test_state_${part} tests/state/${part}.c tests/state/part_check.c)
     target_compile_definitions(test_state_${part} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
     target_include_directories(test_state_${part} PRIVATE tests tests/state src/models src/net)
@@ -1010,6 +1012,12 @@ if(BUILD_TESTING)
   target_include_directories(test_bcm2835_gpio PRIVATE src/models)
   target_link_libraries(test_bcm2835_gpio PRIVATE athrill_device)
   add_test(NAME bcm2835-gpio COMMAND test_bcm2835_gpio)
+
+  add_executable(test_brcmstb_gpio tests/test_brcmstb_gpio.c)
+  target_compile_definitions(test_brcmstb_gpio PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_include_directories(test_brcmstb_gpio PRIVATE src/models)
+  target_link_libraries(test_brcmstb_gpio PRIVATE athrill_device)
+  add_test(NAME brcmstb-gpio COMMAND test_brcmstb_gpio)
   add_executable(test_bcm2835_spi tests/test_bcm2835_spi.c)
   target_compile_definitions(test_bcm2835_spi PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
   target_include_directories(test_bcm2835_spi PRIVATE src/models)
