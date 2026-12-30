@@ -54,11 +54,89 @@ static void pending(Link *first)
 
 	assign(first);
 	write_at(first, RAM, 4U, 0x11223344U);
-	message(first);
-	rp1_msix_send(first->child, 0U);
+	message(first, 0U);
+	write_at(first, CFG, 4U, ENABLE);
+	line(first, 0U, TRUE);
 	restore(first, &second);
 	finish_pending(first);
 	finish_pending(&second);
+	close_link(&second);
+}
+
+static void finish_waiting(Link *link, std_bool high)
+{
+	uint32 before = link->writes;
+
+	TEST_CHECK(read_at(link, CFG, 4U) == (ENABLE | IACK_EN));
+	TEST_CHECK(link->bus->irq_is_active(link->target, (AthrillDeviceIrqLine){0U}) == high);
+	write_at(link, SET, 4U, IACK);
+	TEST_CHECK(link->writes == before + (high ? 1U : 0U));
+	if (!high) {
+		line(link, 0U, TRUE);
+		TEST_CHECK(link->writes == before + 1U);
+	}
+}
+
+static void finish_edge(Link *link)
+{
+	uint32 before = link->writes;
+
+	TEST_CHECK(read_at(link, CFG, 4U) == ENABLE);
+	line(link, 0U, TRUE);
+	TEST_CHECK(link->writes == before);
+	line(link, 0U, FALSE);
+	line(link, 0U, TRUE);
+	TEST_CHECK(link->writes == before + 1U);
+}
+
+static void refuse(void *context, const char *reason)
+{
+	StateBuffer *buffer = context;
+
+	TEST_CHECK(reason != NULL);
+	buffer->refused = 1;
+}
+
+static void invalid_wait(Link *link)
+{
+	static const uint8 invalid[] = {ENABLE, IACK_EN};
+	StateBuffer buffer = {0};
+	AthrillStateIo io = state_io(&buffer, ATHRILL_STATE_SAVE);
+
+	rp1->state->fields(link->child, &io);
+	/* The last vector ends with four bytes of configuration and one waiting byte. */
+	buffer.data[buffer.size - 1U] = 1U;
+	for (uint32 i = 0U; i < sizeof(invalid); i++) {
+		buffer.data[buffer.size - 5U] = invalid[i];
+		io = state_io(&buffer, ATHRILL_STATE_CHECK);
+		io.refuse = refuse;
+		rp1->state->fields(link->child, &io);
+		TEST_CHECK(buffer.refused);
+	}
+	free(buffer.data);
+}
+
+static void interrupt_state(Link *first, uint32 cfg, std_bool high)
+{
+	Link second;
+
+	wr(first, 0x4064U, 0U);
+	wr(first, 0x4064U, 4U);
+	assign(first);
+	message(first, 0U);
+	write_at(first, TABLE + 12U, 4U, 0U);
+	line(first, 0U, FALSE);
+	write_at(first, CFG, 4U, cfg);
+	line(first, 0U, TRUE);
+	line(first, 0U, high);
+	restore(first, &second);
+	if (cfg & IACK_EN) {
+		finish_waiting(first, high);
+		finish_waiting(&second, high);
+	} else {
+		finish_edge(first);
+		finish_edge(&second);
+	}
 	close_link(&second);
 }
 
@@ -72,6 +150,10 @@ int main(int argc, char **argv)
 	wr(&first, 0x4064U, 4U);
 	if (strcmp(argv[1], "rp1") == 0) {
 		pending(&first);
+		interrupt_state(&first, ENABLE | IACK_EN, TRUE);
+		interrupt_state(&first, ENABLE | IACK_EN, FALSE);
+		interrupt_state(&first, ENABLE, TRUE);
+		invalid_wait(&first);
 	} else {
 		probe(&first);
 	}

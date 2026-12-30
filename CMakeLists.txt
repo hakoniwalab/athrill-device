@@ -100,6 +100,7 @@ add_library(athrill_device STATIC
   src/models/bcm2712_pcie.c
   src/models/pci_config.c
   src/models/rp1.c
+  src/models/rp1_bus.c
   src/models/bcm2835_spi.c
   src/models/bcm2835_i2c.c
   src/models/bcm2835_pwm.c
@@ -741,6 +742,10 @@ if(BUILD_TESTING)
       "${TEST_DTB_DIR}/bad-three-cells.dtb"
       "${TEST_DTB_DIR}/bad-four-cells.dtb"
       "${TEST_DTB_DIR}/pcie-rp1.dtb"
+      "${TEST_DTB_DIR}/rp1-uart.dtb"
+      "${TEST_DTB_DIR}/rp1-outside.dtb"
+      "${TEST_DTB_DIR}/rp1-bad-irq.dtb"
+      "${TEST_DTB_DIR}/rp1-bad-provider.dtb"
       "${TEST_DTB_DIR}/mip.dtb"
       "${TEST_DTB_DIR}/mip-unknown.dtb"
       "${TEST_DTB_DIR}/mip-wrong-cells.dtb"
@@ -1067,7 +1072,7 @@ if(BUILD_TESTING)
   add_test(NAME screen-vnc COMMAND test_screen_vnc)
   set_tests_properties(screen-vnc PROPERTIES TIMEOUT 30)
   foreach(model bcm2835_sdhost bcm2835_sdhci bcm2711_emmc2 sdio_card sdio_transfer sdhci_dma brcm_backplane brcm_boot
-      sdpcm bcdc brcm_scan brcm_join brcm_data brcmstb_rescal brcmstb_reset bcm2712_mip bcm2712_pcie pci_config)
+      sdpcm bcdc brcm_scan brcm_join brcm_data brcmstb_rescal brcmstb_reset bcm2712_mip bcm2712_pcie pci_config rp1)
     string(REPLACE "_" "-" test_name ${model})
     add_executable(test_${model} tests/test_${model}.c)
     target_compile_definitions(test_${model} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)

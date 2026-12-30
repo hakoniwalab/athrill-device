@@ -1,36 +1,84 @@
 # RP1
 
-Code in `src/models/rp1.c` for `pci1de4,1`, a child of the [root port](bcm2712-pcie.md).
+Code in `src/models/rp1.c` and `src/models/rp1_bus.c` for `pci1de4,1`, a child of the [root port](bcm2712-pcie.md).
 The [configuration and MSI-X helpers](pci-config.md) implement its registers.
-Tests in `tests/test_bcm2712_pcie.c` and `tests/state/bcm2712_pcie.c`.
+Tests in `tests/test_bcm2712_pcie.c`, `tests/test_rp1.c`, `tests/test_device_tree.c`
+and `tests/state/bcm2712_pcie.c`.
 
 ## Configuration and memory
 
 The type 0 header gives 1de4:0001, revision zero, class 0x020000 (Ethernet in lspci).
 The three 32-bit memory BARs are non-prefetchable. The sizes and chip ID come from
 board boot logs. The capability list is PM at 0x40, PCI Express version 2 endpoint
-at 0x70 with 5 GT/s and four lanes, and MSI-X at 0xB0.
+at 0x70 with 5 GT/s and four lanes, and MSI-X at 0xB0. Device capabilities
+at 0x74 give 0x8000 for role-based error reporting, as at 0xB0 on the root.
 
 | BAR | Length | Contents |
 |---|---|---|
 | 0 | 16 KiB | 61 MSI-X entries at zero and two pending words at 0x2000. Gaps read zero and ignore writes. |
-| 1 | 4 MiB | Peripherals starting at chip address 0x40000000. The first word gives 0x20001927. Other offsets read zero and warn once with the offset. Writes have no effect. |
+| 1 | 4 MiB | Chip bus starting at 0xC040000000. The first word gives 0x20001927. |
 | 2 | 64 KiB | Little-endian RAM for aligned byte, halfword and word transfers. |
+
+## Chip bus
+
+The RP1 supplies the target for its descendants. Up to 32 windows fit in BAR 1.
+Each must be nonempty and disjoint from other windows, the chip ID and the three
+interrupt register blocks. The root and endpoint must enable memory decoding
+and the root must forward the access. Moving the BAR changes the PCI address
+while the peripherals keep their chip addresses.
+
+Aligned byte, halfword and word transfers reach the peripheral with its chip
+address. The result propagates to the root. A transfer crossing a window
+boundary returns −1. Other offsets read zero and ignore writes. The first
+such access warns with the offset. Child memory reads and writes return −1
+because these peripherals have no bus masters. The parent target supplies
+time, clock frequencies and the required host hooks.
+
+## Interrupts
+
+The layout follows OpenBSD `sys/arch/arm64/dev/rpone.c` (ISC) and the RP1
+peripherals document. The provider is this RP1 node with two interrupt cells.
+In `<n type>`, n selects vector 0 through 60. The model ignores type.
+
+| BAR 1 offset | Word write |
+|---|---|
+| 0x108008 + 4n | Replace ENABLE, TEST and IACK_EN. A one in IACK acknowledges. |
+| 0x108808 + 4n | Set the written bits. A one in IACK acknowledges. |
+| 0x108C08 + 4n | Clear the written bits. IACK has no effect. |
+
+Only 32-bit accesses work. All three addresses read the same bits.
+ENABLE is bit 0, TEST is bit 1 and IACK_EN is bit 3. IACK is bit 2 and
+always reads zero. Reserved bits read zero.
+
+The input is high when the peripheral drives its line high or TEST is set.
+With IACK_EN clear, a rising edge sends a message if ENABLE is set. An edge
+while disabled is lost. Enabling an already high input sends nothing.
+
+With IACK_EN set, an enabled high input sends a message and waits for IACK.
+The input can fall and rise again while waiting. IACK ends the wait and
+sends another message immediately if the input is still high. Clearing
+ENABLE or IACK_EN also ends the wait. The target reports a high input
+as active. Each send uses the MSI-X table, masks and pending bits.
 
 ## State and tests
 
-The saved type `pci1de4,1` version 1 holds configuration words, table, pending bits,
-RAM and the peripheral warning flag. Reset and PERST# restore the configuration, mask
-all vectors, clear pending bits and zero RAM. The warning flag lasts for the instance.
+The saved type `pci1de4,1` version 2 holds configuration words, table, pending
+bits, RAM, the peripheral warning flag and each vector's line, configuration
+and waiting flag. A wait requires ENABLE and IACK_EN. The runtime rebuilds
+the windows at registration. Loading assigns the saved state without sending.
 
-The tests check the three size masks, moved BAR1, partial RAM transfers and MSI-X with
-both masks, disabled delivery, missing bus master bits and a missing inbound window.
-With a message pending, restoring the link produces no write. Unmasking twice gives
-one CPU write of the original data. The tests also restore the sizing mask and an
-asserted reset.
+Reset and PERST# restore configuration, mask all vectors, clear pending bits,
+zero RAM and clear the interrupt registers and waits. The warning flag lasts
+for the instance. PERST# leaves the peripherals and their input levels alone.
+
+Tests cover BAR sizing and relocation, memory decoding, window bounds and
+overlap, register aliases, edge and level delivery, masking and reset.
+The runtime test drives PL011 transmit on vector 25 and counts writes at
+the root. State tests resume with a pending message, a high or low input
+awaiting IACK, a high edge input, a sizing mask and an asserted reset.
 
 ## Simplifications
 
-Assumed subsystem zero, capability offsets, table and pending offsets and RAM cleared
-on reset. Only the chip ID is implemented in the peripheral space. Tests request
-messages directly because the peripherals that raise them come in later steps.
+Assumed subsystem zero, capability offsets, table and pending offsets and RAM
+cleared on reset. Alias reads, TEST combined with the line, lost disabled
+edges, clearing waits when disabling and the scope of PERST# are assumptions.

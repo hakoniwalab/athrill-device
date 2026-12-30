@@ -44,6 +44,7 @@ static const PciConfigWord description[PCI_CONFIG_WORDS] = {
 	[0x48U / 4U] = { 0x0003AC01U },
 	[0x4CU / 4U] = { 0U, 3U },
 	[0xACU / 4U] = { 0x00420010U },
+	[0xB0U / 4U] = { 0x8000U },
 	[0xB4U / 4U] = { 0U, 0x7FFFU },
 	[0xBCU / 4U] = { 0U, 0xFFDFU },
 	[0xC8U / 4U] = { 0U, 0x1FU },

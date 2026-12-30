@@ -15,6 +15,14 @@
 #define PCI 0x80000000U
 #define TABLE CPU
 #define CHIP (CPU + 0x400000U)
+#define CHIP_BASE 0xC040000000ULL
+#define CFG (CHIP + 0x108008U)
+#define SET (CFG + 0x800U)
+#define CLEAR (CFG + 0xC00U)
+#define ENABLE 1U
+#define TEST 2U
+#define IACK 4U
+#define IACK_EN 8U
 #define RAM (CPU + 0x800000U)
 #define MSI_ADDRESS 0x200001020ULL
 #define MSI_TARGET 0x300004020ULL
@@ -26,6 +34,8 @@ typedef struct {
 	void *root;
 	void *child;
 	const AthrillPciFunctionOps *function;
+	const AthrillDeviceTargetOps *bus;
+	void *target;
 	uint64 address;
 	uint32 data;
 	uint32 writes;
@@ -94,7 +104,7 @@ static void open_link(Link *link, std_bool present)
 		.struct_size = sizeof(ops), .get_reg = get_reg, .get_u32 = get_u32
 	};
 	static const AthrillDeviceNode root = { .path = "/pcie", .ops = &ops };
-	static const AthrillDeviceNode child = { .path = "/pcie/rp1" };
+	static const AthrillDeviceNode child = { .id = 3U, .path = "/pcie/rp1", .matched_compatible = "pci1de4,1" };
 	static const AthrillDeviceTargetOps target = {
 		.struct_size = sizeof(target), .memory_read = memory_read, .memory_write = memory_write
 	};
@@ -110,6 +120,7 @@ static void open_link(Link *link, std_bool present)
 	if (present) {
 		create.node = &child;
 		TEST_CHECK(rp1->create(&create, &link->child) == 0);
+		TEST_CHECK(rp1->child_target(link->child, &link->bus, &link->target) == 0);
 		TEST_CHECK(rp1->connect(link->child, &connect) == 0);
 	}
 	TEST_CHECK(port->reset(link->root) == 0);
@@ -166,11 +177,24 @@ static void assign(Link *link)
 	wr(link, 0x8004U, 6U);
 }
 
-static void message(Link *link)
+static void line(Link *link, uint32 n, std_bool asserted)
 {
-	write_at(link, TABLE, 4U, (uint32)MSI_ADDRESS);
-	write_at(link, TABLE + 4U, 4U, (uint32)(MSI_ADDRESS >> 32));
-	write_at(link, TABLE + 8U, 4U, 0x12345678U);
+	AthrillDeviceSpecifier spec = {
+		.provider = 3U, .provider_compatible = "pci1de4,1", .cell_count = 2U, .cells = {n, 4U}
+	};
+	AthrillDeviceIrqLine irq;
+
+	TEST_CHECK(link->bus->irq_resolve(link->target, &spec, &irq) == 0);
+	TEST_CHECK(link->bus->irq_set(link->target, irq, asserted) == 0);
+}
+
+static void message(Link *link, uint32 n)
+{
+	uint64 entry = TABLE + 16U * n;
+
+	write_at(link, entry, 4U, (uint32)MSI_ADDRESS);
+	write_at(link, entry + 4U, 4U, (uint32)(MSI_ADDRESS >> 32));
+	write_at(link, entry + 8U, 4U, 0x12345678U);
 	wr(link, 0x80B0U, PCI_MSIX_ENABLE);
 }
 

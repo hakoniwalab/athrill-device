@@ -146,7 +146,7 @@ typedef struct AthrillDeviceNodeOps {
 	                     const char **value);
 	/* Added in ABI 1.18: the node's index-th register window as the
 	 * runtime maps it (reg decoded with the parent's #address-cells and
-	 * #size-cells and the buses' ranges); -1 past the last window or for a
+	 * #size-cells and ranges up to the nearest child target); -1 past the last window or for a
 	 * node without registers. Check struct_size before calling. */
 	sint32 (*get_reg)(void *node_context, uint32 index, uint64 *address,
 	                  uint64 *size);
@@ -966,6 +966,8 @@ typedef struct AthrillDeviceModelOps {
 	const AthrillDeviceValueProviderOps *values;
 	/* ABI 1.36. NULL or a smaller struct_size: snapshots are not supported. */
 	const AthrillDeviceStateOps *state;
+	/* ABI 1.37. Optional target for descendants, available after create. */
+	sint32 (*child_target)(void *instance, const AthrillDeviceTargetOps **ops, void **target);
 } AthrillDeviceModelOps;
 
 typedef struct {

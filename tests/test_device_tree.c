@@ -597,6 +597,72 @@ static sint32 mip_irq(void *context, const AthrillDeviceSpecifier *spec, Athrill
 	return 0;
 }
 
+static sint32 rp1_message(void *context, uint64 address, const void *data, uint32 size)
+{
+	TestTarget *target = context;
+	const uint8 *bytes = data;
+
+	TEST_CHECK(address == 0x3020U && size == 4U);
+	TEST_CHECK(bytes[0] == 25U && bytes[1] == 0U && bytes[2] == 0U && bytes[3] == 0U);
+	target->irq_set_count++;
+	return 0;
+}
+
+static void pci_write(TestTarget *target, uint64 address, uint32 value)
+{
+	TEST_CHECK(target->ops->write(target->instance, address, 4U, value) == 0);
+}
+
+static void test_rp1_uart(void)
+{
+	const uint64 entry = 0x80000000U + 16U * 25U;
+	const uint64 cfg = 0x80400000U + 0x108008U + 4U * 25U;
+	const uint64 uart = 0x80430000U;
+	AthrillDeviceTargetOps ops = target_ops;
+	AthrillDeviceRuntime *runtime = NULL;
+	TestTarget target = {0};
+	char dtb[1024];
+	uint64 value;
+
+	ops.memory_write = rp1_message;
+	path(dtb, sizeof(dtb), "rp1-uart.dtb");
+	TEST_CHECK(build(dtb, NULL, 0U, &ops, &target, &runtime) == 0);
+	TEST_CHECK(target.registered == 2U && target.irq_resolved == 0U);
+	pci_write(&target, 0x5064U, 4U);
+	TEST_CHECK(target.ops->read(target.instance, 0x9000U, 4U, &value) == 0 && value == 0x00011DE4U);
+	pci_write(&target, 0x500CU, 0x80000000U);
+	pci_write(&target, 0x5070U, 0x80F08000U);
+	pci_write(&target, 0x502CU, 0x101CU);
+	pci_write(&target, 0x50ACU, 0x3001U);
+	pci_write(&target, 0x1020U, 0x80F08000U);
+	pci_write(&target, 0x1004U, 6U);
+	pci_write(&target, 0x9010U, 0x80000000U);
+	pci_write(&target, 0x9014U, 0x80400000U);
+	pci_write(&target, 0x9004U, 6U);
+	pci_write(&target, entry, 0x1020U);
+	pci_write(&target, entry + 8U, 25U);
+	pci_write(&target, entry + 12U, 0U);
+	pci_write(&target, 0x90B0U, 0x80000000U);
+	pci_write(&target, cfg, 9U);
+	pci_write(&target, uart + 0x30U, 0x301U);
+	pci_write(&target, uart + 0x38U, 0x20U);
+	pci_write(&target, uart, 'A');
+	TEST_CHECK(target.irq_set_count == 1U);
+	pci_write(&target, cfg + 0x800U, 4U);
+	TEST_CHECK(target.irq_set_count == 2U);
+	pci_write(&target, uart + 0x44U, 0x20U);
+	pci_write(&target, cfg + 0x800U, 4U);
+	TEST_CHECK(target.irq_set_count == 2U);
+	pci_write(&target, 0x5064U, 0U);
+	pci_write(&target, 0x5064U, 4U);
+	pci_write(&target, 0x9014U, 0x80400000U);
+	pci_write(&target, 0x9004U, 6U);
+	TEST_CHECK(target.ops->read(target.instance, uart + 0x38U, 4U, &value) == 0 && value == 0x20U);
+	TEST_CHECK(target.ops->read(target.instance, cfg, 4U, &value) == 0 && value == 0U);
+	athrill_device_destroy(runtime);
+	TEST_CHECK(target.registered == 0U);
+}
+
 static void test_pci(void)
 {
 	TestTarget target = {0};
@@ -786,12 +852,14 @@ int main(int argc, char **argv)
 		"duplicate-phandle.dtb", "cycle.dtb", "duplicate-spi.dtb",
 		"duplicate-i2c.dtb", "bad-reg.dtb", "overflow-reg.dtb",
 		"bad-three-cells.dtb", "bad-four-cells.dtb", "mip-unknown.dtb", "mip-wrong-cells.dtb",
+		"rp1-outside.dtb", "rp1-bad-irq.dtb", "rp1-bad-provider.dtb",
 		"overflow-ranges.dtb", "truncated.dtb", "bad-string-offset.dtb",
 	};
 	uint32 i;
 	TEST_CHECK(argc == 5);
 	test_state();
 	test_pci();
+	test_rp1_uart();
 
 	memset(&target, 0, sizeof(target));
 	path(dtb, sizeof(dtb), "valid.dtb");

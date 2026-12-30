@@ -239,6 +239,37 @@ address and length from the board's PCI memory range, in the parent bus's
 address and size cells. This lets the runtime register CPU accesses to
 the aperture with the root model. The driver programs the PCI addresses.
 
+Put RP1 peripherals under the `pci1de4,1` function. Give it two address
+cells, one size cell and two interrupt cells. Use chip addresses in `reg`
+and point `interrupt-parent` at the RP1. The first interrupt cell selects
+vector 0 through 60. The model ignores the second cell. BAR 1 covers
+0xC040000000 through 0xC0403FFFFF and follows the guest's PCI configuration.
+The RP1 needs no `ranges`. For example, a PL011 on vector 25 uses
+
+```dts
+rp1: rp1@0 {
+	compatible = "pci1de4,1";
+	reg = <0x10000 0 0 0 0>;
+	#address-cells = <2>;
+	#size-cells = <1>;
+	interrupt-controller;
+	#interrupt-cells = <2>;
+
+	serial@c040030000 {
+		compatible = "arm,pl011";
+		reg = <0xc0 0x40030000 0x1000>;
+		interrupt-parent = <&rp1>;
+		interrupts = <25 4>;
+	};
+};
+```
+
+The driver enables MSI-X and programs the vector's table entry in BAR 0.
+For a level interrupt, set bits 0 and 3 in BAR 1 at offset 0x108008 + 4n.
+Clear the peripheral's cause before writing bit 2 to the SET alias at
+0x108808 + 4n. A high input at acknowledgement sends another message.
+See the [RP1 model](design/state/rp1.md) for details.
+
 ### AM1808
 
 The [SoC description](../boards/ti-am1808/am1808.dtsi) uses one interrupt cell

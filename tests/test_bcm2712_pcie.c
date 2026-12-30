@@ -42,6 +42,7 @@ static void enumerate(Link *link)
 	TEST_CHECK(rd(link, 0x4068U) == 0xB0U && rd(link, 0xBCU) == 0x20420000U);
 	TEST_CHECK(rd(link, 0U) == 0x271214E4U && rd(link, 8U) == 0x06040021U);
 	TEST_CHECK(rd(link, 0x34U) == 0x48U && rd(link, 0xACU) == 0x00420010U);
+	TEST_CHECK(rd(link, 0xB0U) == 0x8000U);
 	write_at(link, BASE + 0x19U, 1U, 2U);
 	write_at(link, BASE + 0x1AU, 1U, 3U);
 	TEST_CHECK(rd(link, 0x18U) == 0x30200U);
@@ -53,6 +54,7 @@ static void enumerate(Link *link)
 	wr(link, 0x9000U, 0x200000U);
 	TEST_CHECK(rd(link, 0x8000U) == 0x00011DE4U && rd(link, 0x8008U) == 0x02000000U);
 	TEST_CHECK(rd(link, 0x8034U) == 0x40U && rd(link, 0x8070U) == 0x0002B010U);
+	TEST_CHECK(rd(link, 0x8074U) == 0x8000U);
 	TEST_CHECK(rd(link, 0x80B0U) == 0x003C0011U && rd(link, 0x80B8U) == 0x2000U);
 	TEST_CHECK(rd(link, 0x8010U) == 0U && rd(link, 0x8100U) == 0U);
 	for (uint32 i = 0U; i < 3U; i++) {
@@ -91,11 +93,18 @@ static void memory(Link *link)
 	wr(link, 0x8004U, 6U);
 }
 
+static void pulse(Link *link)
+{
+	line(link, 0U, TRUE);
+	line(link, 0U, FALSE);
+}
+
 static void interrupts(Link *link)
 {
-	message(link);
-	rp1_msix_send(link->child, 0U);
-	rp1_msix_send(link->child, 0U);
+	message(link, 0U);
+	write_at(link, CFG, 4U, ENABLE);
+	pulse(link);
+	pulse(link);
 	TEST_CHECK(link->writes == 0U && read_at(link, TABLE + 0x2000U, 4U) == 1U);
 	write_at(link, TABLE + 0x2000U, 4U, 0U);
 	wr(link, 0x80B0U, PCI_MSIX_ENABLE | PCI_MSIX_MASK);
@@ -105,22 +114,22 @@ static void interrupts(Link *link)
 	TEST_CHECK(link->writes == 1U && link->address == MSI_TARGET && link->data == 0x12345678U);
 	TEST_CHECK(read_at(link, TABLE + 0x2000U, 4U) == 0U);
 	wr(link, 0x80B0U, 0U);
-	rp1_msix_send(link->child, 0U);
+	pulse(link);
 	wr(link, 0x80B0U, PCI_MSIX_ENABLE);
 	wr(link, 0x8004U, 2U);
-	rp1_msix_send(link->child, 0U);
+	pulse(link);
 	wr(link, 0x8004U, 6U);
 	wr(link, 0x04U, 2U);
-	rp1_msix_send(link->child, 0U);
+	pulse(link);
 	wr(link, 0x04U, 6U);
 	wr(link, 0x40ACU, 0U);
-	rp1_msix_send(link->child, 0U);
+	pulse(link);
 	TEST_CHECK(link->writes == 1U);
 	wr(link, 0x410CU, 0x4001U);
 	wr(link, 0x4110U, 3U);
 	wr(link, 0x40D4U, 0x101CU);
 	wr(link, 0x40D8U, 2U);
-	rp1_msix_send(link->child, 0U);
+	pulse(link);
 	TEST_CHECK(link->writes == 2U && link->address == MSI_TARGET);
 }
 

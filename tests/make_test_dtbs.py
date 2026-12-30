@@ -510,12 +510,32 @@ def main() -> None:
         ("compatible", strings("athrill,test-mmio")),
         ("reg", be32(0x82001000, 1, 0x2040, 0, 0x20)),
     ], [])])])])
-    root = node("pcie@1000", pci + [
+    port = pci + [
         ("compatible", strings("brcm,bcm2712-pcie")),
         ("reg", be32(0x1000, 0x9310, 0x80000000, 0x1000000)),
         ("num-lanes", be32(4)), ("#size-cells", be32(2)),
-    ], [node("rp1@0", [("compatible", strings("pci1de4,1")),
-                       ("reg", be32(0x10000, 0, 0, 0, 0))], [])])
+    ]
+    rp1 = [("compatible", strings("pci1de4,1")), ("reg", be32(0x10000, 0, 0, 0, 0))]
+    root = node("pcie@1000", port, [node("rp1@0", rp1, [])])
+
+    def rp1_uart(vector: int = 25, outside: bool = False, parent: int = 1) -> bytes:
+        def uart(offset: int, irq: int) -> bytes:
+            return node(f"uart@c0{offset:x}", [
+                ("compatible", strings("arm,pl011")),
+                ("reg", be32(0xC0, offset, 0x1000)),
+                ("interrupt-parent", be32(parent)), ("interrupts", be32(irq, 4)),
+            ], [])
+
+        children = [uart(0x40030000, vector)]
+        if outside:
+            children.append(uart(0x40400000, 26))
+        chip = node("rp1@0", rp1 + [
+            ("#address-cells", be32(2)), ("#size-cells", be32(1)),
+            ("phandle", be32(1)), ("interrupt-controller", b""), ("#interrupt-cells", be32(2)),
+        ], children)
+        ranges = ("ranges", be32(0x02000000, 0, 0x80000000, 0x80000000, 0, 0x1000000))
+        return board([node("pcie@1000", port + [ranges], [chip]),
+                      provider("intc", 2, "#interrupt-cells", 2)])
 
     def mip(phandle: int, count: int) -> bytes:
         return board([node("gic", [
@@ -530,6 +550,10 @@ def main() -> None:
         "bad-three-cells.dtb": board([node("bus", [("#address-cells", be32(3))], [])]),
         "bad-four-cells.dtb": board([node("pci", [pci[0], ("#address-cells", be32(4))], [])]),
         "pcie-rp1.dtb": board([root]),
+        "rp1-uart.dtb": rp1_uart(),
+        "rp1-outside.dtb": rp1_uart(outside=True),
+        "rp1-bad-irq.dtb": rp1_uart(vector=61),
+        "rp1-bad-provider.dtb": rp1_uart(parent=2),
         "mip.dtb": mip(9, 3),
         "mip-unknown.dtb": mip(7, 3),
         "mip-wrong-cells.dtb": mip(9, 2),
