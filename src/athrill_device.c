@@ -2750,7 +2750,7 @@ static int port_address(NodeRecord *node, uint64 *address)
 		const NodeRecord *parent = &node->runtime->nodes[node->parent_index];
 		uint32 select;
 
-		if (parent->window_count != 0U && parent->windows[0].address <= UINT32_MAX &&
+		if (parent->window_count != 0U && parent->windows[0].address < (1ULL << 46) &&
 		    node_get_u32(node, "reg", 0U, &select) == 0 && select <= UINT16_MAX) {
 			*address = (1ULL << 63) | (parent->windows[0].address << 16) | select;
 			return 0;
@@ -2759,7 +2759,7 @@ static int port_address(NodeRecord *node, uint64 *address)
 	if (node->uart_bound) {
 		const NodeRecord *parent = &node->runtime->nodes[node->parent_index];
 
-		if (parent->window_count != 0U && parent->windows[0].address <= UINT32_MAX) {
+		if (parent->window_count != 0U && parent->windows[0].address < (1ULL << 62)) {
 			*address = (1ULL << 62) | parent->windows[0].address;
 			return 0;
 		}
