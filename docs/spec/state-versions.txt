@@ -345,6 +345,12 @@ brcm,bcm2835-gpio 1
 brcm,brcmstb-gpio 1
 	BrcmstbGpio.banks[].word0 BrcmstbGpio.banks[].latch BrcmstbGpio.banks[].driven BrcmstbGpio.banks[].direction
 	BrcmstbGpio.banks[].ec BrcmstbGpio.banks[].ei BrcmstbGpio.banks[].mask BrcmstbGpio.banks[].level BrcmstbGpio.told_events
+brcm,bcm7216-pcie-sata-rescal 1
+	Rescal.start Rescal.ctrl
+brcm,brcmstb-reset 1
+	BrcmstbReset.asserted
+brcm,bcm2712-mip 1
+	Mip.cfg Mip.mask_host Mip.mask_vpu Mip.pending Mip.told_invalid
 brcm,bcm2835-dma 1
 	Channel.cs Channel.block_address Channel.block.ti Channel.block.source Channel.block.destination Channel.block.length
 	Channel.block.stride Channel.block.next Channel.loaded Channel.debug Bcm2835Dma.enable Bcm2835Dma.requested

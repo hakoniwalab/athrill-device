@@ -139,6 +139,9 @@ What it has beside the parts of the Zero 2 W. Its interrupt controller and its t
 | Specification | Part | Why it is hard |
 |---|---|---|
 | [GPIO of the BCM2712](brcmstb-gpio.md) | `brcmstb_gpio.c` | a latch and an external level for each pin, with gaps between banks |
+| [PCIe and SATA calibration of the BCM2712](brcmstb-rescal.md) | `brcmstb_reset.c` | START and CTRL, with immediate completion |
+| [Reset lines of the BCM2712](brcmstb-reset.md) | `brcmstb_reset.c` | asserted lines in each bank |
+| [MSI controller of the BCM2712](bcm2712-mip.md) | `bcm2712_mip.c` | pending messages, masks and the choice of edge or level |
 | [SD host of the BCM2712](bcm2711-emmc2.md) | `bcm2711_emmc2.c`, `protocol_sd.c` | transfers that wait halfway and 128 configuration words |
 
 ## Four levels
