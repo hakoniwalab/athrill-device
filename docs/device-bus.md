@@ -1,6 +1,6 @@
 # athrill-device-bus: a communication bus with virtual time
 
-Status: built for serial lines (`stm32_uart`, `pl011_uart`), Ethernet (`virtio_net`), CAN (`mcp2515`)
+Status: built for serial lines (`stm32_uart`, `pl011_uart`), Ethernet (`virtio_net`, `cadence_gem`), CAN (`mcp2515`)
 and radio (`bcm_bt`). The C interface is
 described in [its design](design/device-bus-interface.md). Issue: hakoniwalab/athrill-device#227.
 
@@ -61,7 +61,7 @@ The device books. The bus decides when a frame starts and ends, as on a CAN bus 
   in the order in which they were told, as the characters in a FIFO: a request for 5 us that is told after one for
   100 us goes after it.
 
-A device calculates the length from the speed in its registers. A device without such a register (`virtio_net`) takes
+A device calculates the length from the speed in its registers. A device without such a register (`virtio_net`), or that does not follow it (`cadence_gem`), takes
 the speed of the bus from the configuration.
 
 ## Rules of the line
@@ -270,6 +270,7 @@ device books its frame with the length:
 | `mcp2515` | Built. Normal mode receives and acknowledges. Listen-only receives, sleep monitors for wake-up, and loopback stays inside the chip. |
 | `bcm_bt` | Built. Bluetooth LE: advertising, scanning and one connection. Without a bus nobody is there |
 | `virtio_net` | Built. The link is up from the start. A notify books a frame at bus speed. The TCP port is ignored |
+| `cadence_gem` | Built. As `virtio_net`; a write that starts the transmitter books the frames |
 
 The time on Ethernet includes 8 bytes of preamble, at least 60 bytes for the frame, 4 for the check sequence and 12
 for the gap. The receiver gets the frame as the driver gave it. At arrival the driver must be ready and have a free
@@ -290,7 +291,7 @@ Lines to other programs (TCP, UDP), consoles and log files are not changed.
 ## Steps
 
 1. serial: `stm32_uart` and `pl011_uart` (done), then `shakti_uart`
-2. ethernet: `virtio_net` (done)
+2. ethernet: `virtio_net`, `cadence_gem` (done)
 3. can: `mcp2515` (done)
 
 ## Saving and restoring

@@ -1821,3 +1821,25 @@ raspimouse_light_sensors.c LightSensors.sensors[].reflection set up from the dev
 raspimouse_light_sensors.c LightSensors.source link made by create or connect
 raspimouse_light_sensors.c LightSensors.source_instance link made by create or connect
 raspimouse_pulse_counter.c PulseCounter.node link made by create or connect
+cadence_gem.c CadenceGem.base set up from the device tree
+cadence_gem.c CadenceGem.bits_per_second set up from the bus
+cadence_gem.c CadenceGem.context link made by create or connect
+cadence_gem.c CadenceGem.frame dead only used within a call
+cadence_gem.c CadenceGem.irq.value link made by create or connect
+cadence_gem.c CadenceGem.link outside begins anew
+cadence_gem.c CadenceGem.node link made by create or connect
+cadence_gem.c CadenceGem.phy.aux saved by ethernet_phy_state as EthernetPhy.aux
+cadence_gem.c CadenceGem.phy.aux_select saved by ethernet_phy_state as EthernetPhy.aux_select
+cadence_gem.c CadenceGem.phy.cable saved by ethernet_phy_state as EthernetPhy.cable
+cadence_gem.c CadenceGem.phy.id set up from the device tree
+cadence_gem.c CadenceGem.phy.link_lost saved by ethernet_phy_state as EthernetPhy.link_lost
+cadence_gem.c CadenceGem.phy.registers saved by ethernet_phy_state as EthernetPhy.registers
+cadence_gem.c CadenceGem.phy.shadow saved by ethernet_phy_state as EthernetPhy.shadow
+cadence_gem.c CadenceGem.phy.shadow_select saved by ethernet_phy_state as EthernetPhy.shadow_select
+cadence_gem.c CadenceGem.phy_address set up from the device tree
+cadence_gem.c CadenceGem.poll_clocks derived from the rate by create
+cadence_gem.c CadenceGem.resources link made by create or connect
+cadence_gem.c CadenceGem.size set up from the device tree
+cadence_gem.c CadenceGem.target link made by create or connect
+cadence_gem.c CadenceGem.target_ops link made by create or connect
+cadence_gem.c EthernetPhy.id set up from the device tree

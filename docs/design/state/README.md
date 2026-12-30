@@ -134,6 +134,14 @@ What it has beside the parts of the Zero 2 W. Its interrupt controller and its t
 | [Pulse counter of the Raspberry Pi Mouse](raspimouse-pulse-counter.md) | `raspimouse_pulse_counter.c` | small: a register's number that waits for its value |
 | [Light sensors of the Raspberry Pi Mouse](raspimouse-light-sensors.md) | `raspimouse_light_sensors.c` | small: four LEDs |
 
+### Raspberry Pi 5
+
+Its Ethernet only, so far. The board is not there yet.
+
+| Specification | Part | Why it is hard |
+|---|---|---|
+| [Ethernet MAC Cadence GEM, with a PHY](cadence-gem.md) | `cadence_gem.c`, `ethernet_phy.c` | rings in the guest's memory, and a frame that waits for room in them |
+
 ## Four levels
 
 Nothing is written twice. A level refers to the lines of the one above it.
