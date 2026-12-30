@@ -99,6 +99,7 @@ extern const AthrillDeviceModelOps athrill_device_bcm2835_spi_model;
 extern const AthrillDeviceModelOps athrill_device_bcm2835_pwm_model;
 extern const AthrillDeviceModelOps athrill_device_bcm2835_i2c_model;
 extern const AthrillDeviceModelOps athrill_device_dw_i2c_model;
+extern const AthrillDeviceModelOps athrill_device_dw_ssi_model;
 extern const AthrillDeviceModelOps athrill_device_bcm2835_mailbox_model;
 extern const AthrillDeviceModelOps athrill_device_bcm2835_dma_model;
 extern const AthrillDeviceModelOps athrill_device_bcm2835_sdhost_model;

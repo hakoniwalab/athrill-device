@@ -387,6 +387,14 @@ snps,designware-i2c 1
 	DwI2c.mask DwI2c.flags DwI2c.rx_tl DwI2c.tx_tl DwI2c.enable DwI2c.sda_hold DwI2c.abort_source
 	DwI2c.slv_data_nack_only DwI2c.dma_cr DwI2c.dma_tdlr DwI2c.dma_rdlr DwI2c.sda_setup DwI2c.ack_general_call
 	DwI2c.fs_spklen DwI2c.tx_count DwI2c.tx DwI2c.rx_count DwI2c.rx DwI2c.bus DwI2c.chip_at DwI2c.flushed DwI2c.warnings
+snps,dw-apb-ssi 1
+	DwSsi.irq_level DwSsi.ctrlr0 DwSsi.ctrlr1 DwSsi.ssienr DwSsi.mwcr DwSsi.ser DwSsi.baudr DwSsi.txftlr DwSsi.rxftlr
+	DwSsi.imr DwSsi.flags DwSsi.dmacr DwSsi.dmatdlr DwSsi.dmardlr DwSsi.rx_sample_dly DwSsi.spi_ctrlr0 DwSsi.txd_drive_edge
+	DwSsi.tx_count DwSsi.tx DwSsi.rx_count DwSsi.rx DwSsi.warnings SpiBus.chip_count
+	SpiBus.chips[].selected AthrillSpiProtocol.selected AthrillSpiProtocol.frame_items AthrillChannel.open
+	AthrillChannel.config.count_kind AthrillChannel.config.count AthrillChannel.config.circular AthrillChannel.remaining
+	AthrillChannel.completed AthrillChannel.cycles AthrillChannel.completion_time AthrillChannel.half_reported
+	AthrillChannel.fifo[].fill AthrillChannel.fifo[].overflow AthrillChannel.fifo[].underflow AthrillChannel.fifo[].items
 brcm,bcm2835-spi 1
 	Bcm2835Spi.irq_level Bcm2835Spi.cs Bcm2835Spi.clk Bcm2835Spi.dlen Bcm2835Spi.ltoh Bcm2835Spi.dc Fifo.count Fifo.data
 	Bcm2835Spi.told_dma Bcm2835Spi.tx_left Bcm2835Spi.rx_left Bcm2835Spi.tx_request Bcm2835Spi.rx_request SpiBus.chip_count

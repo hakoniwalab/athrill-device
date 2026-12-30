@@ -1074,6 +1074,89 @@ static void test_rp1_gem(void)
 	}
 }
 
+typedef struct {
+	TestTarget spi;
+	TestTarget gpio;
+} SsiTarget;
+
+static sint32 ssi_register(void *context, uint64 address, uint64 size,
+	const AthrillDeviceMmioOps *ops, void *instance, AthrillDeviceMmioToken *token)
+{
+	SsiTarget *target = context;
+
+	if (address == 0x2000U) {
+		mmio_register(&target->gpio, address, size, ops, instance, token);
+		token->value = 2U;
+		return 0;
+	}
+	return mmio_register(&target->spi, address, size, ops, instance, token);
+}
+
+static void ssi_unregister(void *context, AthrillDeviceMmioToken token)
+{
+	SsiTarget *target = context;
+
+	mmio_unregister(token.value == 2U ? &target->gpio : &target->spi, token);
+}
+
+static sint32 ssi_irq(void *context, AthrillDeviceIrqLine line, std_bool asserted)
+{
+	TestTarget *target = context;
+
+	TEST_CHECK(line.value == 7U && asserted == (target->irq_set_count % 2U == 0U));
+	target->irq_set_count++;
+	return 0;
+}
+
+static void test_dw_ssi(void)
+{
+	static const uint32 expected[] = {0x123U, 0x456U, 0x789U, 0xABCU};
+	AthrillDeviceTargetOps ops = target_ops;
+	SsiTarget board = { .spi.frequency = 1000000U };
+	TestTarget *target = &board.spi;
+	AthrillDeviceRuntime *runtime;
+	char dtb[1024];
+	const uint64 base = 0x1000U;
+	const uint64 data = base + 0x60U;
+	const uint64 gpio = 0x2000U;
+
+	ops.mmio_register = ssi_register;
+	ops.mmio_unregister = ssi_unregister;
+	ops.irq_set = ssi_irq;
+	path(dtb, sizeof(dtb), "dw-ssi.dtb");
+	TEST_CHECK(build(dtb, NULL, 0U, &ops, target, &runtime) == 0);
+	TEST_CHECK(athrill_device_reset(runtime) == 0);
+	TEST_CHECK(target->registered == 1U && board.gpio.registered == 1U && target->spi_bound == 0U);
+	pci_write(&board.gpio, gpio + 0x1CU, 1U);
+	pci_write(&board.gpio, gpio, 1U);
+	pci_write(target, base, 7U);
+	pci_write(target, base + 0x14U, 2U);
+	pci_write(target, base + 0x1CU, 2U);
+	pci_write(target, base + 0x2CU, 16U);
+	pci_write(target, base + 8U, 1U);
+
+	/* One chip select and one receive interrupt per three-byte conversion. */
+	for (uint32 channel = 0U; channel < 4U; channel++) {
+		pci_write(&board.gpio, gpio + 0x28U, 1U);
+		pci_write(target, base + 0x10U, 0U);
+		pci_write(target, data, 6U);
+		pci_write(target, data, channel << 6);
+		pci_write(target, data, 0U);
+		TEST_CHECK(pci_read(target, base + 0x20U) == 3U);
+		TEST_CHECK(target->irq_set_count == 2U * channel);
+		pci_write(target, base + 0x10U, 1U);
+		TEST_CHECK(pci_read(target, base + 0x30U) == 16U);
+		TEST_CHECK(target->irq_set_count == 2U * channel + 1U);
+		TEST_CHECK(pci_read(target, data) == 0U);
+		TEST_CHECK(pci_read(target, data) == expected[channel] >> 8);
+		TEST_CHECK(pci_read(target, data) == (expected[channel] & 0xFFU));
+		TEST_CHECK(pci_read(target, base + 0x30U) == 0U);
+		TEST_CHECK(target->irq_set_count == 2U * channel + 2U);
+		pci_write(&board.gpio, gpio + 0x1CU, 1U);
+	}
+	athrill_device_destroy(runtime);
+}
+
 static void test_dw_i2c(void)
 {
 	TestTarget target = { .frequency = 1000000U };
@@ -1212,6 +1295,10 @@ int main(int argc, char **argv)
 		"overflow-ranges.dtb", "truncated.dtb", "bad-string-offset.dtb",
 	};
 	uint32 i;
+	if (argc == 2 && !strcmp(argv[1], "dw-ssi")) {
+		test_dw_ssi();
+		return 0;
+	}
 	if (argc == 2 && !strcmp(argv[1], "dw-i2c")) {
 		test_dw_i2c();
 		return 0;

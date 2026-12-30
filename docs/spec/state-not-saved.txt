@@ -1645,6 +1645,54 @@ dw_i2c.c DwI2c.resource_context link made by connect
 dw_i2c.c DwI2c.resources link made by connect
 dw_i2c.c DwI2c.target link made by create
 dw_i2c.c DwI2c.target_ops link made by create
+dw_ssi.c AthrillChannel.config.burst set up by chip attachment
+dw_ssi.c AthrillChannel.config.capacity set up by chip attachment
+dw_ssi.c AthrillChannel.config.directions set up by chip attachment
+dw_ssi.c AthrillChannel.config.memory_width set up by chip attachment
+dw_ssi.c AthrillChannel.config.notifications set up by chip attachment
+dw_ssi.c AthrillChannel.config.notify link made at start
+dw_ssi.c AthrillChannel.config.notify_context link made at start
+dw_ssi.c AthrillChannel.config.peripheral_width set up by chip attachment
+dw_ssi.c AthrillChannel.config.protocol_context link made at start
+dw_ssi.c AthrillChannel.config.protocol_ops link made at start
+dw_ssi.c AthrillChannel.config.selection.kind set up by chip attachment
+dw_ssi.c AthrillChannel.config.selection.value set up by chip attachment
+dw_ssi.c AthrillChannel.config.threshold set up by chip attachment
+dw_ssi.c AthrillChannel.fifo[].head derived from live item order
+dw_ssi.c AthrillChannel.fifo[].ready derived from fill and threshold by loaded
+dw_ssi.c AthrillSpiProtocol.channel link made at start
+dw_ssi.c AthrillSpiProtocol.child_context link made at start
+dw_ssi.c AthrillSpiProtocol.child_ops link made at start
+dw_ssi.c DwSsi.base set up from the device tree
+dw_ssi.c DwSsi.bus.chip_count saved by spi_bus_state as SpiBus.chip_count
+dw_ssi.c DwSsi.bus.chips[].bus checked under SpiBus.chips[].bus
+dw_ssi.c DwSsi.bus.chips[].channel checked under SpiBus.chips[].channel
+dw_ssi.c DwSsi.bus.chips[].chip_select checked under SpiBus.chips[].chip_select
+dw_ssi.c DwSsi.bus.chips[].gpio_select checked under SpiBus.chips[].gpio_select
+dw_ssi.c DwSsi.bus.chips[].instance checked under SpiBus.chips[].instance
+dw_ssi.c DwSsi.bus.chips[].line.value checked under SpiBus.chips[].line.value
+dw_ssi.c DwSsi.bus.chips[].ops checked under SpiBus.chips[].ops
+dw_ssi.c DwSsi.bus.chips[].protocol checked under SpiBus.chips[].protocol
+dw_ssi.c DwSsi.bus.chips[].selected saved by spi_bus_state as SpiBus.chips[].selected
+dw_ssi.c DwSsi.bus.target checked under SpiBus.target
+dw_ssi.c DwSsi.bus.target_ops checked under SpiBus.target_ops
+dw_ssi.c DwSsi.irq.value link made by connect
+dw_ssi.c DwSsi.node link made by create
+dw_ssi.c DwSsi.rx_head derived from the order of the live items
+dw_ssi.c DwSsi.size set up from the device tree
+dw_ssi.c DwSsi.target link made by create
+dw_ssi.c DwSsi.target_ops link made by create
+dw_ssi.c DwSsi.tx_head derived from the order of the live items
+dw_ssi.c SpiBus.chips[].bus link made at start
+dw_ssi.c SpiBus.chips[].channel link made at start
+dw_ssi.c SpiBus.chips[].chip_select set up from the device tree
+dw_ssi.c SpiBus.chips[].gpio_select set up from the device tree
+dw_ssi.c SpiBus.chips[].instance link made at start
+dw_ssi.c SpiBus.chips[].line.value link made at start
+dw_ssi.c SpiBus.chips[].ops link made at start
+dw_ssi.c SpiBus.chips[].protocol link made at start
+dw_ssi.c SpiBus.target link made at start
+dw_ssi.c SpiBus.target_ops link made at start
 bcm2835_spi.c AthrillChannel.config.burst set up by chip attachment
 bcm2835_spi.c AthrillChannel.config.capacity set up by chip attachment
 bcm2835_spi.c AthrillChannel.config.directions set up by chip attachment

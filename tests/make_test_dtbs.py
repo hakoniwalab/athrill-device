@@ -34,6 +34,8 @@ PROPERTY_NAMES = [
     "clock-frequency", "enable-gpios", "gpios",
     "device_type", "msi-ranges", "num-lanes", "athrill,structural", "gpio-controller",
     "athrill,clock-frequencies", "athrill,console-channel", "athrill,fifo-limits",
+    "cs-gpios", "led-gpios", "athrill,ambient-microvolt", "athrill,reflection-microvolt",
+    "athrill,vref-microvolt",
 ]
 STRING_BLOCK = strings(*PROPERTY_NAMES)
 STRING_OFFSETS: dict[str, int] = {}
@@ -568,7 +570,29 @@ def main() -> None:
         ("interrupt-parent", be32(1)), ("interrupts", be32(7)),
     ], [eeprom])
 
+    gpio_out = node("gpio@2000", [
+        ("compatible", strings("brcm,bcm2835-gpio")), ("reg", be32(0x2000, 0x100)),
+        ("phandle", be32(2)), ("gpio-controller", b""), ("#gpio-cells", be32(2)),
+    ], [])
+    lights = node("lights", [
+        ("compatible", strings("athrill,raspimouse-light-sensors")), ("phandle", be32(3)),
+        ("led-gpios", be32(2, 1, 0, 2, 2, 0, 2, 3, 0, 2, 4, 0)),
+        ("athrill,ambient-microvolt", be32(0x123 * 1000, 0x456 * 1000, 0x789 * 1000, 0xABC * 1000)),
+        ("athrill,reflection-microvolt", be32(0, 0, 0, 0)),
+    ], [])
+    adc = node("adc@0", [
+        ("compatible", strings("microchip,mcp3204")), ("reg", be32(0)),
+        ("spi-max-frequency", be32(1000000)),
+        ("value-source", be32(3)), ("athrill,vref-microvolt", be32(4096000)),
+    ], [])
+    dw_ssi = node("spi@1000", [
+        ("compatible", strings("snps,dw-apb-ssi")), ("reg", be32(0x1000, 0x100)),
+        ("#address-cells", be32(1)), ("#size-cells", be32(0)),
+        ("interrupt-parent", be32(1)), ("interrupts", be32(7)), ("cs-gpios", be32(2, 0, 1)),
+    ], [adc])
+
     blobs = {
+        "dw-ssi.dtb": board([provider("intc", 1, "#interrupt-cells", 1), gpio_out, lights, dw_ssi]),
         "dw-i2c.dtb": board([provider("intc", 1, "#interrupt-cells", 1), dw_i2c]),
         "pci-ranges.dtb": pci_ranges,
         "bad-three-cells.dtb": board([node("bus", [("#address-cells", be32(3))], [])]),
