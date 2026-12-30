@@ -16,6 +16,8 @@ typedef struct {
 } VirtualAp;
 
 sint32 virtual_ap_init(VirtualAp *ap, const uint8 *ssid, uint32 length);
+/* The same on another channel, 1 to 13 */
+void virtual_ap_tune(VirtualAp *ap, uint8 channel);
 std_bool virtual_ap_join(const VirtualAp *ap, const uint8 *ssid, uint32 length,
                          const uint8 *bssid, const uint8 *channels, uint32 count);
 std_bool virtual_ap_matches(const VirtualAp *ap, const uint8 *ssid, uint32 length);

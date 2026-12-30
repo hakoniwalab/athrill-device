@@ -55,6 +55,8 @@ DEVICE_HELPERS = {
     "le_exchange_state": ("models/le_connection.c", ("LeExchange",)),
     "sdpcm_state": ("models/sdpcm.c", ("Sdpcm", "SdpcmFrame")),
     "brcm_fmac_state": ("models/brcm_fmac.c", ("BrcmFmac", "BrcmScan", "BrcmEvent")),
+    "wifi_ap_state": ("models/wifi_ap.c", ("WifiAp", "WifiFrame")),
+    "echo_host_state": ("models/echo_host.c", ("EchoHost", "EchoConnection")),
     "screen_input_state": ("models/screen_input.c", ("ScreenInputQueue", "ScreenInputEvent")),
 }
 # These embedded objects are checked under their own types when their
@@ -68,6 +70,7 @@ DELEGATED = {
     "SdioCard.chip": "BrcmBackplane", "SdioCard.port": "Sdpcm", "SdioCard.fmac": "BrcmFmac",
     "Chip.h4": "H4", "Chip.patch": "BcmPatch", "Chip.hci": "Hci", "Hci.le": "LeLink", "LeLink.connection": "LeConnection",
     "LeConnection.version": "LeExchange", "LeConnection.features": "LeExchange",
+    "Esp32Wifi.ap": "WifiAp", "WifiAp.host": "EchoHost",
     "Body.motors": "Ev3Motor", "Body.runtime": "Ev3Runtime",
     "ParallelStep.sample": "AthrillDeviceEv3Sample",
 }

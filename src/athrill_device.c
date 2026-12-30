@@ -559,6 +559,7 @@ static const char *const esp32s3_sens_adc_compatibles[] = { "espressif,esp32s3-s
 static const char *const esp32c3_ledc_compatibles[] = { "espressif,esp32c3-ledc" };
 static const char *const esp32s3_ledc_compatibles[] = { "espressif,esp32s3-ledc" };
 static const char *const esp32_i2c_compatibles[] = { "espressif,esp32c3-i2c" };
+static const char *const esp32_wifi_compatibles[] = { "espressif,esp32c3-wifi" };
 static const char *const esp32c3_timg_compatibles[] = { "espressif,esp32c3-timg" };
 /* Armv8-A (Raspberry Pi 4) */
 static const char *const pl011_uart_compatibles[] = { "arm,pl011" };
@@ -688,6 +689,7 @@ static const AthrillDeviceModelRegistration builtin_models[] = {
 	{ esp32c3_ledc_compatibles, 1U, &athrill_device_esp32c3_ledc_model },
 	{ esp32s3_ledc_compatibles, 1U, &athrill_device_esp32s3_ledc_model },
 	{ esp32_i2c_compatibles, 1U, &athrill_device_esp32_i2c_model },
+	{ esp32_wifi_compatibles, 1U, &athrill_device_esp32_wifi_model },
 	{ esp32c3_timg_compatibles, 1U, &athrill_device_esp32c3_timg_model },
 	{ pl011_uart_compatibles, 1U, &athrill_device_pl011_uart_model },
 	{ aux_compatibles, 1U, &athrill_device_bcm2835_aux_model },
