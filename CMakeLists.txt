@@ -107,6 +107,7 @@ add_library(athrill_device STATIC
   src/models/rp1_gpio.c
   src/models/bcm2835_spi.c
   src/models/bcm2835_i2c.c
+  src/models/dw_i2c.c
   src/models/bcm2835_pwm.c
   src/models/bcm2835_mailbox.c
   src/models/screen_input.c
@@ -477,6 +478,7 @@ if(BUILD_TESTING)
   set(state_model_esp32c3_uart esp32c3_uart)
   set(state_model_bcm2835_spi bcm2835_spi spi_bus)
   set(state_model_bcm2835_i2c bcm2835_i2c)
+  set(state_model_dw_i2c dw_i2c)
   set(state_model_bcm2835_gpio bcm2835_gpio)
   set(state_model_brcmstb_gpio brcmstb_gpio)
   set(state_model_rp1_gpio rp1_gpio)
@@ -533,7 +535,7 @@ if(BUILD_TESTING)
       bench_sensor pwm_actuator ublox_m8 dshot_esc imu_filter icm20689 icm42688p bmi055
       bcm2835_pm bcm2835_gpio bcm2835_dma bcm2835_sdhost bcm2835_mailbox pl011_uart bcm2835_pwm bcm2835_i2c bcm2835_spi bcm2835_aux mcp2515 w5500 virtio_block virtio_net cadence_gem bcm2835_usb bcm2835_sdhci sdio_card bcm_bt bcm2711_emmc2
       mcp3204 raspimouse_light_sensors raspimouse_pulse_counter brcmstb_gpio esp32c3_uart brcmstb_rescal brcmstb_reset bcm2712_mip
-      rp1_gpio)
+      rp1_gpio dw_i2c)
     add_executable(test_state_${part} tests/state/${part}.c tests/state/part_check.c)
     target_compile_definitions(test_state_${part} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
     target_include_directories(test_state_${part} PRIVATE tests tests/state src/models src/net)
@@ -755,6 +757,7 @@ if(BUILD_TESTING)
       "${TEST_DTB_DIR}/rp1-uart.dtb"
       "${TEST_DTB_DIR}/rp1-gem.dtb"
       "${TEST_DTB_DIR}/rp1-gpio.dtb"
+      "${TEST_DTB_DIR}/dw-i2c.dtb"
       "${TEST_DTB_DIR}/rp1-outside.dtb"
       "${TEST_DTB_DIR}/rp1-bad-irq.dtb"
       "${TEST_DTB_DIR}/rp1-bad-provider.dtb"
@@ -1093,7 +1096,7 @@ if(BUILD_TESTING)
   set_tests_properties(screen-vnc PROPERTIES TIMEOUT 30)
   foreach(model bcm2835_sdhost bcm2835_sdhci bcm2711_emmc2 sdio_card sdio_transfer sdhci_dma brcm_backplane brcm_boot
       sdpcm bcdc brcm_scan brcm_join brcm_data brcmstb_rescal brcmstb_reset bcm2712_mip bcm2712_pcie pci_config rp1
-      rp1_gpio)
+      rp1_gpio dw_i2c)
     string(REPLACE "_" "-" test_name ${model})
     add_executable(test_${model} tests/test_${model}.c)
     target_compile_definitions(test_${model} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
@@ -1849,6 +1852,7 @@ if(BUILD_TESTING)
 
   add_test(NAME rp1-gpio-runtime COMMAND test_device_tree rp1-gpio)
   add_test(NAME rp1-gem-runtime COMMAND test_device_tree rp1-gem)
+  add_test(NAME dw-i2c-runtime COMMAND test_device_tree dw-i2c)
   add_test(NAME device-tree-framework
     COMMAND test_device_tree $<TARGET_FILE:test_plugin_good> $<TARGET_FILE:test_plugin_bad>
       $<TARGET_FILE:test_plugin_old_minor> $<TARGET_FILE:test_plugin_135>)

@@ -1074,6 +1074,58 @@ static void test_rp1_gem(void)
 	}
 }
 
+static void test_dw_i2c(void)
+{
+	TestTarget target = { .frequency = 1000000U };
+	AthrillDeviceRuntime *runtime;
+	char dtb[1024];
+	const uint64 base = 0x1000U;
+	const uint64 data = base + 0x10U;
+
+	path(dtb, sizeof(dtb), "dw-i2c.dtb");
+	TEST_CHECK(build(dtb, NULL, 0U, &target_ops, &target, &runtime) == 0);
+	TEST_CHECK(athrill_device_reset(runtime) == 0);
+	TEST_CHECK(target.registered == 1U && target.i2c_bound == 0U);
+	pci_write(&target, base + 0x30U, 0x40U);
+	pci_write(&target, base, 0x265U);
+	pci_write(&target, base + 4U, 0x50U);
+	pci_write(&target, base + 0x6CU, 1U);
+
+	/* Write a page at 0x120 and wait for the chip's 5 ms write cycle. */
+	pci_write(&target, data, 1U);
+	pci_write(&target, data, 0x20U);
+	for (uint32 i = 0U; i < 32U; i++) {
+		pci_write(&target, data, (0x80U + i) | (i == 31U ? 0x200U : 0U));
+	}
+	TEST_CHECK(target.irq_set_count == 0U);
+	target.clock += 5000U;
+
+	/* Set the pointer and read across the page boundary in one transfer. */
+	pci_write(&target, data, 1U);
+	pci_write(&target, data, 0x20U);
+	pci_write(&target, data, 0x500U);
+	for (uint32 i = 1U; i < 40U; i++) {
+		pci_write(&target, data, i == 39U ? 0x300U : 0x100U);
+	}
+	TEST_CHECK(pci_read(&target, base + 0x74U) == 8U);
+	TEST_CHECK(pci_read(&target, base + 0x78U) == 32U);
+	for (uint32 i = 0U; i < 40U; i++) {
+		uint32 expected = i < 32U ? 0x80U + i : 0xFFU;
+		TEST_CHECK(pci_read(&target, data) == (expected | (i == 0U ? 0x800U : 0U)));
+	}
+	TEST_CHECK(pci_read(&target, base + 0x70U) == 6U);
+	TEST_CHECK(target.irq_set_count == 0U);
+
+	pci_write(&target, base + 0x6CU, 0U);
+	pci_write(&target, base + 4U, 0x51U);
+	pci_write(&target, base + 0x6CU, 1U);
+	pci_write(&target, data, 0x300U);
+	TEST_CHECK(pci_read(&target, base + 0x80U) == 1U);
+	TEST_CHECK(pci_read(&target, base + 0x2CU) == 0x40U);
+	TEST_CHECK(target.irq_set_count == 1U && target.last_irq == 7U);
+	athrill_device_destroy(runtime);
+}
+
 static void test_rp1_gpio(void)
 {
 	const char *gpio = "/pcie@1000/rp1@0/gpio@c0400d0000";
@@ -1160,6 +1212,10 @@ int main(int argc, char **argv)
 		"overflow-ranges.dtb", "truncated.dtb", "bad-string-offset.dtb",
 	};
 	uint32 i;
+	if (argc == 2 && !strcmp(argv[1], "dw-i2c")) {
+		test_dw_i2c();
+		return 0;
+	}
 	if (argc == 2 && !strcmp(argv[1], "rp1-gpio")) {
 		test_rp1_gpio();
 		return 0;

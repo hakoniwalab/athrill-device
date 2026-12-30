@@ -150,6 +150,7 @@ What it has beside the parts of the Zero 2 W. Its interrupt controller and its t
 | [PCIe of the BCM2712](bcm2712-pcie.md) | `bcm2712_pcie.c` | bridge configuration, windows and link |
 | [RP1](rp1.md) | `rp1.c`, `pci_config.c` | configuration, MSI-X and RAM |
 | [RP1 GPIO](rp1-gpio.md) | `rp1_gpio.c` | the pin levels held by both pulls, outside drives and latched edges |
+| [DesignWare I2C](dw-i2c.md) | `dw_i2c.c` | two FIFOs, a command waiting for room and a repeated START |
 | [MSI controller of the BCM2712](bcm2712-mip.md) | `bcm2712_mip.c` | pending messages, masks and the choice of edge or level |
 | [SD host of the BCM2712](bcm2711-emmc2.md) | `bcm2711_emmc2.c`, `protocol_sd.c` | transfers that wait halfway and 128 configuration words |
 | [Ethernet MAC Cadence GEM, with a PHY](cadence-gem.md) | `cadence_gem.c`, `ethernet_phy.c` | rings in the guest's memory, and a frame that waits for room in them |

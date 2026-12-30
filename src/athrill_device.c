@@ -558,6 +558,7 @@ static const char *const bcm2712_mip_compatibles[] = { "brcm,bcm2712-mip" };
 static const char *const bcm2835_spi_compatibles[] = { "brcm,bcm2835-spi" };
 static const char *const bcm2835_pwm_compatibles[] = { "brcm,bcm2835-pwm" };
 static const char *const bcm2835_i2c_compatibles[] = { "brcm,bcm2835-i2c" };
+static const char *const dw_i2c_compatibles[] = { "snps,designware-i2c" };
 static const char *const bcm2835_mailbox_compatibles[] = { "brcm,bcm2835-mbox" };
 static const char *const bcm2835_dma_compatibles[] = { "brcm,bcm2835-dma" };
 static const char *const bcm2835_sdhost_compatibles[] = { "brcm,bcm2835-sdhost" };
@@ -672,6 +673,7 @@ static const AthrillDeviceModelRegistration builtin_models[] = {
 	{ bcm2835_spi_compatibles, 1U, &athrill_device_bcm2835_spi_model },
 	{ bcm2835_pwm_compatibles, 1U, &athrill_device_bcm2835_pwm_model },
 	{ bcm2835_i2c_compatibles, 1U, &athrill_device_bcm2835_i2c_model },
+	{ dw_i2c_compatibles, 1U, &athrill_device_dw_i2c_model },
 	{ bcm2835_mailbox_compatibles, 1U, &athrill_device_bcm2835_mailbox_model },
 	{ bcm2835_dma_compatibles, 1U, &athrill_device_bcm2835_dma_model },
 	{ bcm2835_sdhost_compatibles, 1U, &athrill_device_bcm2835_sdhost_model },
@@ -2930,6 +2932,7 @@ static int is_i2c_controller(const NodeRecord *node)
 {
 	return node_has_compatible(node, "st,stm32-i2c-v2") ||
 		node_has_compatible(node, "brcm,bcm2835-i2c") ||
+		node_has_compatible(node, "snps,designware-i2c") ||
 		node_has_compatible(node, "athrill,test-i2c-controller");
 }
 

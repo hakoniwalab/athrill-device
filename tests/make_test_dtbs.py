@@ -561,7 +561,15 @@ def main() -> None:
         ], []), device("mip@1000", 0x1000, 0xC0, compatible="brcm,bcm2712-mip",
                        extra=[("msi-ranges", be32(phandle, 0, 100, 1, 2))])])
 
+    eeprom = node("eeprom@50", [("compatible", strings("microchip,24lc64")), ("reg", be32(0x50))], [])
+    dw_i2c = node("i2c@1000", [
+        ("compatible", strings("snps,designware-i2c")), ("reg", be32(0x1000, 0x100)),
+        ("#address-cells", be32(1)), ("#size-cells", be32(0)),
+        ("interrupt-parent", be32(1)), ("interrupts", be32(7)),
+    ], [eeprom])
+
     blobs = {
+        "dw-i2c.dtb": board([provider("intc", 1, "#interrupt-cells", 1), dw_i2c]),
         "pci-ranges.dtb": pci_ranges,
         "bad-three-cells.dtb": board([node("bus", [("#address-cells", be32(3))], [])]),
         "bad-four-cells.dtb": board([node("pci", [pci[0], ("#address-cells", be32(4))], [])]),

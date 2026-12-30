@@ -1633,6 +1633,18 @@ bcm2835_i2c.c Bcm2835I2c.resource_context link made by create or connect
 bcm2835_i2c.c Bcm2835I2c.resources link made by create or connect
 bcm2835_i2c.c Bcm2835I2c.target link made by create or connect
 bcm2835_i2c.c Bcm2835I2c.target_ops link made by create or connect
+dw_i2c.c DwI2c.base set up from the device tree
+dw_i2c.c DwI2c.size set up from the device tree
+dw_i2c.c DwI2c.chip link looked up by loaded from chip_at
+dw_i2c.c DwI2c.chip_instance link looked up by loaded from chip_at
+dw_i2c.c DwI2c.tx_head derived from the order of the live items
+dw_i2c.c DwI2c.rx_head derived from the order of the live items
+dw_i2c.c DwI2c.irq.value link made by connect
+dw_i2c.c DwI2c.node link made by create
+dw_i2c.c DwI2c.resource_context link made by connect
+dw_i2c.c DwI2c.resources link made by connect
+dw_i2c.c DwI2c.target link made by create
+dw_i2c.c DwI2c.target_ops link made by create
 bcm2835_spi.c AthrillChannel.config.burst set up by chip attachment
 bcm2835_spi.c AthrillChannel.config.capacity set up by chip attachment
 bcm2835_spi.c AthrillChannel.config.directions set up by chip attachment
