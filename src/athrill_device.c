@@ -546,6 +546,7 @@ static const char *const esp32c3_uart_compatibles[] = { "espressif,esp32c3-uart"
 static const char *const esp32c3_flash_compatibles[] = { "espressif,esp32c3-flash" };
 static const char *const esp32c3_sha_compatibles[] = { "espressif,esp32c3-sha" };
 static const char *const esp32c3_systimer_compatibles[] = { "espressif,esp32c3-systimer" };
+static const char *const esp32c3_rtc_cntl_compatibles[] = { "espressif,esp32c3-rtc-cntl" };
 static const char *const esp32c3_timg_compatibles[] = { "espressif,esp32c3-timg" };
 /* Armv8-A (Raspberry Pi 4) */
 static const char *const pl011_uart_compatibles[] = { "arm,pl011" };
@@ -662,6 +663,7 @@ static const AthrillDeviceModelRegistration builtin_models[] = {
 	{ esp32c3_flash_compatibles, 1U, &athrill_device_esp32c3_flash_model },
 	{ esp32c3_sha_compatibles, 1U, &athrill_device_esp32c3_sha_model },
 	{ esp32c3_systimer_compatibles, 1U, &athrill_device_esp32c3_systimer_model },
+	{ esp32c3_rtc_cntl_compatibles, 1U, &athrill_device_esp32c3_rtc_cntl_model },
 	{ esp32c3_timg_compatibles, 1U, &athrill_device_esp32c3_timg_model },
 	{ pl011_uart_compatibles, 1U, &athrill_device_pl011_uart_model },
 	{ aux_compatibles, 1U, &athrill_device_bcm2835_aux_model },
@@ -1831,30 +1833,56 @@ static sint32 resource_get_pwm(void *context, const char *property,
 	return 0;
 }
 
-static sint32 resource_get_value_source(void *context, const char *property,
-	AthrillDeviceValueSource *source)
+static NodeRecord *phandle_provider(NodeRecord *node, const char *property)
 {
-	NodeRecord *node = context;
 	const fdt32_t *cell;
-	NodeRecord *provider;
 	int length;
 	int provider_index;
-	if (property == NULL || source == NULL) {
-		return -1;
+
+	if (!property) {
+		return NULL;
 	}
 	cell = fdt_getprop(node->runtime->dtb, node->offset, property, &length);
 	if (cell == NULL || length != 4 ||
-	    (provider_index = node_index_by_phandle(node->runtime,
-		fdt32_to_cpu(*cell))) < 0) {
-		return -1;
+	    (provider_index = node_index_by_phandle(node->runtime, fdt32_to_cpu(*cell))) < 0) {
+		return NULL;
 	}
-	provider = &node->runtime->nodes[provider_index];
-	if (!provider->enabled || !provider->created || provider->model == NULL ||
-	    provider->model->values == NULL) {
+	NodeRecord *provider = &node->runtime->nodes[provider_index];
+
+	return provider->enabled && provider->created && provider->model ? provider : NULL;
+}
+
+static sint32 resource_get_value_source(void *context, const char *property,
+	AthrillDeviceValueSource *source)
+{
+	NodeRecord *provider = phandle_provider(context, property);
+
+	if (!source || !provider || !provider->model->values) {
 		return -1;
 	}
 	source->ops = provider->model->values;
 	source->instance = provider->instance;
+	return 0;
+}
+
+static sint32 resource_get_reset_controller(void *context, const char *property,
+	AthrillDeviceResetController *out)
+{
+	NodeRecord *provider = phandle_provider(context, property);
+
+	if (!out || !provider || provider->model->abi_minor < 38U ||
+	    provider->model->struct_size < offsetof(AthrillDeviceModelOps, reset_controller) +
+	                                   sizeof(provider->model->reset_controller)) {
+		return -1;
+	}
+	const AthrillDeviceResetControllerOps *ops = provider->model->reset_controller;
+
+	if (!ops || !abi_header_ok(ops->abi_major, ops->abi_minor, ops->struct_size, sizeof(*ops)) ||
+	    ops->abi_minor < 38U || !ops->request) {
+		return -1;
+	}
+	out->ops = ops;
+	out->instance = provider->instance;
 	return 0;
 }
 
@@ -2840,7 +2868,7 @@ static const AthrillDeviceResourceOps resource_ops = {
 	resource_bus_frame_start, resource_get_analog_channel,
 	resource_ev3_input_provide, resource_get_ev3_input,
 	resource_watch_gpio_drive, resource_pci_function_provide,
-	resource_get_pci_function, resource_resolve_interrupt
+	resource_get_pci_function, resource_resolve_interrupt, resource_get_reset_controller
 };
 
 static int add_spec_dependencies(AthrillDeviceRuntime *runtime, NodeRecord *node,
@@ -2996,6 +3024,7 @@ static int build_dependencies(AthrillDeviceRuntime *runtime)
 				return -1;
 			}
 		if (add_phandle_dependency(runtime, node, "value-source") != 0 ||
+		    add_phandle_dependency(runtime, node, "athrill,reset-controller") != 0 ||
 		    add_phandle_dependency(runtime, node, "fault-model") != 0 ||
 		    add_phandle_dependency(runtime, node, "athrill,screen-input") != 0) {
 			return -1;

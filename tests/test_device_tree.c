@@ -1168,7 +1168,7 @@ int main(int argc, char **argv)
 		test_rp1_gem();
 		return 0;
 	}
-	TEST_CHECK(argc == 5);
+	TEST_CHECK(argc == 6);
 	test_state();
 	test_pci();
 	test_rp1_uart();
@@ -1498,6 +1498,13 @@ int main(int argc, char **argv)
 	Parts legacy = {0};
 	snapshot(runtime, &legacy, ATHRILL_STATE_ASK, 1U);
 	TEST_CHECK(legacy.refused == 1U);
+	athrill_device_destroy(runtime);
+	runtime = NULL;
+	plugins[0].library_path = argv[5];
+	TEST_CHECK(build(dtb, plugins, 1U, &target_ops, &target, &runtime) == 0);
+	Parts previous = {0};
+	snapshot(runtime, &previous, ATHRILL_STATE_ASK, 1U);
+	TEST_CHECK(previous.refused == 0U);
 	athrill_device_destroy(runtime);
 	runtime = NULL;
 	plugins[0].compatible = "athrill,test-mmio";

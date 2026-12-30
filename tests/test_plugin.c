@@ -8,6 +8,8 @@
 #define TEST_PLUGIN_MINOR	9U
 #elif defined(TEST_PLUGIN_135)
 #define TEST_PLUGIN_MINOR	35U
+#elif defined(TEST_PLUGIN_137)
+#define TEST_PLUGIN_MINOR	37U
 #else
 #define TEST_PLUGIN_MINOR	ATHRILL_DEVICE_ABI_MINOR
 #endif
@@ -35,6 +37,8 @@ static const AthrillDeviceModelOps ops = {
 #endif
 #ifdef TEST_PLUGIN_135
 	TEST_PLUGIN_MINOR, offsetof(AthrillDeviceModelOps, state),
+#elif defined(TEST_PLUGIN_137)
+	TEST_PLUGIN_MINOR, offsetof(AthrillDeviceModelOps, reset_controller),
 #else
 	TEST_PLUGIN_MINOR, sizeof(AthrillDeviceModelOps),
 #endif

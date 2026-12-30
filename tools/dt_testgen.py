@@ -184,6 +184,7 @@ MMIO_MODEL_COMPATIBLES = {
     "openhwgroup,erbium-mram-controller", "riscv,machine-timer",
     "openhwgroup,shakti-uart-v1", "arm,pl011", "espressif,esp32c3-uart",
     "espressif,esp32c3-flash", "espressif,esp32c3-sha", "espressif,esp32c3-systimer", "espressif,esp32c3-timg",
+    "espressif,esp32c3-rtc-cntl",
     "brcm,bcm2711-gpio", "brcm,bcm2835-gpio", "brcm,bcm2835-spi", "brcm,bcm2835-i2c", "brcm,bcm2835-pwm",
     "virtio,mmio", "cdns,macb", "cdns,gem",
     "athrill,virtio-block",
