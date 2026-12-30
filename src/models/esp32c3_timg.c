@@ -253,20 +253,19 @@ static uint64 stage_time(const Timg *s, uint64 start, unsigned stage, uint32 pas
 	return crossing(s, start, length - past, watchdog_hz(s), prescaler(s));
 }
 
-static std_bool request_reset(Timg *s)
+static void request_reset(Timg *s)
 {
 	if (s->ops->abi_minor >= 23U &&
 	    s->ops->struct_size >= offsetof(AthrillDeviceTargetOps, request_system_reset) +
 	                           sizeof(s->ops->request_system_reset) &&
 	    s->ops->request_system_reset) {
 		s->ops->request_system_reset(s->machine, 0);
-		return TRUE;
+		return;
 	}
 	if (!s->warned) {
 		fprintf(stderr, "esp32c3-timg: target cannot reset on watchdog timeout\n");
 		s->warned = TRUE;
 	}
-	return FALSE;
 }
 
 static void watchdog(Timg *s, uint64 now)
@@ -277,7 +276,7 @@ static void watchdog(Timg *s, uint64 now)
 	uint64 end = stage_time(s, s->from, s->stage, s->past);
 	uint64 start = end;
 	unsigned stages = 0;
-	std_bool reset_sent = FALSE;
+	std_bool reset = FALSE;
 
 	while (end <= now && end != ATHRILL_DEVICE_NO_EVENT) {
 		uint32 act = action(s, s->stage);
@@ -285,14 +284,15 @@ static void watchdog(Timg *s, uint64 now)
 		if (act == 1) {
 			s->raw |= 2U;
 		} else if (act >= 2) {
-			reset_sent |= request_reset(s);
+			reset = TRUE;
 		}
 		s->from = end;
 		s->past = 0;
 		s->stage = (s->stage + 1) % 4;
-		/* Silent stages and repeated interrupts can be skipped after
-		 * a full lap. Each reset request is a separate output. */
-		if (!reset_sent && ++stages == 5) {
+		/* After a full lap the others bring nothing new: one interrupt
+		 * and one reset stand for all. A program can leave 2^32 stages
+		 * behind with one write, when it shortens a long one. */
+		if (++stages == 5) {
 			uint64 lap = end - start;
 
 			if (lap) {
@@ -300,6 +300,9 @@ static void watchdog(Timg *s, uint64 now)
 			}
 		}
 		end = stage_time(s, s->from, s->stage, 0);
+	}
+	if (reset) {
+		request_reset(s);
 	}
 }
 

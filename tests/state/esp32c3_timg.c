@@ -534,7 +534,7 @@ static void update(F *f, std_bool changed_alarm)
 	}
 	L(T02);
 	uint64 lap_start = 0;
-	uint64 resets = 0;
+	std_bool resets = FALSE;
 	unsigned steps = 0;
 
 	while (wruns(f) && f->past + n(f, f->clock - f->from, TRUE) >= hold(f, f->stage)) {
@@ -543,7 +543,7 @@ static void update(F *f, std_bool changed_alarm)
 		if (act == 1) {
 			f->reg[RAW] |= 2;
 		} else if (act >= 2 && f->config != PLAIN) {
-			resets++;
+			resets = TRUE;
 		}
 		if (f->past < hold(f, f->stage)) {
 			f->from = first(f, f->from, hold(f, f->stage) - f->past, TRUE);
@@ -551,18 +551,18 @@ static void update(F *f, std_bool changed_alarm)
 		f->past = 0;
 		f->stage = (f->stage + 1) % 4;
 		/* One lap after a partial stage gives the full cycle length.
-		 * Repeated interrupts leave the same raw bit set. */
+		 * Laps in between do nothing new: the raw bit stays set, and
+		 * one request resets the machine. */
 		if (++steps == 1) {
 			lap_start = f->from;
-		} else if (steps == 5 && (f->config == PLAIN ||
-		           (action(f, 0) < 2 && action(f, 1) < 2 && action(f, 2) < 2 && action(f, 3) < 2))) {
+		} else if (steps == 5) {
 			uint64 duration = f->from - lap_start;
 
 			f->from += (f->clock - f->from) / duration * duration;
 		}
 	}
 	if (resets) {
-		part_output('r', resets);
+		part_output('r', 1);
 	}
 	L(T03);
 	if (f->mode == 1 && f->clock >= f->ends) {
@@ -864,8 +864,25 @@ static const PartStep f08[] = {
 
 static const PartStep late_watchdog[] = {
 	W(H0, 1), W(H1, 1), W(H2, 1), W(H3, 1), W(WC, 0xc0000000), T(0, 2, "e0"),
-	T(19, 7, "r3 e0"), W(WC, RUN), T(8000000000ULL, -1, "e0"),
+	T(19, 7, "r1 e0"), W(WC, RUN), T(8000000000ULL, -1, "e0"),
 	W(WC, 0xa0000000), T(0, 8, "e0"), T(8, 8, "e0"), R(RAW, 2)
+};
+
+/* A program makes the stages short late in a long one: 2^32 - 1 counts are left. */
+static const PartStep shortened[] = {
+	W(H0, UINT32_MAX), W(H1, 0), W(H2, 0), W(H3, 0), W(WC, 0xd5000000),
+	T(0, 2 * (uint64)UINT32_MAX, "e0"), T(2 * (uint64)UINT32_MAX - 1, 1, "e0"), WI(H0, 0, "r1 e0"), T(0, 1, "e0"), T(1, 2, "r1 e0")
+};
+
+/* The same with resets in one stage only, and a clock that is not a multiple of a count. */
+static const PartStep shortened_one[] = {
+	W(H0, UINT32_MAX), W(H1, 1), W(H2, 1), W(H3, 1), W(WC, 0x90000000),
+	T(8000000000ULL, 589934592, "e0"), WI(H0, 1, "r1 e0")
+};
+
+/* No tick came for a very long time, as with a saved state that has an old clock. */
+static const PartStep very_late[] = {
+	W(H0, 0), W(H1, 0), W(H2, 0), W(H3, 0), W(WC, 0xc0000000), T(0, 2, "e0"), T(8000000000000000003ULL, 7, "r1 e0")
 };
 
 static PartStep actions[12][9];
@@ -956,6 +973,8 @@ static const PartScript scripts[] = {
 	PART_SCRIPT("F05 up", FAST, f05_up), PART_SCRIPT("F05 down", FAST, f05_down),
 	PART_SCRIPT("F06", FAST, f06), PART_SLOW_SCRIPT("F07", FAST, f07),
 	PART_SCRIPT("F08", FAST, f08), PART_SCRIPT("F08 late", FAST, late_watchdog),
+	PART_SCRIPT("F14 shortened", FAST, shortened), PART_SCRIPT("F14 shortened, one stage", FAST, shortened_one),
+	PART_SCRIPT("F14 very late", FAST, very_late),
 	PART_SCRIPT("F08 stage 0 interrupt", FAST, actions[0]), PART_SCRIPT("F08 stage 0 CPU", FAST, actions[1]),
 	PART_SCRIPT("F08 stage 0 core", FAST, actions[2]), PART_SCRIPT("F08 stage 1 interrupt", FAST, actions[3]),
 	PART_SCRIPT("F08 stage 1 CPU", FAST, actions[4]), PART_SCRIPT("F08 stage 1 core", FAST, actions[5]),

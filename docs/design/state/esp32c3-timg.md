@@ -85,7 +85,7 @@ M01  a measurement : without the clock, or with c1 > limit 31:7, mode := 1, ends
      else mode := 1, ends := t + c1 periods of the crystal, value := c1
 T01  after each write, and at each tick, due(t) : raw 0 := 1, conf 10 := 0. With conf 29 val := load and at := the clock at which it became due,
      which is t for an alarm that this write switched on or changed
-T02  wruns, past + n(t, from, fw, dw) >= hold[stage] : act(stage): 1: raw 1 := 1. 2, 3: -> the machine is to be reset.
+T02  wruns, past + n(t, from, fw, dw) >= hold[stage] : act(stage): 1: raw 1 := 1. 2, 3: -> the machine is to be reset, once however many stages ask for it.
      from := the clock at which that was so, past := 0, stage := stage + 1, after 3 comes 0. Again, while it is so. hold 0 counts as 1
 T03  mode 1, t >= ends : mode := 2, or 3 if value = 0
 T04  irq := raw & ena -> each line that changed. -> the end of the batch
@@ -114,6 +114,7 @@ A tick can come late, after a batch. Until it comes a read, and a snapshot, find
 | F11 | again and again: the state after a reset, limit made 1, then a single measurement | valid; given up; valid |
 | F12 | the lines | F |
 | F13 | no lines, a target that cannot reset its machine | it works; the reset is told once in the log and nothing else happens |
+| F14 | long stages, made short when 2^32 - 1 counts have gone by; no tick for 8 * 10^18 clocks; all with resets | one reset, at once |
 
 ### Goes on the same, nothing too much, and broken values
 
