@@ -1657,3 +1657,24 @@ w5500.c W5500.poll_clocks derived from the rate by create
 w5500.c W5500.resources link made by create or connect
 w5500.c W5500.target link made by create or connect
 w5500.c W5500.target_ops link made by create or connect
+device_bus.cpp AthrillDeviceBus.buses saved by bus_fields
+device_bus.cpp AthrillDeviceBus.failed set up before the start
+device_bus.cpp AthrillDeviceBus.is_ready set up before the start
+device_bus.cpp AthrillDeviceBus.machine_num set up by the host
+device_bus.cpp Bus.addresses saved by address_fields
+device_bus.cpp Bus.common_time set up by the host, without one nothing is saved
+device_bus.cpp Bus.config set up from the configuration
+device_bus.cpp Bus.mutex link, for a run without a common time
+device_bus.cpp Bus.ports saved by port_fields
+device_bus.cpp AthrillDeviceBusPort.address set up from the device tree
+device_bus.cpp AthrillDeviceBusPort.bus link made by open
+device_bus.cpp AthrillDeviceBusPort.events saved as events.count
+device_bus.cpp AthrillDeviceBusPort.machine set up by the host
+device_bus.cpp AthrillDeviceBusPort.notices saved as notices.count
+device_bus.cpp AthrillDeviceBusPort.number set up from the machines and the device trees
+device_bus.cpp AthrillDeviceBusPort.requests saved as requests.count
+device_bus.cpp AthrillDeviceBusPort.taken not state, the device has read it when take returns to the runtime
+device_bus.cpp Request.bytes saved by frame_fields
+device_bus.cpp Request.frame saved by frame_fields
+device_bus.cpp Event.bytes saved by frame_fields
+device_bus.cpp AthrillDeviceBusFrame.data link to the bytes

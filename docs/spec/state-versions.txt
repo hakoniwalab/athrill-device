@@ -382,3 +382,22 @@ microchip,mcp2515 1
 wiznet,w5500 1
 	W5500.int_level W5500.next_poll W5500.common W5500.sockets W5500.rx_read W5500.tx W5500.rx W5500.header_count W5500.address
 	W5500.control W5500.data_left W5500.told_mode
+bus/athrill-device-bus 1
+	Bus.can_free Bus.worked @requests.count Request.number Request.from Request.length AthrillDeviceBusFrame.size
+	AthrillDeviceBusFrame.as.serial.baud AthrillDeviceBusFrame.as.serial.data_bits AthrillDeviceBusFrame.as.serial.parity
+	AthrillDeviceBusFrame.as.serial.stop_half_bits AthrillDeviceBusFrame.as.serial.is_break
+	AthrillDeviceBusFrame.as.can.id AthrillDeviceBusFrame.as.can.extended AthrillDeviceBusFrame.as.can.remote
+	AthrillDeviceBusFrame.as.can.fd AthrillDeviceBusFrame.as.can.bit_rate_switch AthrillDeviceBusFrame.as.can.single_shot
+	AthrillDeviceBusFrame.as.can.length @bytes @notices.count Notice.kind Notice.time Notice.value
+	AthrillDeviceBusPort.next_request AthrillDeviceBusPort.life_start AthrillDeviceBusPort.last_reset
+	AthrillDeviceBusPort.state AthrillDeviceBusPort.closed AthrillDeviceBusPort.line_free @events.count Event.event.kind
+	Event.event.time.ns Event.event.start.ns Event.event.end.ns Event.event.sender Event.event.request
+	AthrillDeviceBusFrame.size AthrillDeviceBusFrame.as.serial.baud AthrillDeviceBusFrame.as.serial.data_bits
+	AthrillDeviceBusFrame.as.serial.parity AthrillDeviceBusFrame.as.serial.stop_half_bits
+	AthrillDeviceBusFrame.as.serial.is_break AthrillDeviceBusFrame.as.can.id AthrillDeviceBusFrame.as.can.extended
+	AthrillDeviceBusFrame.as.can.remote AthrillDeviceBusFrame.as.can.fd AthrillDeviceBusFrame.as.can.bit_rate_switch
+	AthrillDeviceBusFrame.as.can.single_shot AthrillDeviceBusFrame.as.can.length @bytes AthrillDeviceBusPort.count.sent
+	AthrillDeviceBusPort.count.received AthrillDeviceBusPort.count.nobody AthrillDeviceBusPort.count.deaf
+	AthrillDeviceBusPort.count.cancelled AthrillDeviceBusPort.count.overflow AthrillDeviceBusPort.count.late
+	AthrillDeviceBusPort.count.lost AthrillDeviceBusPort.count.ties AthrillDeviceBusPort.count.unacknowledged
+	AthrillDeviceBusPort.count.short_frames @addresses.count Address.mac Address.port

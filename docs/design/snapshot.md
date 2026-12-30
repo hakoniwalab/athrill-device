@@ -133,7 +133,9 @@ until when the line of a bus port is busy, and, with skipping of ticks, until wh
 do ([its specification](state/runtime.md)).
 
 The bus module saves for each port its requests, notices and events in their order, the counters, the state and the
-time at which the line is free, and for Ethernet the addresses learned. The numbers of requests go on.
+time at which the line is free, and for Ethernet the addresses learned. The numbers of requests go on
+([its specification](state/device-bus.md)). All machines on the buses are in the same snapshot, so a bus has nothing
+outside.
 
 Shared helpers have functions of their own that a model calls from its `fields`: the channel and the SPI, I2C, UART, SD
 and DMA protocols, the 16550, SPI bus, SD card, IMU filter and scenario.

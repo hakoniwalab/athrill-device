@@ -13,6 +13,18 @@ import sys
 
 
 ROOT = Path(__file__).resolve().parents[1]
+# The buses between machines are a module of their own, in C++: each function and the records whose members it saves.
+BUS = "device_bus.cpp"
+BUS_ROOTS = {
+    "athrill_device_bus_state": ("AthrillDeviceBus",),
+    "bus_fields": ("Bus",),
+    "port_fields": ("AthrillDeviceBusPort",),
+    "address_fields": ("Address",),
+    "request_fields": ("Request",),
+    "notice_fields": ("Notice",),
+    "event_fields": ("Event",),
+    "frame_fields": ("AthrillDeviceBusFrame",),
+}
 DEVICE_ROOTS = {"athrill_device.c": ("athrill_device_state", "runtime_fields")}
 DEVICE_HELPERS = {
     "disk_changes_state": ("models/disk_changes.c", ()),
@@ -399,7 +411,10 @@ def check(sources, spec, clang, flags, roots, variant="passive"):
     if spec == ROOT / "docs/spec":
         link = "hako_sensor_device_link_inproc.cpp"
         sensor = "hako_sensor_device_model.c"
-        if roots and link in roots:
+        if roots and BUS in roots:
+            omitted = {k: v for k, v in omitted.items() if k[0] == BUS}
+            versions = {k: v for k, v in versions.items() if k[0] == "bus/athrill-device-bus"}
+        elif roots and link in roots:
             optional = {"(host)": "-DHAKO_SENSOR_DEVICE_SENSOR_HOST",
                         "(extension)": "-DHAKO_SENSOR_DEVICE_AIRCRAFT_EXTENSION_NAME"}
             omitted = {k: v for k, v in omitted.items() if k[0] == link and
@@ -410,10 +425,10 @@ def check(sources, spec, clang, flags, roots, variant="passive"):
                        (variant == "motor" or v[-1] != "(motor)")}
             versions = {k: v for k, v in versions.items() if k[0] == "hakoniwa,sensor-device-" + variant}
         else:
-            omitted = {k: v for k, v in omitted.items() if k[0] != link and
+            omitted = {k: v for k, v in omitted.items() if k[0] not in (link, BUS) and
                        (k[0] != sensor or v[-1] not in ("(linked)", "(motor)"))}
             versions = {k: v for k, v in versions.items() if k[0] not in
-                        ("link/hakoniwa,in-process-link", "hakoniwa,sensor-device-motor",
+                        ("bus/athrill-device-bus", "link/hakoniwa,in-process-link", "hakoniwa,sensor-device-motor",
                          "hakoniwa,sensor-device-linked")}
     errors = []
     seen = set()
@@ -494,6 +509,8 @@ def main():
         flags = ["-I" + path for path in args.I] + ["-D" + name for name in args.D]
         errors = check(sources, args.spec, clang, flags if roots else device_flags() + flags, roots)
         if not args.sources and not roots:
+            errors.extend(check([ROOT / "src/bus" / BUS], args.spec, clang, device_flags() + flags,
+                                {BUS: {name: list(records) for name, records in BUS_ROOTS.items()}}))
             linked = [f for f in device_flags() if f != "-DATHRILL_HAKONIWA_PASSIVE"]
             linked.extend("-DHAKO_SENSOR_DEVICE_" + name for name in ("INPROC", "DRONE", "SNAPSHOT"))
             sensor = [ROOT / "board/common/src/hako_sensor_device_model.c"]

@@ -293,6 +293,11 @@ Lines to other programs (TCP, UDP), consoles and log files are not changed.
 2. ethernet: `virtio_net` (done)
 3. can: `mcp2515` (done)
 
+## Saving and restoring
+
+A snapshot has the buses too, also with frames on the line. The run goes on as if it had not been interrupted
+([specification](design/state/device-bus.md)). It needs a common time.
+
 ## Tests
 
 - Without the JSON file, all tests and reference records are the same as before.

@@ -1,7 +1,7 @@
 # State specifications
 
 Status: saving and restoring works for the EV3 board (`lego-ev3`), Pixhawk 4 and Pixhawk 6C, and for the
-Raspberry Pi Zero 2 W with its SD card and console only. The form of the saved files may still change.
+Raspberry Pi Zero 2 W without USB, Bluetooth, Wi-Fi and virtio, and for the buses between machines. The form of the saved files may still change.
 How to save, and the interface for a model: [Saving and restoring a device model](../snapshot.md).
 
 A state specification says what a part does next, as formulas. What has to be saved to go on with a simulation later
@@ -26,6 +26,7 @@ New here? Read this page up to *How to read a formula*, then [the UART](uart-165
 | Specification | Part | Why it is hard |
 |---|---|---|
 | [Lines and ticks of a board](runtime.md) | `athrill_device.c` | the order within one clock, levels of lines, ticks to come |
+| [Buses between machines](device-bus.md) | `device_bus.cpp` | frames on the line, answers still to come, and what a machine told after the bus worked last |
 | [Channel and SPI frame](channel.md) | `channel.c`, `protocol_spi.c` | shared: a part that owns one saves it among its own values |
 | [SPI bus](spi-bus.md) | `spi_bus.c` | shared by the SPI controllers: which chip gets a byte |
 | [16550 UART](uart-16550.md) | `uart_16550.c`, `am1808_uart.c` | small, with time, queues, latches and lines |

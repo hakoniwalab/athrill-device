@@ -6,6 +6,7 @@
  */
 #include "athrill_can_frame.h"
 #include "athrill_device_bus.h"
+#include "athrill_state.h"
 
 #include <algorithm>
 #include <cinttypes>
@@ -37,7 +38,7 @@ struct Request {
 
 // What a port tells apart from its requests.
 struct Notice {
-	enum class Kind { cancel, state, reset, close };
+	enum class Kind { cancel = 1, state, reset, close };
 	Kind kind;
 	uint64_t time;
 	uint64_t value;			// cancel: the request; state: the state; reset, close: the first request after it
@@ -73,7 +74,7 @@ struct AthrillDeviceBusPort {
 
 	// The bus's: as of the time up to which it has worked.
 	uint32_t state = 0;
-	bool closed = false;
+	int closed = 0;			// an int, as athrill_state.h has it
 	uint64_t line_free = 0;
 
 	// Written by the bus while the machine waits, emptied by the machine.
@@ -264,7 +265,7 @@ void apply(AthrillDeviceBusPort &port, const Notice &notice)
 	case Notice::Kind::close:
 		port.state = 0;
 		if (notice.kind == Notice::Kind::close) {
-			port.closed = true;
+			port.closed = 1;
 		}
 		drop_requests(port, notice.value);
 		auto &addresses = port.bus->addresses;
@@ -626,6 +627,199 @@ void destroy(AthrillDeviceBus *all)
 	delete all;
 }
 
+/*
+ * The state, for snapshots (docs/design/state/device-bus.md). Each list has its length first. On checking, an element
+ * is read into a new one that nobody uses; its functions return false for one that cannot be, as after the end of a file.
+ */
+bool is_saving(const AthrillStateIo *io)
+{
+	return io->mode == ATHRILL_STATE_ASK || io->mode == ATHRILL_STATE_SAVE;
+}
+
+void frame_fields(const AthrillStateIo *io, AthrillDeviceBusKind kind, AthrillDeviceBusFrame &frame, std::string &bytes)
+{
+	const uint64_t most = kind == ATHRILL_DEVICE_BUS_SERIAL ? 2U : kind == ATHRILL_DEVICE_BUS_CAN ? 64U : 65535U;
+	const uint32_t size = ATHRILL_STATE_U32(io, &frame, size, most);
+
+	if (kind == ATHRILL_DEVICE_BUS_SERIAL) {
+		ATHRILL_STATE_U32(io, &frame, as.serial.baud, UINT32_MAX);
+		ATHRILL_STATE_U8(io, &frame, as.serial.data_bits, UINT8_MAX);
+		ATHRILL_STATE_U8(io, &frame, as.serial.parity, UINT8_MAX);
+		ATHRILL_STATE_U8(io, &frame, as.serial.stop_half_bits, UINT8_MAX);
+		ATHRILL_STATE_U8(io, &frame, as.serial.is_break, UINT8_MAX);
+	}
+	else if (kind == ATHRILL_DEVICE_BUS_CAN) {
+		ATHRILL_STATE_U32(io, &frame, as.can.id, UINT32_MAX);
+		ATHRILL_STATE_U8(io, &frame, as.can.extended, UINT8_MAX);
+		ATHRILL_STATE_U8(io, &frame, as.can.remote, UINT8_MAX);
+		ATHRILL_STATE_U8(io, &frame, as.can.fd, UINT8_MAX);
+		ATHRILL_STATE_U8(io, &frame, as.can.bit_rate_switch, UINT8_MAX);
+		ATHRILL_STATE_U8(io, &frame, as.can.single_shot, UINT8_MAX);
+		ATHRILL_STATE_U32(io, &frame, as.can.length, UINT32_MAX);
+	}
+	if (io->mode == ATHRILL_STATE_LOAD) {
+		bytes.resize(size);
+	}
+	io->bytes(io->context, "bytes", is_saving(io) || io->mode == ATHRILL_STATE_LOAD ? &bytes[0] : nullptr, size);
+}
+
+bool request_fields(const AthrillStateIo *io, AthrillDeviceBusKind kind, Request &request)
+{
+	ATHRILL_STATE_U64(io, &request, number);
+	ATHRILL_STATE_U64(io, &request, from);
+	const uint64_t length = ATHRILL_STATE_U64(io, &request, length);
+
+	frame_fields(io, kind, request.frame, request.bytes);
+	return length != 0U;
+}
+
+bool notice_fields(const AthrillStateIo *io, Notice &notice)
+{
+	const uint32_t kind = ATHRILL_STATE_U32(io, &notice, kind, 4U);
+
+	ATHRILL_STATE_U64(io, &notice, time);
+	ATHRILL_STATE_U64(io, &notice, value);
+	return kind != 0U;
+}
+
+bool event_fields(const AthrillStateIo *io, AthrillDeviceBusKind bus_kind, Event &event)
+{
+	const uint32_t kind = ATHRILL_STATE_U32(io, &event, event.kind, ATHRILL_DEVICE_BUS_ARBITRATION_LOST);
+
+	ATHRILL_STATE_U64(io, &event, event.time.ns);
+	ATHRILL_STATE_U64(io, &event, event.start.ns);
+	ATHRILL_STATE_U64(io, &event, event.end.ns);
+	ATHRILL_STATE_U32(io, &event, event.sender, UINT32_MAX);
+	ATHRILL_STATE_U64(io, &event, event.request);
+	if (kind == ATHRILL_DEVICE_BUS_RECEIVED) {
+		frame_fields(io, bus_kind, event.event.frame, event.bytes);
+	}
+	return kind != 0U;
+}
+
+void refuse_element(const AthrillStateIo *io, const char *reason)
+{
+	if (io->mode == ATHRILL_STATE_CHECK) {
+		io->refuse(io->context, reason);
+	}
+}
+
+void port_fields(const AthrillStateIo *io, AthrillDeviceBusPort &port)
+{
+	const AthrillDeviceBusKind kind = port.bus->config.kind;
+	const bool loading = io->mode == ATHRILL_STATE_LOAD;
+	uint64_t count = port.requests.size();
+
+	count = io->value(io->context, "requests.count", ATHRILL_STATE_TYPE_U64, &count, UINT64_MAX);
+	if (loading) {
+		port.requests.clear();		// a new machine has told the bus of its start already
+	}
+	for (uint64_t i = 0; i < count; i++) {
+		Request request = is_saving(io) ? port.requests[i] : Request{};
+
+		if (!request_fields(io, kind, request) && !is_saving(io)) {
+			refuse_element(io, "a request without a length");
+			break;
+		}
+		if (loading) {
+			port.requests.push_back(std::move(request));
+		}
+	}
+	count = port.notices.size();
+	count = io->value(io->context, "notices.count", ATHRILL_STATE_TYPE_U64, &count, UINT64_MAX);
+	if (loading) {
+		port.notices.clear();
+	}
+	for (uint64_t i = 0; i < count; i++) {
+		Notice notice = is_saving(io) ? port.notices[i] : Notice{};
+
+		if (!notice_fields(io, notice)) {
+			refuse_element(io, "a notice without a kind");
+			break;
+		}
+		if (loading) {
+			port.notices.push_back(notice);
+		}
+	}
+	ATHRILL_STATE_U64(io, &port, next_request);
+	ATHRILL_STATE_U64(io, &port, life_start);
+	ATHRILL_STATE_U64(io, &port, last_reset);
+	ATHRILL_STATE_U32(io, &port, state, UINT32_MAX);
+	ATHRILL_STATE_BOOL(io, &port, closed);
+	ATHRILL_STATE_U64(io, &port, line_free);
+	count = port.events.size();
+	count = io->value(io->context, "events.count", ATHRILL_STATE_TYPE_U64, &count, UINT64_MAX);
+	if (loading) {
+		port.events.clear();
+	}
+	auto known = port.events.begin();
+	for (uint64_t i = 0; i < count; i++) {
+		Event event = is_saving(io) ? *known++ : Event{};
+
+		if (!event_fields(io, kind, event)) {
+			refuse_element(io, "an event without a kind");
+			break;
+		}
+		if (loading) {
+			port.events.insert(std::move(event));
+		}
+	}
+	ATHRILL_STATE_U64(io, &port, count.sent);
+	ATHRILL_STATE_U64(io, &port, count.received);
+	ATHRILL_STATE_U64(io, &port, count.nobody);
+	ATHRILL_STATE_U64(io, &port, count.deaf);
+	ATHRILL_STATE_U64(io, &port, count.cancelled);
+	ATHRILL_STATE_U64(io, &port, count.overflow);
+	ATHRILL_STATE_U64(io, &port, count.late);
+	ATHRILL_STATE_U64(io, &port, count.lost);
+	ATHRILL_STATE_U64(io, &port, count.ties);
+	ATHRILL_STATE_U64(io, &port, count.unacknowledged);
+	ATHRILL_STATE_U64(io, &port, count.short_frames);
+}
+
+// A MAC address and the number of its port
+struct Address {
+	uint8_t mac[6];
+	uint32_t port;
+};
+
+void address_fields(const AthrillStateIo *io, Bus &bus)
+{
+	uint64_t count = bus.addresses.size();
+
+	count = io->value(io->context, "addresses.count", ATHRILL_STATE_TYPE_U64, &count, 65536U);
+	auto known = bus.addresses.begin();
+	std::map<std::string, AthrillDeviceBusPort *> loaded;
+	for (uint64_t i = 0; i < count; i++) {
+		Address address{};
+
+		if (is_saving(io)) {
+			known->first.copy(reinterpret_cast<char *>(address.mac), sizeof(address.mac));
+			address.port = known->second->number;
+			++known;
+		}
+		ATHRILL_STATE_BYTES(io, &address, mac);
+		ATHRILL_STATE_U32(io, &address, port, bus.ports.size() - 1U);
+		if (io->mode == ATHRILL_STATE_LOAD) {
+			loaded[std::string(reinterpret_cast<const char *>(address.mac), sizeof(address.mac))] =
+				bus.ports[address.port].get();
+		}
+	}
+	if (io->mode == ATHRILL_STATE_LOAD) {
+		bus.addresses = std::move(loaded);
+	}
+}
+
+void bus_fields(const AthrillStateIo *io, Bus &bus)
+{
+	ATHRILL_STATE_U64(io, &bus, can_free);
+	ATHRILL_STATE_U64(io, &bus, worked);
+	for (auto &port : bus.ports) {
+		port_fields(io, *port);
+	}
+	address_fields(io, bus);
+}
+
 const AthrillDeviceBusModule module = {
 	ATHRILL_DEVICE_BUS_MODULE_MAGIC, ATHRILL_DEVICE_BUS_MODULE_ABI, create, &ops, ready, work, destroy,
 };
@@ -640,4 +834,19 @@ const AthrillDeviceBusModule module = {
 extern "C" ATHRILL_DEVICE_BUS_EXPORT const AthrillDeviceBusModule *athrill_device_bus_module(void)
 {
 	return &module;
+}
+
+extern "C" ATHRILL_DEVICE_BUS_EXPORT void athrill_device_bus_state(AthrillDeviceBus *all, const AthrillStateParts *parts)
+{
+	if (parts->abi != ATHRILL_STATE_ABI) {
+		parts->refuse(parts->context, "bus", "", "athrill3 and athrill-device-bus have different versions of athrill_state.h");
+		return;
+	}
+	const AthrillStateIo *io = parts->begin(parts->context, "bus", "", "athrill-device-bus", 1);
+	if (io != nullptr) {
+		for (auto &bus : all->buses) {
+			bus_fields(io, *bus);
+		}
+		parts->end(parts->context);
+	}
 }
