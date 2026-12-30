@@ -1772,3 +1772,30 @@ sdio_card.c SdioCard.link outside opened by create
 sdio_card.c Sdpcm.frames[].bytes saved by sdpcm_state
 sdio_card.c Sdpcm.frames[].length saved by sdpcm_state
 sdio_card.c Sdpcm.head derived set to 0 on load, only the order matters
+bcm_bt.c BcmPatch.launched dead nobody reads it
+bcm_bt.c BcmPatch.ram dead nobody reads it
+bcm_bt.c Chip.context link made by create or connect
+bcm_bt.c Chip.flow link made by bind
+bcm_bt.c Chip.on_bus set up by connect
+bcm_bt.c Chip.ops link made by create
+bcm_bt.c Chip.resources link made by create or connect
+bcm_bt.c Chip.target link made by create or connect
+bcm_bt.c Chip.wrong_baud dead only which notes were made
+bcm_bt.c H4.head derived set to 0 on load, only the order matters
+bcm_bt.c Hci.address set up from the device tree by create
+bcm_bt.c LeConnection.peer.type dead nobody reads it after the beginning
+bcm_bt.c LeConnection.peer.value dead nobody reads it after the beginning
+bcm_bt.c LeConnection.queue[].bytes saved by le_queue_state
+bcm_bt.c LeConnection.queue[].kind saved by le_queue_state
+bcm_bt.c LeConnection.queue[].length saved by le_queue_state
+bcm_bt.c LeConnection.timing.latency dead nobody reads it after the beginning
+bcm_bt.c LeLink.bad_frames dead only for a person
+bcm_bt.c LeLink.lost_reports dead only for a person
+bcm_bt.c LeLink.port.context link made by create or connect
+bcm_bt.c LeLink.port.event_mask link to the mask beside it
+bcm_bt.c LeLink.port.ops link made by create
+bcm_bt.c LeLink.port.rate.hz set up from the clock by create
+bcm_bt.c LeLink.public_address set up from the device tree by create
+bcm_bt.c LeLink.scanner.seen[].address.type saved by le_scanner_state
+bcm_bt.c LeLink.scanner.seen[].address.value saved by le_scanner_state
+bcm_bt.c LeLink.scanner.seen[].event saved by le_scanner_state

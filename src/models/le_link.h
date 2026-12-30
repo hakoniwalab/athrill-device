@@ -82,5 +82,6 @@ std_bool le_link_cancel(LeLink *link);
 void le_link_receive(LeLink *link, uint64 start, const uint8 *frame, uint32 size);
 /* Does what is due. Returns the clock of the next thing to do, or ATHRILL_DEVICE_NO_EVENT. */
 uint64 le_link_tick(LeLink *link, uint64 now);
+void le_link_state(LeLink *link, const AthrillStateIo *io);
 
 #endif

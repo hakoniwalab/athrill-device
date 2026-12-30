@@ -343,3 +343,77 @@ void le_link_receive(LeLink *link, uint64 start, const uint8 *frame, uint32 size
 		fprintf(stderr, "WARNING: Bluetooth: a frame on the air that is not of this version\n");
 	}
 }
+
+static void le_advertiser_state(LeLink *link, const AthrillStateIo *io)
+{
+	ATHRILL_STATE_U16(io, link, advertiser.interval, UINT16_MAX);
+	ATHRILL_STATE_U8(io, link, advertiser.type, UINT8_MAX);
+	ATHRILL_STATE_U8(io, link, advertiser.own_type, UINT8_MAX);
+	ATHRILL_STATE_U8(io, link, advertiser.channels, UINT8_MAX);
+	uint32 length = ATHRILL_STATE_U8(io, link, advertiser.data.length, LE_DATA_MAX);
+	io->bytes(io->context, "advertiser.data.bytes", link->advertiser.data.bytes, length);
+	uint32 response = ATHRILL_STATE_U8(io, link, advertiser.response.length, LE_DATA_MAX);
+	io->bytes(io->context, "advertiser.response.bytes", link->advertiser.response.bytes, response);
+	if (ATHRILL_STATE_BOOL(io, link, advertiser.enabled)) {
+		ATHRILL_STATE_U64(io, link, advertiser.next);
+		ATHRILL_STATE_U32(io, link, advertiser.random, UINT32_MAX);
+	}
+}
+
+static void le_scanner_state(LeLink *link, const AthrillStateIo *io)
+{
+	LeScanner *scanner = &link->scanner;
+
+	if (!ATHRILL_STATE_U16(io, link, scanner.listening.interval, UINT16_MAX)) {
+		io->refuse(io->context, "a Bluetooth scan without an interval");
+	}
+	ATHRILL_STATE_U16(io, link, scanner.listening.window, UINT16_MAX);
+	ATHRILL_STATE_U8(io, link, scanner.active, UINT8_MAX);
+	ATHRILL_STATE_U8(io, link, scanner.own_type, UINT8_MAX);
+	if (!ATHRILL_STATE_BOOL(io, link, scanner.enabled)) {
+		return;
+	}
+	ATHRILL_STATE_U64(io, link, scanner.listening.since);
+	if (!ATHRILL_STATE_BOOL(io, link, scanner.filter)) {
+		return;
+	}
+	uint32 count = ATHRILL_STATE_U32(io, link, scanner.seen_count, UINT32_MAX);
+	for (uint32 i = 0; i < count && i < LE_SEEN_MAX; i++) {
+		LeSeen *seen = &scanner->seen[i];
+
+		ATHRILL_STATE_U8(io, seen, event, UINT8_MAX);
+		ATHRILL_STATE_U8(io, seen, address.type, UINT8_MAX);
+		ATHRILL_STATE_BYTES(io, seen, address.value);
+	}
+}
+
+static void le_initiator_state(LeLink *link, const AthrillStateIo *io)
+{
+	ATHRILL_STATE_U32(io, link, initiator.connections, UINT32_MAX);
+	ATHRILL_STATE_BOOL(io, link, initiator.cancelled);
+	if (!ATHRILL_STATE_BOOL(io, link, initiator.enabled)) {
+		return;
+	}
+	if (!ATHRILL_STATE_U16(io, link, initiator.listening.interval, UINT16_MAX)) {
+		io->refuse(io->context, "a search for a Bluetooth device without an interval");
+	}
+	ATHRILL_STATE_U16(io, link, initiator.listening.window, UINT16_MAX);
+	ATHRILL_STATE_U64(io, link, initiator.listening.since);
+	ATHRILL_STATE_U8(io, link, initiator.own_type, UINT8_MAX);
+	ATHRILL_STATE_U8(io, link, initiator.peer.type, UINT8_MAX);
+	ATHRILL_STATE_BYTES(io, link, initiator.peer.value);
+	ATHRILL_STATE_U16(io, link, initiator.timing.interval, UINT16_MAX);
+	ATHRILL_STATE_U16(io, link, initiator.timing.latency, UINT16_MAX);
+	ATHRILL_STATE_U16(io, link, initiator.timing.timeout, UINT16_MAX);
+}
+
+/* Without the counters that only tell a person about frames that were lost */
+void le_link_state(LeLink *link, const AthrillStateIo *io)
+{
+	ATHRILL_STATE_BYTES(io, link, random_address);
+	ATHRILL_STATE_BYTES(io, link, event_mask);
+	le_advertiser_state(link, io);
+	le_scanner_state(link, io);
+	le_initiator_state(link, io);
+	le_connection_state(&link->connection, io);
+}
