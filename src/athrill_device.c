@@ -547,8 +547,10 @@ static const char *const esp32c3_flash_compatibles[] = { "espressif,esp32c3-flas
 static const char *const esp32c3_sha_compatibles[] = { "espressif,esp32c3-sha" };
 static const char *const esp32c3_systimer_compatibles[] = { "espressif,esp32c3-systimer" };
 static const char *const esp32c3_gpio_compatibles[] = { "espressif,esp32c3-gpio" };
+static const char *const esp32c3_spi_compatibles[] = { "espressif,esp32c3-spi" };
 static const char *const esp32c3_gdma_compatibles[] = { "espressif,esp32c3-gdma" };
 static const char *const esp32s3_gpio_compatibles[] = { "espressif,esp32s3-gpio" };
+static const char *const esp32s3_spi_compatibles[] = { "espressif,esp32s3-spi" };
 static const char *const esp32s3_gdma_compatibles[] = { "espressif,esp32s3-gdma" };
 static const char *const esp32c3_saradc_compatibles[] = { "espressif,esp32c3-saradc" };
 static const char *const esp32s3_sens_adc_compatibles[] = { "espressif,esp32s3-sens-adc" };
@@ -671,8 +673,10 @@ static const AthrillDeviceModelRegistration builtin_models[] = {
 	{ esp32c3_sha_compatibles, 1U, &athrill_device_esp32c3_sha_model },
 	{ esp32c3_systimer_compatibles, 1U, &athrill_device_esp32c3_systimer_model },
 	{ esp32c3_gpio_compatibles, 1U, &athrill_device_esp32c3_gpio_model },
+	{ esp32c3_spi_compatibles, 1U, &athrill_device_esp32c3_spi_model },
 	{ esp32c3_gdma_compatibles, 1U, &athrill_device_esp32c3_gdma_model },
 	{ esp32s3_gpio_compatibles, 1U, &athrill_device_esp32s3_gpio_model },
+	{ esp32s3_spi_compatibles, 1U, &athrill_device_esp32s3_spi_model },
 	{ esp32s3_gdma_compatibles, 1U, &athrill_device_esp32s3_gdma_model },
 	{ esp32c3_saradc_compatibles, 1U, &athrill_device_esp32c3_saradc_model },
 	{ esp32s3_sens_adc_compatibles, 1U, &athrill_device_esp32s3_sens_adc_model },
@@ -2986,9 +2990,15 @@ static int node_has_compatible(const NodeRecord *node, const char *wanted)
 	return 0;
 }
 
+static std_bool is_esp32_spi(const NodeRecord *node)
+{
+	return node->model == &athrill_device_esp32c3_spi_model ||
+		node->model == &athrill_device_esp32s3_spi_model;
+}
+
 static int is_spi_controller(const NodeRecord *node)
 {
-	return node_has_compatible(node, "st,stm32h7-spi") ||
+	return is_esp32_spi(node) || node_has_compatible(node, "st,stm32h7-spi") ||
 		node_has_compatible(node, "st,stm32-spi-fifo") ||
 		node_has_compatible(node, "st,stm32-spi") ||
 		node_has_compatible(node, "brcm,bcm2835-spi") ||
@@ -3777,6 +3787,18 @@ static int bind_bus_children(AthrillDeviceRuntime *runtime)
 			AthrillDeviceSpecifier gpio = {0};
 			std_bool hardware_cs = node_has_compatible(parent, "ti,da830-spi") &&
 				fdt_getprop(runtime->dtb, parent->offset, "cs-gpios", NULL) == NULL;
+			if (is_esp32_spi(parent) && reg != NULL && length == 4) {
+				uint32 number = fdt32_to_cpu(*reg);
+				uint32 count;
+
+				/* GPIO entries override the first lines of the controller. */
+				if (number >= 8 || specifier_count(parent, "cs-gpios", "#gpio-cells", &count) != 0 ||
+				    (number >= count && number >= 6)) {
+					error_line("spi-bind", node->path, "reg", "invalid-chip-select");
+					return -1;
+				}
+				hardware_cs = number >= count;
+			}
 			if (!abi_header_ok(node->model->spi->abi_major,
 				node->model->spi->abi_minor, node->model->spi->struct_size,
 				sizeof(AthrillDeviceSpiPeripheralOps)) ||

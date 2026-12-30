@@ -1802,6 +1802,55 @@ esp32_gdma.c Esp32Gdma.ahb set up from athrill,clock-frequencies
 esp32_gdma.c Esp32Gdma.rate.hz set up from time_frequency_hz
 esp32_gdma.c Esp32Gdma.irqs[].value link made by connect
 esp32_gdma.c Esp32Gdma.has_lines set up from interrupts
+esp32_spi.c AthrillChannel.config.burst set up by chip attachment
+esp32_spi.c AthrillChannel.config.capacity set up by chip attachment
+esp32_spi.c AthrillChannel.config.directions set up by chip attachment
+esp32_spi.c AthrillChannel.config.memory_width set up by chip attachment
+esp32_spi.c AthrillChannel.config.notifications set up by chip attachment
+esp32_spi.c AthrillChannel.config.notify link made at start
+esp32_spi.c AthrillChannel.config.notify_context link made at start
+esp32_spi.c AthrillChannel.config.peripheral_width set up by chip attachment
+esp32_spi.c AthrillChannel.config.protocol_context link made at start
+esp32_spi.c AthrillChannel.config.protocol_ops link made at start
+esp32_spi.c AthrillChannel.config.selection.kind set up by chip attachment
+esp32_spi.c AthrillChannel.config.selection.value set up by chip attachment
+esp32_spi.c AthrillChannel.config.threshold set up by chip attachment
+esp32_spi.c AthrillChannel.fifo[].head derived from live item order
+esp32_spi.c AthrillChannel.fifo[].ready derived from fill and threshold by loaded
+esp32_spi.c AthrillSpiProtocol.channel link made at start
+esp32_spi.c AthrillSpiProtocol.child_context link made at start
+esp32_spi.c AthrillSpiProtocol.child_ops link made at start
+esp32_spi.c Esp32Spi.base set up from reg
+esp32_spi.c Esp32Spi.bus.chip_count saved by spi_bus_state as SpiBus.chip_count
+esp32_spi.c Esp32Spi.bus.chips[].bus checked under SpiBus.chips[].bus
+esp32_spi.c Esp32Spi.bus.chips[].channel checked under SpiBus.chips[].channel
+esp32_spi.c Esp32Spi.bus.chips[].chip_select checked under SpiBus.chips[].chip_select
+esp32_spi.c Esp32Spi.bus.chips[].gpio_select checked under SpiBus.chips[].gpio_select
+esp32_spi.c Esp32Spi.bus.chips[].instance checked under SpiBus.chips[].instance
+esp32_spi.c Esp32Spi.bus.chips[].line.value checked under SpiBus.chips[].line.value
+esp32_spi.c Esp32Spi.bus.chips[].ops checked under SpiBus.chips[].ops
+esp32_spi.c Esp32Spi.bus.chips[].protocol checked under SpiBus.chips[].protocol
+esp32_spi.c Esp32Spi.bus.chips[].selected saved by spi_bus_state as SpiBus.chips[].selected
+esp32_spi.c Esp32Spi.bus.target checked under SpiBus.target
+esp32_spi.c Esp32Spi.bus.target_ops checked under SpiBus.target_ops
+esp32_spi.c Esp32Spi.chip set up from compatible
+esp32_spi.c Esp32Spi.context link made by connect
+esp32_spi.c Esp32Spi.has_line set up from interrupts
+esp32_spi.c Esp32Spi.line.value link made by connect
+esp32_spi.c Esp32Spi.rate.hz set up from time_frequency_hz
+esp32_spi.c Esp32Spi.resources link made by connect
+esp32_spi.c Esp32Spi.size set up from reg
+esp32_spi.c Esp32Spi.src set up from athrill,clock-frequencies
+esp32_spi.c SpiBus.chips[].bus link made at start
+esp32_spi.c SpiBus.chips[].channel link made at start
+esp32_spi.c SpiBus.chips[].chip_select set up from the device tree
+esp32_spi.c SpiBus.chips[].gpio_select set up from the device tree
+esp32_spi.c SpiBus.chips[].instance link made at start
+esp32_spi.c SpiBus.chips[].line.value link made at start
+esp32_spi.c SpiBus.chips[].ops link made at start
+esp32_spi.c SpiBus.chips[].protocol link made at start
+esp32_spi.c SpiBus.target link made at start
+esp32_spi.c SpiBus.target_ops link made at start
 esp32_adc.c Esp32Adc.chip set up from compatible
 esp32_adc.c Esp32Adc.ops link made by create
 esp32_adc.c Esp32Adc.target link made by create

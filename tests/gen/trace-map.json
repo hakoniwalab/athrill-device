@@ -45,12 +45,12 @@
       "chip_compatibles": {},
       "chip_nodes": 0,
       "dma_controllers": 1,
-      "dma_references": 0,
+      "dma_references": 2,
       "dt_boards": 1,
-      "dt_irq_nodes": 10,
-      "dt_mmio_nodes": 24,
+      "dt_irq_nodes": 11,
+      "dt_mmio_nodes": 25,
       "dt_negative_nodes": 1,
-      "dt_nodes": 26,
+      "dt_nodes": 27,
       "gpio_chip_selects": 0,
       "gpio_interrupt_consumers": 0,
       "pwm_entries": 0,
@@ -1102,6 +1102,7 @@
           "/soc/serial@60000000",
           "/soc/serial@60010000",
           "/soc/i2c@60013000",
+          "/soc/spi@60024000",
           "/soc/dma-controller@6003f000",
           "/soc/adc@60040000",
           "/soc/rtc-cntl@60008000",
@@ -1318,6 +1319,24 @@
       "known_defect": null,
       "name": "esp32c3__esp32c3__soc__i2c@60013000__ADV-DT-003.T1",
       "node_path": "/soc/i2c@60013000",
+      "source_file": "tests/gen/test_gen_esp32c3__esp32c3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32c3/esp32c3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1610760192,
+            "size": 4096
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "esp32c3__esp32c3__soc__spi@60024000__ADV-DT-003.T1",
+      "node_path": "/soc/spi@60024000",
       "source_file": "tests/gen/test_gen_esp32c3__esp32c3.c",
       "test_spec_id": "ADV-DT-003.T1",
       "will_fail": false
@@ -1768,6 +1787,26 @@
         "interrupts": [
           {
             "cells": [
+              19
+            ],
+            "provider_path": "/soc/interrupt-controller@600c2000"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "esp32c3__esp32c3__soc__spi@60024000__ADV-DT-004.T1",
+      "node_path": "/soc/spi@60024000",
+      "source_file": "tests/gen/test_gen_esp32c3__esp32c3.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32c3/esp32c3.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
               44
             ],
             "provider_path": "/soc/interrupt-controller@600c2000"
@@ -1817,7 +1856,7 @@
     {
       "board": "esp32c3/esp32c3.dtb",
       "derived_properties": {
-        "dtb_size": 5244
+        "dtb_size": 5471
       },
       "item_id": "ADV-DT-005",
       "known_defect": null,
@@ -1830,7 +1869,32 @@
     {
       "board": "esp32c3/esp32c3.dtb",
       "derived_properties": {
-        "references": []
+        "references": [
+          {
+            "consumer_path": "/soc/spi@60024000",
+            "index": 0,
+            "name": "tx",
+            "provider": {
+              "cells": [
+                0
+              ],
+              "provider_compatible": "espressif,esp32c3-gdma",
+              "provider_path": "/soc/dma-controller@6003f000"
+            }
+          },
+          {
+            "consumer_path": "/soc/spi@60024000",
+            "index": 1,
+            "name": "rx",
+            "provider": {
+              "cells": [
+                0
+              ],
+              "provider_compatible": "espressif,esp32c3-gdma",
+              "provider_path": "/soc/dma-controller@6003f000"
+            }
+          }
+        ]
       },
       "item_id": "ADV-DMA-005",
       "known_defect": null,

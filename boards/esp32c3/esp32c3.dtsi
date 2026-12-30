@@ -121,6 +121,18 @@
 			interrupts = <29>;
 		};
 
+		/* Its children are the chips on the lines CS0 to CS5 */
+		spi2: spi@60024000 {
+			compatible = "espressif,esp32c3-spi";
+			reg = <0x60024000 0x1000>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			athrill,clock-frequencies = <40000000 80000000>;
+			interrupts = <19>;
+			dmas = <&gdma 0>, <&gdma 0>;
+			dma-names = "tx", "rx";
+		};
+
 		gdma: dma-controller@6003f000 {
 			compatible = "espressif,esp32c3-gdma";
 			reg = <0x6003f000 0x400>;
