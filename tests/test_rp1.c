@@ -53,7 +53,7 @@ static void dma_transfer(Link *link, Dma *dma, uint64 address, uint64 pci, uint3
 
 static void refused(Link *link, uint64 address, uint32 size)
 {
-	uint8 data[2] = {0};
+	uint8 data[8] = {0};
 
 	TEST_CHECK(link->bus->memory_read(link->target, address, data, size) == -1);
 	TEST_CHECK(link->bus->memory_write(link->target, address, data, size) == -1);
