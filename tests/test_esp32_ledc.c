@@ -201,12 +201,13 @@ static void pulses(const char *name, uint32 n, uint32 invert)
 static void recorded(const char *path, const char *expected)
 {
 	char text[512];
-	FILE *file = fopen(path, "rb");
+	FILE *file = fopen(path, "r"); /* as text: some models write the line ends of Windows there */
 
 	TEST_CHECK(file);
 	size_t length = fread(text, 1, sizeof(text), file);
 
-	TEST_CHECK(!fclose(file) && length == strlen(expected) && !memcmp(text, expected, length));
+	TEST_CHECK(!fclose(file));
+	TEST_CHECK(length == strlen(expected) && !memcmp(text, expected, length));
 	TEST_CHECK(!remove(path));
 }
 
