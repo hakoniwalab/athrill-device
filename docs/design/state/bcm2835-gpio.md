@@ -52,7 +52,7 @@ Nothing. The runtime has the level of each line (see [runtime](runtime.md)); it 
 `D = A - base`. `f(p)` is the function of pin `p`. Banks are written as one word of 64 bits here.
 
 ```text
-Z01  reset : fsel, set, seen, on, pud := 0, pull := the values of the BCM2711's manual.  in, sig and told stay.  Then E04
+Z01  reset : fsel, set, seen, on, pud, sig := 0, pull := the values of the BCM2711's manual.  in and told stay.  Then E04
 A01  z is not 4, D outside the window or not a multiple of 4 : return -1
 H01  level(p) of a pin that nobody drives : in[p]
 H02  f(p) = 1, an output : set[p]
@@ -64,19 +64,20 @@ Q03  read GPEDS : seen
 Q04  read 0x4C to 0x8C : on
 Q05  read the pulls of this chip : pud or pull
 Q06  read the rest : 0
-W01  write GPFSELi : fsel[i] := bits 29:0.  Publish the bank or both banks that it is about
-W02  write GPSET : set := set | w.  Publish the bank
-W03  write GPCLR : set := set & ~w.  Publish the bank
+W01  write GPFSELi : fsel[i] := bits 29:0.  Publish the bank or both banks that it is about.  E05
+W02  write GPSET : set := set | w.  Publish the bank.  E05
+W03  write GPCLR : set := set & ~w.  Publish the bank.  E05
 W04  write GPEDS : seen := seen & ~w.  Then E03, E04
 W05  write 0x4C to 0x8C : on := w.  With interrupts, then E03, E04
 W06  the same without interrupts and w not 0 : a note, once
 W07  write the pulls of this chip : pud or pull := w
 E01  a pin from outside changes : in[p] := the new level.  Without interrupts nothing else
 E02  level(p) changed by that : up GPREN or GPAREN, down GPFEN or GPAFEN set seen[p].  Then E03, E04
-E03  seen := seen | (GPHEN & level) | (GPLEN & ~level)
+E03  seen := seen | (GPHEN & level) | (GPLEN & ~level), of the pins that are there
 E04  irq[i] by C03.  -> irq i if it changed
+E05  with interrupts : E03, E04.  An output has its levels as events, but not its edges
 G01  the level of the signal i : sig[i] := it
-G02  its pin shows it : -> the pin
+G02  its pin shows it : -> the pin.  E05
 ```
 
 ## 4. Test specifications
@@ -92,9 +93,11 @@ G02  its pin shows it : -> the pin
 | F05 | edges on pin 0 and 33 | one bit, two interrupts, cleared by GPEDS |
 | F06 | levels | come again as long as the level is there |
 | F07 | an input that changes while the pin drives | no event. The level is there when it is an input again |
-| F08 | reset | levels from outside and of signals stay |
+| F08 | reset | levels from outside stay. Signals are low until they are told again |
 | F09 | no interrupts | one note, no events |
 | F10 | the pulls and the holes | read as written |
+| F11 | an output, by GPSET, GPCLR, GPFSEL and a signal, with GPHEN or GPLEN | an event at once |
+| F12 | GPLEN of pins that are not there | nothing |
 
 ### Goes on the same
 
@@ -115,23 +118,13 @@ Each word is left out by itself. Any value of X can be written by a program or c
 `Bcm2835Gpio`: X `fsel`, `set`, `driven` (`in`), `events` (`on`), `detected` (`seen`), `pud`, `pull`, `told_events`, `signals[].level`.
 Worked out `irq_levels`. All others are P. `Pin` is P.
 
-### Existing bugs
-
-None that this part can settle alone, see O1.
-
-### Open
-
-| | Lines | Question and choice |
-|---|---|---|
-| O1 | E01 | The runtime keeps one level for a line, whether this part or somebody else gave it. If an output was high, and outside then goes high too, there is no change to tell, and `in` stays low. #279 has the same root |
-| O2 | E03 | The levels are looked at after a change from outside and after a write of GPEDS or an enable, not after GPSET, GPCLR or GPFSEL. A pin that watches its own output sees the event late |
-| O3 | G01, Z01 | After a reset of the whole board a signal can stay high here while its part is low, as only changes are told |
-| O4 | E03 | A bit of GPLEN for a pin that does not exist is an event at once |
-
 ### Simplifications
 
-The asynchronous edges are the same as the others. The pulls are kept and pull nothing.
+The asynchronous edges are the same as the others. An output has no edges as events. The pulls are kept and pull nothing.
 
 ## 6. Decisions
 
-O1 to O4: F is as the code, so that the state is what the code needs. If O1 is settled, `in` gets a source of its own and X may grow.
+The runtime forgets at a reset what it told of the signals, and then tells only high ones. So `sig` is 0 after a reset too. The parts with signals
+give low ones at their reset, so the order of the resets does not matter.
+
+What the outside gives comes from the runtime, which keeps it beside the level of an output (`outside` in [runtime](runtime.md)).

@@ -1,6 +1,6 @@
 # Type, version, members in the order of the state function.
 # Tab-indented lines continue the preceding entry.
-athrill-device 1 AthrillDeviceRuntime.gpio_lines[].level AthrillDeviceRuntime.gpio_watches[].level AthrillDeviceRuntime.bus_ports.ports[].line_busy_until AthrillDeviceRuntime.nodes[].tick_contract AthrillDeviceRuntime.nodes[].tick_due AthrillDeviceRuntime.nodes[].tick_requested
+athrill-device 2 AthrillDeviceRuntime.gpio_lines[].level AthrillDeviceRuntime.gpio_lines[].outside AthrillDeviceRuntime.gpio_watches[].level AthrillDeviceRuntime.bus_ports.ports[].line_busy_until AthrillDeviceRuntime.nodes[].tick_contract AthrillDeviceRuntime.nodes[].tick_due AthrillDeviceRuntime.nodes[].tick_requested
 arm,pl011 2
 	Pl011.irq_level Pl011.ilpr Pl011.ibrd Pl011.fbrd Pl011.lcr_h Pl011.cr Pl011.ifls Pl011.imsc Pl011.ris Pl011.dmacr Pl011.rsr
 	Pl011.head Pl011.count Pl011.fifo Pl011.overrun Pl011.timeout_armed Pl011.timeout_clock Pl011.receiver_started Pl011.since
