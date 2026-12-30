@@ -18,13 +18,7 @@ static void *open_world(unsigned config, std_bool restoring)
 
 static uint32 warnings(World *w)
 {
-	PartX *saved = part_save(w);
-	if (saved == NULL) {
-		return 0U;
-	}
-	uint32 bits = (uint32)part_value(saved, "warnings");
-	part_free(saved);
-	return bits;
+	return (uint32)part_saved(w, "warnings", 0U);
 }
 
 static uint64 observed(void *world, const PartEvent *e, uint64 clock)

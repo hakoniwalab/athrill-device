@@ -99,6 +99,7 @@ add_library(athrill_device STATIC
   src/models/esp32_adc.c
   src/models/esp32_ledc.c
   src/models/esp32_i2c.c
+  src/models/esp32_wifi.c
   src/models/spi_nor.c
   src/models/bcm_bt.c
   src/models/bcm_bt_patch.c
@@ -145,6 +146,8 @@ add_library(athrill_device STATIC
   src/models/brcm_events.c
   src/models/brcm_data.c
   src/models/virtual_ap.c
+  src/models/wifi_ap.c
+  src/models/echo_host.c
   src/models/bcm2835_pm.c
   src/models/bcm2835_usb.c
   src/models/xhci.c
@@ -514,6 +517,8 @@ if(BUILD_TESTING)
   set(state_model_esp32_adc esp32_adc)
   set(state_model_esp32_ledc esp32_ledc)
   set(state_model_esp32_i2c esp32_i2c)
+  set(state_model_esp32_wifi esp32_wifi wifi_ap virtual_ap echo_host)
+  set(state_model_echo_host echo_host)
   set(state_model_esp32s3_uart esp32c3_uart)
   set(state_model_esp32s3_systimer esp32c3_systimer)
   set(state_model_esp32s3_timg esp32c3_timg)
@@ -585,7 +590,7 @@ if(BUILD_TESTING)
       mcp3204 raspimouse_light_sensors raspimouse_pulse_counter brcmstb_gpio esp32c3_uart brcmstb_rescal brcmstb_reset bcm2712_mip
       rp1_gpio esp32c3_flash esp32c3_sha esp32c3_systimer esp32c3_rtc_cntl esp32c3_system esp32c3_timg esp32c3_intmtx esp32_gpio esp32_spi esp32_gdma esp32_adc esp32_ledc esp32_i2c
       esp32s3_uart esp32s3_systimer esp32s3_timg esp32s3_flash esp32s3_sha esp32s3_rtc_cntl esp32s3_system esp32s3_intmtx esp32s3_core1
-      rp1_pwm dw_i2c dw_ssi dw_axi_dmac)
+      rp1_pwm dw_i2c dw_ssi dw_axi_dmac esp32_wifi echo_host)
     add_executable(test_state_${part} tests/state/${part}.c tests/state/part_check.c)
     target_compile_definitions(test_state_${part} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
     target_include_directories(test_state_${part} PRIVATE tests tests/state src/models src/net)
@@ -1178,7 +1183,7 @@ if(BUILD_TESTING)
   set_tests_properties(screen-vnc PROPERTIES TIMEOUT 30)
   foreach(model bcm2835_sdhost bcm2835_sdhci bcm2711_emmc2 sdio_card sdio_transfer sdhci_dma brcm_backplane brcm_boot
       sdpcm bcdc brcm_scan brcm_join brcm_data brcmstb_rescal brcmstb_reset bcm2712_mip bcm2712_pcie pci_config rp1
-      rp1_gpio esp32_gpio esp32_spi esp32_gdma esp32_adc esp32_ledc esp32_i2c rp1_pwm dw_i2c dw_ssi dw_axi_dmac)
+      rp1_gpio esp32_gpio esp32_spi esp32_gdma esp32_adc esp32_ledc esp32_i2c rp1_pwm dw_i2c dw_ssi dw_axi_dmac esp32_wifi)
     string(REPLACE "_" "-" test_name ${model})
     add_executable(test_${model} tests/test_${model}.c)
     target_compile_definitions(test_${model} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)

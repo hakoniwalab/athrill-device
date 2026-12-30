@@ -40,7 +40,10 @@ struct PartRandom {
 };
 
 typedef struct {
-	PartX *x;
+	PartX *x;			/* NULL while saving: only the value named only */
+	const char *only;
+	uint64 value;
+	std_bool found;
 	size_t at;
 	AthrillStateMode mode;
 	const char *omit;		/* keeps the value that a new part has */
@@ -297,6 +300,13 @@ static void clear(PartX *x)
 	x->count = x->names = x->found = 0;
 }
 
+static void free_x(PartX *x)
+{
+	clear(x);
+	free(x->entries);
+	free(x->latest);
+}
+
 void part_x(PartX *x, const char *name, uint64 value)
 {
 	add(x, name)->bits = value;
@@ -388,7 +398,12 @@ static uint64_t pass_value(void *context, const char *name, AthrillStateType typ
 			p->refused = TRUE;
 			return 0;
 		}
-		if (p->mode == ATHRILL_STATE_SAVE) {
+		if (p->mode == ATHRILL_STATE_SAVE && p->x == NULL) {
+			if (!p->found && *name == *p->only && strcmp(name, p->only) == 0) {
+				p->found = TRUE;
+				p->value = bits;
+			}
+		} else if (p->mode == ATHRILL_STATE_SAVE) {
 			Entry *e = add_literal(p->x, name);
 			e->type = type;
 			e->bits = bits;
@@ -424,7 +439,12 @@ static void pass_bytes(void *context, const char *name, void *data, uint64_t siz
 		return;
 	}
 	if (p->mode == ATHRILL_STATE_SAVE) {
-		part_x_bytes(p->x, name, data, (size_t)size);
+		/* Copied in any case: the sanitizers check that all of it can be read */
+		PartX unused = {0};
+		part_x_bytes(p->x != NULL ? p->x : &unused, name, data, (size_t)size);
+		if (p->x == NULL) {
+			free_x(&unused);
+		}
 		return;
 	}
 	Entry *e = saved(p, name);
@@ -498,7 +518,7 @@ static void go_through(Pass *p, AthrillStateMode mode, void *world)
 	void *instance = part->instance(world);
 	p->mode = mode;
 	p->at = 0;
-	if (mode == ATHRILL_STATE_SAVE) {
+	if (mode == ATHRILL_STATE_SAVE && p->x != NULL) {
 		clear(p->x);
 	}
 	if (mode == ATHRILL_STATE_ASK && part->state->ask != NULL) {
@@ -577,6 +597,20 @@ PartX *part_save(void *world)
 		return NULL;
 	}
 	return x;
+}
+
+uint64 part_saved(void *world, const char *name, uint64 refused)
+{
+	Pass p = pass(NULL, NULL);
+	p.only = name;
+	go_through(&p, ATHRILL_STATE_SAVE, world);
+	if (p.refused) {
+		return refused;
+	}
+	if (!p.found) {
+		broken("no such member", name);
+	}
+	return p.value;
 }
 
 void part_load(void *world, PartX *x)
@@ -844,13 +878,6 @@ static void run_events(const Run *run, Machines *m)
 			}
 		}
 	}
-}
-
-static void free_x(PartX *x)
-{
-	clear(x);
-	free(x->entries);
-	free(x->latest);
 }
 
 /* The memory of the last machines, for the next ones */

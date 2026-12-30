@@ -10,6 +10,8 @@ How to start: [README of athrill-target-riscv](https://github.com/hakoniwalab/at
 | `esp32c3-registers.dtsi` | system registers and blocks that keep what is written |
 | `esp32c3.dts` | the board |
 | `esp32c3.dtb` | the same for Athrill |
+| `esp32c3-wifi.dtsi` | Wi-Fi, for a board that wants it |
+| `esp32c3-wifi.dts`, `esp32c3-wifi.dtb` | the board with Wi-Fi beside an access point |
 
 `device_config.txt`:
 
@@ -53,14 +55,39 @@ timer continues through CPU, core and system resets.
 A button is a `gpio-keys` node with `gpios = <&gpio 9 1>`, as on the [EV3](../lego-ev3/README.md#buttons). GPIO 4 to 7 belong to JTAG after a reset, on the
 chip as here: AtomVM needs `gpio:init/1` before it uses them.
 
+## Wi-Fi
+
+**This Wi-Fi has no password, by design. Take the password out of the Wi-Fi settings of your program**, and it joins. With AtomVM:
+
+```erlang
+network:start([{sta, [{ssid, <<"myssid">>}, {psk, <<>>}]}])
+```
+
+Keep the empty `psk`: AtomVM v0.6.6 crashes at the start of Wi-Fi if it is missing. If a program still has a password, it does not join, and the simulator says so.
+
+`esp32c3-wifi.dtb` has an access point `myssid` on channel 6, without a password. A small computer behind it gives the address 192.168.77.2 and returns what it gets by
+ping, and on port 7 of UDP and TCP. All of it is in the simulation, so each run is the same. Name, channel and that computer are in
+`esp32c3-wifi.dts`.
+
+To reach the host instead, add this line to `device_config.txt`, and run `tools/ethernet_user.py 127.0.0.1:7760` beside it. Then keep the time of the host, `DEBUG_FUNC_REAL_TIME 1`,
+or the answers seem late to the program.
+
+```text
+DEVICE_CONFIG_WIFI_TCP_PORT 7760
+```
+
+The registers of the radio are not in any manual. The model knows what one program does with them, and
+[its specification](../../docs/design/state/esp32-wifi.md) says for each line how it is known, and what is a guess. There is no 802.11n, and the chip cannot be
+an access point. The model says so once if a program tries.
+
 ## What is not there
 
 - **RTC**: sleep, brown-out and the 32 kHz watchdog are registers only. The super watchdog never expires.
-- **Wi-Fi and Bluetooth**, the PLL, RMT, TWAI, I2S, USB, AES, RSA and HMAC.
+- **Wi-Fi**, unless the board has it: below. **Bluetooth**, the PLL, RMT, TWAI, I2S, USB, AES, RSA and HMAC.
 - **Memory protection** by the SENSITIVE registers is kept, not enforced.
 
 Some addresses are not in the manual: ESP-IDF switches the radio off and sets the PLL through them. That such a register only keeps its value is a guess.
-The eFuses say chip v0.3 and hold a MAC address made up here, 02:00:00:00:00:01.
+The eFuses say chip v0.3 and hold a MAC address made up here, 02:00:00:00:00:01, and :10 with Wi-Fi.
 
 ## Making the DTB
 

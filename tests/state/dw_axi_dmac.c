@@ -126,14 +126,7 @@ static std_bool enough(void *world)
 
 static uint32 warnings(World *w)
 {
-	PartX *saved = part_save(w);
-	if (saved == NULL) {
-		return 0U;
-	}
-	uint32 bits = (uint32)part_value(saved, "warnings");
-
-	part_free(saved);
-	return bits;
+	return (uint32)part_saved(w, "warnings", 0U);
 }
 
 static uint64 call(void *world, const PartEvent *e, uint64 clock)

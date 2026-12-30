@@ -151,5 +151,8 @@ a temporary copy of the registers and two 64-byte arrays. A snapshot is taken be
 
 ### Simplifications
 
+- SPI3 of the ESP32-S3 is the same model. The chip's SPI3 has the lines 0 to 2 only, no 8 lanes and no segmented transfers (TRM 30.9). A program that
+  uses them on SPI3 is not stopped.
+
 - Segmented transfers, a list of transactions with their registers in memory, give a message once and only the first part goes.
 - Slave mode, the timing registers and the polarities are only kept. All bytes go at the end of the transaction.
