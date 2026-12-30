@@ -269,8 +269,10 @@ static PartEvent event(PartRandom *r, const void *context)
 		return (PartEvent){RESET, 0, 0};
 	case 1: case 2: case 3: case 4:
 		return (PartEvent){GPS, part_random(r, 4) != 0U, 0};
-	case 5: case 6:
-		return (PartEvent){OUTPUT, part_random(r, 2), part_random(r, 3)};
+	case 5: case 6: {
+		uint32 output = part_random(r, 2);
+		return (PartEvent){OUTPUT, output, part_random(r, 3)};
+	}
 	case 7:
 		return (PartEvent){NOTHING, 0, 0};
 	default:

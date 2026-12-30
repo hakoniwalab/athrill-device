@@ -533,7 +533,8 @@ static PartEvent event(PartRandom *random, const void *context)
 	const F *f = context;
 	uint32 what = part_random(random, 100);
 	if (what < 20U) {
-		return (PartEvent){WRITE, AT_SIZE(CMD, 4), PART_PICK(random, commands) | (part_random(random, 9) ? NEW : 0U)};
+		uint32 command = PART_PICK(random, commands);
+		return (PartEvent){WRITE, AT_SIZE(CMD, 4), command | (part_random(random, 9) ? NEW : 0U)};
 	}
 	if (what < 35U) {
 		return f->direction == NONE || part_random(random, 4) == 0U ? (PartEvent){WRITE, AT_SIZE(HBCT, 4), PART_PICK(random, blocks)} : (PartEvent){READ, AT_SIZE(HBLC, 4), 0};
@@ -545,16 +546,19 @@ static PartEvent event(PartRandom *random, const void *context)
 		return (PartEvent){WRITE, AT_SIZE(HCFG, 4), part_random(random, 0x800)};
 	}
 	if (what < 80U) {
-		return (PartEvent){part_random(random, 2) ? READ : WRITE, AT_SIZE(DATA, 4), part_random(random, 0x10000)};
+		uint32 op = part_random(random, 2) ? READ : WRITE;
+		return (PartEvent){op, AT_SIZE(DATA, 4), part_random(random, 0x10000)};
 	}
 	if (what < 85U) {
 		return (PartEvent){WRITE, AT_SIZE(HSTS, 4), part_random(random, 0x800)};
 	}
 	if (what < 90U) {
-		return (PartEvent){WRITE, AT_SIZE(part_random(random, 3) ? PART_PICK(random, plain) : EDM, 4), part_random(random, 0x40000)};
+		uint32 offset = part_random(random, 3) ? PART_PICK(random, plain) : EDM;
+		return (PartEvent){WRITE, AT_SIZE(offset, 4), part_random(random, 0x40000)};
 	}
 	if (what < 97U) {
-		return (PartEvent){READ, AT_SIZE(4U * part_random(random, 22), PART_PICK(random, sizes)), 0};
+		uint32 offset = 4U * part_random(random, 22);
+		return (PartEvent){READ, AT_SIZE(offset, PART_PICK(random, sizes)), 0};
 	}
 	return (PartEvent){what == 97U ? RESET : what == 98U ? SERVICE : TICK, part_random(random, 4), 0};
 }

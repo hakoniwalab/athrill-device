@@ -442,10 +442,12 @@ static PartEvent event(PartRandom *random, const void *context)
 		return (PartEvent){READ, r, size};
 	} else if (kind <= 25) {
 		r = CR;
-		v = 4 * (1 + part_random(random, 2)) | 16 * part_random(random, 2);
+		v = 4 * (1 + part_random(random, 2));
+		v |= 16 * part_random(random, 2);
 	} else if (kind <= 27) {
 		r = part_random(random, 2) ? GNLR : HINLR + 4 * part_random(random, 2);
-		v = part_random(random, 8) | (part_random(random, 2) ? OVERRIDE : 0);
+		v = part_random(random, 8);
+		v |= part_random(random, 2) ? OVERRIDE : 0;
 	} else if (kind == 28) {
 		r = f->on ? HIER : GER;
 		v = 3;

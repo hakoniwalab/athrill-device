@@ -279,29 +279,38 @@ static PartEvent event(PartRandom *r, const void *context)
 		return (PartEvent){part_random(r, 3) == 0U ? RESET : TICK, 0, 0};
 	}
 	if (kind < 8U) {
-		return (PartEvent){PIN, part_random(r, 2), part_random(r, 2)};
+		uint32 pin = part_random(r, 2);
+		return (PartEvent){PIN, pin, part_random(r, 2)};
 	}
 	if (kind < 12U) {
-		return (PartEvent){DMA, DMA_MODE(part_random(r, 3), 1U + part_random(r, 2)), part_random(r, 6)};
+		uint32 mode = part_random(r, 3);
+		uint32 size = 1U + part_random(r, 2);
+		return (PartEvent){DMA, DMA_MODE(mode, size), part_random(r, 6)};
 	}
 	if (kind < 18U) {
 		uint32 offset = part_random(r, 4) ? part_random(r, 0x28) : PART_PICK(r, odd);
 		unsigned op = part_random(r, 5);
-		return (PartEvent){op == 0U ? READ_NULL : op < 3U ? READ : WRITE, AT_SIZE(offset, PART_PICK(r, odd_sizes)), part_random(r, UINT32_MAX)};
+		uint32 size = PART_PICK(r, odd_sizes);
+		return (PartEvent){op == 0U ? READ_NULL : op < 3U ? READ : WRITE, AT_SIZE(offset, size), part_random(r, UINT32_MAX)};
 	}
 	if (kind < 24U) {
-		return (PartEvent){part_random(r, 2) ? READ : WRITE, AT_SIZE(CRCPR + 4U * part_random(r, 5), 4), part_random(r, UINT32_MAX)};
+		unsigned op = part_random(r, 2) ? READ : WRITE;
+		uint32 offset = CRCPR + 4U * part_random(r, 5);
+		return (PartEvent){op, AT_SIZE(offset, 4), part_random(r, UINT32_MAX)};
 	}
 	if (kind < 29U || !(f->word[CR1 / 4] & SPE)) {
 		return (PartEvent){WRITE, AT_SIZE(CR1, 4), part_random(r, 6) == 0U ? MSTR : ON | (part_random(r, 4) == 0U ? LSBFIRST : 0U)};
 	}
 	if (kind < 40U) {
-		return (PartEvent){WRITE, AT_SIZE(CR2, 4), PART_PICK(r, formats) | part_random(r, 4) | (part_random(r, 3) ? 0U : part_random(r, 8) << 5)};
+		uint32 value = PART_PICK(r, formats);
+		value |= part_random(r, 4);
+		return (PartEvent){WRITE, AT_SIZE(CR2, 4), value | (part_random(r, 3) ? 0U : part_random(r, 8) << 5)};
 	}
 	if (kind < 50U) {
 		return (PartEvent){READ, AT_SIZE(SR, 4), 0};
 	}
-	return (PartEvent){kind < 75U ? WRITE : READ, AT_SIZE(DR, PART_PICK(r, sizes)), part_random(r, UINT32_MAX)};
+	uint32 size = PART_PICK(r, sizes);
+	return (PartEvent){kind < 75U ? WRITE : READ, AT_SIZE(DR, size), part_random(r, UINT32_MAX)};
 }
 
 /* The table of the specification */

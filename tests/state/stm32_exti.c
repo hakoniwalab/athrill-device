@@ -455,15 +455,23 @@ static PartEvent event(PartRandom *r, const void *context)
 	}
 	if (kind < 45U) {
 		uint32 port = part_random(r, 5) ? (f->route[line / 4U] >> (4U * (line % 4U))) & 15U : part_random(r, PORTS);
-		return (PartEvent){part_random(r, 2) ? DRIVEN : FOLLOWED, (port < PORTS ? port : 0U) * PINS + line, part_random(r, 2)};
+		unsigned op = part_random(r, 2) ? DRIVEN : FOLLOWED;
+		return (PartEvent){op, (port < PORTS ? port : 0U) * PINS + line, part_random(r, 2)};
 	}
 	uint64 size = PART_PICK(r, sizes);
 	if (kind < 55U) {
-		uint32 offset = part_random(r, 12) ? 4U * part_random(r, 4) + (size == 4U ? 0U : part_random(r, 4)) : 16U;
-		return (PartEvent){READ_ROUTE + part_random(r, 2), AT_SIZE(offset, size), part_random(r, 0x10000)};
+		uint32 offset = 16U;
+		if (part_random(r, 12)) {
+			offset = 4U * part_random(r, 4);
+			offset += size == 4U ? 0U : part_random(r, 4);
+		}
+		unsigned op = READ_ROUTE + part_random(r, 2);
+		return (PartEvent){op, AT_SIZE(offset, size), part_random(r, 0x10000)};
 	}
 	if (kind < 60U) {
-		return (PartEvent){READ_SYSCFG + part_random(r, 2), AT_SIZE(4U * part_random(r, 4), 4), part_random(r, 0x10000)};
+		unsigned op = READ_SYSCFG + part_random(r, 2);
+		uint32 offset = 4U * part_random(r, 4);
+		return (PartEvent){op, AT_SIZE(offset, 4), part_random(r, 0x10000)};
 	}
 	uint32 offset = part_random(r, 30) == 0U ? PART_PICK(r, odd) : part_random(r, 6) == 0U ? 4U * part_random(r, WORDS) :
 		used[part_random(r, PART_COUNT(used))];

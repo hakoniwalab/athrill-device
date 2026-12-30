@@ -404,7 +404,7 @@ static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 	if (args->target_ops->host_value &&
 	    args->target_ops->host_value(args->target, "DEVICE_CONFIG_LCD_FILE", &path) == 0 &&
 	    path && *path) {
-		lcd->previous = malloc(lcd->width * lcd->height);
+		lcd->previous = calloc(lcd->width, lcd->height);
 		lcd->path = malloc(strlen(path) + 1);
 		if (!lcd->path || !lcd->previous) {
 			free(lcd->path);
@@ -415,7 +415,7 @@ static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 		strcpy(lcd->path, path);
 	} else if (lcd->restoring) {
 		/* The new run may have no output file. Keep the last image either way. */
-		lcd->previous = malloc(lcd->width * lcd->height);
+		lcd->previous = calloc(lcd->width, lcd->height);
 		if (!lcd->previous) {
 			destroy(lcd);
 			return -1;

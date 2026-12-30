@@ -1024,24 +1024,33 @@ static PartEvent event(PartRandom *r, const void *context)
 		return (PartEvent){part_random(r, 40) == 0U ? RESET : TICK, 0, 0};
 	}
 	if (kind < 18U) {
-		return (PartEvent){HANDLER, part_random(r, 4), part_random(r, 2)};
+		uint32 handler = part_random(r, 4);
+		return (PartEvent){HANDLER, handler, part_random(r, 2)};
 	}
 	if (kind < 22U) {
-		return (PartEvent){DMA, DMA_A(part_random(r, 5) ? DMAR : CCR1, 1U << (1U + part_random(r, 2)), 1U + part_random(r, 6)),
-			DMA_B(part_random(r, 20), part_random(r, 8))};
+		uint32 port = part_random(r, 5) ? DMAR : CCR1;
+		uint32 size = 1U << (1U + part_random(r, 2));
+		uint32 burst = 1U + part_random(r, 6);
+		uint32 items = part_random(r, 20);
+		return (PartEvent){DMA, DMA_A(port, size, burst), DMA_B(items, part_random(r, 8))};
 	}
 	if (kind < 24U) {
-		return (PartEvent){WATCH, part_random(r, 6), part_random(r, 2)};
+		uint32 watch = part_random(r, 6);
+		return (PartEvent){WATCH, watch, part_random(r, 2)};
 	}
 	if (kind < 28U) {
-		return (PartEvent){part_random(r, 10) ? SAMPLE : SAMPLE_NULL, part_random(r, 6), 0};
+		unsigned op = part_random(r, 10) ? SAMPLE : SAMPLE_NULL;
+		return (PartEvent){op, part_random(r, 6), 0};
 	}
 	if (kind < 31U) {
 		uint32 offset = part_random(r, 4) ? part_random(r, 0x70) : PART_PICK(r, odd);
-		return (PartEvent){part_random(r, 5) ? READ : READ_NULL, AT_SIZE(offset, PART_PICK(r, odd_sizes)), 0};
+		unsigned op = part_random(r, 5) ? READ : READ_NULL;
+		return (PartEvent){op, AT_SIZE(offset, PART_PICK(r, odd_sizes)), 0};
 	}
 	if (kind < 36U) {
-		return (PartEvent){WRITE, AT_SIZE(part_random(r, 0x70), PART_PICK(r, sizes)), part_random(r, UINT32_MAX)};
+		uint32 offset = part_random(r, 0x70);
+		uint32 size = PART_PICK(r, sizes);
+		return (PartEvent){WRITE, AT_SIZE(offset, size), part_random(r, UINT32_MAX)};
 	}
 	if (kind < 55U) {
 		return (PartEvent){READ, AT_SIZE(part_random(r, 3) == 0U ? 4U * part_random(r, 26) : part_random(r, 2) ? CNT : SR, 4), 0};
@@ -1067,13 +1076,21 @@ static PartEvent event(PartRandom *r, const void *context)
 		return (PartEvent){WRITE, AT_SIZE(SR, 4), part_random(r, 2) ? 0U : ~(1U << part_random(r, 8))};
 	case 9:
 		return (PartEvent){WRITE, AT_SIZE(DIER, 4), part_random(r, 2) ? part_random(r, 512) : part_random(r, 2) ? UDE : UIF};
-	case 10:
-		return (PartEvent){WRITE, AT_SIZE(part_random(r, 2) ? CCMR1 : CCMR2, 4), PART_PICK(r, modes)};
-	case 11:
-		return (PartEvent){WRITE, AT_SIZE(part_random(r, 2) ? CCER : BDTR, 4), part_random(r, 2) ? 0xffffU : part_random(r, 0x10000)};
-	default:
-		return part_random(r, 2) ? (PartEvent){WRITE, AT_SIZE(RCR, 4), part_random(r, 4)}
-			: (PartEvent){WRITE, AT_SIZE(DCR, 4), part_random(r, 5) << 8 | (part_random(r, 2) ? CCR1 / 4U : part_random(r, 32))};
+	case 10: {
+		uint32 offset = part_random(r, 2) ? CCMR1 : CCMR2;
+		return (PartEvent){WRITE, AT_SIZE(offset, 4), PART_PICK(r, modes)};
+	}
+	case 11: {
+		uint32 offset = part_random(r, 2) ? CCER : BDTR;
+		return (PartEvent){WRITE, AT_SIZE(offset, 4), part_random(r, 2) ? 0xffffU : part_random(r, 0x10000)};
+	}
+	default: {
+		if (part_random(r, 2)) {
+			return (PartEvent){WRITE, AT_SIZE(RCR, 4), part_random(r, 4)};
+		}
+		uint32 burst = part_random(r, 5) << 8;
+		return (PartEvent){WRITE, AT_SIZE(DCR, 4), burst | (part_random(r, 2) ? CCR1 / 4U : part_random(r, 32))};
+	}
 	}
 }
 

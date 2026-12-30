@@ -642,14 +642,16 @@ static PartEvent event(PartRandom *random, const void *context)
 		return (PartEvent){WRITE, AT_SIZE(channel + CS, 4), PART_PICK(random, commands)};
 	}
 	if (what < 80U) {
-		return (PartEvent){ASK, 1U + part_random(random, 2), part_random(random, 6)};
+		uint32 port = 1U + part_random(random, 2);
+		return (PartEvent){ASK, port, part_random(random, 6)};
 	}
 	if (what < 85U) {
-		return (PartEvent){WRITE, AT_SIZE(channel + (part_random(random, 2) ? NEXT : DEBUG), 4), part_random(random, 2) ? BLOCK(n) : 7U};
+		uint32 offset = channel + (part_random(random, 2) ? NEXT : DEBUG);
+		return (PartEvent){WRITE, AT_SIZE(offset, 4), part_random(random, 2) ? BLOCK(n) : 7U};
 	}
 	if (what < 98U) {
-		return (PartEvent){READ, AT_SIZE(part_random(random, 4) ? channel + 4U * part_random(random, 10) : part_random(random, 2) ? INTS : ENABLE,
-			part_random(random, 10) ? 4 : 2), 0};
+		uint32 offset = part_random(random, 4) ? channel + 4U * part_random(random, 10) : part_random(random, 2) ? INTS : ENABLE;
+		return (PartEvent){READ, AT_SIZE(offset, part_random(random, 10) ? 4 : 2), 0};
 	}
 	return what == 98U ? (PartEvent){WRITE, AT_SIZE(ENABLE, 4), part_random(random, 0x8000)} : (PartEvent){RESET, 0, 0};
 }

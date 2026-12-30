@@ -513,8 +513,10 @@ static uint32 next_byte(PartRandom *r, const F *f)
 static PartEvent event(PartRandom *r, const void *context)
 {
 	switch (part_random(r, 60)) {
-	case 0:
-		return (PartEvent){part_random(r, 5) ? BYTE : RESET, part_random(r, 256), 0};
+	case 0: {
+		unsigned op = part_random(r, 5) ? BYTE : RESET;
+		return (PartEvent){op, part_random(r, 256), 0};
+	}
 	case 1: case 2:
 		return (PartEvent){FIX, part_random(r, PART_COUNT(air)), 0};
 	case 3: case 4: case 5: case 6: case 7: case 8:
