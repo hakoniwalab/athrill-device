@@ -264,11 +264,38 @@ static std_bool dma_address(Rp1 *r, uint64 address, uint32 size, uint64 *pci)
 	return FALSE;
 }
 
+static std_bool on_chip(uint64 address)
+{
+	return address >= CHIP_BASE && address < CHIP_BASE + CHIP_SIZE;
+}
+
+static std_bool valid_chip_access(uint64 address, uint32 size)
+{
+	return (size == 1U || size == 2U || size == 4U) && address % size == 0U &&
+		size <= CHIP_BASE + CHIP_SIZE - address;
+}
+
 static sint32 memory_read(void *target, uint64 address, void *data, uint32 size)
 {
 	Rp1 *r = target;
 	uint64 pci;
 
+	if (on_chip(address)) {
+		uint8 *bytes = data;
+		uint32 value;
+		sint32 result;
+
+		if (!valid_chip_access(address, size)) {
+			return -1;
+		}
+		result = rp1_bus_access(r, (uint32)(address - CHIP_BASE), size, &value, FALSE);
+		if (result == 0) {
+			for (uint32 i = 0U; i < size; i++) {
+				bytes[i] = (uint8)(value >> (8U * i));
+			}
+		}
+		return result;
+	}
 	if (!dma_address(r, address, size, &pci)) {
 		return -1;
 	}
@@ -280,6 +307,18 @@ static sint32 memory_write(void *target, uint64 address, const void *data, uint3
 	Rp1 *r = target;
 	uint64 pci;
 
+	if (on_chip(address)) {
+		const uint8 *bytes = data;
+		uint32 value = 0U;
+
+		if (!valid_chip_access(address, size)) {
+			return -1;
+		}
+		for (uint32 i = 0U; i < size; i++) {
+			value |= (uint32)bytes[i] << (8U * i);
+		}
+		return rp1_bus_access(r, (uint32)(address - CHIP_BASE), size, &value, TRUE);
+	}
 	if (!dma_address(r, address, size, &pci)) {
 		return -1;
 	}

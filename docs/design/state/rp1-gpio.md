@@ -14,10 +14,17 @@ Bank b starts at 0x4000 b in each window. The three banks cover pins 0–27,
 has two cells. The first is the global pin p. Each bank has a level interrupt
 in `interrupts`. The controller has no timed events.
 
+Optional `athrill,alternate-gpios` lists the lines of other models.
+Each line has a pair in `athrill,alternate-pins` giving the global pin and
+FUNCSEL, 0 through 8 except 5. Up to 16 pairs may select different functions
+on one pin or route the same line to several pins. Each pin and function
+combination occurs once.
+
 ## 2. Hidden state X
 
 | Name | Meaning |
 |---|---|
+| `signals[i].level` | the last level of each alternate line in property order |
 | `out[b]`, `oe[b]` | RIO output and output enable, one bit per local pin |
 | `voltage[b]` | VOLTAGE_SELECT bit 0 |
 | `inte[b,d]`, `intf[b,d]` | interrupt enables and forces for proc0, proc1 and PCIe |
@@ -33,7 +40,7 @@ C03. The pad is a byte, the latches fit two bits, and the external drive is 0 to
 C04. The level is a bit and agrees with the active driver or pull. A floating
 pin with both pulls can hold either level.
 
-The saved type is `raspberrypi,rp1-gpio` version 1. The runtime keeps the published
+The saved type is `raspberrypi,rp1-gpio` version 2. The runtime keeps the published
 levels and the [RP1](rp1.md) keeps the interrupt lines and IACK waits.
 The controller works out STATUS, INTR, INTS and the RIO inputs from X.
 Checking uses the incoming values together. Loading assigns them without
@@ -43,7 +50,8 @@ sampling a pin, publishing a level or setting an interrupt.
 
 An override with mode 0 passes its input, 1 inverts it, 2 gives zero and 3 gives one.
 When FUNCSEL (CTRL bits 4:0) is 5, OUTFROMPERI and OEFROMPERI are the RIO bits.
-Otherwise both are zero. OUTOVER and OEOVER at bits 13:12 and 15:14 give
+A matching alternate function supplies its saved level and an enable of one.
+Other functions supply two zeros. OUTOVER and OEOVER at bits 13:12 and 15:14 give
 OUTTOPAD and OETOPAD. INFROMPAD is the pin level gated by IE. INFILTERED
 equals INFROMPAD. INOVER at bits 17:16 gives INTOPERI.
 
@@ -58,7 +66,7 @@ For a word in a bank, r is the low 12 bits of the offset. The alias at 0,
 All aliases read the same. The following rules give the level in priority order.
 
 ```text
-Z01  reset: clear bank words and edges. CTRL := 0x9F. PADS := 0x9A for 0..8, 0x96 otherwise.
+Z01  reset: clear alternate levels, bank words and edges. CTRL := 0x9F. PADS := 0x9A for 0..8, 0x96 otherwise.
      Keep outside, resolve levels without latching edges, lower active IRQs and publish each bank.
 A01  outside the windows, unaligned or size other than 4: return -1
 H01  OETOPAD and OD clear: OUTTOPAD
@@ -76,6 +84,7 @@ W03  OUT or OE: apply alias to the bank's bits. Then E02, E03
 W04  PADS: apply alias to the voltage bit or pad byte. Then E02, E03
 W05  other writes: ignore
 E01  external drive: set outside, then E02, E03
+     Alternate signal: remember the level. If selected, apply E02 and E03 to the pin and its bank.
 E02  resolve levels. A change of INFILTERED sets the corresponding edge even when masked.
      Publish changed levels in pin order. On an external drive also restore the resolved level on the line.
 E03  PCIe INTS nonzero: bank IRQ high. Otherwise low. Tell the target on changes only.
@@ -96,14 +105,24 @@ The runtime test saves a driven pin, a pull-up and a latched edge with
 MSI-X waiting for IACK together. After restoring, IACK sends again.
 IRQRESET followed by IACK ends delivery.
 
+The alternate tests switch functions on a pin, route a line to two banks,
+check overrides, OD, STATUS and interrupts, and reject invalid mappings.
+The [RP1 PWM](rp1-pwm.md) runtime test restores an alternate signal on pin 18.
+
 ## 5. Comparison and assumptions
 
 `Rp1Gpio` holds the bank words with destination index 3b + d and the pin
 state in `pins`. Its bases, node, target, resources, context and line handles
-are P, as are each pin's controller link, bank and bit.
+are P, as are each pin's controller link, number, bank and bit. The signal
+count, pin, function and controller link are P.
 
-Banks 1 and 2 use bank 0's layout. Only SYS_RIO supplies peripheral signals.
-The filter and debouncer have zero delay. The model assumes the reset pulls
+Banks 1 and 2 use bank 0's layout. The filter and debouncer have zero delay.
+The model assumes the reset pulls
 above, low without a drive or pull, and zero input with IE clear. F_M, voltage,
 drive strength, Schmitt trigger and slew rate are stored only. Proc0 and proc1
 have readable status without an interrupt destination.
+
+## 6. Decisions
+
+A selected alternate signal always supplies a peripheral enable of one.
+OEOVER and the pad's OD determine whether it drives the pin.
