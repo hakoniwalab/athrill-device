@@ -389,8 +389,8 @@ static PartEvent event(PartRandom *random, const void *context)
 	} else if (choice < 90U) {
 		offset += 0x100U + 4U * part_random(random, 10U);
 	} else if (choice < 98U) {
-		return (PartEvent){ READ, (offset + part_random(random, 0x1000U)) |
-			((uint64)PART_PICK(random, sizes) << 32), 0U };
+		offset += part_random(random, 0x1000U);
+		return (PartEvent){ READ, offset | ((uint64)PART_PICK(random, sizes) << 32), 0U };
 	} else {
 		return (PartEvent){ choice == 98U ? RESET : TICK, 0U, 0U };
 	}

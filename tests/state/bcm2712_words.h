@@ -67,7 +67,8 @@ static PartEvent word_event(PartRandom *random, uint32 length)
 		return (PartEvent){ READ, AT_SIZE(offset, 4U), 0U };
 	}
 	if (what < 98U) {
-		return (PartEvent){ WRITE, AT_SIZE(offset + part_random(random, 4U), PART_PICK(random, sizes)), value };
+		offset += part_random(random, 4U);
+		return (PartEvent){ WRITE, AT_SIZE(offset, PART_PICK(random, sizes)), value };
 	}
 	return (PartEvent){ what == 98U ? RESET : TICK, 0U, 0U };
 }
