@@ -172,13 +172,7 @@ static uint32 size_of(const PartEvent *e) { return (uint32)(e->a >> 32); }
 /* Observe each warning through its latch, as the message goes to stderr. */
 static uint32 warnings(World *w)
 {
-	PartX *x = part_save(w);
-	if (x == NULL) {
-		return 0U;
-	}
-	uint32 bits = (uint32)part_value(x, "warnings");
-	part_free(x);
-	return bits;
+	return (uint32)part_saved(w, "warnings", 0U);
 }
 
 static uint64 call(void *world, const PartEvent *e, uint64 clock)

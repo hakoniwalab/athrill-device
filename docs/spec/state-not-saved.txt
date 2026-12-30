@@ -2243,3 +2243,33 @@ cadence_gem.c CadenceGem.size set up from the device tree
 cadence_gem.c CadenceGem.target link made by create or connect
 cadence_gem.c CadenceGem.target_ops link made by create or connect
 cadence_gem.c EthernetPhy.id set up from the device tree
+esp32_wifi.c EchoHost.context link made by create or connect
+esp32_wifi.c EchoHost.rate.hz set up from the clock by create
+esp32_wifi.c EchoHost.send link made by create or connect
+esp32_wifi.c Esp32Wifi.analog set up from the device tree by create
+esp32_wifi.c Esp32Wifi.analog_size set up from the device tree by create
+esp32_wifi.c Esp32Wifi.context link made by create or connect
+esp32_wifi.c Esp32Wifi.irq.value link made by create or connect
+esp32_wifi.c Esp32Wifi.mac set up from the device tree by create
+esp32_wifi.c Esp32Wifi.mac_size set up from the device tree by create
+esp32_wifi.c Esp32Wifi.ops link made by create or connect
+esp32_wifi.c Esp32Wifi.path set up from the device tree by create
+esp32_wifi.c Esp32Wifi.rate.hz set up from the clock by create
+esp32_wifi.c Esp32Wifi.resources link made by create or connect
+esp32_wifi.c Esp32Wifi.target link made by create or connect
+esp32_wifi.c WifiAp.ap.bssid set up from the device tree by create
+esp32_wifi.c WifiAp.ap.channel set up from the device tree by create
+esp32_wifi.c WifiAp.ap.element_size set up from the device tree by create
+esp32_wifi.c WifiAp.ap.elements set up from the device tree by create
+esp32_wifi.c WifiAp.ap.length set up from the device tree by create
+esp32_wifi.c WifiAp.ap.rates set up from the device tree by create
+esp32_wifi.c WifiAp.ap.signal set up from the device tree by create
+esp32_wifi.c WifiAp.ap.ssid set up from the device tree by create
+esp32_wifi.c WifiAp.arrived.data dead only used within a call
+esp32_wifi.c WifiAp.arrived.size dead only used within a call
+esp32_wifi.c WifiAp.has_host set up from the device tree by create
+esp32_wifi.c WifiAp.link outside opened by create
+esp32_wifi.c WifiAp.now dead only used within a call
+esp32_wifi.c WifiAp.path set up from the device tree by create
+esp32_wifi.c WifiAp.present set up from the device tree by create
+esp32_wifi.c WifiAp.rate.hz set up from the clock by create

@@ -457,6 +457,11 @@ espressif,esp32c3-spi 1
 	AthrillChannel.config.count_kind AthrillChannel.config.count AthrillChannel.config.circular AthrillChannel.remaining
 	AthrillChannel.completed AthrillChannel.cycles AthrillChannel.completion_time AthrillChannel.half_reported
 	AthrillChannel.fifo[].fill AthrillChannel.fifo[].overflow AthrillChannel.fifo[].underflow AthrillChannel.fifo[].items
+espressif,esp32c3-wifi 1
+	Esp32Wifi.cause Esp32Wifi.done Esp32Wifi.current Esp32Wifi.last Esp32Wifi.sent Esp32Wifi.high Esp32Wifi.told Esp32Wifi.registers Esp32Wifi.synthesizer
+	WifiAp.noted WifiAp.station WifiAp.known WifiAp.joined WifiAp.asked WifiAp.sequence WifiAp.beacon WifiAp.look WifiAp.count WifiAp.arrival WifiAp.frames[].size WifiAp.frames[].data
+	EchoHost.guest EchoHost.packets EchoHost.connections[].used EchoHost.connections[].syn EchoHost.connections[].ending EchoHost.connections[].fin EchoHost.connections[].port EchoHost.connections[].una
+	EchoHost.connections[].next EchoHost.connections[].window EchoHost.connections[].mss EchoHost.connections[].count EchoHost.connections[].sent EchoHost.connections[].tries EchoHost.connections[].due EchoHost.connections[].data
 espressif,esp32s3-gdma 1
 	Esp32Gdma.kept Esp32Gdma.raw Esp32Gdma.ena Esp32Gdma.irq Esp32Gdma.runs Esp32Gdma.desc Esp32Gdma.pos
 	Esp32Gdma.bf0 Esp32Gdma.bf1 Esp32Gdma.next Esp32Gdma.eof Esp32Gdma.bfr Esp32Gdma.due
