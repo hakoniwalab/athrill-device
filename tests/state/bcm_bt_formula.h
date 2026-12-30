@@ -708,7 +708,7 @@ static uint32 le_command(F *f, uint32 command, const uint8 *b, Reply *r)
 	return OK;
 }
 
-/* A setting: its command to write, the one to read, its size, and the most that its first byte may be */
+/* A setting: its command to write, the one to read (0: none), its size, and the most that its first byte may be */
 static std_bool kept(F *f, uint32 command, const uint8 *b, uint32 n, Reply *r)
 {
 	const struct { uint32 write, read, size, most; uint8 *at; } all[] = {
@@ -725,7 +725,7 @@ static std_bool kept(F *f, uint32 command, const uint8 *b, uint32 n, Reply *r)
 			}
 			return TRUE;
 		}
-		if (command == all[i].read) {
+		if (command && command == all[i].read) {
 			L(R02);
 			r->n = all[i].size;
 			memcpy(r->b, all[i].at, r->n);
@@ -808,7 +808,9 @@ static uint32 patch(F *f, uint32 command, const uint8 *b, uint32 n)
 		return NOT_NOW;
 	}
 	if (command == 0xfc4cU) {
-		if (n < 5U || at < 0x200000U || at + n - 4U > 0x240000U) {
+		uint32 past = at + n - 4U;
+		if (n < 5U || !((at >= 0x200000U && past <= 0x240000U) ||
+				(f->bcm43455 && at >= 0xd0000U && past <= 0xe0000U))) {
 			return WRONG;
 		}
 		L(C03);

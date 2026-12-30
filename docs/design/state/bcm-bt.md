@@ -109,7 +109,7 @@ H09  an event or data for the host : added to out if there is room. Two replies 
 H10  not an event that mask forbids
 C01  the speed : 9600 to 3000000, after this reply
 C02  a patch begins
-C03  bytes of a patch, inside of its RAM. They are not kept
+C03  bytes of a patch, inside of 0x200000-0x23ffff, or of 0xd0000-0xdffff with chip 43455. They are not kept
 C04  its end : the entry is inside of it, or FFFFFFFF. baud := 115200 after this reply
 C05  the other commands : R01 to R05, E01 to E15
 R01  write a setting of the right size and value
@@ -187,7 +187,7 @@ T01  the next tick : the earliest of byte_at (or ready), advertising, anchor
 | F09 | no room in the connection, an instant that is over |
 | F10 | the host does not read |
 | F11 | a peer that knows neither its version nor its features |
-| BCM4345C0 | reset, then read the local version, 0xfc79 and the local name. Restore during each answer |
+| BCM4345C0 | reset, then read the local version, 0xfc79 and the local name, and a patch in both ranges. Restore during each answer |
 
 ### Goes on the same
 

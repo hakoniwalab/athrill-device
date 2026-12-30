@@ -11,6 +11,11 @@ static uint32 address_of(const uint8 *data)
 	return data[0] | (data[1] << 8U) | (data[2] << 16U) | ((uint32)data[3] << 24U);
 }
 
+static std_bool within(uint32 address, uint32 size, uint32 base, uint32 limit)
+{
+	return address >= base && address - base <= limit - size;
+}
+
 static uint8 write_ram(BcmPatch *patch, const uint8 *data, uint8 length)
 {
 	if (length <= 4U) {
@@ -19,10 +24,14 @@ static uint8 write_ram(BcmPatch *patch, const uint8 *data, uint8 length)
 	uint32 address = address_of(data);
 	uint32 size = length - 4U;
 
-	if (address < RAM_BASE || address - RAM_BASE > RAM_SIZE - size || patch->bytes > UINT32_MAX - size) {
+	std_bool ram = within(address, size, RAM_BASE, RAM_SIZE);
+	std_bool fixes = patch->rom_fixes && within(address, size, ROM_FIXES, ROM_FIXES_SIZE);
+	if ((!ram && !fixes) || patch->bytes > UINT32_MAX - size) {
 		return HCI_INVALID;
 	}
-	memcpy(patch->ram + (address - RAM_BASE), data + 4U, size);
+	if (ram) {
+		memcpy(patch->ram + (address - RAM_BASE), data + 4U, size);
+	}
 	if (address < patch->first) {
 		patch->first = address;
 	}
@@ -51,13 +60,21 @@ static uint8 launch(BcmPatch *patch, const uint8 *data, uint8 length)
 	return HCI_OK;
 }
 
+void bcm_patch_reset(BcmPatch *patch)
+{
+	const std_bool rom_fixes = patch->rom_fixes;
+
+	memset(patch, 0, sizeof(*patch));
+	patch->rom_fixes = rom_fixes;
+}
+
 uint8 bcm_patch_command(BcmPatch *patch, uint16 opcode, const uint8 *data, uint8 length)
 {
 	if (opcode == 0xfc2eU) {
 		if (length) {
 			return HCI_INVALID;
 		}
-		memset(patch, 0, sizeof(*patch));
+		bcm_patch_reset(patch);
 		patch->loading = TRUE;
 		patch->first = UINT32_MAX;
 		return HCI_OK;
