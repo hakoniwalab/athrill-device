@@ -843,8 +843,13 @@ static uint64 due(const void *context)
 static uint64 some_frame(PartRandom *random)
 {
 	static const uint32 ids[] = {0x123, 0x123, 0x124, 0, 0x7ff, 0x48d0304, 0x800, 0x20000000}, lengths[] = {0, 1, 2, 8, 8, 9};
-	uint32 id = PART_PICK(random, ids), flags = (id > 0x7ffU ? EXTENDED : 0U) | (part_random(random, 5) ? 0U : REMOTE) | (part_random(random, 9) ? 0U : FD);
-	return FRAME(part_random(random, 20) ? id : 0x800U, flags | (part_random(random, 30) ? 0U : NO_DATA), PART_PICK(random, lengths), part_random(random, 5));
+	uint32 id = PART_PICK(random, ids), flags = id > 0x7ffU ? EXTENDED : 0U;
+	flags |= part_random(random, 5) ? 0U : REMOTE;
+	flags |= part_random(random, 9) ? 0U : FD;
+	id = part_random(random, 20) ? id : 0x800U;
+	flags |= part_random(random, 30) ? 0U : NO_DATA;
+	uint32 length = PART_PICK(random, lengths);
+	return FRAME(id, flags, length, part_random(random, 5));
 }
 
 /* A whole instruction is more probable than its parts are: what comes next follows from the state */
@@ -862,7 +867,8 @@ static PartEvent event(PartRandom *random, const void *context)
 		return (PartEvent){part_random(random, 3) ? TICK : RESET, 0, 0};
 	}
 	if (what < 9U) {
-		return (PartEvent){FRAME_IN, some_frame(random), part_random(random, 5) ? f->now : part_random(random, 2) ? f->since : f->since - (f->since != 0U)};
+		uint64 frame = some_frame(random);
+		return (PartEvent){FRAME_IN, frame, part_random(random, 5) ? f->now : part_random(random, 2) ? f->since : f->since - (f->since != 0U)};
 	}
 	if (what < 25U && on_bus(f)) {
 		uint32 kind = part_random(random, 9);

@@ -340,7 +340,7 @@ static void conditions(const PartX *saved, const void *context, uint64 clock)
 	const F *f = context;
 	(void)clock;
 	for (unsigned i = 0; i < f->count; i++) {
-		char name[16];
+		char name[24];
 		(void)snprintf(name, sizeof(name), "pulses[%u]", i);
 		uint64 pulse = part_value(saved, name);
 		(void)snprintf(name, sizeof(name), "commands[%u]", i);
@@ -356,8 +356,10 @@ static PartEvent event(PartRandom *r, const void *context)
 	const F *f = context;
 	uint32 index = part_random(r, f->count);
 	switch (part_random(r, 20)) {
-	case 0:
-		return (PartEvent){part_random(r, 6) ? FAIL : RESET, part_random(r, 2) ? 0 : index + 1U, 0};
+	case 0: {
+		unsigned op = part_random(r, 6) ? FAIL : RESET;
+		return (PartEvent){op, part_random(r, 2) ? 0 : index + 1U, 0};
+	}
 	case 1:
 		return (PartEvent){REFUSE, part_random(r, 2), 0};
 	case 2:

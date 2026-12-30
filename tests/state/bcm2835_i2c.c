@@ -491,7 +491,8 @@ static PartEvent event(PartRandom *random, const void *context)
 	uint32 what = part_random(random, 60);
 	(void)context;
 	if (what < 16U) {
-		return (PartEvent){READ, AT_SIZE(PART_PICK(random, offsets), part_random(random, 12) ? 4 : 2), 0};
+		uint32 offset = PART_PICK(random, offsets);
+		return (PartEvent){READ, AT_SIZE(offset, part_random(random, 12) ? 4 : 2), 0};
 	}
 	if (what < 27U) {
 		return (PartEvent){WRITE, AT_SIZE(C, 4), PART_PICK(random, controls)};
@@ -509,7 +510,9 @@ static PartEvent event(PartRandom *random, const void *context)
 		return (PartEvent){WRITE, AT_SIZE(S, 4), part_random(random, 3) ? DONE | ERR | CLK : DONE};
 	}
 	if (what < 56U) {
-		return (PartEvent){WRITE, AT_SIZE(PART_PICK(random, offsets), part_random(random, 4) ? 4 : 1), part_random(random, 0x40000)};
+		uint32 offset = PART_PICK(random, offsets);
+		uint32 size = part_random(random, 4) ? 4 : 1;
+		return (PartEvent){WRITE, AT_SIZE(offset, size), part_random(random, 0x40000)};
 	}
 	if (what < 58U) {
 		return (PartEvent){ANSWER, part_random(random, 2), 0};

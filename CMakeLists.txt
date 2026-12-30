@@ -611,6 +611,8 @@ if(BUILD_TESTING)
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/state/check_lines.py"
     "${CMAKE_CURRENT_SOURCE_DIR}/docs/design/state" "${CMAKE_CURRENT_SOURCE_DIR}/tests/state")
   set_tests_properties(state-spec-lines PROPERTIES SKIP_RETURN_CODE 77)
+  add_test(NAME state-spec-random COMMAND "${Python3_EXECUTABLE}" -B
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/state/check_random.py" "${CMAKE_CURRENT_SOURCE_DIR}/tests/state")
   if(WIN32)
     # The tests and the generated traceability tests use the same POSIX headers.
     include_directories(BEFORE ${ATHRILL_DEVICE_WINDOWS_COMPAT_DIRS})
