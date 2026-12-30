@@ -362,9 +362,9 @@ static PartEvent event(PartRandom *random, const void *context)
 
 	(void)context;
 	if (what < 25U) {
-		uint32 pin = 32U * bank + part_random(random, widths[bank]);
-
-		return (PartEvent){ LINE, pin, part_random(random, 2U) };
+		uint32 line = 32U * bank + part_random(random, widths[bank]);
+		uint32 level = part_random(random, 2U);
+		return (PartEvent){ LINE, line, level };
 	}
 	if (what < 45U) {
 		offset = 0x20U * bank + (what < 35U ? DATA : IODIR);
@@ -376,8 +376,9 @@ static PartEvent event(PartRandom *random, const void *context)
 		return (PartEvent){ READ, AT_SIZE(offset, 4U), 0U };
 	}
 	if (what < 98U) {
-		offset += part_random(random, 4U);
-		return (PartEvent){ WRITE, AT_SIZE(offset, PART_PICK(random, sizes)), value };
+		uint32 byte = part_random(random, 4U);
+		uint32 size = PART_PICK(random, sizes);
+		return (PartEvent){ WRITE, AT_SIZE(offset + byte, size), value };
 	}
 	return (PartEvent){ what == 98U ? RESET : TICK, 0U, 0U };
 }
