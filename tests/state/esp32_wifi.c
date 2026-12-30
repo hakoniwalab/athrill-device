@@ -1567,6 +1567,7 @@ static const PartNeedless needless[] = {
 	{"limit connections.port", "it is only compared and sent, and 16 bits of it are used"},
 	{"limit connections.window", "what is sent ends with count too"},
 	{"limit connections.mss", "echo_host.c has it, where connections are more frequent"},
+	{"limit connections.sent", "as mss"},
 	{"refuse a station that joined without authentication", "the next frame that it sends corrects that"}
 };
 
