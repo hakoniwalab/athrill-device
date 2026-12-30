@@ -12,9 +12,8 @@ static const AthrillDeviceModelOps *const model = &athrill_device_dw_ssi_model;
 
 static void *open_world(unsigned config, std_bool restoring)
 {
-	(void)config;
 	(void)restoring;
-	return spi_open(model, "snps,dw-apb-ssi", BASE, (SpiDma){0});
+	return spi_open_node(model, "snps,dw-apb-ssi", BASE, (SpiDma){ .out = DR, .in = DR }, config != 0U);
 }
 
 static uint32 warnings(World *w)
@@ -41,7 +40,7 @@ static uint64 observed(void *world, const PartEvent *e, uint64 clock)
 }
 
 #define LINES(X) X(Z01) X(A01) X(Q01) X(Q02) X(Q03) X(Q04) X(Q05) X(Q06) X(Q07) X(W01) X(W02) X(W03) \
-	X(W04) X(W05) X(W06) X(W07) X(E01) X(E02) X(E03) X(E04) X(E05) X(I01)
+	X(W04) X(W05) X(W06) X(W07) X(E01) X(E02) X(E03) X(E04) X(E05) X(I01) X(R01) X(R02)
 PART_LINES(LINES);
 
 static const struct {
@@ -58,6 +57,8 @@ typedef struct {
 	uint32 reg[64], tx[ROOM], rx[ROOM];
 	uint32 nt, nr, flags, warnings;
 	std_bool irq;
+	std_bool dmas, ask_tx, ask_rx;
+	SpiDma dma;
 	BusF bus;
 	uint64 clock;
 } F;
@@ -69,13 +70,33 @@ static uint32 raw(const F *f)
 	return f->flags + tx + 16U * rx;
 }
 
-static void interrupt(F *f)
+static uint64 access(void *context, const PartEvent *e);
+
+static void update_lines(F *f)
 {
 	std_bool level = (raw(f) & f->reg[IMR / 4]) != 0U;
 	L(I01);
 	if (level != f->irq) {
 		f->irq = level;
 		part_output('i', level);
+	}
+	if (!f->dmas) {
+		return;
+	}
+	if (f->ask_rx != ((f->reg[DMACR / 4] & 1U) && f->nr)) {
+		L(R01);
+		f->ask_rx = !f->ask_rx;
+		spi_dma_told(&f->dma, FALSE, f->ask_rx, access, f);
+	}
+	uint32 enables = f->reg[DMACR / 4];
+	std_bool space = f->nt < ROOM && f->nt <= f->reg[80U / 4];
+	if (enables == 3U && f->reg[0] / 256U % 4U == 0U) {
+		space = space && f->nt + f->nr < ROOM;
+	}
+	if (f->ask_tx != ((enables & 2U) && f->reg[EN / 4] && space)) {
+		L(R02);
+		f->ask_tx = !f->ask_tx;
+		spi_dma_told(&f->dma, TRUE, f->ask_tx, access, f);
 	}
 }
 
@@ -89,13 +110,14 @@ static void reset(F *f)
 	f->flags = 0U;
 	spi_bus_want(&f->bus, 0U, FALSE);
 	spi_bus_want(&f->bus, 1U, FALSE);
-	interrupt(f);
+	update_lines(f);
 }
 
 static void start(void *context, unsigned config)
 {
 	F *f = context;
-	(void)config;
+	f->dmas = config != 0U;
+	f->dma = (SpiDma){ .out = DR, .in = DR };
 	spi_bus_start(&f->bus);
 	reset(f);
 }
@@ -221,7 +243,7 @@ static void write_register(F *f, uint32 d, uint32 w)
 			f->nt = 0U;
 			f->nr = 0U;
 		}
-		if (d == DMACR && (w & 3U)) {
+		if (d == DMACR && (w & 3U) && !f->dmas) {
 			L(W07);
 			f->warnings |= 64U;
 		}
@@ -230,12 +252,32 @@ static void write_register(F *f, uint32 d, uint32 w)
 	}
 }
 
-static uint64 formula(void *context, const PartEvent *e, uint64 clock, unsigned known)
+static uint64 access(void *context, const PartEvent *e)
 {
 	F *f = context;
 	uint64 d = offset_of(e);
-	uint32 before = f->warnings;
+	uint32 size = size_of(e);
 	uint32 value = 0U;
+
+	if (d >= END || (size != 1U && size != 2U && size != 4U) || d % size ||
+	    (size != 4U && (d < DR || d > LAST))) {
+		L(A01);
+		return UINT64_MAX;
+	}
+	uint32 mask = UINT32_MAX >> (32U - 8U * size);
+	if (e->op == READ) {
+		value = read_register(f, (uint32)d) & mask;
+	} else {
+		write_register(f, (uint32)d, (uint32)e->b & mask);
+	}
+	update_lines(f);
+	return value;
+}
+
+static uint64 formula(void *context, const PartEvent *e, uint64 clock, unsigned known)
+{
+	F *f = context;
+	uint32 before = f->warnings;
 	(void)known;
 	f->clock = clock;
 	if (e->op == TICK) {
@@ -249,16 +291,11 @@ static uint64 formula(void *context, const PartEvent *e, uint64 clock, unsigned 
 		spi_bus_f_edge(&f->bus, (unsigned)e->a, e->b != 0U);
 		return 0U;
 	}
-	if (d >= END || d % 4U || size_of(e) != 4U) {
-		L(A01);
-		return UINT64_MAX;
+	if (e->op == DMA) {
+		spi_dma_set(&f->dma, e);
+		return 0U;
 	}
-	if (e->op == READ) {
-		value = read_register(f, (uint32)d);
-	} else {
-		write_register(f, (uint32)d, (uint32)e->b);
-	}
-	interrupt(f);
+	uint64 value = access(f, e);
 	if (f->warnings != before) {
 		part_output('n', f->warnings & ~before);
 	}
@@ -284,6 +321,8 @@ static void x(const void *context, PartX *to)
 		part_x(to, "rx", f->rx[i]);
 	}
 	part_x(to, "warnings", f->warnings);
+	part_x(to, "tx_request", f->ask_tx);
+	part_x(to, "rx_request", f->ask_rx);
 	spi_bus_f_x(&f->bus, to);
 }
 
@@ -295,16 +334,18 @@ static void conditions(const PartX *saved, const void *context, uint64 clock)
 	(void)clock;
 	PART_CHECK(!(part_value(saved, "ctrlr0") & ~0x017FFFFFULL) &&
 		!(part_value(saved, "spi_ctrlr0") & ~0xFF07FB3FULL) && !(part_value(saved, "flags") & ~14ULL), "C01");
-	PART_CHECK(!part_value(saved, "dmacr") || (part_value(saved, "warnings") & 64U), "C02");
+	PART_CHECK(f->dmas || !part_value(saved, "dmacr") || (part_value(saved, "warnings") & 64U), "C02");
 	PART_CHECK(part_value(saved, "ssienr") || (!nt && !nr), "C03");
 	PART_CHECK(!nt || !part_value(saved, "ser") || !part_value(saved, "baudr"), "C04");
 	PART_CHECK(part_value(saved, "irq_level") == ((raw(f) & f->reg[IMR / 4]) != 0U), "C05");
+	PART_CHECK(part_value(saved, "tx_request") == f->ask_tx && part_value(saved, "rx_request") == f->ask_rx, "C06");
 }
 
 static PartEvent event(PartRandom *r, const void *context)
 {
 	static const uint32 controls[] = {7U, 15U, 0x170000U, 0x1F0000U, 0x107U, 0x207U, 0x307U, 0x800U, 0U};
-	static const uint32 offsets[] = {TT, RT, SR, IMR, ISR, RAW, TO, RO, RU, ICR, DMACR, SPI, 0xFCU, 0x100U, END, 2U};
+	static const uint32 offsets[] = {TT, RT, SR, IMR, ISR, RAW, TO, RO, RU, ICR, DMACR, 80U, 84U, SPI, 0xFCU, END, 2U};
+	static const uint32 sizes[] = {1U, 2U, 4U, 4U};
 	static const uint32 gates[] = {EN, SER, BAUD};
 	const F *f = context;
 	uint32 kind = part_random(r, 64U);
@@ -326,7 +367,8 @@ static PartEvent event(PartRandom *r, const void *context)
 		uint32 d = PART_PICK(r, offsets);
 		return (PartEvent){kind < 28U ? READ : WRITE, AT_SIZE(d, 4U), part_random(r, 64U)};
 	}
-	return (PartEvent){kind < 56U || !f->nr ? WRITE : READ, AT_SIZE(DR, 4U), part_random(r, UINT32_MAX)};
+	uint32 size = PART_PICK(r, sizes);
+	return (PartEvent){kind < 56U || !f->nr ? WRITE : READ, AT_SIZE(DR, size), part_random(r, UINT32_MAX)};
 }
 
 #define W(d, w, out) {1U, {WRITE, AT_SIZE(d, 4U), w}, 0U, out}
@@ -336,7 +378,7 @@ static PartEvent event(PartRandom *r, const void *context)
 static const PartStep f01[] = {
 	R(SR, 6U, ""), R(88U, 0x51535049U, ""), R(92U, 0x3430322AU, ""), R(SPI, 0x03000000U, ""),
 	{0U, {READ, AT_SIZE(2U, 4U), 0U}, -1, ""}, {0U, {WRITE, AT_SIZE(END, 4U), 1U}, -1, ""},
-	{0U, {READ, AT_SIZE(DR, 1U), 0U}, -1, ""}, W(0x100U, 1U, ""), R(0x100U, 0U, ""),
+	{0U, {READ, AT_SIZE(CTRL, 1U), 0U}, -1, ""}, W(0x100U, 1U, ""), R(0x100U, 0U, ""),
 	W(CTRL, UINT32_MAX, ""), W(4U, 2U, ""), W(12U, 4U, ""), W(SER, 1U, ""), W(BAUD, 3U, ""),
 	W(TT, 5U, ""), W(RT, 2U, ""), W(TT, 32U, ""), W(RT, 33U, ""), W(IMR, 63U, ""),
 	W(DMACR, 3U, "n64"), W(80U, 1U, ""), W(84U, 2U, ""), W(240U, 4U, ""), W(SPI, 7U, ""),
@@ -374,6 +416,15 @@ static const PartStep f04[] = {
 };
 
 static PartStep f05[82];
+
+static const PartStep f06[] = {
+	W(CTRL, 7U, ""), W(BAUD, 2U, ""), W(EN, 1U, ""), W(84U, 255U, ""), W(DMACR, 3U, "t1"),
+	{1U, {WRITE, AT_SIZE(DR, 1U), 0x1234U}, 0U, "t0"}, W(80U, 1U, "t1"),
+	W(SER, 1U, "r1"), {1U, {READ, AT_SIZE(LAST, 2U), 0U}, 255U, "r0"},
+	W(DMACR, 0U, "t0"), PIN_TO(0U, 0U, "s0"),
+	{0U, {DMA, DMA_MODE(MOVE, 1U), 3U}, 0U, ""}, W(DMACR, 3U, NULL), R(RX, 0U, ""),
+	{1U, {RESET, 0U, 0U}, 0U, "d0 t0"}
+};
 
 static void fill_script(void)
 {
@@ -414,6 +465,7 @@ AT(s05, f->flags & 4U)
 AT(s06, f->flags & 8U)
 AT(s07, f->irq)
 AT(s08, f->warnings == 127U)
+AT(s09, f->ask_tx && f->ask_rx)
 
 static std_bool any(const void *context)
 {
@@ -423,7 +475,8 @@ static std_bool any(const void *context)
 
 static std_bool dma(const void *context)
 {
-	return ((const F *)context)->reg[DMACR / 4] != 0U;
+	const F *f = context;
+	return !f->dmas && f->reg[DMACR / 4] != 0U;
 }
 
 static std_bool received(const void *context)
@@ -445,7 +498,7 @@ static std_bool high(const void *context)
 static const PartBad bad[] = {
 	{"C01", "ctrlr0", 0x800000U, any}, {"C01", "spi_ctrlr0", 0x40U, any}, {"C01", "flags", 1U, any},
 	{"C02", "warnings", 0U, dma}, {"C03", "ssienr", 0U, received}, {"C04", "ser", 1U, waiting},
-	{"C05", "irq_level", 0U, high}
+	{"C05", "irq_level", 0U, high}, {"C06", "tx_request", 1U, any}
 };
 
 static const PartNeedless needless[] = {
@@ -455,7 +508,7 @@ static const PartNeedless needless[] = {
 	{"limit ser", "only tested for zero"}, {"limit baudr", "only tested for zero"},
 	{"limit txftlr", "only compared with a count"}, {"limit rxftlr", "only compared with a count"},
 	{"limit imr", "only masks bits"}, {"limit flags", "only reports interrupts"},
-	{"limit dmacr", "only tested for zero"}, {"limit dmatdlr", "readback only"},
+	{"limit dmacr", "only the two enables are used"}, {"limit dmatdlr", "only compared with a count"},
 	{"limit dmardlr", "readback only"}, {"limit rx_sample_dly", "readback only"},
 	{"limit spi_ctrlr0", "readback only"}, {"limit txd_drive_edge", "readback only"},
 	{"limit warnings", "only suppresses messages"},
@@ -463,7 +516,8 @@ static const PartNeedless needless[] = {
 	{"refuse missing SPI DMA warning", "only suppresses messages"},
 	{"refuse disabled SPI with pending frames", "the FIFOs are bounded"},
 	{"refuse SPI frame would have run", "the next transfer can drain the queue safely"},
-	{"refuse invalid SPI interrupt level", "a wrong level can cause a spurious edge"}
+	{"refuse invalid SPI interrupt level", "a wrong level can cause a spurious edge"},
+	{"refuse invalid SPI DMA request", "a wrong level can cause a spurious request"}
 };
 
 int main(int argc, char **argv)
@@ -474,14 +528,14 @@ int main(int argc, char **argv)
 		"completion_time", NULL};
 	static const PartScript scripts[] = {
 		PART_SCRIPT("F01", 0U, f01), PART_SCRIPT("F02", 0U, f02), PART_SCRIPT("F03", 0U, f03),
-		PART_SCRIPT("F04", 0U, f04), PART_SCRIPT("F05", 0U, f05)
+		PART_SCRIPT("F04", 0U, f04), PART_SCRIPT("F05", 0U, f05), PART_SCRIPT("F06", 1U, f06)
 	};
 	static const PartMoment moments[] = {
 		{"S01", s01}, {"S02", s02}, {"S03", s03}, {"S04", s04},
-		{"S05", s05}, {"S06", s06}, {"S07", s07}, {"S08", s08}
+		{"S05", s05}, {"S06", s06}, {"S07", s07}, {"S08", s08}, {"S09", s09}
 	};
 	const PartCheck check = {
-		.name = "dw-ssi", .state = model->state, .configs = 1U, .open = open_world, .close = close_world,
+		.name = "dw-ssi", .state = model->state, .configs = 2U, .open = open_world, .close = close_world,
 		.instance = instance, .model = observed, .carry = carry, .formula_size = sizeof(F), .start = start,
 		.formula = formula, .x = x, .due = due, .conditions = conditions, .lines = line_names, .line_count = LINE_COUNT,
 		.event = event, .tick = {TICK, 0U, 0U}, .waits = waits, .wait_count = PART_COUNT(waits),

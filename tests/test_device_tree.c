@@ -727,11 +727,12 @@ static void expect_failure(const char *name, TestTarget *target)
 }
 
 typedef struct {
-	StateBuffer buffers[4];
+	StateBuffer buffers[8];
 	AthrillStateIo io;
 	AthrillStateMode mode;
 	uint32 count, refused;
 	const char *rp1_child;
+	const char *const *types;
 } Parts;
 
 static const AthrillStateIo *begin(void *context, const char *kind, const char *name,
@@ -741,6 +742,9 @@ static const AthrillStateIo *begin(void *context, const char *kind, const char *
 	if (p->count == 0U) {
 		TEST_CHECK(version == 2U);
 		TEST_CHECK(!strcmp(kind, "board") && !strcmp(name, "") && !strcmp(type, "athrill-device"));
+	} else if (p->types) {
+		TEST_CHECK(p->count < 8U && !strcmp(kind, "device") && !strcmp(type, p->types[p->count]));
+		TEST_CHECK(version == (p->count == 2U ? 3U : 1U));
 	} else if (p->rp1_child) {
 		const char *const types[] = {"", "brcm,bcm2712-pcie", "pci1de4,1", p->rp1_child};
 
@@ -1157,6 +1161,133 @@ static void test_dw_ssi(void)
 	athrill_device_destroy(runtime);
 }
 
+#define RP1_SPI 0x80450000U
+#define RP1_DMA 0x80588000U
+#define SPI_DATA 0xC040050060ULL
+#define SPI_TX 0x200U
+#define SPI_RX 0x300U
+#define SPI_FRAMES 100U
+
+static sint32 spi_dma_resolve(void *context, const AthrillDeviceSpecifier *spec, AthrillDeviceDmaChannel *channel)
+{
+	(void)context;
+	TEST_CHECK(spec->cell_count == 1U && (spec->cells[0] == 7U || spec->cells[0] == 8U));
+	channel->value = spec->cells[0];
+	return 0;
+}
+
+static void spi_list(GemTarget *g, uint32 channel, uint32 line, std_bool transmit)
+{
+	uint32 list = channel * 128U;
+	uint32 base = RP1_DMA + (channel + 1U) * 0x100U;
+
+	/* Two 64-byte items per channel, with a fixed DR and a moving buffer. */
+	for (uint32 i = 0U; i < 2U; i++) {
+		uint64 buffer = (transmit ? SPI_TX : SPI_RX) + i * 50U;
+		uint64 item[8] = {
+			transmit ? buffer : SPI_DATA, transmit ? SPI_DATA : buffer, 49U,
+			i ? 0U : list + 64U, (i ? 0xC000000000000000ULL : 0x8000000000000000ULL) |
+				(transmit ? 1U << 6 : 1U << 4)
+		};
+
+		memcpy(g->ram + list + i * 64U, item, sizeof(item));
+	}
+	pci_write(&g->target, base + 0x20U, 15U | (line << (transmit ? 11U : 4U)));
+	pci_write(&g->target, base + 0x24U, transmit ? 1U : 2U);
+	pci_write(&g->target, base + 0x28U, list);
+	pci_write(&g->target, base + 0x80U, UINT32_MAX);
+	pci_write(&g->target, base + 0x90U, 2U);
+}
+
+static void start_spi_dma(GemTarget *g, std_bool waiting)
+{
+	TestTarget *target = &g->target;
+
+	enable_rp1(target, 17U);
+	pci_write(target, 0x5034U, 0x1CU);
+	pci_write(target, 0x5038U, 0x10U);
+	pci_write(target, 0x50B4U, GEM_RAM | 1U);
+	/* Drive GPIO 0 low for the whole conversion. */
+	pci_write(target, 0x804D0004U, 5U);
+	pci_write(target, 0x804F0004U, 0x48U);
+	pci_write(target, 0x804E0000U, 0U);
+	pci_write(target, 0x804E0004U, 1U);
+	g->ram[SPI_TX + 97U] = 6U;
+	g->ram[SPI_TX + 98U] = 0x40U;
+	memset(g->ram + SPI_RX, 0xFF, SPI_FRAMES);
+	spi_list(g, 0U, 7U, TRUE);
+	spi_list(g, 1U, 8U, FALSE);
+	pci_write(target, RP1_SPI, 7U);
+	pci_write(target, RP1_SPI + 0x14U, 2U);
+	pci_write(target, RP1_SPI + 0x50U, 31U);
+	pci_write(target, RP1_SPI + 0x54U, 31U);
+	pci_write(target, RP1_SPI + 8U, 1U);
+	pci_write(target, RP1_SPI + 0x10U, waiting ? 0U : 1U);
+	pci_write(target, RP1_SPI + 0x4CU, 3U);
+	pci_write(target, RP1_DMA + 0x10U, 3U);
+	pci_write(target, RP1_DMA + 0x18U, 0x303U);
+}
+
+static void check_spi_dma(GemTarget *g)
+{
+	TestTarget *target = &g->target;
+	uint8 expected[SPI_FRAMES] = { [98] = 4U, [99] = 0x56U };
+
+	TEST_CHECK(pci_read(target, RP1_SPI + 0x20U) == 0U && pci_read(target, RP1_SPI + 0x24U) == 0U);
+	TEST_CHECK((pci_read(target, RP1_SPI + 0x34U) & 14U) == 0U);
+	TEST_CHECK(pci_read(target, RP1_DMA + 0x18U) == 0U);
+	TEST_CHECK(pci_read(target, RP1_DMA + 0x188U) == 2U && pci_read(target, RP1_DMA + 0x288U) == 2U);
+	TEST_CHECK(target->irq_set_count == 1U);
+	for (uint32 i = 0U; i < SPI_FRAMES; i++) {
+		TEST_CHECK(g->ram[SPI_RX + i] == expected[i]);
+	}
+}
+
+static void test_rp1_spi_dma(void)
+{
+	static const char *const types[] = {
+		"", "brcm,bcm2712-pcie", "pci1de4,1", "raspberrypi,rp1-gpio", "snps,axi-dma-1.01a",
+		"snps,dw-apb-ssi", "athrill,raspimouse-light-sensors", "microchip,mcp3204"
+	};
+	Parts p = { .types = types };
+	GemTarget live = {0}, waiting = {0}, restored = {0};
+	AthrillDeviceTargetOps ops = target_ops;
+	AthrillDeviceRuntime *runtime;
+	char dtb[1024];
+
+	path(dtb, sizeof(dtb), "rp1-ssi-dma.dtb");
+	ops.dma_resolve = spi_dma_resolve;
+	ops.memory_read = gem_read;
+	ops.memory_write = gem_write;
+	TEST_CHECK(build(dtb, NULL, 0U, &ops, &live.target, &runtime) == 0);
+	TEST_CHECK(athrill_device_reset(runtime) == 0);
+	start_spi_dma(&live, FALSE);
+	check_spi_dma(&live);
+	athrill_device_destroy(runtime);
+
+	TEST_CHECK(build(dtb, NULL, 0U, &ops, &waiting.target, &runtime) == 0);
+	TEST_CHECK(athrill_device_reset(runtime) == 0);
+	start_spi_dma(&waiting, TRUE);
+	TEST_CHECK(pci_read(&waiting.target, RP1_SPI + 0x20U) == 32U);
+	TEST_CHECK(pci_read(&waiting.target, RP1_DMA + 0x130U) == 32U && waiting.target.irq_set_count == 0U);
+	snapshot(runtime, &p, ATHRILL_STATE_SAVE, 8U);
+	athrill_device_destroy(runtime);
+
+	TEST_CHECK(build(dtb, NULL, 0U, &ops, &restored.target, &runtime) == 0);
+	restored.target.last_irq = 17U;
+	memcpy(restored.ram, waiting.ram, sizeof(restored.ram));
+	snapshot(runtime, &p, ATHRILL_STATE_CHECK, 8U);
+	snapshot(runtime, &p, ATHRILL_STATE_LOAD, 8U);
+	snapshot(runtime, &p, ATHRILL_STATE_LOADED, 0U);
+	TEST_CHECK(restored.target.irq_set_count == 0U && pci_read(&restored.target, RP1_SPI + 0x20U) == 32U);
+	pci_write(&restored.target, RP1_SPI + 0x10U, 1U);
+	check_spi_dma(&restored);
+	athrill_device_destroy(runtime);
+	for (uint32 i = 0U; i < 8U; i++) {
+		free(p.buffers[i].data);
+	}
+}
+
 static void test_dw_i2c(void)
 {
 	TestTarget target = { .frequency = 1000000U };
@@ -1309,6 +1440,10 @@ int main(int argc, char **argv)
 	}
 	if (argc == 2 && !strcmp(argv[1], "rp1-gem")) {
 		test_rp1_gem();
+		return 0;
+	}
+	if (argc == 2 && !strcmp(argv[1], "rp1-ssi-dma")) {
+		test_rp1_spi_dma();
 		return 0;
 	}
 	TEST_CHECK(argc == 5);

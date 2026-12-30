@@ -395,7 +395,7 @@ snps,axi-dma-1.01a 1
 snps,dw-apb-ssi 1
 	DwSsi.irq_level DwSsi.ctrlr0 DwSsi.ctrlr1 DwSsi.ssienr DwSsi.mwcr DwSsi.ser DwSsi.baudr DwSsi.txftlr DwSsi.rxftlr
 	DwSsi.imr DwSsi.flags DwSsi.dmacr DwSsi.dmatdlr DwSsi.dmardlr DwSsi.rx_sample_dly DwSsi.spi_ctrlr0 DwSsi.txd_drive_edge
-	DwSsi.tx_count DwSsi.tx DwSsi.rx_count DwSsi.rx DwSsi.warnings SpiBus.chip_count
+	DwSsi.tx_count DwSsi.tx DwSsi.rx_count DwSsi.rx DwSsi.warnings DwSsi.tx_request DwSsi.rx_request SpiBus.chip_count
 	SpiBus.chips[].selected AthrillSpiProtocol.selected AthrillSpiProtocol.frame_items AthrillChannel.open
 	AthrillChannel.config.count_kind AthrillChannel.config.count AthrillChannel.config.circular AthrillChannel.remaining
 	AthrillChannel.completed AthrillChannel.cycles AthrillChannel.completion_time AthrillChannel.half_reported

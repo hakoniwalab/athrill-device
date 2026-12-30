@@ -20,6 +20,9 @@
 #define ISR 0x30U
 #define RAW 0x34U
 #define ICR 0x48U
+#define DMACR 0x4CU
+#define DMATDLR 0x50U
+#define DMARDLR 0x54U
 #define DR 0x60U
 #define LAST 0xECU
 
@@ -27,6 +30,8 @@ static const AthrillDeviceModelOps *m = &athrill_device_dw_ssi_model;
 static void *dev;
 static uint64 window;
 static std_bool irq;
+static std_bool dmas, tx_request, rx_request;
+static uint32 sent, received, frames;
 static AthrillDeviceGpioEdge select_edge[2];
 static void *select_instance[2];
 
@@ -69,9 +74,15 @@ static sint32 get_reg(void *c, uint32 index, uint64 *address, uint64 *size)
 	return 0;
 }
 
+static sint32 get_u32(void *c, const char *name, uint32 index, uint32 *value)
+{
+	(void)c;
+	*value = 1U;
+	return dmas && index == 0U && !strcmp(name, "dmas") ? 0 : -1;
+}
+
 static const AthrillDeviceNodeOps node_ops = {
-	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR, sizeof(AthrillDeviceNodeOps),
-	NULL, NULL, NULL, NULL, get_reg
+	.struct_size = sizeof(node_ops), .get_reg = get_reg, .get_u32 = get_u32
 };
 
 static uint64 time_now(void *t)
@@ -136,6 +147,32 @@ static void wr(uint32 offset, uint32 value)
 	TEST_CHECK(m->mmio->write(dev, BASE + offset, 4U, value) == 0);
 }
 
+static sint32 dma_request(void *c, const char *name, std_bool asserted)
+{
+	(void)c;
+	TEST_CHECK(dmas);
+	if (!strcmp(name, "tx")) {
+		TEST_CHECK(tx_request != asserted);
+		tx_request = asserted;
+		while (tx_request && sent < frames) {
+			uint32 data = sent++;
+
+			TEST_CHECK(m->mmio->write(dev, BASE + DR, 1U, data) == 0);
+		}
+	} else {
+		TEST_CHECK(!strcmp(name, "rx") && rx_request != asserted);
+		rx_request = asserted;
+		while (rx_request && received < frames) {
+			uint64 data;
+
+			TEST_CHECK(m->mmio->read(dev, BASE + DR, 1U, &data) == 0);
+			TEST_CHECK(data == (received ^ 0x5AU));
+			received++;
+		}
+	}
+	return 0;
+}
+
 static void cs_line(uint32 chip, std_bool level)
 {
 	select_edge[chip](select_instance[chip], level);
@@ -158,8 +195,8 @@ static void test_registers(void)
 	TEST_CHECK(m->mmio->read(dev, BASE + 2U, 4U, &value) == -1);
 	for (uint32 size = 1U; size <= 8U; size *= 2U) {
 		if (size != 4U) {
-			TEST_CHECK(m->mmio->read(dev, BASE + DR, size, &value) == -1);
-			TEST_CHECK(m->mmio->write(dev, BASE + DR, size, 1U) == -1);
+			TEST_CHECK(m->mmio->read(dev, BASE + CTRL, size, &value) == -1);
+			TEST_CHECK(m->mmio->write(dev, BASE + CTRL, size, 1U) == -1);
 		}
 	}
 	TEST_CHECK(rd(SR) == 6U && rd(RAW) == 0U && rd(ISR) == 0U);
@@ -191,6 +228,33 @@ static void test_registers(void)
 	TEST_CHECK(rd(0xFCU) == 0U && rd(0x100U) == 0U);
 	TEST_CHECK(irq);
 	TEST_CHECK(m->reset(dev) == 0 && !irq);
+}
+
+static void test_short_frames(void)
+{
+	uint64 value;
+
+	TEST_CHECK(m->mmio->read(dev, BASE + DR + 1U, 2U, &value) == -1);
+	TEST_CHECK(m->mmio->write(dev, BASE + DR + 1U, 2U, 0U) == -1);
+	TEST_CHECK(m->mmio->read(dev, BASE + LAST + 1U, 1U, &value) == -1);
+	TEST_CHECK(m->mmio->write(dev, BASE + DR, 8U, 0U) == -1);
+	TEST_CHECK(m->mmio->read(dev, BASE + DR, 3U, &value) == -1);
+	cs_line(0U, FALSE);
+	wr(CTRL, 31U << 16);
+	wr(EN, 1U);
+	wr(BAUD, 2U);
+	TEST_CHECK(m->mmio->write(dev, BASE + DR + 1U, 1U, 0x12345678U) == 0);
+	TEST_CHECK(m->mmio->write(dev, BASE + LAST, 2U, 0x12345678U) == 0);
+	TEST_CHECK(rd(TX) == 2U);
+	wr(SER, 1U);
+	TEST_CHECK(rd(RX) == 2U && rd(DR) == 0x5A5A5A22U && rd(DR) == 0x5A5A0C22U);
+	wr(DR, 0x12345678U);
+	wr(DR, 0x12345678U);
+	TEST_CHECK(m->mmio->read(dev, BASE + LAST, 1U, &value) == 0 && value == 0x22U);
+	TEST_CHECK(m->mmio->read(dev, BASE + DR + 2U, 2U, &value) == 0 && value == 0x0C22U);
+	TEST_CHECK(rd(RX) == 0U);
+	TEST_CHECK(m->reset(dev) == 0);
+	chips[0].count = 0U;
 }
 
 static void test_frames(void)
@@ -315,13 +379,69 @@ static void test_unsupported(void)
 	TEST_CHECK(rd(DR) == 0xF0U && chips[0].count == count + 1U);
 }
 
+static void test_requests(void)
+{
+	wr(DMACR, 3U);
+	TEST_CHECK(!tx_request && !rx_request);
+	wr(CTRL, 7U);
+	wr(EN, 1U);
+	TEST_CHECK(tx_request && !rx_request);
+	wr(DR, 1U);
+	TEST_CHECK(!tx_request);
+	wr(DMATDLR, 1U);
+	TEST_CHECK(tx_request);
+	wr(DMATDLR, 255U);
+	for (uint32 i = 1U; i < 32U; i++) {
+		wr(DR, i);
+	}
+	TEST_CHECK(!tx_request && rd(TX) == 32U);
+	wr(BAUD, 2U);
+	wr(SER, 1U);
+	TEST_CHECK(!tx_request && rx_request && rd(RX) == 32U);
+	wr(CTRL, 0x107U);
+	TEST_CHECK(tx_request && rx_request);
+	wr(CTRL, 7U);
+	TEST_CHECK(!tx_request);
+	wr(DMACR, 2U);
+	TEST_CHECK(tx_request && !rx_request);
+	wr(DMACR, 3U);
+	TEST_CHECK(!tx_request && rx_request);
+	wr(SER, 0U);
+	(void)rd(DR);
+	TEST_CHECK(tx_request && rx_request);
+	wr(DR, 1U);
+	TEST_CHECK(!tx_request && rd(TX) == 1U && rd(RX) == 31U);
+	wr(EN, 0U);
+	TEST_CHECK(!tx_request && !rx_request);
+	TEST_CHECK(m->reset(dev) == 0);
+}
+
+static void test_dma(void)
+{
+	chips[0].count = 0U;
+	cs_line(0U, FALSE);
+	wr(CTRL, 7U);
+	wr(BAUD, 2U);
+	wr(EN, 1U);
+	wr(DMATDLR, 2U);
+	wr(DMARDLR, 255U);
+	frames = 100U;
+	wr(DMACR, 3U);
+	TEST_CHECK(sent == 3U && rd(TX) == 3U && !tx_request && !rx_request);
+	wr(SER, 1U);
+	TEST_CHECK(sent == frames && received == frames && chips[0].count == frames);
+	TEST_CHECK(tx_request && !rx_request && rd(TX) == 0U && rd(RX) == 0U && rd(RAW) == 1U);
+	TEST_CHECK(m->reset(dev) == 0 && !tx_request && !rx_request);
+}
+
 int main(void)
 {
 	static const AthrillDeviceTargetOps target = { .irq_set = irq_set, .time_now = time_now };
 	static const AthrillDeviceNode node = { .path = "/spi@1000", .ops = &node_ops };
 	static const AthrillDeviceResourceOps resources = {
 		.struct_size = sizeof(resources), .get_interrupt = get_interrupt,
-		.get_spi_peripheral = get_spi_peripheral, .get_gpio = get_gpio, .watch_gpio = watch_gpio
+		.get_spi_peripheral = get_spi_peripheral, .get_gpio = get_gpio, .watch_gpio = watch_gpio,
+		.dma_request = dma_request
 	};
 	AthrillDeviceCreateArgs create = { .node = &node, .target_ops = &target };
 	AthrillDeviceConnectArgs connect = { .resources = &resources };
@@ -335,10 +455,18 @@ int main(void)
 	TEST_CHECK(m->create(&create, &dev) == 0);
 	TEST_CHECK(m->connect(dev, &connect) == 0 && m->reset(dev) == 0);
 	test_registers();
+	test_short_frames();
 	test_frames();
 	test_thresholds();
 	test_overflow();
 	test_unsupported();
+	TEST_CHECK(m->reset(dev) == 0);
+	m->destroy(dev);
+	dmas = TRUE;
+	TEST_CHECK(m->create(&create, &dev) == 0);
+	TEST_CHECK(m->connect(dev, &connect) == 0 && m->reset(dev) == 0);
+	test_requests();
+	test_dma();
 	m->destroy(dev);
 	return 0;
 }

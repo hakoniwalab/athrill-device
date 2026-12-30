@@ -35,7 +35,14 @@ frequencies and the required host hooks.
 
 ## DMA
 
-The RP1 translates a peripheral's memory reads and writes according to the
+A peripheral can read and write the chip bus directly at 0xC0_40000000 through
+0xC0_403FFFFF. The whole access must fit and be an aligned byte, halfword or word.
+The chip bus uses little-endian byte order and the same register and window rules
+as BAR 1. Local transfers need no PCIe link, memory decoding or bus master bit.
+Invalid accesses return −1. The PCIe root rejects an eight-byte access before it
+reaches RP1. A driver can use two word accesses for a 64-bit DMA register.
+
+For host memory the RP1 translates a peripheral's reads and writes according to the
 two `dma-ranges` in the Raspberry Pi 5 Devicetree. Both reach the same
 64 GiB PCI window.
 
@@ -46,7 +53,7 @@ two `dma-ranges` in the Raspberry Pi 5 Devicetree. Both reach the same
 
 The RP1 requires an attached root and bit 2 (bus master) in its PCI command
 register. A transfer must have a nonzero size and fit entirely in one range.
-This excludes the chip's own registers at 0xC0_40000000. The first refusal
+The first refusal of a host transfer
 by the RP1 warns with the bus address and size. Each refusal returns −1.
 
 The RP1 passes the entire transfer to the [root port](bcm2712-pcie.md) in
@@ -101,7 +108,8 @@ for the instance. PERST# leaves the peripherals and their input levels alone.
 
 Tests cover BAR sizing and relocation, memory decoding, window bounds and
 overlap, register aliases, edge and level delivery, masking and reset.
-The DMA tests exercise both ranges and their limits, bus mastering, a
+The DMA tests exercise local register access with the link down, alignment,
+width and window boundaries, both host ranges and their limits, bus mastering, a
 down link and unaligned 1,600-byte transfers in both directions.
 The runtime tests drive PL011 transmit on vector 25 and an edge on
 [RP1 GPIO](rp1-gpio.md) and count writes at the root. State tests resume with a pending message, a high or low input
@@ -112,6 +120,13 @@ low alias and receives one through the high range. Each completion sends
 vector 6. The test saves the next frame waiting for a receive buffer while
 the previous interrupt awaits IACK. After restore, IACK repeats the message
 and returning the descriptor to the GEM lets it deliver the waiting frame.
+
+The `rp1-ssi-dma` runtime test connects [DesignWare SPI](dw-ssi.md) to the
+[AXI DMA controller](dw-axi-dmac.md) and an [MCP3204](mcp3204.md). Two lists
+of two 50-byte items move 100 one-byte frames between host memory and DR.
+The test checks every reply, the FIFO flags and the vector 17 message at the
+root. A second run saves with SER zero and 32 frames waiting in TX. It restores
+the devices and memory, sets SER and checks the same result.
 
 ## Simplifications
 

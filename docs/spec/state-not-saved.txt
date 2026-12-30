@@ -1676,8 +1676,11 @@ dw_ssi.c DwSsi.bus.chips[].protocol checked under SpiBus.chips[].protocol
 dw_ssi.c DwSsi.bus.chips[].selected saved by spi_bus_state as SpiBus.chips[].selected
 dw_ssi.c DwSsi.bus.target checked under SpiBus.target
 dw_ssi.c DwSsi.bus.target_ops checked under SpiBus.target_ops
+dw_ssi.c DwSsi.context link made by connect
+dw_ssi.c DwSsi.has_dma set up from the device tree and connections
 dw_ssi.c DwSsi.irq.value link made by connect
 dw_ssi.c DwSsi.node link made by create
+dw_ssi.c DwSsi.resources link made by connect
 dw_ssi.c DwSsi.rx_head derived from the order of the live items
 dw_ssi.c DwSsi.size set up from the device tree
 dw_ssi.c DwSsi.target link made by create

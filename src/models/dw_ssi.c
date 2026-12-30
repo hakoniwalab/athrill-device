@@ -46,6 +46,8 @@
 #define TXD_DRIVE_EDGE 0xF8U
 #define REGISTERS 0x100U
 #define DEPTH 32U
+#define RDMAE 1U
+#define TDMAE 2U
 
 #define CTRLR0_MASK 0x017FFFFFU
 #define SPI_CTRLR0_MASK 0xFF07FB3FU
@@ -84,6 +86,10 @@ typedef struct {
 	uint32 tx_head, tx_count, rx_head, rx_count;
 	uint32 warnings;
 	SpiBus bus;
+	const AthrillDeviceResourceOps *resources;
+	void *context;
+	std_bool has_dma;
+	std_bool tx_request, rx_request;
 } DwSsi;
 
 static void warn_once(DwSsi *s, uint32 bit, const char *setting)
@@ -107,13 +113,41 @@ static uint32 raw(const DwSsi *s)
 	return value;
 }
 
-static void update_irq(DwSsi *s)
+static std_bool wants_rx(const DwSsi *s)
+{
+	return s->has_dma && (s->dmacr & RDMAE) && s->rx_count != 0U;
+}
+
+static std_bool wants_tx(const DwSsi *s)
+{
+	/* Leave room for every reply even if the DMA serves TX first. */
+	if ((s->ctrlr0 & (3U << 8)) == 0U && (s->dmacr & RDMAE) && s->tx_count + s->rx_count >= DEPTH) {
+		return FALSE;
+	}
+	return s->has_dma && (s->dmacr & TDMAE) && s->ssienr && s->tx_count <= s->dmatdlr && s->tx_count < DEPTH;
+}
+
+static void update_lines(DwSsi *s)
 {
 	std_bool level = (raw(s) & s->imr) != 0U;
 
 	if (level != s->irq_level) {
 		s->irq_level = level;
 		(void)s->target_ops->irq_set(s->target, s->irq, level);
+	}
+	if (!s->has_dma) {
+		return;
+	}
+	/* The DMA can access DR before returning. Recheck TX after asking for RX. */
+	level = wants_rx(s);
+	if (level != s->rx_request) {
+		s->rx_request = level;
+		(void)s->resources->dma_request(s->context, "rx", level);
+	}
+	level = wants_tx(s);
+	if (level != s->tx_request) {
+		s->tx_request = level;
+		(void)s->resources->dma_request(s->context, "tx", level);
 	}
 }
 
@@ -362,7 +396,7 @@ static void write_register(DwSsi *s, uint32 offset, uint32 value)
 		break;
 	case DMACR:
 		s->dmacr = value & 3U;
-		if (s->dmacr) {
+		if (s->dmacr && !s->has_dma) {
 			warn_once(s, WARN_DMA, "DMA");
 		}
 		break;
@@ -388,7 +422,18 @@ static void write_register(DwSsi *s, uint32 offset, uint32 value)
 
 static std_bool access_is_valid(const DwSsi *s, uint64 address, uint32 size)
 {
-	return size == 4U && (address & 3U) == 0U && address >= s->base && address - s->base <= s->size - 4U;
+	uint64 offset = address - s->base;
+
+	if (size != 1U && size != 2U && size != 4U) {
+		return FALSE;
+	}
+	return address >= s->base && offset <= s->size - size && address % size == 0U &&
+		(size == 4U || (offset >= DR && offset <= DR_LAST));
+}
+
+static uint32 low_bytes(uint32 value, uint32 size)
+{
+	return value & (UINT32_MAX >> (32U - 8U * size));
 }
 
 static sint32 spi_mmio_read(void *instance, uint64 address, uint32 size, uint64 *value)
@@ -398,8 +443,8 @@ static sint32 spi_mmio_read(void *instance, uint64 address, uint32 size, uint64 
 	if (!access_is_valid(s, address, size)) {
 		return -1;
 	}
-	*value = address - s->base < REGISTERS ? read_register(s, (uint32)(address - s->base)) : 0U;
-	update_irq(s);
+	*value = address - s->base < REGISTERS ? low_bytes(read_register(s, (uint32)(address - s->base)), size) : 0U;
+	update_lines(s);
 	return 0;
 }
 
@@ -411,9 +456,9 @@ static sint32 spi_mmio_write(void *instance, uint64 address, uint32 size, uint64
 		return -1;
 	}
 	if (address - s->base < REGISTERS) {
-		write_register(s, (uint32)(address - s->base), (uint32)value);
+		write_register(s, (uint32)(address - s->base), low_bytes((uint32)value, size));
 	}
-	update_irq(s);
+	update_lines(s);
 	return 0;
 }
 
@@ -461,7 +506,15 @@ static void spi_destroy(void *instance)
 static sint32 spi_connect(void *instance, const AthrillDeviceConnectArgs *args)
 {
 	DwSsi *s = instance;
+	uint32 cell;
 
+	s->resources = args->resources;
+	s->context = args->context;
+	s->has_dma = s->node->ops->get_u32 != NULL &&
+		s->node->ops->get_u32(s->node->context, "dmas", 0U, &cell) == 0;
+	if (s->has_dma && !s->resources->dma_request) {
+		return -1;
+	}
 	if (args->resources->get_interrupt(args->context, NULL, 0U, &s->irq) != 0) {
 		return -1;
 	}
@@ -490,7 +543,7 @@ static sint32 spi_reset(void *instance)
 	s->txd_drive_edge = 0U;
 	empty_fifos(s);
 	spi_bus_reset(&s->bus);
-	update_irq(s);
+	update_lines(s);
 	return 0;
 }
 
@@ -509,8 +562,11 @@ static void check_state(const DwSsi *s, const AthrillStateIo *io)
 	if ((s->ctrlr0 & ~CTRLR0_MASK) || (s->spi_ctrlr0 & ~SPI_CTRLR0_MASK) || (s->flags & ~LATCHED)) {
 		io->refuse(io->context, "invalid SPI register");
 	}
-	if (s->dmacr && !(s->warnings & WARN_DMA)) {
+	if (!s->has_dma && s->dmacr && !(s->warnings & WARN_DMA)) {
 		io->refuse(io->context, "missing SPI DMA warning");
+	}
+	if (s->rx_request != wants_rx(s) || s->tx_request != wants_tx(s)) {
+		io->refuse(io->context, "invalid SPI DMA request");
 	}
 	if (!s->ssienr && (s->tx_count || s->rx_count)) {
 		io->refuse(io->context, "disabled SPI with pending frames");
@@ -556,14 +612,17 @@ static void spi_fields(void *instance, const AthrillStateIo *io)
 	check.imr = ATHRILL_STATE_U32(io, s, imr, 0x3FU);
 	check.flags = ATHRILL_STATE_U32(io, s, flags, LATCHED);
 	check.dmacr = ATHRILL_STATE_U32(io, s, dmacr, 3U);
-	ATHRILL_STATE_U32(io, s, dmatdlr, 0xFFU);
+	check.dmatdlr = ATHRILL_STATE_U32(io, s, dmatdlr, 0xFFU);
 	ATHRILL_STATE_U32(io, s, dmardlr, 0xFFU);
 	ATHRILL_STATE_U32(io, s, rx_sample_dly, 0xFFU);
 	check.spi_ctrlr0 = ATHRILL_STATE_U32(io, s, spi_ctrlr0, SPI_CTRLR0_MASK);
 	ATHRILL_STATE_U32(io, s, txd_drive_edge, 0xFFU);
 	fifo_fields(s, &check, io);
 	check.warnings = ATHRILL_STATE_U32(io, s, warnings, 0x7FU);
+	check.tx_request = ATHRILL_STATE_BOOL(io, s, tx_request);
+	check.rx_request = ATHRILL_STATE_BOOL(io, s, rx_request);
 	if (io->mode == ATHRILL_STATE_CHECK) {
+		check.has_dma = s->has_dma;
 		check_state(&check, io);
 	}
 	spi_bus_state(&s->bus, io);

@@ -591,7 +591,20 @@ def main() -> None:
         ("interrupt-parent", be32(1)), ("interrupts", be32(7)), ("cs-gpios", be32(2, 0, 1)),
     ], [adc])
 
+    rp1_dma = node("dma@c040188000", [
+        ("compatible", strings("snps,axi-dma-1.01a")), ("reg", be32(0xC0, 0x40188000, 0x1000)),
+        ("phandle", be32(4)), ("#dma-cells", be32(1)), ("dma-channels", be32(2)),
+        ("interrupt-parent", be32(1)), ("interrupts", be32(17, 4)),
+    ], [])
+    rp1_spi = node("spi@c040050000", [
+        ("compatible", strings("snps,dw-apb-ssi")), ("reg", be32(0xC0, 0x40050000, 0x100)),
+        ("#address-cells", be32(1)), ("#size-cells", be32(0)),
+        ("interrupt-parent", be32(1)), ("interrupts", be32(7, 4)), ("cs-gpios", be32(2, 0, 1)),
+        ("dmas", be32(4, 7, 4, 8)), ("dma-names", strings("tx", "rx")),
+    ], [adc])
+
     blobs = {
+        "rp1-ssi-dma.dtb": rp1_board([rp1_gpio, rp1_dma, rp1_spi], [lights]),
         "dw-ssi.dtb": board([provider("intc", 1, "#interrupt-cells", 1), gpio_out, lights, dw_ssi]),
         "dw-i2c.dtb": board([provider("intc", 1, "#interrupt-cells", 1), dw_i2c]),
         "pci-ranges.dtb": pci_ranges,

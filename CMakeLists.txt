@@ -761,6 +761,7 @@ if(BUILD_TESTING)
       "${TEST_DTB_DIR}/rp1-uart.dtb"
       "${TEST_DTB_DIR}/rp1-gem.dtb"
       "${TEST_DTB_DIR}/rp1-gpio.dtb"
+      "${TEST_DTB_DIR}/rp1-ssi-dma.dtb"
       "${TEST_DTB_DIR}/dw-i2c.dtb"
       "${TEST_DTB_DIR}/dw-ssi.dtb"
       "${TEST_DTB_DIR}/rp1-outside.dtb"
@@ -1857,6 +1858,7 @@ if(BUILD_TESTING)
 
   add_test(NAME rp1-gpio-runtime COMMAND test_device_tree rp1-gpio)
   add_test(NAME rp1-gem-runtime COMMAND test_device_tree rp1-gem)
+  add_test(NAME rp1-ssi-dma-runtime COMMAND test_device_tree rp1-ssi-dma)
   add_test(NAME dw-i2c-runtime COMMAND test_device_tree dw-i2c)
   add_test(NAME dw-ssi-runtime COMMAND test_device_tree dw-ssi)
   add_test(NAME device-tree-framework
