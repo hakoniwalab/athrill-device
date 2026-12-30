@@ -2002,14 +2002,18 @@ static sint32 resource_uart_send(void *context, uint8 data)
 			node->public_node.id, data) : -1;
 }
 
-sint32 athrill_uart_peer_set_baud(void *context, uint32 baud)
+sint32 athrill_uart_peer_set_baud(const AthrillDeviceNode *node, uint32 baud)
 {
-	NodeRecord *node = context;
-	if (!node || !node->uart_native || node->parent_index < 0 ||
-	    node->runtime->nodes[node->parent_index].model != &athrill_device_am1808_mcasp_model) {
+	const NodeRecord *peer;
+	if (!node || node->ops != &node_ops) {
 		return -1;
 	}
-	return mcasp_baud(node->uart_receive_instance, baud);
+	peer = node->context;
+	if (!peer->uart_native || peer->parent_index < 0 ||
+	    peer->runtime->nodes[peer->parent_index].model != &athrill_device_am1808_mcasp_model) {
+		return -1;
+	}
+	return mcasp_baud(peer->uart_receive_instance, baud);
 }
 
 static int specifier_count(NodeRecord *node, const char *property,

@@ -8,9 +8,9 @@
 
 static const AthrillDeviceModelOps *model = &athrill_device_ev3_uart_sensor_model;
 
-sint32 peer_baud(void *context, uint32 baud)
+sint32 peer_baud(const AthrillDeviceNode *node, uint32 baud)
 {
-	record(target(context), 'B', baud);
+	record(target(node->context), 'B', baud);
 	return 0;
 }
 
@@ -74,9 +74,9 @@ static void open_sensor(Target *t, const char *kind, std_bool restoring_now)
 		.abi_minor = ATHRILL_DEVICE_ABI_MINOR, .struct_size = sizeof(resources),
 		.get_ev3_input = source, .get_gpio = gpio, .gpio_drive = drive, .uart_send = output, .request_tick = wake
 	};
-	AthrillDeviceNode node = {.matched_compatible = kind};
+	t->node = (AthrillDeviceNode){.matched_compatible = kind, .context = t};
 	t->restoring = restoring_now;
-	start(t, model, &ops, &node, &resources);
+	start(t, model, &ops, &t->node, &resources);
 	TEST_CHECK(model->reset(t->chip) == 0);
 	TEST_CHECK(t->count == (restoring_now ? 0U : 2U));
 }

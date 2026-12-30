@@ -179,9 +179,9 @@ static sint32 drive(void *context, AthrillDeviceGpioLine line, std_bool level)
 	return 0;
 }
 
-sint32 athrill_uart_peer_set_baud(void *context, uint32 baud)
+sint32 athrill_uart_peer_set_baud(const AthrillDeviceNode *node, uint32 baud)
 {
-	World *w = world_of(context);
+	World *w = world_of(node->context);
 	part_output('v', baud);
 	if (w->restoring) {
 		part_fail("baud set on restore");
