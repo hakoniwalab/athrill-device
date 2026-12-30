@@ -175,9 +175,25 @@ static sint32 mcp3204_tick(void *instance, uint64 now, AthrillDeviceTickResult *
 	return 0;
 }
 
+static void mcp3204_fields(void *instance, const AthrillStateIo *io)
+{
+	Mcp3204 *chip = instance;
+	uint32 clock = ATHRILL_STATE_U32(io, chip, clock, UINT32_MAX);
+
+	if ((clock != 0U) && (clock < CLOCK_SAMPLE)) {
+		ATHRILL_STATE_U32(io, chip, command, UINT32_MAX);
+	} else if ((clock >= CLOCK_SAMPLE) && (clock < CLOCK_REPEAT_END)) {
+		ATHRILL_STATE_U32(io, chip, result, UINT32_MAX);
+	}
+}
+
+static const AthrillDeviceStateOps mcp3204_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "microchip,mcp3204", 1, NULL, mcp3204_fields, NULL, NULL
+};
+
 const AthrillDeviceModelOps athrill_device_mcp3204_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "mcp3204", "1", NULL,
 	mcp3204_create, free, NULL, &mcp3204_spi, NULL, NULL,
-	mcp3204_connect, mcp3204_reset, mcp3204_tick
+	mcp3204_connect, mcp3204_reset, mcp3204_tick, NULL, NULL, &mcp3204_state
 };

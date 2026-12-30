@@ -143,9 +143,23 @@ static sint32 light_tick(void *instance, uint64 now, AthrillDeviceTickResult *re
 	return 0;
 }
 
+static void light_fields(void *instance, const AthrillStateIo *io)
+{
+	LightSensors *l = instance;
+	uint32 i;
+
+	for (i = 0U; i < SENSORS; i++) {
+		ATHRILL_STATE_BOOL(io, l, sensors[i].led);
+	}
+}
+
+static const AthrillDeviceStateOps light_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "athrill,raspimouse-light-sensors", 1, NULL, light_fields, NULL, NULL
+};
+
 const AthrillDeviceModelOps athrill_device_raspimouse_light_sensors_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "raspimouse-light-sensors", "1", NULL,
 	light_create, free, NULL, NULL, NULL, NULL,
-	light_connect, light_reset, light_tick
+	light_connect, light_reset, light_tick, NULL, NULL, &light_state
 };
