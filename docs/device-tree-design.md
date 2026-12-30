@@ -199,6 +199,12 @@ major, ABI minor, and structure size. A major mismatch is fatal. A consumer
 accepts the same major and a newer minor only up to the fields covered by
 `struct_size`; unknown tail fields are ignored.
 
+ABI 1.41 appends two optional target operations for chips with several cores.
+`request_core_reset` restarts one core at the next clock, without the others
+and the devices. `set_core_stall` holds a core before its next instruction or
+lets it go on. A model calls it for changes, also on reset, and for every core
+after a restore. A reset does not end a stall.
+
 ABI 1.40 appends `stream` to `AthrillDeviceDmaProviderOps` and `dma_stream` to
 `AthrillDeviceResourceOps`. A requester names exactly one `dmas` tuple. Its
 provider model moves up to `length` bytes from memory into `data`, or from
@@ -252,7 +258,7 @@ which providers to accept. Outside a child bus, a request naming a model with
 #include "std_types.h"
 
 #define ATHRILL_DEVICE_ABI_MAJOR       1U
-#define ATHRILL_DEVICE_ABI_MINOR       40U
+#define ATHRILL_DEVICE_ABI_MINOR       41U
 #define ATHRILL_DEVICE_NO_EVENT        ((uint64)-1)
 #define ATHRILL_DEVICE_MAX_SPEC_CELLS  8U
 #define ATHRILL_DEVICE_PLUGIN_MAGIC    0x41544450U /* "ATDP" */

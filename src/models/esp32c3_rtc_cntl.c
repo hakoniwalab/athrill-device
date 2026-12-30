@@ -19,6 +19,8 @@ enum {
 #define BOOT (1U << 12)
 #define ENABLE (1U << 31)
 #define CPU_ENABLE (1U << 11)
+#define CORE1_ENABLE (1U << 10)
+#define CORE1_RESET (1U << 4)
 #define ALARM_IRQ (1U << 10)
 #define WDT_IRQ (1U << 3)
 
@@ -183,6 +185,7 @@ typedef struct {
 	uint32 causes;		/* a reset of the chip or the system: 1 for each core, at its place in RESET_STATE */
 	/* Word indices for registers whose locations vary between chips. */
 	unsigned clock, config, hold, feed, key, set, clear, time1;
+	unsigned stall;		/* SW_CPU_STALL of a chip with two cores */
 } Chip;
 
 static const Chip c3 = {
@@ -191,7 +194,7 @@ static const Chip c3 = {
 };
 static const Chip s3 = {
 	"esp32s3-rtc-cntl", s3_registers, 1U | (1U << 6),
-	0x74 / 4, 0x98 / 4, 0x9c / 4, 0xac / 4, 0xb0 / 4, 0x138 / 4, 0x13c / 4, 0xec / 4
+	0x74 / 4, 0x98 / 4, 0x9c / 4, 0xac / 4, 0xb0 / 4, 0x138 / 4, 0x13c / 4, 0xec / 4, 0xbc / 4
 };
 
 typedef struct {
@@ -275,6 +278,52 @@ static sint32 request(void *instance, uint32 cause)
 		s->warned = TRUE;
 	}
 	return 0;
+}
+
+#define HAS_HOOK(ops, minor, hook) \
+	((ops)->abi_minor >= (minor) && \
+	 (ops)->struct_size >= offsetof(AthrillDeviceTargetOps, hook) + sizeof((ops)->hook) && (ops)->hook)
+
+static void request_core1(Rtc *s, uint32 cause)
+{
+	const AthrillDeviceTargetOps *ops = s->ops;
+
+	ops->end_batch(s->machine);
+	if (s->pending) {
+		return;
+	}
+	set_cause(s, cause, 1U << 6);
+	if (HAS_HOOK(ops, 41U, request_core_reset)) {
+		ops->request_core_reset(s->machine, 1U, cause);
+	} else if (!s->warned) {
+		fprintf(stderr, "%s: target cannot reset core 1 (cause 0x%x)\n", s->chip->name, cause);
+		s->warned = TRUE;
+	}
+}
+
+/* One bit for each core that software holds */
+static uint32 stalls(const Rtc *s)
+{
+	uint32 low = s->reg[OPTIONS];
+	uint32 high = s->reg[s->chip->stall];
+
+	if (!s->chip->stall) {
+		return 0;
+	}
+	return ((low >> 2 & 3U) == 2U && high >> 26 == 0x21U ? 1U : 0U) |
+	       ((low & 3U) == 2U && (high >> 20 & 63U) == 0x21U ? 2U : 0U);
+}
+
+static void tell_stalls(Rtc *s, uint32 changed)
+{
+	if (!HAS_HOOK(s->ops, 41U, set_core_stall)) {
+		return;
+	}
+	for (uint32 core = 0; core < 2; core++) {
+		if (changed >> core & 1U) {
+			s->ops->set_core_stall(s->machine, core, (stalls(s) >> core & 1U) != 0);
+		}
+	}
 }
 
 static uint32 frequency(const Rtc *s)
@@ -362,7 +411,9 @@ static unsigned action(const Rtc *s, unsigned stage)
 	}
 	unsigned act = (conf >> (28 - 3 * stage)) & 7U;
 
-	return act > 4 || (act == 2 && !(conf & CPU_ENABLE)) ? 0 : act;
+	uint32 cores = s->chip->stall ? CPU_ENABLE | CORE1_ENABLE : CPU_ENABLE;
+
+	return act > 4 || (act == 2 && !(conf & cores)) ? 0 : act;
 }
 
 static uint64 hold(const Rtc *s, unsigned stage)
@@ -395,7 +446,14 @@ static std_bool watchdog(Rtc *s, uint64 elapsed)
 		if (act == 1) {
 			s->reg[RAW] |= WDT_IRQ;
 		} else if (act >= 2) {
-			(void)request(s, causes[act]);
+			uint32 conf = s->reg[s->chip->config];
+
+			if (act != 2 || (conf & CPU_ENABLE)) {
+				(void)request(s, causes[act]);
+			}
+			if (act == 2 && s->chip->stall && (conf & CORE1_ENABLE)) {
+				request_core1(s, causes[act]);
+			}
 			return TRUE;
 		}
 		/* One lap has raised every possible interrupt. Skip complete
@@ -550,18 +608,26 @@ static sint32 write_mmio(void *instance, uint64 address, uint32 size, uint64 val
 	}
 	uint64 word = (address - s->base) / 4;
 	std_bool requested = update(s, s->ops->time_now(s->machine));
+	uint32 before = stalls(s);
 	uint32 cause = word < WORDS ? write_register(s, word, value) : 0;
+	std_bool core1 = word == OPTIONS && s->chip->stall && (value & CORE1_RESET);
 
 	if (s->alarm && !distance(s)) {
 		s->alarm = FALSE;
 		s->reg[RAW] |= ALARM_IRQ;
 	}
-	if (cause) {
-		(void)request(s, cause);
+	if (cause || core1) {
+		if (cause) {
+			(void)request(s, cause);
+		}
+		if (core1) {
+			request_core1(s, 0x0c);
+		}
 	} else if (!requested && !watchdog(s, 0)) {
 		s->ops->end_batch(s->machine);
 	}
 	tell(s);
+	tell_stalls(s, before ^ stalls(s));
 	s->resources->request_tick(s->context);
 	return 0;
 }
@@ -629,6 +695,7 @@ static sint32 reset(void *instance)
 	Rtc *s = instance;
 	uint32 cause = s->pending ? s->pending : 1;
 	uint64 now = s->ops->time_now(s->machine);
+	uint32 before = stalls(s);
 
 	if (kind(cause) == CHIP) {
 		s->val = 0;
@@ -647,6 +714,7 @@ static sint32 reset(void *instance)
 	set_cause(s, cause, s->chip->causes);
 	s->pending = 0;
 	tell(s);
+	tell_stalls(s, before ^ stalls(s));
 	s->ops->end_batch(s->machine);
 	return 0;
 }
@@ -702,6 +770,11 @@ static void rtc_fields(void *instance, const AthrillStateIo *io)
 	}
 }
 
+static void s3_loaded(void *instance)
+{
+	tell_stalls(instance, 3U);
+}
+
 static const AthrillDeviceStateOps rtc_state = {
 	ATHRILL_STATE_ABI, sizeof(rtc_state), "espressif,esp32c3-rtc-cntl", 1, NULL,
 	rtc_fields, NULL, NULL
@@ -709,7 +782,7 @@ static const AthrillDeviceStateOps rtc_state = {
 
 static const AthrillDeviceStateOps s3_state = {
 	ATHRILL_STATE_ABI, sizeof(s3_state), "espressif,esp32s3-rtc-cntl", 1, NULL,
-	rtc_fields, NULL, NULL
+	rtc_fields, s3_loaded, NULL
 };
 
 const AthrillDeviceModelOps athrill_device_esp32c3_rtc_cntl_model = {
