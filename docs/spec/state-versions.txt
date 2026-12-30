@@ -421,3 +421,5 @@ brcm,bcm2835-usb 1
 	UsbInput.keys Hid.current Hid.count Hid.queue Hid.move Hid.last Hid.idle Hid.halted UsbInput.type UsbInput.request
 	UsbInput.value UsbInput.index UsbInput.sent UsbInput.left UsbInput.data UsbInput.status_in UsbInput.status_out
 	UsbInput.expect_leds
+brcm,bcm2835-sdhci 1
+	Host.level Host.dat1 Host.dreq Host.deadline Host.reg Host.length Host.position Host.block_size Host.reading

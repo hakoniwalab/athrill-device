@@ -116,6 +116,7 @@ it, the board cannot be saved yet.
 | [mini UART](bcm2835-aux.md) | `bcm2835_aux.c` | two queues, and a terminal that is asked for its keys |
 | [CAN MCP2515](mcp2515.md) | `mcp2515.c` | a chip on SPI: a frame that is with the bus, and an instruction half read |
 | [USB of the BCM2835](bcm2835-usb.md) | `bcm2835_usb.c`, `usb_input.c` | a request half done by a keyboard, and reports that wait |
+| [SDHCI of the BCM2835](bcm2835-sdhci.md) | `bcm2835_sdhci.c`, `protocol_sd.c` | a transfer half done, and a wait for an answer |
 | [virtio disk](virtio-block.md) | `virtio_block.c`, `virtio_mmio.c` | queues in the guest's memory, and an image that is only read |
 | [virtio network card](virtio-net.md) | `virtio_net.c`, `virtio_mmio.c` | the same queues, with a cable of the host or a bus |
 | [Ethernet W5500](w5500.md) | `w5500.c` | a chip on SPI with two buffers, and a cable of the host |

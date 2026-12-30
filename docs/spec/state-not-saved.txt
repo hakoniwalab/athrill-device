@@ -1732,3 +1732,13 @@ bcm2835_usb.c UsbInput.device.out link made by create or connect
 bcm2835_usb.c UsbInput.device.reset link made by create or connect
 bcm2835_usb.c UsbInput.device.setup link made by create or connect
 bcm2835_usb.c UsbInput.reply derived from the request on load
+bcm2835_sdhci.c Host.base set up from the device tree
+bcm2835_sdhci.c Host.card link made by reset
+bcm2835_sdhci.c Host.context link made by create or connect
+bcm2835_sdhci.c Host.has_dma set up from the device tree
+bcm2835_sdhci.c Host.input_hz set up from the clock by connect
+bcm2835_sdhci.c Host.irq.value link made by create or connect
+bcm2835_sdhci.c Host.ops link made by create or connect
+bcm2835_sdhci.c Host.resources link made by create or connect
+bcm2835_sdhci.c Host.target link made by create or connect
+bcm2835_sdhci.c Host.buffer saved by transfer_state, as far as it matters
