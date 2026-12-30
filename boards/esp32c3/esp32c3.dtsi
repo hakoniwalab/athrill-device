@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT
- * Addresses from the ESP32-C3 Technical Reference Manual 1.4, tables 3.3-1 and 3.3-3. Only what has a model is here.
+ * Addresses from the ESP32-C3 Technical Reference Manual 1.4, tables 3.3-1 and 3.3-3.
  */
 / {
 	#address-cells = <1>;
@@ -22,6 +22,55 @@
 		#address-cells = <1>;
 		#size-cells = <1>;
 		ranges;
+		interrupt-parent = <&intc>;
+
+		/* The target owns it. The one cell of `interrupts` is the source, 0 to 61. */
+		intc: interrupt-controller@600c2000 {
+			compatible = "espressif,esp32c3-intmtx";
+			reg = <0x600c2000 0x800>, <0x600c0028 0x10>;
+			interrupt-controller;
+			#interrupt-cells = <1>;
+		};
+
+		flash: flash-controller@60002000 {
+			compatible = "espressif,esp32c3-flash";
+			reg = <0x60002000 0x400>, <0x60003000 0x400>, <0x600c4000 0x400>, <0x600c5000 0x200>;
+			athrill,window = <0x42000000>;
+			size = <0x400000>;
+			jedec-id = <0xc8 0x40 0x16>;
+			status = "disabled";
+		};
+
+		timg0: timer@6001f000 {
+			compatible = "espressif,esp32c3-timg";
+			reg = <0x6001f000 0x1000>;
+			athrill,clock-frequencies = <80000000 40000000 136000 68359 0>;
+			athrill,flash-boot-protection;
+			interrupts = <32>, <33>;
+			status = "disabled";
+		};
+
+		timg1: timer@60020000 {
+			compatible = "espressif,esp32c3-timg";
+			reg = <0x60020000 0x1000>;
+			athrill,clock-frequencies = <80000000 40000000 136000 68359 0>;
+			interrupts = <34>, <35>;
+			status = "disabled";
+		};
+
+		systimer: timer@60023000 {
+			compatible = "espressif,esp32c3-systimer";
+			reg = <0x60023000 0x1000>;
+			clock-frequency = <16000000>;
+			interrupts = <37>, <38>, <39>;
+			status = "disabled";
+		};
+
+		sha: crypto@6003b000 {
+			compatible = "espressif,esp32c3-sha";
+			reg = <0x6003b000 0x1000>;
+			status = "disabled";
+		};
 
 		/* 80 MHz APB clock, 17.5 MHz internal oscillator, 40 MHz crystal: the sources of the UARTs' clock */
 		uart0: serial@60000000 {
@@ -29,6 +78,7 @@
 			reg = <0x60000000 0x1000>;
 			athrill,clock-frequencies = <80000000 17500000 40000000>;
 			athrill,fifo-limits = <512 256>;
+			interrupts = <21>;
 			status = "disabled";
 		};
 
@@ -37,7 +87,10 @@
 			reg = <0x60010000 0x1000>;
 			athrill,clock-frequencies = <80000000 17500000 40000000>;
 			athrill,fifo-limits = <384 128>;
+			interrupts = <22>;
 			status = "disabled";
 		};
+
+#include "esp32c3-registers.dtsi"
 	};
 };

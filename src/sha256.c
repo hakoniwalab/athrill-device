@@ -10,6 +10,11 @@ typedef struct {
 	size_t used;
 } Sha256;
 
+const uint32_t athrill_sha256_initial[8] = {
+	0x6a09e667U, 0xbb67ae85U, 0x3c6ef372U, 0xa54ff53aU,
+	0x510e527fU, 0x9b05688cU, 0x1f83d9abU, 0x5be0cd19U
+};
+
 static const uint32_t constants[64] = {
 	0x428a2f98U, 0x71374491U, 0xb5c0fbcfU, 0xe9b5dba5U, 0x3956c25bU, 0x59f111f1U, 0x923f82a4U, 0xab1c5ed5U,
 	0xd807aa98U, 0x12835b01U, 0x243185beU, 0x550c7dc3U, 0x72be5d74U, 0x80deb1feU, 0x9bdc06a7U, 0xc19bf174U,
@@ -32,26 +37,26 @@ static uint32_t load32(const uint8_t *p)
 	       ((uint32_t)p[2] << 8) | p[3];
 }
 
-static void transform(Sha256 *s, const uint8_t block[64])
+void athrill_sha256_compress(uint32_t hash[8], const uint32_t words[16])
 {
 	uint32_t w[64], a, b, c, d, e, f, g, h, t1, t2;
 	unsigned int i;
 	for (i = 0; i < 16; i++) {
-		w[i] = load32(block + i * 4U);
+		w[i] = words[i];
 	}
 	for (; i < 64; i++) {
 		uint32_t x = rotate(w[i - 15], 7) ^ rotate(w[i - 15], 18) ^ (w[i - 15] >> 3);
 		uint32_t y = rotate(w[i - 2], 17) ^ rotate(w[i - 2], 19) ^ (w[i - 2] >> 10);
 		w[i] = w[i - 16] + x + w[i - 7] + y;
 	}
-	a = s->h[0];
-	b = s->h[1];
-	c = s->h[2];
-	d = s->h[3];
-	e = s->h[4];
-	f = s->h[5];
-	g = s->h[6];
-	h = s->h[7];
+	a = hash[0];
+	b = hash[1];
+	c = hash[2];
+	d = hash[3];
+	e = hash[4];
+	f = hash[5];
+	g = hash[6];
+	h = hash[7];
 	for (i = 0; i < 64; i++) {
 		uint32_t s1 = rotate(e, 6) ^ rotate(e, 11) ^ rotate(e, 25);
 		uint32_t ch = (e & f) ^ (~e & g);
@@ -68,14 +73,24 @@ static void transform(Sha256 *s, const uint8_t block[64])
 		b = a;
 		a = t1 + t2;
 	}
-	s->h[0] += a;
-	s->h[1] += b;
-	s->h[2] += c;
-	s->h[3] += d;
-	s->h[4] += e;
-	s->h[5] += f;
-	s->h[6] += g;
-	s->h[7] += h;
+	hash[0] += a;
+	hash[1] += b;
+	hash[2] += c;
+	hash[3] += d;
+	hash[4] += e;
+	hash[5] += f;
+	hash[6] += g;
+	hash[7] += h;
+}
+
+static void transform(Sha256 *s, const uint8_t block[64])
+{
+	uint32_t words[16];
+
+	for (unsigned int i = 0; i < 16; i++) {
+		words[i] = load32(block + i * 4U);
+	}
+	athrill_sha256_compress(s->h, words);
 }
 
 static void update(Sha256 *s, const uint8_t *data, size_t size)
@@ -99,13 +114,11 @@ static void update(Sha256 *s, const uint8_t *data, size_t size)
 
 void athrill_sha256(const void *data, size_t size, uint8_t digest[32])
 {
-	Sha256 s = {{
-			0x6a09e667U, 0xbb67ae85U, 0x3c6ef372U, 0xa54ff53aU,
-			0x510e527fU, 0x9b05688cU, 0x1f83d9abU, 0x5be0cd19U
-		}, 0, {0}, 0
-	};
+	Sha256 s = {0};
 	uint64_t bits;
 	unsigned int i;
+
+	memcpy(s.h, athrill_sha256_initial, sizeof(s.h));
 	update(&s, data, size);
 	bits = s.bits + (uint64_t)s.used * 8U;
 	s.block[s.used++] = 0x80U;

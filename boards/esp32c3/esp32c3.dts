@@ -12,3 +12,29 @@
 	athrill,console-channel = <0>;
 	status = "okay";
 };
+
+/* The mask ROM sets up both UARTs. */
+&uart1 {
+	status = "okay";
+};
+
+&flash {
+	athrill,flash = "main";
+	status = "okay";
+};
+
+&timg0 {
+	status = "okay";
+};
+
+&timg1 {
+	status = "okay";
+};
+
+&systimer {
+	status = "okay";
+};
+
+&sha {
+	status = "okay";
+};

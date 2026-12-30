@@ -1,29 +1,49 @@
 # ESP32-C3
 
-A first description of Espressif's ESP32-C3 for the RISC-V target of Athrill, built with `-DRISCV_XLEN=32 -DRISCV_ESP32C3=ON`. It is under
-construction: only the two UARTs are here. There is no interrupt controller, timer, GPIO, flash or radio yet, so ESP-IDF programs do not start.
+Espressif's ESP32-C3 with 4 MB of flash and a terminal on UART0, for the RISC-V target of Athrill built with `-DRISCV_XLEN=32 -DRISCV_ESP32C3=ON`.
+The chip's own mask ROM, the ESP-IDF v5.4.1 bootloader and the official image of AtomVM v0.6.6 run on it unchanged and print `hello_world`.
+How to start: [README of athrill-target-riscv](https://github.com/hakoniwalab/athrill-target-riscv#esp32-c3-cpu).
 
 | File | What it is |
 |---|---|
 | `esp32c3.dtsi` | the chip: addresses from the ESP32-C3 Technical Reference Manual 1.4 |
-| `esp32c3.dts` | a board with a terminal on UART0 |
+| `esp32c3-registers.dtsi` | the parts without a model: registers that keep what is written |
+| `esp32c3.dts` | the board |
 | `esp32c3.dtb` | the same for Athrill |
-
-The CPU is the target's. The RAM is in `memory.txt`. SRAM 1 is there twice, as on the chip: Athrill makes one memory of the two.
-
-```text
-RAM, 0x4037C000, 400, X
-RAM, 0x3FC80000, 384
-```
 
 `device_config.txt`:
 
 ```text
 DEVICE_CONFIG_DEVICE_TREE <path>/esp32c3.dtb
+DEVICE_CONFIG_FLASH_main <path>/flash.bin
 DEVICE_CPU_FREQ 160
+DEBUG_FUNC_ENABLE_SKIP_CLOCK 1
 ```
 
-The UART: [its specification](../../docs/design/state/esp32c3-uart.md), with what is not modelled.
+The CPU, its memory and the interrupt matrix's registers are the target's.
+
+## What is there
+
+| Part | |
+|---|---|
+| [UART0, UART1](../../docs/design/state/esp32c3-uart.md) | FIFOs, baud rate, interrupts |
+| [Flash](../../docs/design/state/esp32c3-flash.md) | a SPI NOR chip, SPI1, the cache registers and the MMU. The image is read from a file, and writes stay in memory |
+| [Interrupt matrix](../../docs/design/state/esp32c3-intmtx.md) | 62 sources, 31 interrupts with priorities |
+| [System timer](../../docs/design/state/esp32c3-systimer.md) | the tick of FreeRTOS and `esp_timer` |
+| [Timer groups](../../docs/design/state/esp32c3-timg.md) | timers, watchdogs, measurement of the slow clocks |
+| [SHA](../../docs/design/state/esp32c3-sha.md) | without DMA |
+
+Each specification says what is not modelled.
+
+## What is not there
+
+- **GPIO**: the registers keep their values, no pin moves. The strapping pins say: start from the flash.
+- **RTC**: its timer stands at 0 and its watchdog never ends. Nothing here resets the chip, so a program that restarts itself stops there.
+- **Wi-Fi and Bluetooth**, the PLL, ADC, I2C, SPI2, RMT, LEDC, TWAI, I2S, USB, DMA, AES, RSA and HMAC.
+- **Memory protection** by the SENSITIVE registers is kept, not enforced.
+
+Some addresses are not in the manual: ESP-IDF switches the radio off and sets the PLL through them. That such a register only keeps its value is a guess.
+The eFuses say chip v0.3 and hold a MAC address made up here, 02:00:00:00:00:01.
 
 ## Making the DTB
 

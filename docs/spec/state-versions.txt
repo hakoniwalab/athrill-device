@@ -395,6 +395,16 @@ brcm,bcm2835-aux 2
 espressif,esp32c3-uart 1
 	Uart.ena Uart.raw Uart.reg Uart.tx_count Uart.rx_count Uart.tx Uart.rx Uart.busy Uart.out Uart.tx_end Uart.quiet
 	Uart.quiet_at Uart.irq
+espressif,esp32c3-flash 1
+	Flash.chip.mem Flash.chip.sr Flash.addr Flash.status Flash.w Flash.k1 Flash.k0 Flash.kc Flash.autoload Flash.freeze Flash.map
+espressif,esp32c3-sha 1
+	Sha.mode Sha.blocks Sha.ena Sha.date Sha.h Sha.m
+espressif,esp32c3-systimer 1
+	Systimer.conf Systimer.load Systimer.kept Systimer.off Systimer.target Systimer.tconf Systimer.alarm Systimer.step
+	Systimer.armed Systimer.ena Systimer.raw Systimer.date Systimer.irq
+espressif,esp32c3-timg 1
+	Timg.conf Timg.val Timg.at Timg.kept Timg.alarm Timg.load Timg.wconf Timg.pre Timg.hold Timg.key Timg.stage Timg.from
+	Timg.past Timg.cali Timg.limit Timg.value Timg.ends Timg.mode Timg.ena Timg.raw Timg.clk Timg.date Timg.irq
 microchip,mcp2515 2
 	Chip.high Chip.reg Chip.command Chip.phase Chip.address Chip.mask Chip.status Chip.active Chip.request Chip.deadline
 	Chip.listening_since Chip.started Chip.cancelling Chip.giving_up Chip.single_shot Chip.waking

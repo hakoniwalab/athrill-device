@@ -34,6 +34,7 @@ PROPERTY_NAMES = [
     "clock-frequency", "enable-gpios", "gpios",
     "device_type", "msi-ranges", "num-lanes", "athrill,structural", "gpio-controller",
     "athrill,clock-frequencies", "athrill,console-channel", "athrill,fifo-limits",
+    "athrill,window", "jedec-id", "athrill,flash", "athrill,flash-boot-protection",
 ]
 STRING_BLOCK = strings(*PROPERTY_NAMES)
 STRING_OFFSETS: dict[str, int] = {}
@@ -751,6 +752,72 @@ def main() -> None:
             device("uart@60000000", 0x60000000, size, compatible="espressif,esp32c3-uart",
                    extra=props),
         ])
+    windows = be32(0x60002000, 0x400, 0x60003000, 0x400, 0x600c4000, 0x400, 0x600c5000, 0x200)
+    flash = {"reg": windows, "size": be32(0x40000), "jedec-id": be32(0xc8, 0x40, 0x12),
+             "athrill,window": be32(0x42000000), "athrill,flash": strings("main")}
+    for name, changes in [
+        ("main", {}), ("plain", {"athrill,flash": None}),
+        ("min", {"size": be32(0x10000)}), ("max", {"size": be32(0x1000000)}),
+        ("missing-reg", {"reg": windows[:-8]}), ("short-reg", {"reg": windows[:4] + be32(0x3fc) + windows[8:]}),
+        ("short-table", {"reg": windows[:-4] + be32(0x1fc)}),
+        ("extra-reg", {"reg": windows + be32(0x600c6000, 4)}),
+        ("missing-size", {"size": None}), ("two-sizes", {"size": be32(0x40000, 1)}),
+        ("small", {"size": be32(0x8000)}), ("large", {"size": be32(0x2000000)}),
+        ("odd", {"size": be32(0x30000)}), ("missing-id", {"jedec-id": None}),
+        ("short-id", {"jedec-id": be32(1, 2)}), ("long-id", {"jedec-id": be32(1, 2, 3, 4)}),
+        ("wide-id", {"jedec-id": be32(1, 256, 3)}), ("missing-window", {"athrill,window": None}),
+        ("unaligned", {"athrill,window": be32(0x42001000)}),
+        ("overflow", {"athrill,window": be32(0xffff0000)}),
+        ("empty", {"athrill,flash": strings("")}), ("long", {"athrill,flash": strings("a" * 17)}),
+        ("bad-char", {"athrill,flash": strings("a-b")}), ("two-names", {"athrill,flash": strings("a", "b")}),
+        ("unterminated", {"athrill,flash": b"main"}),
+    ]:
+        props = [("compatible", strings("espressif,esp32c3-flash"))]
+        props.extend((key, value) for key, value in {**flash, **changes}.items() if value is not None)
+        blobs[f"esp32c3-flash-{name}.dtb"] = board([node("flash-controller@60002000", props, [])])
+    clocks = be32(80000000, 40000000, 136000, 68359, 0)
+    for name, size, frequency, irq, boot in [
+        ("plain", 0x100, clocks, None, None), ("boot", 0x1000, clocks, be32(7, 8), b""),
+        ("lines", 0x1000, clocks, be32(7, 8), None), ("short", 0xfc, clocks, None, None),
+        ("missing", 0x100, None, None, None), ("four", 0x100, clocks[:-4], None, None),
+        ("six", 0x100, clocks + be32(1), None, None), ("apb", 0x100, be32(0) + clocks[4:], None, None),
+        ("xtal", 0x100, clocks[:4] + be32(0) + clocks[8:], None, None),
+        ("irq", 0x100, clocks, be32(7), None), ("extra", 0x100, clocks, be32(7, 8, 9), None),
+        ("flag", 0x100, clocks, None, be32(1)),
+    ]:
+        props = []
+        if frequency is not None:
+            props.append(("athrill,clock-frequencies", frequency))
+        if boot is not None:
+            props.append(("athrill,flash-boot-protection", boot))
+        if irq is not None:
+            props.extend([("interrupt-parent", be32(2)), ("interrupts", irq)])
+        blobs[f"esp32c3-timg-{name}.dtb"] = board([
+            provider("intc", 2, "#interrupt-cells", 1),
+            device("timer@6001f000", 0x6001f000, size, compatible="espressif,esp32c3-timg", extra=props),
+        ])
+    for name, size, frequency, irq in [
+        ("plain", 0x100, be32(16000000), None), ("lines", 0x1000, be32(16000000), be32(7, 8, 9)),
+        ("short", 0xfc, be32(16000000), None), ("missing", 0x100, None, None),
+        ("zero", 0x100, be32(0), None), ("two", 0x100, be32(1, 2), None),
+        ("irq", 0x100, be32(16000000), be32(7, 8)),
+    ]:
+        props = []
+        if frequency is not None:
+            props.append(("clock-frequency", frequency))
+        if irq is not None:
+            props.extend([("interrupt-parent", be32(2)), ("interrupts", irq)])
+        blobs[f"esp32c3-systimer-{name}.dtb"] = board([
+            provider("intc", 2, "#interrupt-cells", 1),
+            device("timer@60023000", 0x60023000, size, compatible="espressif,esp32c3-systimer", extra=props),
+        ])
+    for name, size in [("sha", 0x1000), ("sha-min", 0x100), ("sha-short", 0xfc)]:
+        blobs[f"esp32c3-{name}.dtb"] = board([
+            device("crypto@6003b000", 0x6003b000, size, compatible="espressif,esp32c3-sha"),
+        ])
+    (output / "flash-short.bin").write_bytes(b"\x12\x34\x56")
+    (output / "flash-full.bin").write_bytes(b"\x5a" * 0x40000)
+    (output / "flash-long.bin").write_bytes(bytes(0x40001))
     for filename, root in blobs.items():
         (output / filename).write_bytes(make_blob(root))
 
