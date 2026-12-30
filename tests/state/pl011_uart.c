@@ -43,23 +43,24 @@ enum { DR = 0, RSR = 4, FR = 0x18, ILPR = 0x20, IBRD = 0x24, FBRD = 0x28, LCR = 
 	ICR = 0x44, DMACR = 0x48, ID = 0xfe0, END = 0x1000 };
 enum { CTSI = 2, RXI = 0x10, TXI = 0x20, RTI = 0x40, OEI = 0x400 };
 enum { ON = 1, TX_ON = 0x100, RX_ON = 0x200, RTS_ON = 0x800, RTS_AUTO = 0x4000, CTS_AUTO = 0x8000 };
-enum { N1 = 1 };
 #define EMPTY 0x90U
 
 /* P */
 enum { CHIP, CHIP_16, TERMINAL, TYPED, PROMPT, BUS, CONFIG_COUNT };
 typedef struct {
-	std_bool child, file, prompt, bus;
+	std_bool child, file, prompt, bus, no_rts;
 	uint32 depth, id, uart_hz;
 	uint64 hz;
 } P;
-static const P parameters[CONFIG_COUNT] = {
+enum { NO_RTS = CONFIG_COUNT };		/* a chip without a function for RTS, for more() */
+static const P parameters[CONFIG_COUNT + 1] = {
 	[CHIP] = {.child = TRUE, .depth = 32, .id = 0x341011, .uart_hz = 48000000, .hz = 48000000},
 	[CHIP_16] = {.child = TRUE, .depth = 16, .id = 0x241011, .uart_hz = 3000000, .hz = 1000000000},
 	[TERMINAL] = {.depth = 16, .id = 0x241011, .hz = 1000000000},
 	[TYPED] = {.file = TRUE, .depth = 32, .id = 0x341011, .hz = 1000000},
 	[PROMPT] = {.file = TRUE, .prompt = TRUE, .depth = 32, .id = 0x341011, .hz = 1000000},
-	[BUS] = {.bus = TRUE, .depth = 32, .id = 0x341011, .uart_hz = 48000000, .hz = 1000000000}
+	[BUS] = {.bus = TRUE, .depth = 32, .id = 0x341011, .uart_hz = 48000000, .hz = 1000000000},
+	[NO_RTS] = {.child = TRUE, .no_rts = TRUE, .depth = 32, .id = 0x341011, .uart_hz = 48000000, .hz = 48000000}
 };
 static const char text[] = "ab\nc\n\nd", sign[] = "$ ";
 enum { TEXT = sizeof(text) - 1U, SIGN = sizeof(sign) - 1U };
@@ -211,7 +212,10 @@ static sint32 get_child(void *context, uint32 index, const AthrillDeviceUartPeri
 	static const UartFlowOps chip = {
 		{ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR, sizeof(chip), chip_byte}, chip_bind, chip_rts
 	};
-	*ops = &chip.uart;
+	static const UartFlowOps chip_without_rts = {
+		{ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR, sizeof(chip_without_rts), chip_byte}, chip_bind, NULL
+	};
+	*ops = ((World *)context)->p->no_rts ? &chip_without_rts.uart : &chip.uart;
 	*child = context;
 	return index == 0U && ((World *)context)->p->child ? 0 : -1;
 }
@@ -528,7 +532,7 @@ static void prompt(F *f, uint8 byte)
 	}
 }
 
-static void send(F *f, uint8 byte, unsigned known)
+static void send(F *f, uint8 byte)
 {
 	if (!sends(f)) {
 		L(T01);
@@ -541,7 +545,7 @@ static void send(F *f, uint8 byte, unsigned known)
 		}
 		L(T05);
 		f->tx[(f->tx_head + f->ntx++) % 32U] = byte;
-		if (f->ntx > (fifo(f) ? part_of(f, f->ifls) : known & N1 ? 1U : 0U)) {
+		if (f->ntx > (fifo(f) ? part_of(f, f->ifls) : 0U)) {
 			L(T07);
 			f->ris &= ~(uint32)TXI;
 		}
@@ -603,10 +607,10 @@ static uint32 read(F *f, uint32 offset)
 		offset == CR ? f->cr : offset == IFLS ? f->ifls : offset == IMSC ? f->imsc : offset == RIS ? f->ris : offset == DMACR ? f->dmacr : 0U;
 }
 
-static void write(F *f, uint32 offset, uint32 value, unsigned known)
+static void write(F *f, uint32 offset, uint32 value)
 {
 	switch (offset) {
-	case DR: L(W01); send(f, (uint8)value, known); break;
+	case DR: L(W01); send(f, (uint8)value); break;
 	case RSR: L(W02); f->rsr = 0; break;
 	case ILPR: f->ilpr = value & 0xffU; break;
 	case IBRD: f->ibrd = value & 0xffffU; break;
@@ -756,7 +760,7 @@ static uint64 formula(void *context, const PartEvent *e, uint64 clock, unsigned 
 		}
 		return value;
 	}
-	write(f, (uint32)offset & ~3U, (uint32)((e->b & ((1ULL << 8U * size) - 1U)) << shift), known);
+	write(f, (uint32)offset & ~3U, (uint32)((e->b & ((1ULL << 8U * size) - 1U)) << shift));
 	part_output('e', 0);
 	return 0;
 }
@@ -1010,7 +1014,19 @@ static const PartNeedless needless[] = {
 	{"refuse DEVICE_CONFIG_PL#_RX_FILE: what was read of it has to be the same, the rest can differ",
 		"another file does no harm, but the run would not be the same"}
 };
-static const PartKnown known[] = {{"N1", "draft 41"}};
+
+static void more(void)
+{
+	World *w = open_world(NO_RTS, FALSE);
+	uint64 value;
+	if (model->mmio->write(w->uart, 0x3f201000U + CR, 4, ON | TX_ON | RX_ON | RTS_ON) != 0) {
+		part_fail("RTS of a chip that does not ask for it");
+	}
+	if (model->mmio->write(w->uart, 0x3f201000U + CR, 8, 0) == 0 || model->mmio->read(w->uart, 0x3f201000U + CR, 8, &value) == 0) {
+		part_fail("an access of 8 bytes is taken");
+	}
+	close_world(w);
+}
 
 int main(int argc, char **argv)
 {
@@ -1062,8 +1078,8 @@ int main(int argc, char **argv)
 		.model = call, .carry = carry, .formula_size = sizeof(F), .start = start, .formula = formula, .x = x, .due = due,
 		.conditions = conditions, .lines = line_names, .line_count = LINE_COUNT, .event = event, .tick = {TICK, 0, 0}, .waits = waits,
 		.wait_count = PART_COUNT(waits), .scripts = scripts, .script_count = PART_COUNT(scripts), .moments = moments,
-		.moment_count = PART_COUNT(moments), .known = known, .known_count = PART_COUNT(known), .bad = bad, .bad_count = PART_COUNT(bad),
-		.needless = needless, .needless_count = PART_COUNT(needless), .checks = checks, .each = each, .runs = 36, .steps = 300
+		.moment_count = PART_COUNT(moments), .bad = bad, .bad_count = PART_COUNT(bad),
+		.needless = needless, .needless_count = PART_COUNT(needless), .checks = checks, .each = each, .more = more, .runs = 36, .steps = 300
 	};
 	return part_check_main(&check, argc, argv);
 }

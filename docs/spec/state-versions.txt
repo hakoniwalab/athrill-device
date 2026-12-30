@@ -1,6 +1,6 @@
 # Type, version, members in the order of the state function.
 # Tab-indented lines continue the preceding entry.
-athrill-device 1 AthrillDeviceRuntime.gpio_lines[].level AthrillDeviceRuntime.gpio_watches[].level AthrillDeviceRuntime.bus_ports.ports[].line_busy_until AthrillDeviceRuntime.nodes[].tick_contract AthrillDeviceRuntime.nodes[].tick_due AthrillDeviceRuntime.nodes[].tick_requested
+athrill-device 2 AthrillDeviceRuntime.gpio_lines[].level AthrillDeviceRuntime.gpio_lines[].outside AthrillDeviceRuntime.gpio_watches[].level AthrillDeviceRuntime.bus_ports.ports[].line_busy_until AthrillDeviceRuntime.nodes[].tick_contract AthrillDeviceRuntime.nodes[].tick_due AthrillDeviceRuntime.nodes[].tick_requested
 arm,pl011 2
 	Pl011.irq_level Pl011.ilpr Pl011.ibrd Pl011.fbrd Pl011.lcr_h Pl011.cr Pl011.ifls Pl011.imsc Pl011.ris Pl011.dmacr Pl011.rsr
 	Pl011.head Pl011.count Pl011.fifo Pl011.overrun Pl011.timeout_armed Pl011.timeout_clock Pl011.receiver_started Pl011.since
@@ -376,12 +376,12 @@ brcm,bcm2835-spi 1
 	AthrillChannel.config.count_kind AthrillChannel.config.count AthrillChannel.config.circular AthrillChannel.remaining
 	AthrillChannel.completed AthrillChannel.cycles AthrillChannel.completion_time AthrillChannel.half_reported
 	AthrillChannel.fifo[].fill AthrillChannel.fifo[].overflow AthrillChannel.fifo[].underflow AthrillChannel.fifo[].items
-brcm,bcm2835-aux 1
-	Aux.asserted Aux.enables Aux.ier Aux.lcr Aux.mcr Aux.cntl Aux.baud Aux.overrun Fifo.count Fifo.bytes Aux.since Aux.next_rx
+brcm,bcm2835-aux 2
+	Aux.asserted Aux.enables Aux.ier Aux.lcr Aux.mcr Aux.cntl Aux.baud Aux.scratch Aux.overrun Fifo.count Fifo.bytes Aux.since Aux.next_rx
 	Aux.next_tx
-microchip,mcp2515 1
+microchip,mcp2515 2
 	Chip.high Chip.reg Chip.command Chip.phase Chip.address Chip.mask Chip.status Chip.active Chip.request Chip.deadline
-	Chip.listening_since Chip.started Chip.cancelling Chip.single_shot Chip.waking
+	Chip.listening_since Chip.started Chip.cancelling Chip.giving_up Chip.single_shot Chip.waking
 wiznet,w5500 1
 	W5500.int_level W5500.next_poll W5500.common W5500.sockets W5500.rx_read W5500.tx W5500.rx W5500.header_count W5500.address
 	W5500.control W5500.data_left W5500.told_mode

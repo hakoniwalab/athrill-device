@@ -48,10 +48,14 @@
 #define MR 0x00U
 #define MR_RESET 0x80U
 #define SHAR 0x09U			/* the MAC address */
+#define IR 0x15U
 #define SIR 0x17U
 #define SIMR 0x18U
 #define RTR 0x19U
 #define RCR 0x1BU
+#define PTIMER 0x1CU
+#define PMRU 0x26U
+#define UIPR 0x28U
 #define PHYCFGR 0x2EU
 #define PHYCFGR_KEPT 0xF8U
 #define PHYCFGR_UP 0x07U		/* full duplex, 100 Mbit/s, linked */
@@ -63,6 +67,8 @@
 #define SN_CR 0x01U
 #define SN_IR 0x02U
 #define SN_SR 0x03U
+#define SN_DHAR 0x06U
+#define SN_TTL 0x16U
 #define SN_RXBUF_SIZE 0x1EU
 #define SN_TXBUF_SIZE 0x1FU
 #define SN_TX_FSR 0x20U
@@ -72,6 +78,7 @@
 #define SN_RX_RD 0x28U
 #define SN_RX_WR 0x2AU
 #define SN_IMR 0x2CU
+#define SN_FRAG 0x2DU
 
 #define MODE_PROTOCOL 0x0FU
 #define MODE_MACRAW 0x04U
@@ -177,12 +184,17 @@ static void reset_registers(W5500 *w)
 	memset(w->sockets, 0, sizeof(w->sockets));
 	set16(w->common, RTR, 2000U);		/* of 100 us */
 	w->common[RCR] = 8U;
+	w->common[PTIMER] = 0x28U;
+	set16(w->common, PMRU, 0xFFFFU);
 	w->common[PHYCFGR] = 0xB8U;
 	w->common[VERSIONR] = VERSION;
 	for (i = 0U; i < SOCKETS; i++) {
+		memset(&w->sockets[i][SN_DHAR], 0xFF, MAC_SIZE);
+		w->sockets[i][SN_TTL] = 0x80U;
 		w->sockets[i][SN_RXBUF_SIZE] = 2U;
 		w->sockets[i][SN_TXBUF_SIZE] = 2U;
 		w->sockets[i][SN_IMR] = 0xFFU;
+		set16(w->sockets[i], SN_FRAG, 0x4000U);
 	}
 	w->rx_read = 0U;
 	update_int(w);
@@ -265,7 +277,7 @@ static void write_common(W5500 *w, uint32 at, uint8 value)
 	if ((at == MR) && ((value & MR_RESET) != 0U)) {
 		reset_registers(w);
 	} else if ((at < COMMON_REGISTERS) && (at != SIR) && (at != VERSIONR)) {
-		w->common[at] = value;
+		w->common[at] = ((at == IR) || ((at >= UIPR) && (at < PHYCFGR))) ? 0U : value;
 		update_int(w);
 	}
 }

@@ -203,7 +203,7 @@ static void transfer(Bcm2835I2c *b)
 			b->remaining--;
 		}
 	}
-	while ((b->bus == BUS_READ) && ((b->count < FIFO_SIZE) || (b->remaining == 0U))) {
+	while ((b->bus == BUS_READ) && ((b->chip == NULL) || (b->count < FIFO_SIZE) || (b->remaining == 0U))) {
 		if (b->chip == NULL) {
 			not_answered(b);
 		} else if (b->remaining == 0U) {
@@ -238,10 +238,11 @@ static void start(Bcm2835I2c *b)
 	void *instance;
 	const AthrillDeviceI2cPeripheralOps *chip = find_chip(b, b->address, &instance);
 
-	if ((b->bus != BUS_IDLE) && (instance != b->chip_instance)) {
+	if ((b->bus != BUS_IDLE) && (b->chip_at != b->address + 1U)) {
 		stop(b);		/* another chip follows */
 	}
 	if ((chip != NULL) && !chip->start(instance, read)) {
+		stop(b);
 		chip = NULL;
 	}
 	b->chip = chip;
@@ -280,7 +281,7 @@ static uint32 read_register(Bcm2835I2c *b, uint32 offset)
 		}
 		return status(b);
 	case I2C_DLEN:
-		return (b->bus != BUS_IDLE) ? b->remaining : b->dlen;
+		return ((b->bus != BUS_IDLE) || ((b->flags & S_DONE) != 0U)) ? b->remaining : b->dlen;
 	case I2C_A:
 		return b->address;
 	case I2C_FIFO:

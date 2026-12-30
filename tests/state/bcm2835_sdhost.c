@@ -227,7 +227,7 @@ static uint64 call(void *world, const PartEvent *e, uint64 clock)
 
 /* F */
 
-#define LINES(X) X(Z01) X(A01) X(Q01) X(Q02) X(Q03) X(Q04) X(Q05) X(W01) X(W02) X(W03) X(W04) X(W05) X(C01) X(C02) X(C03) X(C04) \
+#define LINES(X) X(Z01) X(A01) X(Q01) X(Q02) X(Q03) X(Q04) X(Q05) X(W01) X(W02) X(W03) X(W04) X(W05) X(W06) X(C01) X(C02) X(C03) X(C04) \
 	X(C05) X(C06) X(C07) X(S01) X(S02) X(S03) X(D01) X(D02) X(D03) X(D04) X(D05) X(D06) X(I01) X(I02)
 PART_LINES(LINES);
 
@@ -412,7 +412,14 @@ static void write(F *f, uint32 offset, uint32 value)
 	case ARG: L(W02); f->arg = value; break;
 	case TOUT: f->tout = value; break;
 	case HCFG: f->hcfg = value; break;
-	case HBCT: f->hbct = value; break;
+	case HBCT:
+		f->hbct = value;
+		if (value == 0U && f->direction != NONE) {
+			L(W06);
+			f->hsts |= DATA_LATE;
+			drop(f);
+		}
+		break;
 	case HBLC: f->hblc = value; break;
 	case CDIV: L(W03); f->cdiv = value & 0x7ffU; break;
 	case VDD: f->vdd = value & 1U; break;
@@ -519,18 +526,17 @@ static void conditions(const PartX *saved, const void *context, uint64 clock)
 	PART_CHECK(direction == NONE || part_value(saved, "hbct") != 0U, "C04");
 }
 
-/* HBCT is not written during a transfer, and never 0, which ends the program then: N1 */
 static PartEvent event(PartRandom *random, const void *context)
 {
 	static const uint32 commands[] = {17 | GET, 18 | GET, 18 | GET, 24 | PUT, 25 | PUT, 25 | PUT, 12 | BUSY, 13, 9, 0, 0 | QUIET, 63, 17, 24 | GET};
-	static const uint32 plain[] = {TOUT, CDIV, VDD, 0x44, RSP}, sizes[] = {4, 4, 4, 4, 2, 8}, blocks[] = {4, 8, 12, 6, 16};
+	static const uint32 plain[] = {TOUT, CDIV, VDD, 0x44, RSP}, sizes[] = {4, 4, 4, 4, 2, 8}, blocks[] = {4, 8, 12, 6, 16, 0};
 	const F *f = context;
 	uint32 what = part_random(random, 100);
 	if (what < 20U) {
 		return (PartEvent){WRITE, AT_SIZE(CMD, 4), PART_PICK(random, commands) | (part_random(random, 9) ? NEW : 0U)};
 	}
 	if (what < 35U) {
-		return f->direction == NONE ? (PartEvent){WRITE, AT_SIZE(HBCT, 4), PART_PICK(random, blocks)} : (PartEvent){READ, AT_SIZE(HBLC, 4), 0};
+		return f->direction == NONE || part_random(random, 4) == 0U ? (PartEvent){WRITE, AT_SIZE(HBCT, 4), PART_PICK(random, blocks)} : (PartEvent){READ, AT_SIZE(HBLC, 4), 0};
 	}
 	if (what < 42U) {
 		return (PartEvent){WRITE, AT_SIZE(HBLC, 4), part_random(random, 5)};
@@ -614,6 +620,11 @@ static const PartStep f11[] = {
 static const PartStep f12[] = {
 	SIZE(512, 1), W(CMD, NEW | GET | 17, "c17 a0 r512 d1"), R(EDM, 16 << 4 | 2), TAKE(0x03020100, ""), TAKE(0x07060504, ""), R(EDM, 16 << 4 | 2)
 };
+static const PartStep f13[] = {
+	SIZE(4, 2), W(CMD, NEW | GET | 18, "c18 a0 r8 d1"), W(HBCT, 0, "d0"), R(HSTS, DATA_LATE), R(DATA, 0), R(EDM, 1), R(HBCT, 0),
+	W(HSTS, DATA_LATE, ""), W(HBCT, 4, ""), W(CMD, NEW | PUT | 25, "c25 a0 d1"), W(DATA, 1, ""), W(HBCT, 0, "d0"), W(DATA, 2, ""),
+	R(HSTS, DATA_LATE), W(HSTS, DATA_LATE, ""), W(HBCT, 0, ""), R(HSTS, 0)
+};
 
 #define AT(name, condition) static std_bool name(const void *context, const PartEvent *last, uint64 t) \
 	{ const F *f = context; (void)last; (void)t; return (condition); }
@@ -654,7 +665,7 @@ int main(int argc, char **argv)
 		PART_SCRIPT("F01", WITH_DMA, f01), PART_SCRIPT("F02", WITH_DMA, f02), PART_SCRIPT("F03", WITH_DMA, f03),
 		PART_SCRIPT("F03 empty", EMPTY, f03_empty), PART_SCRIPT("F04", WITH_DMA, f04), PART_SCRIPT("F05", WITH_DMA, f05),
 		PART_SCRIPT("F06", NO_DMA, f06), PART_SCRIPT("F07", WITH_DMA, f07), PART_SCRIPT("F08", WITH_DMA, f08), PART_SCRIPT("F09", WITH_DMA, f09),
-		PART_SCRIPT("F10", WITH_DMA, f10), PART_SCRIPT("F11", WITH_DMA, f11), PART_SCRIPT("F12", WITH_DMA, f12)
+		PART_SCRIPT("F10", WITH_DMA, f10), PART_SCRIPT("F11", WITH_DMA, f11), PART_SCRIPT("F12", WITH_DMA, f12), PART_SCRIPT("F13", WITH_DMA, f13)
 	};
 	const PartCheck check = {
 		.name = "bcm2835-sdhost", .state = model->state, .configs = CONFIG_COUNT, .open = open_world, .close = close_world,

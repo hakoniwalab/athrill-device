@@ -61,7 +61,7 @@ static uint32 counts_left(const Bcm2835Pm *p)
 {
 	uint32 counts = p->registers[WDOG / 4U] & TIME_MASK;
 	uint64 now = p->target_ops->time_now(p->target);
-	uint64 count;
+	uint64 rest = 0U;
 
 	if (!p->runs) {
 		return counts;
@@ -69,8 +69,9 @@ static uint32 counts_left(const Bcm2835Pm *p)
 	if (now >= p->deadline) {
 		return 0U;
 	}
-	count = clocks_of(p, 1U);
-	return (uint32)((p->deadline - now) / ((count != 0U) ? count : 1U));
+	/* Rounded up, so that it reads 0 only at the end */
+	counts = (uint32)athrill_counts_of_clocks_rest(p->rate, p->deadline - now, COUNTS_A_SECOND, &rest);
+	return counts + ((rest != 0U) ? 1U : 0U);
 }
 
 static void start(Bcm2835Pm *p)

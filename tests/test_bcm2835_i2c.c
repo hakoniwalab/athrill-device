@@ -211,8 +211,9 @@ static void test_write(void)
 	TEST_CHECK(strcmp(seen, "Wabc") == 0);
 	TEST_CHECK(rd(S) == (DONE | TXD | TXE));
 	TEST_CHECK(strcmp(seen, "WabcP") == 0);
-	TEST_CHECK(rd(DLEN) == 3U);
+	TEST_CHECK(rd(DLEN) == 0U);
 	wr(S, DONE);
+	TEST_CHECK(rd(DLEN) == 3U);
 	TEST_CHECK(rd(S) == (TXD | TXE));
 	seen[0] = '\0';
 
