@@ -355,7 +355,6 @@ static void tell(Timg *s)
 			}
 		}
 	}
-	s->ops->end_batch(s->machine);
 }
 
 static void update(Timg *s, uint64 now, std_bool new_alarm)
@@ -581,6 +580,7 @@ static sint32 write_mmio(void *instance, uint64 address, uint32 size, uint64 val
 
 	write_register(s, offset, value, now);
 	update(s, now, old_alarm != s->alarm || (!was_on && (s->conf & ALARM_ON)));
+	s->ops->end_batch(s->machine);
 	s->resources->request_tick(s->context);
 	return 0;
 }
@@ -670,6 +670,7 @@ static sint32 reset(void *instance)
 	s->clk = 0x60000000U;
 	s->date = 0x2006191U;
 	tell(s);
+	s->ops->end_batch(s->machine);
 	return 0;
 }
 

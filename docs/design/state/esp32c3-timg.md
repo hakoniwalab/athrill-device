@@ -88,7 +88,7 @@ T01  after each write, and at each tick, due(t) : raw 0 := 1, conf 10 := 0. With
 T02  wruns, past + n(t, from, fw, dw) >= hold[stage] : act(stage): 1: raw 1 := 1. 2, 3: -> the machine is to be reset, once however many stages ask for it.
      from := the clock at which that was so, past := 0, stage := stage + 1, after 3 comes 0. Again, while it is so. hold 0 counts as 1
 T03  mode 1, t >= ends : mode := 2, or 3 if value = 0
-T04  irq := raw & ena -> each line that changed. -> the end of the batch
+T04  irq := raw & ena -> each line that changed. After a write and a reset, not at a tick: -> the end of the batch
 T05  the next tick : the first clock at which T01, T02 for a stage with an action, or T03 does something
 ```
 

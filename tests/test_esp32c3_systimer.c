@@ -173,7 +173,7 @@ static void alarms(void)
 	uint32 before = batches;
 
 	TEST_CHECK(tick(250) == ATHRILL_DEVICE_NO_EVENT);
-	TEST_CHECK(levels == 6 && edges == 2 && batches == before + 1);
+	TEST_CHECK(levels == 6 && edges == 2 && batches == before);
 	write_reg(0x68, 2);
 	TEST_CHECK(levels == 4 && read_reg(0x70) == 4);
 	write_reg(0x6c, 4);

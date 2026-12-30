@@ -33,7 +33,7 @@ typedef struct {
 	AthrillDeviceTargetOps ops;
 	void *timer;
 	unsigned config;
-	uint64 clock, resets;
+	uint64 clock;
 } World;
 
 static uint64 now(void *context)
@@ -57,23 +57,16 @@ static sint32 set_irq(void *context, AthrillDeviceIrqLine line, std_bool level)
 
 static void reset_machine(void *context, uint32 reason)
 {
-	World *w = context;
-
+	(void)context;
 	if (reason) {
 		part_fail("wrong reset reason");
 	}
-	w->resets++;
+	part_output('r', 1);
 }
 
 static void end_batch(void *context)
 {
-	World *w = context;
-
-	/* A late tick may make more requests than the output buffer holds. */
-	if (w->resets) {
-		part_output('r', w->resets);
-		w->resets = 0;
-	}
+	(void)context;
 	part_output('e', 0);
 }
 
@@ -327,7 +320,6 @@ static void tell(F *f)
 			part_output('a' + i, (f->irq >> i) % 2);
 		}
 	}
-	part_output('e', 0);
 }
 
 static void reset(F *f)
@@ -349,6 +341,7 @@ static void reset(F *f)
 	f->mode = 2;
 	f->value = c1(f);
 	tell(f);
+	part_output('e', 0);
 }
 
 static void start(void *context, unsigned config)
@@ -637,6 +630,7 @@ static uint64 formula(void *context, const PartEvent *event, uint64 t, unsigned 
 
 	write_word(f, index, event->b);
 	update(f, pair(f, ALARM) != old_alarm || (f->reg[CONF] & ALARM_ON) > was_on);
+	part_output('e', 0);
 	return 0;
 }
 
@@ -781,7 +775,7 @@ static void register_scripts(void)
 	};
 	static const PartStep before[] = {
 		W(ENA, 3), WI(CONF, 0xc0004400, "a1 e0"), W(H0, 1), W(WC, 0xa0000000),
-		T(2, 272629756, "b1 e0"), {0, {RESET, 0, 0}, 0, "a0 b0 e0"},
+		T(2, 272629756, "b1"), {0, {RESET, 0, 0}, 0, "a0 b0 e0"},
 		BAD(READ, 0, 0), BAD(READ, 0, 1), BAD(WRITE, 0, 2), BAD(READ, 0, 3), BAD(WRITE, 0, 8),
 		BAD(READ, 1, 4), BAD(WRITE, 2, 4), BAD(READ, 3, 4), BAD(READ, -4, 4), BAD(WRITE, 0x100, 4)
 	};
@@ -797,43 +791,43 @@ static void register_scripts(void)
 }
 
 static const PartStep f03[] = {
-	W(CONF, 0xc0004000), T(40, -1, "e0"), LATCH(10),
-	W(CONF, 0x800a0000), T(160, -1, "e0"), LATCH(9),
-	W(CONF, 0xc0000200), T(262144, -1, "e0"), LATCH(10),
-	W(CONF, 0x80002200), T(8, -1, "e0"), LATCH(9),
-	W(CLK, 0x20000000), T(80, -1, "e0"), LATCH(9),
-	W(CLK, 0x60000000), T(8, -1, "e0"), LATCH(8),
-	W(CONF, 0x40000000), T(40, -1, "e0"), LATCH(8),
-	W(CONF, 0xc00a0200), T(320, -1, "e0"), LATCH(9),
-	W(CONF, 0x80004000), T(40, -1, "e0"), LATCH(WRAP - 1)
+	W(CONF, 0xc0004000), T(40, -1, ""), LATCH(10),
+	W(CONF, 0x800a0000), T(160, -1, ""), LATCH(9),
+	W(CONF, 0xc0000200), T(262144, -1, ""), LATCH(10),
+	W(CONF, 0x80002200), T(8, -1, ""), LATCH(9),
+	W(CLK, 0x20000000), T(80, -1, ""), LATCH(9),
+	W(CLK, 0x60000000), T(8, -1, ""), LATCH(8),
+	W(CONF, 0x40000000), T(40, -1, ""), LATCH(8),
+	W(CONF, 0xc00a0200), T(320, -1, ""), LATCH(9),
+	W(CONF, 0x80004000), T(40, -1, ""), LATCH(WRAP - 1)
 };
 
 static const PartStep f04[] = {
 	W(LOAD, UINT32_MAX), W(LOAD_HI, 2), W(APPLY, 0), W(CONF, 0xc0004000),
-	T(8, -1, "e0"), R(LO, 0), R(HI, 0), LATCH(0x300000001ULL),
-	T(4, -1, "e0"), R(LO, 1), R(HI, 3), LATCH(0x300000002ULL)
+	T(8, -1, ""), R(LO, 0), R(HI, 0), LATCH(0x300000001ULL),
+	T(4, -1, ""), R(LO, 1), R(HI, 3), LATCH(0x300000002ULL)
 };
 
 static const PartStep f05_up[] = {
-	W(ALARM, 2), W(CONF, 0xc0004400), T(0, 8, "e0"), T(7, 1, "e0"), T(1, -1, "e0"),
+	W(ALARM, 2), W(CONF, 0xc0004400), T(0, 8, ""), T(7, 1, ""), T(1, -1, ""),
 	R(RAW, 1), W(CLR, 1), W(CONF, 0xc0004400), R(RAW, 1), W(CLR, 1),
 	W(ALARM, 0), W(LOAD_HI, 0x1fffff), W(LOAD, UINT32_MAX), W(APPLY, 0),
 	W(CONF, 0xc0004400), R(RAW, 1), W(CLR, 1), W(LOAD_HI, 0x200000), W(LOAD, 0),
-	W(APPLY, 0), W(CONF, 0xc0004400), T(0, HALF * 4, "e0"), T(HALF * 4 - 1, 1, "e0"),
-	T(1, -1, "e0"), R(RAW, 1)
+	W(APPLY, 0), W(CONF, 0xc0004400), T(0, HALF * 4, ""), T(HALF * 4 - 1, 1, ""),
+	T(1, -1, ""), R(RAW, 1)
 };
 
 static const PartStep f05_down[] = {
-	W(LOAD, 2), W(APPLY, 0), W(CONF, 0x80004400), T(0, 8, "e0"), T(8, -1, "e0"),
+	W(LOAD, 2), W(APPLY, 0), W(CONF, 0x80004400), T(0, 8, ""), T(8, -1, ""),
 	R(RAW, 1), W(CLR, 1), W(CONF, 0x80004400), R(RAW, 1), W(CLR, 1),
 	W(ALARM_HI, 0x1fffff), W(ALARM, UINT32_MAX), W(CONF, 0x80004400), R(RAW, 1),
 	W(CLR, 1), W(ALARM_HI, 0x200000), W(ALARM, 0), W(CONF, 0x80004400),
-	T(0, HALF * 4, "e0"), T(HALF * 4, -1, "e0"), R(RAW, 1)
+	T(0, HALF * 4, ""), T(HALF * 4, -1, ""), R(RAW, 1)
 };
 
 static const PartStep f06[] = {
-	W(ALARM, 1), W(CONF, 0xc0004400), T(4, -1, "e0"), R(CONF, 0xc0004000),
-	W(CLR, 1), T(100, -1, "e0"), R(RAW, 0), W(ALARM, 27), T(4, -1, "e0"), R(RAW, 0)
+	W(ALARM, 1), W(CONF, 0xc0004400), T(4, -1, ""), R(CONF, 0xc0004000),
+	W(CLR, 1), T(100, -1, ""), R(RAW, 0), W(ALARM, 27), T(4, -1, ""), R(RAW, 0)
 };
 
 static PartStep f07[3003];
@@ -843,46 +837,46 @@ static void period_script(void)
 	f07[0] = (PartStep)W(ALARM, 10);
 	f07[1] = (PartStep)W(CONF, 0xe0004400);
 	for (unsigned i = 0; i < 1000; i++) {
-		f07[2 + 3 * i] = (PartStep)T(i ? 40 : 43, -1, "e0");
+		f07[2 + 3 * i] = (PartStep)T(i ? 40 : 43, -1, "");
 		f07[3 + 3 * i] = (PartStep)W(CLR, 1);
 		f07[4 + 3 * i] = (PartStep)W(CONF, 0xe0004400);
 	}
-	f07[3002] = (PartStep)T(0, 37, "e0");
+	f07[3002] = (PartStep)T(0, 37, "");
 }
 
 static const PartStep f08[] = {
 	W(KEY, 0), W(WC, UINT32_MAX), W(PRE, 0), W(H0, 0), W(FEED, 1),
 	R(WC, 0x4c000), R(PRE, 0x10000), R(H0, 0x18cba80), W(KEY, UNLOCK),
 	W(H0, 0), W(H1, 2), W(H2, 3), W(H3, 4), W(WC, 0x97800000),
-	T(0, 6, "e0"), T(6, 6, "r1 e0"), T(6, 8, "r1 e0"), T(8, 6, "r1 e0"),
-	W(WC, 0xa0000000), T(0, 2, "e0"), T(2, 20, "e0"), R(RAW, 2),
-	W(FEED, 0), T(0, 2, "e0"), W(H0, 10), T(6, 14, "e0"),
-	W(CLK, 0x40000000), T(100, -1, "e0"), W(CLK, 0x60000000), T(0, 20, "e0"),
-	W(PRE, 0x20000), T(8, 32, "e0"), W(WC, 0xa0200000), T(0, 64, "e0"),
-	W(PRE, 0), T(0, 2097152, "e0"), W(FEED, 1), T(0, 2621440, "e0")
+	T(0, 6, ""), T(6, 6, "r1"), T(6, 8, "r1"), T(8, 6, "r1"),
+	W(WC, 0xa0000000), T(0, 2, ""), T(2, 20, ""), R(RAW, 2),
+	W(FEED, 0), T(0, 2, ""), W(H0, 10), T(6, 14, ""),
+	W(CLK, 0x40000000), T(100, -1, ""), W(CLK, 0x60000000), T(0, 20, ""),
+	W(PRE, 0x20000), T(8, 32, ""), W(WC, 0xa0200000), T(0, 64, ""),
+	W(PRE, 0), T(0, 2097152, ""), W(FEED, 1), T(0, 2621440, "")
 };
 
 static const PartStep late_watchdog[] = {
-	W(H0, 1), W(H1, 1), W(H2, 1), W(H3, 1), W(WC, 0xc0000000), T(0, 2, "e0"),
-	T(19, 7, "r1 e0"), W(WC, RUN), T(8000000000ULL, -1, "e0"),
-	W(WC, 0xa0000000), T(0, 8, "e0"), T(8, 8, "e0"), R(RAW, 2)
+	W(H0, 1), W(H1, 1), W(H2, 1), W(H3, 1), W(WC, 0xc0000000), T(0, 2, ""),
+	T(19, 7, "r1"), W(WC, RUN), T(8000000000ULL, -1, ""),
+	W(WC, 0xa0000000), T(0, 8, ""), T(8, 8, ""), R(RAW, 2)
 };
 
 /* A program makes the stages short late in a long one: 2^32 - 1 counts are left. */
 static const PartStep shortened[] = {
 	W(H0, UINT32_MAX), W(H1, 0), W(H2, 0), W(H3, 0), W(WC, 0xd5000000),
-	T(0, 2 * (uint64)UINT32_MAX, "e0"), T(2 * (uint64)UINT32_MAX - 1, 1, "e0"), WI(H0, 0, "r1 e0"), T(0, 1, "e0"), T(1, 2, "r1 e0")
+	T(0, 2 * (uint64)UINT32_MAX, ""), T(2 * (uint64)UINT32_MAX - 1, 1, ""), WI(H0, 0, "r1 e0"), T(0, 1, ""), T(1, 2, "r1")
 };
 
 /* The same with resets in one stage only, and a clock that is not a multiple of a count. */
 static const PartStep shortened_one[] = {
 	W(H0, UINT32_MAX), W(H1, 1), W(H2, 1), W(H3, 1), W(WC, 0x90000000),
-	T(8000000000ULL, 589934592, "e0"), WI(H0, 1, "r1 e0")
+	T(8000000000ULL, 589934592, ""), WI(H0, 1, "r1 e0")
 };
 
 /* No tick came for a very long time, as with a saved state that has an old clock. */
 static const PartStep very_late[] = {
-	W(H0, 0), W(H1, 0), W(H2, 0), W(H3, 0), W(WC, 0xc0000000), T(0, 2, "e0"), T(8000000000000000003ULL, 7, "r1 e0")
+	W(H0, 0), W(H1, 0), W(H2, 0), W(H3, 0), W(WC, 0xc0000000), T(0, 2, ""), T(8000000000000000003ULL, 7, "r1")
 };
 
 static PartStep actions[12][9];
@@ -899,71 +893,71 @@ static void action_scripts(void)
 		}
 		actions[i][4] = (PartStep)W(ENA, 2);
 		actions[i][5] = (PartStep)W(WC, conf);
-		actions[i][6] = (PartStep)T(0, 2 * (stage + 1), "e0");
-		actions[i][7] = (PartStep)T(2 * (stage + 1), 8, act == 1 ? "b1 e0" : "r1 e0");
+		actions[i][6] = (PartStep)T(0, 2 * (stage + 1), "");
+		actions[i][7] = (PartStep)T(2 * (stage + 1), 8, act == 1 ? "b1" : "r1");
 		actions[i][8] = (PartStep)R(RAW, act == 1 ? 2 : 0);
 	}
 }
 
 static const PartStep f09[] = {
-	T(0, 52000000, "e0"), T(51999999, 1, "e0"), T(1, 324629754, "r1 e0"),
-	W(WC, 0x48000), T(0, -1, "e0"), T(52000000, -1, "e0")
+	T(0, 52000000, ""), T(51999999, 1, ""), T(1, 324629754, "r1"),
+	W(WC, 0x48000), T(0, -1, ""), T(52000000, -1, "")
 };
 
-static const PartStep f09_plain[] = {T(52000000, -1, "e0")};
+static const PartStep f09_plain[] = {T(52000000, -1, "")};
 
 static const PartStep f10[] = {
-	W(CAL, 0x80010000), T(0, 1176, "e0"), T(1175, 1, "e0"), R(CAL, 0x80010000),
-	T(1, -1, "e0"), R(CAL, 0x80018000), R(CAL1, 294 * 128),
-	W(CAL, 0), W(CAL, 0x80012000), T(0, 2340, "e0"), T(2340, -1, "e0"), R(CAL1, 585 * 128),
-	W(CAL, 0), W(CAL2, 1280), W(CAL, 0x80014000), T(0, 40, "e0"), T(40, -1, "e0"),
-	R(CAL2, 1281), R(CAL1, 0), W(CAL, 0), W(CAL, 0x80010000), T(0, 40, "e0"),
-	T(40, -1, "e0"), R(CAL2, 1281), R(CAL1, 0)
+	W(CAL, 0x80010000), T(0, 1176, ""), T(1175, 1, ""), R(CAL, 0x80010000),
+	T(1, -1, ""), R(CAL, 0x80018000), R(CAL1, 294 * 128),
+	W(CAL, 0), W(CAL, 0x80012000), T(0, 2340, ""), T(2340, -1, ""), R(CAL1, 585 * 128),
+	W(CAL, 0), W(CAL2, 1280), W(CAL, 0x80014000), T(0, 40, ""), T(40, -1, ""),
+	R(CAL2, 1281), R(CAL1, 0), W(CAL, 0), W(CAL, 0x80010000), T(0, 40, ""),
+	T(40, -1, ""), R(CAL2, 1281), R(CAL1, 0)
 };
 
 static const PartStep f10_xtal[] = {
-	W(CAL, 0x80014000), T(0, 4880, "e0"), T(4880, -1, "e0"), R(CAL1, 1220 * 128)
+	W(CAL, 0x80014000), T(0, 4880, ""), T(4880, -1, ""), R(CAL1, 1220 * 128)
 };
 
 static const PartStep f11[] = {
 	R(CAL, 0x1b000), R(CAL1, 585 * 128 + 1), W(CAL2, 128), R(CAL2, 129), R(CAL, 0x13000),
-	W(CAL, 0), W(CAL2, 0xffffff98), W(CAL, 0x80010000), T(1176, -1, "e0"),
+	W(CAL, 0), W(CAL2, 0xffffff98), W(CAL, 0x80010000), T(1176, -1, ""),
 	R(CAL1, 294 * 128), R(CAL2, 0xffffff98), W(CAL, 0x11000), R(CAL1, 294 * 128 + 1),
-	W(CAL, 0x80010000), W(CAL2, 128), R(CAL2, 129), T(0, -1, "e0")
+	W(CAL, 0x80010000), W(CAL2, 128), R(CAL2, 129), T(0, -1, "")
 };
 
 static const PartStep f12[] = {
-	W(CONF, 0xc0004400), W(H0, 1), W(WC, 0xa0000000), T(2, 272629756, "e0"), R(RAW, 3),
+	W(CONF, 0xc0004400), W(H0, 1), W(WC, 0xa0000000), T(2, 272629756, ""), R(RAW, 3),
 	WI(ENA, 3, "a1 b1 e0"), R(ST, 3), WI(CLR, 1, "a0 e0"), R(ST, 2), WI(ENA, 0, "b0 e0"),
 	R(RAW, 2), WI(ENA, 2, "b1 e0"), WI(CLR, 2, "b0 e0")
 };
 
 static const PartStep f13[] = {
-	W(ENA, 3), W(CONF, 0xc0004400), W(H0, 1), W(WC, 0xe0000000), T(2, 272629756, "e0"),
-	W(FEED, 1), T(2, 272629756, "e0"), R(ST, 1)
+	W(ENA, 3), W(CONF, 0xc0004400), W(H0, 1), W(WC, 0xe0000000), T(2, 272629756, ""),
+	W(FEED, 1), T(2, 272629756, ""), R(ST, 1)
 };
 
 static const PartStep large[] = {
 	W(ALARM_HI, 0x1fffff), W(ALARM, UINT32_MAX), W(CONF, 0xc0004400),
-	T(0, (HALF - 1) * 25, "e0"), T((HALF - 1) * 25 - 1, 1, "e0"), T(1, -1, "e0"),
-	LATCH(HALF - 1), W(CONF, 0xc0000400), T(0, -1, "e0")
+	T(0, (HALF - 1) * 25, ""), T((HALF - 1) * 25 - 1, 1, ""), T(1, -1, ""),
+	LATCH(HALF - 1), W(CONF, 0xc0000400), T(0, -1, "")
 };
 
 static const PartStep end_of_time[] = {
-	T(UINT64_MAX - 10, -1, "e0"), W(ALARM, 3), W(CONF, 0xc0004400),
-	T(0, -1, "e0"), T(9, -1, "e0"), LATCH(2), R(RAW, 0)
+	T(UINT64_MAX - 10, -1, ""), W(ALARM, 3), W(CONF, 0xc0004400),
+	T(0, -1, ""), T(9, -1, ""), LATCH(2), R(RAW, 0)
 };
 
 static const PartStep late_read[] = {
-	W(ALARM, 5), W(CONF, 0xe0004400), W(ENA, 1), T(0, 20, "e0"),
+	W(ALARM, 5), W(CONF, 0xe0004400), W(ENA, 1), T(0, 20, ""),
 	{27, {READ, ACCESS(RAW, 4), 0}, 0, ""}, R(CONF, 0xe0004400),
-	T(0, -1, "a1 e0"), LATCH(1), WI(CLR, 1, "a0 e0"), W(CONF, 0xe0004400),
-	T(0, 13, "e0"), T(13, -1, "a1 e0")
+	T(0, -1, "a1"), LATCH(1), WI(CLR, 1, "a0 e0"), W(CONF, 0xe0004400),
+	T(0, 13, ""), T(13, -1, "a1")
 };
 
 static const PartStep fractional[] = {
-	W(ALARM, 5), W(CONF, 0xc0004400), T(0, 13, "e0"), T(12, 1, "e0"),
-	T(1, -1, "e0"), LATCH(5), W(CONF, 0xc0004000), T(8640000000000ULL, -1, "e0"),
+	W(ALARM, 5), W(CONF, 0xc0004400), T(0, 13, ""), T(12, 1, ""),
+	T(1, -1, ""), LATCH(5), W(CONF, 0xc0004000), T(8640000000000ULL, -1, ""),
 	LATCH(3456000000005ULL)
 };
 

@@ -69,7 +69,7 @@ W08  write any other place : nothing
 B01  comparator x begins, in period mode only : alarm[x] := count(unit(x),t) + step[x], armed[x] := step[x] > 0
 T01  after each write, and at each tick : for x = 0, 1, 2 with due(x,t) : raw[x] := 1. In target mode armed[x] := 0.
      In period mode alarm[x] := alarm[x] + step[x] * (floor((count - alarm[x]) / step[x]) + 1)
-T02  irq := raw & ena -> each line that changed. -> the end of the batch
+T02  irq := raw & ena -> each line that changed. After a write and a reset, not at a tick: -> the end of the batch
 T03  the next tick : the first clock t' > t at which due(x,t') of some x becomes true, for those whose counter runs
 ```
 

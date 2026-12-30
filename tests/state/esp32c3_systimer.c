@@ -222,7 +222,6 @@ static void tell(F *f)
 			part_output('a' + x, f->irq >> x & 1U);
 		}
 	}
-	part_output('e', 0);
 }
 
 static void reset(F *f)
@@ -235,6 +234,7 @@ static void reset(F *f)
 	f->word[CONF] = 0x46000000U;
 	f->word[DATE] = 0x2006171U;
 	tell(f);
+	part_output('e', 0);
 }
 
 static void start(void *context, unsigned config)
@@ -438,6 +438,7 @@ static uint64 formula(void *context, const PartEvent *event, uint64 t, unsigned 
 	}
 	write_word(f, offset / 4, event->b, t);
 	update(f, t);
+	part_output('e', 0);
 	return 0;
 }
 
@@ -545,7 +546,7 @@ static const PartStep f01[] = {
 	R(ENA, 0), R(RAW, 0), R(CLR, 0), R(ST, 0), R(DATE, 0x2006171),
 	BAD(READ, 0, 0), BAD(READ, 0, 1), BAD(WRITE, 0, 2), BAD(READ, 0, 3), BAD(WRITE, 0, 8),
 	BAD(READ, 1, 4), BAD(WRITE, 2, 4), BAD(READ, 3, 4), BAD(READ, -4, 4), BAD(WRITE, 0x100, 4),
-	BAD(READ, 0x1000, 4), T(0, -1, "e0")
+	BAD(READ, 0x1000, 4), T(0, -1, "")
 };
 
 static PartStep f02[128];
@@ -567,86 +568,86 @@ static void fill_f02(void)
 }
 
 #define DAY(rate, microsecond, count) \
-	T(microsecond, -1, "e0"), LATCH0(count), T((rate) - (microsecond), -1, "e0"), LATCH0(16000000ULL), \
-	T(86399ULL * (rate), -1, "e0"), LATCH0(1382400000000ULL)
+	T(microsecond, -1, ""), LATCH0(count), T((rate) - (microsecond), -1, ""), LATCH0(16000000ULL), \
+	T(86399ULL * (rate), -1, ""), LATCH0(1382400000000ULL)
 
 static const PartStep f03[] = {DAY(160000000, 160, 16ULL)};
 static const PartStep f03_fractional[] = {DAY(100000000, 100, 16ULL)};
 static const PartStep f03_slow[] = {DAY(1000000, 1, 16ULL)};
 static const PartStep f03_three[] = {
-	DAY(3, 0, 0ULL), T(1, -1, "e0"), LATCH0(1382405333333ULL), T(1, -1, "e0"), LATCH0(1382410666666ULL)
+	DAY(3, 0, 0ULL), T(1, -1, ""), LATCH0(1382405333333ULL), T(1, -1, ""), LATCH0(1382410666666ULL)
 };
 
 static const PartStep f04[] = {
-	T(15, -1, "e0"), LATCH0(1ULL), W(CONF, 0), T(20, -1, "e0"), LATCH0(1ULL),
-	W(LOAD0 + 1, 42), W(UNIT0, 1), T(10, -1, "e0"), LATCH0(42ULL),
-	W(CONF, 0x40000000), T(5, -1, "e0"), LATCH0(43ULL),
+	T(15, -1, ""), LATCH0(1ULL), W(CONF, 0), T(20, -1, ""), LATCH0(1ULL),
+	W(LOAD0 + 1, 42), W(UNIT0, 1), T(10, -1, ""), LATCH0(42ULL),
+	W(CONF, 0x40000000), T(5, -1, ""), LATCH0(43ULL),
 	W(LOAD0, 0xfffff), W(LOAD0 + 1, 0xffffffff), W(UNIT0, 1), LATCH0(WRAP - 1),
-	T(10, -1, "e0"), LATCH0(0ULL), W(OP0, 0), T(10, -1, "e0"), R(VALUE0 + 1, 0)
+	T(10, -1, ""), LATCH0(0ULL), W(OP0, 0), T(10, -1, ""), R(VALUE0 + 1, 0)
 };
 
 static const PartStep f05[] = {
-	W(CONF, 0x46800000), W(ENA, 2), W(TARGET1 + 1, 2), W(COMP1, 1), T(0, 20, "e0"), T(19, 1, "e0"),
-	T(1, -1, "b1 e0"), WI(CLR, 2, "b0 e0"), WI(COMP1, 1, "b1 e0"), WI(CLR, 2, "b0 e0"),
+	W(CONF, 0x46800000), W(ENA, 2), W(TARGET1 + 1, 2), W(COMP1, 1), T(0, 20, ""), T(19, 1, ""),
+	T(1, -1, "b1"), WI(CLR, 2, "b0 e0"), WI(COMP1, 1, "b1 e0"), WI(CLR, 2, "b0 e0"),
 	W(TARGET1 + 1, 1), WI(COMP1, 1, "b1 e0"), WI(CLR, 2, "b0 e0"),
 	W(LOAD0, 0x7ffff), W(LOAD0 + 1, 0xffffffff), W(UNIT0, 1), WI(COMP1, 1, "b1 e0"),
 	WI(CLR, 2, "b0 e0"), W(TARGET1 + 1, 0), W(COMP1, 1),
-	T(0, (WRAP - LIMIT) * 10, "e0"), T((WRAP - LIMIT) * 10 - 1, 1, "e0"), T(1, -1, "b1 e0")
+	T(0, (WRAP - LIMIT) * 10, ""), T((WRAP - LIMIT) * 10 - 1, 1, ""), T(1, -1, "b1")
 };
 
 static const PartStep f06[] = {
-	W(CONF, 0x46800000), W(TARGET1 + 1, 1), W(COMP1, 1), T(10, -1, "e0"), R(RAW, 2), W(CLR, 2),
-	T(100, -1, "e0"), R(RAW, 0), W(TARGET1 + 1, 20), T(100, -1, "e0"), R(RAW, 0),
+	W(CONF, 0x46800000), W(TARGET1 + 1, 1), W(COMP1, 1), T(10, -1, ""), R(RAW, 2), W(CLR, 2),
+	T(100, -1, ""), R(RAW, 0), W(TARGET1 + 1, 20), T(100, -1, ""), R(RAW, 0),
 	W(COMP1, 1), R(RAW, 2), W(CLR, 2), W(COMP1, 2), R(RAW, 0)
 };
 
 #define PERIOD_TEST(period) \
-	W(CONF, 0x46800000), W(MODE1, PERIOD | (period)), W(COMP1, 1), W(ENA, 2), T(0, 10ULL * (period), "e0"), \
-	T(10ULL * (period), 10ULL * (period), "b1 e0"), WI(CLR, 2, "b0 e0"), \
-	T(30ULL * (period) + 7, 10ULL * (period) - 7, "b1 e0"), WI(CLR, 2, "b0 e0"), \
-	T(10ULL * (period) - 7, 10ULL * (period), "b1 e0")
+	W(CONF, 0x46800000), W(MODE1, PERIOD | (period)), W(COMP1, 1), W(ENA, 2), T(0, 10ULL * (period), ""), \
+	T(10ULL * (period), 10ULL * (period), "b1"), WI(CLR, 2, "b0 e0"), \
+	T(30ULL * (period) + 7, 10ULL * (period) - 7, "b1"), WI(CLR, 2, "b0 e0"), \
+	T(10ULL * (period) - 7, 10ULL * (period), "b1")
 
 static const PartStep f07[] = {PERIOD_TEST(1)};
 static const PartStep f07_long[] = {PERIOD_TEST(160000)};
 static const PartStep f07_max[] = {PERIOD_TEST(0x3ffffff)};
 static const PartStep f07_fractional[] = {
-	W(CONF, 0x46800000), W(MODE1, PERIOD | 1), W(COMP1, 1), T(0, 7, "e0"), T(6, 1, "e0"), T(1, 6, "e0"),
-	W(CLR, 2), T(6, 6, "e0"), T(6, 6, "e0"), T(6, 7, "e0"), T(7, 6, "e0")
+	W(CONF, 0x46800000), W(MODE1, PERIOD | 1), W(COMP1, 1), T(0, 7, ""), T(6, 1, ""), T(1, 6, ""),
+	W(CLR, 2), T(6, 6, ""), T(6, 6, ""), T(6, 7, ""), T(7, 6, "")
 };
 
 static const PartStep f08[] = {
-	W(CONF, 0x46800000), W(MODE1, PERIOD), W(COMP1, 1), T(500, -1, "e0"), R(RAW, 0),
-	W(MODE1, PERIOD | 1), T(500, -1, "e0"), R(RAW, 0), W(COMP1, 1), T(10, 10, "e0"),
-	W(CLR, 2), W(MODE1, PERIOD), W(COMP1, 1), T(100, -1, "e0"), R(RAW, 0)
+	W(CONF, 0x46800000), W(MODE1, PERIOD), W(COMP1, 1), T(500, -1, ""), R(RAW, 0),
+	W(MODE1, PERIOD | 1), T(500, -1, ""), R(RAW, 0), W(COMP1, 1), T(10, 10, ""),
+	W(CLR, 2), W(MODE1, PERIOD), W(COMP1, 1), T(100, -1, ""), R(RAW, 0)
 };
 
 static const PartStep f09[] = {
-	W(CONF, 0x46800000), W(MODE1, PERIOD | 4), W(COMP1, 1), T(10, 30, "e0"), W(MODE1, PERIOD | 7),
-	T(30, 40, "e0"), W(CLR, 2), T(40, 40, "e0"), W(CLR, 2),
-	W(COMP1, 1), T(0, 70, "e0"), T(70, 70, "e0"), W(CLR, 2), W(MODE1, 0),
-	T(100, -1, "e0"), R(RAW, 0)
+	W(CONF, 0x46800000), W(MODE1, PERIOD | 4), W(COMP1, 1), T(10, 30, ""), W(MODE1, PERIOD | 7),
+	T(30, 40, ""), W(CLR, 2), T(40, 40, ""), W(CLR, 2),
+	W(COMP1, 1), T(0, 70, ""), T(70, 70, ""), W(CLR, 2), W(MODE1, 0),
+	T(100, -1, ""), R(RAW, 0)
 };
 
 static const PartStep f10[] = {
-	W(MODE0, 5), W(COMP0, 1), T(10, -1, "e0"), W(MODE0, PERIOD | 5), T(10, -1, "e0"),
-	W(CONF, 0x47000000), W(ENA, 1), T(0, 50, "e0"), T(50, 50, "a1 e0"), WI(CLR, 1, "a0 e0"),
-	W(MODE0, 5), W(TARGET0 + 1, 20), W(COMP0, 1), T(10, 120, "e0"), W(MODE0, PERIOD | 5), T(0, 50, "e0"),
-	T(50, 50, "a1 e0"), WI(CLR, 1, "a0 e0"), W(MODE0, PERIOD | 3), T(10, 40, "e0"),
-	W(COMP0, 1), T(0, 30, "e0"), T(30, 30, "a1 e0")
+	W(MODE0, 5), W(COMP0, 1), T(10, -1, ""), W(MODE0, PERIOD | 5), T(10, -1, ""),
+	W(CONF, 0x47000000), W(ENA, 1), T(0, 50, ""), T(50, 50, "a1"), WI(CLR, 1, "a0 e0"),
+	W(MODE0, 5), W(TARGET0 + 1, 20), W(COMP0, 1), T(10, 120, ""), W(MODE0, PERIOD | 5), T(0, 50, ""),
+	T(50, 50, "a1"), WI(CLR, 1, "a0 e0"), W(MODE0, PERIOD | 3), T(10, 40, ""),
+	W(COMP0, 1), T(0, 30, ""), T(30, 30, "a1")
 };
 
 static const PartStep f11[] = {
 	W(CONF, 0x26c00000), W(MODE1, 0x80000000), W(TARGET1 + 1, 2), W(COMP1, 1),
-	T(10, 10, "e0"), LATCH0(0ULL), W(OP1, LATCH), R(VALUE1 + 1, 1), T(10, -1, "e0"), R(RAW, 2),
-	W(TARGET2 + 1, 3), W(COMP2, 1), T(30, -1, "e0"), R(RAW, 2),
+	T(10, 10, ""), LATCH0(0ULL), W(OP1, LATCH), R(VALUE1 + 1, 1), T(10, -1, ""), R(RAW, 2),
+	W(TARGET2 + 1, 3), W(COMP2, 1), T(30, -1, ""), R(RAW, 2),
 	W(LOAD0 + 1, 3), W(UNIT0, 1), R(RAW, 6), LATCH0(3ULL)
 };
 
 static const PartStep f12[] = {
-	W(CONF, 0x46800000), W(MODE1, PERIOD | 6), W(COMP1, 1), W(ENA, 2), T(20, 40, "e0"),
-	W(LOAD0 + 1, 20), WI(UNIT0, 1, "b1 e0"), WI(CLR, 2, "b0 e0"), T(0, 40, "e0"),
-	T(40, 60, "b1 e0"), WI(CLR, 2, "b0 e0"), W(LOAD0 + 1, 22), W(UNIT0, 1),
-	T(0, 80, "e0"), T(80, 60, "b1 e0")
+	W(CONF, 0x46800000), W(MODE1, PERIOD | 6), W(COMP1, 1), W(ENA, 2), T(20, 40, ""),
+	W(LOAD0 + 1, 20), WI(UNIT0, 1, "b1 e0"), WI(CLR, 2, "b0 e0"), T(0, 40, ""),
+	T(40, 60, "b1"), WI(CLR, 2, "b0 e0"), W(LOAD0 + 1, 22), W(UNIT0, 1),
+	T(0, 80, ""), T(80, 60, "b1")
 };
 
 static const PartStep f13[] = {
@@ -657,18 +658,18 @@ static const PartStep f13[] = {
 };
 
 static const PartStep f14[] = {
-	W(CONF, 0x46800000), W(ENA, 7), W(TARGET1 + 1, 1), W(COMP1, 1), T(9, 1, "e0"), T(1, -1, "e0"),
+	W(CONF, 0x46800000), W(ENA, 7), W(TARGET1 + 1, 1), W(COMP1, 1), T(9, 1, ""), T(1, -1, ""),
 	R(ST, 2), W(CLR, 2), R(ST, 0)
 };
 
 static const PartStep longest[] = {
 	W(CONF, 0x46800000), W(TARGET1, 0x7ffff), W(TARGET1 + 1, 0xffffffff), W(COMP1, 1),
-	T(0, 140737488355327938ULL, "e0"), T(140737488355327937ULL, 1, "e0"),
-	T(1, -1, "e0"), LATCH0(LIMIT), R(RAW, 2)
+	T(0, 140737488355327938ULL, ""), T(140737488355327937ULL, 1, ""),
+	T(1, -1, ""), LATCH0(LIMIT), R(RAW, 2)
 };
 
 static const PartStep near_end[] = {
-	T(UINT64_MAX - 9, -1, "e0"), W(OP0, LATCH), W(CONF, 0x46800000), W(MODE1, PERIOD | 1), W(COMP1, 1), T(0, -1, "e0")
+	T(UINT64_MAX - 9, -1, ""), W(OP0, LATCH), W(CONF, 0x46800000), W(MODE1, PERIOD | 1), W(COMP1, 1), T(0, -1, "")
 };
 
 static const PartScript scripts[] = {

@@ -81,7 +81,6 @@ static void tell(Systimer *s)
 			}
 		}
 	}
-	s->ops->end_batch(s->machine);
 }
 
 static void update(Systimer *s, uint64 time)
@@ -311,6 +310,7 @@ static sint32 write_mmio(void *instance, uint64 address, uint32 size, uint64 val
 
 	write_register(s, offset, (uint32)value, time);
 	update(s, time);
+	s->ops->end_batch(s->machine);
 	if (offset == CONF || (offset >= TARGET_CONF && offset < VALUE_HI) ||
 	    (offset >= COMP_LOAD && offset < INT_ENA && (value & 1U))) {
 		s->resources->request_tick(s->context);
@@ -380,6 +380,7 @@ static sint32 reset(void *instance)
 	s->ena = 0U;
 	s->raw = 0U;
 	tell(s);
+	s->ops->end_batch(s->machine);
 	return 0;
 }
 

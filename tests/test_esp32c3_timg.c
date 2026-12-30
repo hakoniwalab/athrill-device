@@ -200,7 +200,7 @@ static void timer_and_watchdog(void)
 	TEST_CHECK(tick(0) == 20 && tick(19) == 1 && !levels);
 	uint32 before = batches;
 
-	TEST_CHECK(tick(23) == 4194317 && levels == 3 && edges == 2 && batches == before + 1);
+	TEST_CHECK(tick(23) == 4194317 && levels == 3 && edges == 2 && batches == before);
 	TEST_CHECK(read_reg(0x78) == 3 && !(read_reg(0) & 0x400));
 	write_reg(0x7c, 3);
 	TEST_CHECK(!levels && edges == 4);
