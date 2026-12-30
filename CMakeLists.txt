@@ -88,6 +88,7 @@ add_library(athrill_device STATIC
   src/models/esp32c3_flash.c
   src/models/esp32c3_sha.c
   src/models/esp32c3_systimer.c
+  src/models/esp32c3_timg.c
   src/models/spi_nor.c
   src/models/bcm_bt.c
   src/models/bcm_bt_patch.c
@@ -463,6 +464,7 @@ if(BUILD_TESTING)
   set(state_model_esp32c3_flash esp32c3_flash spi_nor)
   set(state_model_esp32c3_sha esp32c3_sha ../sha256)
   set(state_model_esp32c3_systimer esp32c3_systimer)
+  set(state_model_esp32c3_timg esp32c3_timg)
   set(state_model_bcm2835_spi bcm2835_spi spi_bus)
   set(state_model_bcm2835_i2c bcm2835_i2c)
   set(state_model_bcm2835_gpio bcm2835_gpio)
@@ -515,7 +517,7 @@ if(BUILD_TESTING)
       stm32_dmamux stm32_sdmmc stm32_fdcan ist8310 ms5611 fm25v02 eeprom_24lc64
       bench_sensor pwm_actuator ublox_m8 dshot_esc imu_filter icm20689 icm42688p bmi055
       bcm2835_pm bcm2835_gpio bcm2835_dma bcm2835_sdhost bcm2835_mailbox pl011_uart bcm2835_pwm bcm2835_i2c bcm2835_spi bcm2835_aux mcp2515 w5500
-      esp32c3_uart esp32c3_flash esp32c3_sha esp32c3_systimer esp32c3_intmtx)
+      esp32c3_uart esp32c3_flash esp32c3_sha esp32c3_systimer esp32c3_timg esp32c3_intmtx)
     add_executable(test_state_${part} tests/state/${part}.c tests/state/part_check.c)
     target_compile_definitions(test_state_${part} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
     target_include_directories(test_state_${part} PRIVATE tests tests/state src/models src/net)
@@ -971,7 +973,7 @@ if(BUILD_TESTING)
   target_include_directories(test_uart_16550 PRIVATE src/models)
   target_link_libraries(test_uart_16550 PRIVATE athrill_device)
   add_test(NAME uart-16550 COMMAND test_uart_16550)
-  foreach(model bcm2835_aux esp32c3_uart esp32c3_flash esp32c3_sha esp32c3_systimer uart_flow bcm_bt bcm_bt_patch hci hci_init le_link le_connection)
+  foreach(model bcm2835_aux esp32c3_uart esp32c3_flash esp32c3_sha esp32c3_systimer esp32c3_timg uart_flow bcm_bt bcm_bt_patch hci hci_init le_link le_connection)
     add_executable(test_${model} tests/test_${model}.c)
     target_compile_definitions(test_${model} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
     target_include_directories(test_${model} PRIVATE src/models)
@@ -984,9 +986,11 @@ if(BUILD_TESTING)
   target_compile_definitions(test_esp32c3_flash PRIVATE TEST_DTB_DIR="${TEST_DTB_DIR}")
   target_compile_definitions(test_esp32c3_sha PRIVATE TEST_DTB_DIR="${TEST_DTB_DIR}")
   target_compile_definitions(test_esp32c3_systimer PRIVATE TEST_DTB_DIR="${TEST_DTB_DIR}")
+  target_compile_definitions(test_esp32c3_timg PRIVATE TEST_DTB_DIR="${TEST_DTB_DIR}")
   add_dependencies(test_esp32c3_flash generate-test-dtbs)
   add_dependencies(test_esp32c3_sha generate-test-dtbs)
   add_dependencies(test_esp32c3_systimer generate-test-dtbs)
+  add_dependencies(test_esp32c3_timg generate-test-dtbs)
   target_compile_definitions(test_state_esp32c3_flash PRIVATE TEST_DTB_DIR="${TEST_DTB_DIR}")
   add_dependencies(test_state_esp32c3_flash generate-test-dtbs)
   if(TARGET test_state_esp32c3_flash_broken)

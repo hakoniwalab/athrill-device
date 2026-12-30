@@ -18,6 +18,14 @@
 	status = "okay";
 };
 
+&timg0 {
+	status = "okay";
+};
+
+&timg1 {
+	status = "okay";
+};
+
 &systimer {
 	status = "okay";
 };

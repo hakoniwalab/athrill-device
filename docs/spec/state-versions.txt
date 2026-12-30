@@ -386,6 +386,9 @@ espressif,esp32c3-sha 1
 espressif,esp32c3-systimer 1
 	Systimer.conf Systimer.load Systimer.kept Systimer.off Systimer.target Systimer.tconf Systimer.alarm Systimer.step
 	Systimer.armed Systimer.ena Systimer.raw Systimer.date Systimer.irq
+espressif,esp32c3-timg 1
+	Timg.conf Timg.val Timg.at Timg.kept Timg.alarm Timg.load Timg.wconf Timg.pre Timg.hold Timg.key Timg.stage Timg.from
+	Timg.past Timg.cali Timg.limit Timg.value Timg.ends Timg.mode Timg.ena Timg.raw Timg.clk Timg.date Timg.irq
 microchip,mcp2515 1
 	Chip.high Chip.reg Chip.command Chip.phase Chip.address Chip.mask Chip.status Chip.active Chip.request Chip.deadline
 	Chip.listening_since Chip.started Chip.cancelling Chip.single_shot Chip.waking

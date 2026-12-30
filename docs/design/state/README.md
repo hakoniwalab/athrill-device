@@ -125,6 +125,7 @@ it, the board cannot be saved yet.
 | [SPI flash](esp32c3-flash.md) | `esp32c3_flash.c`, `spi_nor.c` | the chip contents and the table that maps them into target memory |
 | [SHA](esp32c3-sha.md) | `esp32c3_sha.c`, `sha256.c` | the message block and the hash between blocks |
 | [System timer](esp32c3-systimer.md) | `esp32c3_systimer.c` | two counters and three comparators with exact deadlines |
+| [Timer group](esp32c3-timg.md) | `esp32c3_timg.c` | a 54-bit timer, a four-stage watchdog and a clock measurement |
 | [Interrupt controller](esp32c3-intmtx.md) | `esp32c3_intmtx.c` | shared inputs, latched rises and priority selection |
 
 ### Other boards: specifications only, these controllers cannot be saved

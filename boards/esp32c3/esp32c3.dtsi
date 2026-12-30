@@ -41,6 +41,23 @@
 			status = "disabled";
 		};
 
+		timg0: timer@6001f000 {
+			compatible = "espressif,esp32c3-timg";
+			reg = <0x6001f000 0x1000>;
+			athrill,clock-frequencies = <80000000 40000000 136000 68359 0>;
+			athrill,flash-boot-protection;
+			interrupts = <32>, <33>;
+			status = "disabled";
+		};
+
+		timg1: timer@60020000 {
+			compatible = "espressif,esp32c3-timg";
+			reg = <0x60020000 0x1000>;
+			athrill,clock-frequencies = <80000000 40000000 136000 68359 0>;
+			interrupts = <34>, <35>;
+			status = "disabled";
+		};
+
 		systimer: timer@60023000 {
 			compatible = "espressif,esp32c3-systimer";
 			reg = <0x60023000 0x1000>;

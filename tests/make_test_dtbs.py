@@ -33,7 +33,7 @@ PROPERTY_NAMES = [
     "athrill,framebuffer-size", "athrill,pinmux", "athrill,kick-disabled",
     "clock-frequency", "enable-gpios", "gpios",
     "athrill,clock-frequencies", "athrill,console-channel", "athrill,fifo-limits",
-    "athrill,window", "jedec-id", "athrill,flash",
+    "athrill,window", "jedec-id", "athrill,flash", "athrill,flash-boot-protection",
 ]
 STRING_BLOCK = strings(*PROPERTY_NAMES)
 STRING_OFFSETS: dict[str, int] = {}
@@ -699,6 +699,27 @@ def main() -> None:
         props = [("compatible", strings("espressif,esp32c3-flash"))]
         props.extend((key, value) for key, value in {**flash, **changes}.items() if value is not None)
         blobs[f"esp32c3-flash-{name}.dtb"] = board([node("flash-controller@60002000", props, [])])
+    clocks = be32(80000000, 40000000, 136000, 68359, 0)
+    for name, size, frequency, irq, boot in [
+        ("plain", 0x100, clocks, None, None), ("boot", 0x1000, clocks, be32(7, 8), b""),
+        ("lines", 0x1000, clocks, be32(7, 8), None), ("short", 0xfc, clocks, None, None),
+        ("missing", 0x100, None, None, None), ("four", 0x100, clocks[:-4], None, None),
+        ("six", 0x100, clocks + be32(1), None, None), ("apb", 0x100, be32(0) + clocks[4:], None, None),
+        ("xtal", 0x100, clocks[:4] + be32(0) + clocks[8:], None, None),
+        ("irq", 0x100, clocks, be32(7), None), ("extra", 0x100, clocks, be32(7, 8, 9), None),
+        ("flag", 0x100, clocks, None, be32(1)),
+    ]:
+        props = []
+        if frequency is not None:
+            props.append(("athrill,clock-frequencies", frequency))
+        if boot is not None:
+            props.append(("athrill,flash-boot-protection", boot))
+        if irq is not None:
+            props.extend([("interrupt-parent", be32(2)), ("interrupts", irq)])
+        blobs[f"esp32c3-timg-{name}.dtb"] = board([
+            provider("intc", 2, "#interrupt-cells", 1),
+            device("timer@6001f000", 0x6001f000, size, compatible="espressif,esp32c3-timg", extra=props),
+        ])
     for name, size, frequency, irq in [
         ("plain", 0x100, be32(16000000), None), ("lines", 0x1000, be32(16000000), be32(7, 8, 9)),
         ("short", 0xfc, be32(16000000), None), ("missing", 0x100, None, None),
