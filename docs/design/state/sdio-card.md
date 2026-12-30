@@ -254,9 +254,15 @@ asks for them).
 
 | | |
 |---|---|
-| E1 | With a cable the other end has not lived through the same time, so its connections cannot go on. A save tells that there is one. After a restore the driver is told that the connection to the access point ended. It connects again by itself, as after a real interruption |
+| E1 | With a cable the other end has not lived through the same time, so its connections cannot go on. A save tells that there is one. After a restore the driver is told that the connection to the access point ended. It connects again by itself, as after a real interruption (below) |
 | E2 | Without a cable nothing outside is there, and everything goes on as if nothing had happened |
+
+Raspberry Pi OS with NetworkManager after such a restore, in the time of the guest: `wlan0` is disconnected at once. It scans and is connected again
+after 1.7 s, DHCP gives the same address, and 1 s later a ping gets its answer. What the guest had open to the outside, as TCP connections, is not
+known to the other end any more and ends as after any interruption.
 
 ### Existing bugs
 
-None was found.
+| | |
+|---|---|
+| N1 | `vndr_ie` is refused, so the first scan of Linux after a disconnection fails. The next one, 1 s later, works. X no |
