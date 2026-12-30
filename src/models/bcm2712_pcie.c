@@ -45,9 +45,10 @@ static const PciConfigWord description[PCI_CONFIG_WORDS] = {
 	[0x4CU / 4U] = { 0U, 3U },
 	[0xACU / 4U] = { 0x00420010U },
 	[0xB4U / 4U] = { 0U, 0x7FFFU },
-	[0xC0U / 4U] = { 0U, 0xFFDFU },
+	[0xBCU / 4U] = { 0U, 0xFFDFU },
 	[0xC8U / 4U] = { 0U, 0x1FU },
-	[0xD4U / 4U] = { 0U, 0xFFFFU }
+	[0xD4U / 4U] = { 0U, 0xFFFFU },
+	[0xDCU / 4U] = { 0U, 0xFFFFU }
 };
 
 typedef struct {
@@ -228,10 +229,10 @@ static uint32 read_word(const Pcie *p, uint32 offset)
 		if (offset == 0x08U) {
 			return (p->reg[ID_VAL3 / 4U] << 8) | 0x21U;
 		}
-		if (offset == 0xBCU) {
+		if (offset == 0xB8U) {
 			return p->reg[LINK_CAP / 4U];
 		}
-		if (offset == 0xC0U && link_up(p)) {
+		if (offset == 0xBCU && link_up(p)) {
 			return word | ((0x2002U | (p->lanes << 4)) << 16);
 		}
 		return word;

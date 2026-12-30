@@ -10,7 +10,7 @@ static void registers(Link *link)
 	TEST_CHECK(port->mmio->read(link->root, CPU + 1U, 4U, &value) == -1);
 	TEST_CHECK(port->mmio->write(link->root, BASE + 0x1000U, 1U, 0U) == -1);
 	TEST_CHECK(port->mmio->write(link->root, CPU, 8U, 0U) == -1);
-	TEST_CHECK(rd(link, 0x4068U) == 0x80U && rd(link, 0xC0U) == 0U);
+	TEST_CHECK(rd(link, 0x4068U) == 0x80U && rd(link, 0xBCU) == 0U);
 	wr(link, 0x4068U, 0U);
 	wr(link, 0x4500U, 1U);
 	TEST_CHECK(rd(link, 0x4068U) == 0x80U && rd(link, 0x4500U) == 0U);
@@ -23,9 +23,9 @@ static void registers(Link *link)
 	TEST_CHECK(rd(link, 8U) == 0x12345621U);
 	wr(link, 0x43CU, 0x060400U);
 	wr(link, 0x4DCU, 0xC22U);
-	TEST_CHECK(rd(link, 0xBCU) == 0xC22U);
-	wr(link, 0xC0U, 0x20U);
-	TEST_CHECK(rd(link, 0xC0U) == 0U);
+	TEST_CHECK(rd(link, 0xB8U) == 0xC22U);
+	wr(link, 0xBCU, 0x20U);
+	TEST_CHECK(rd(link, 0xBCU) == 0U);
 	wr(link, 0x188U, 123U);
 	wr(link, 0x4F8U, 456U);
 	wr(link, 0x100U, 1U);
@@ -39,7 +39,7 @@ static void enumerate(Link *link)
 	wr(link, 0x4064U, 0U);
 	windows(link);
 	wr(link, 0x4064U, 4U);
-	TEST_CHECK(rd(link, 0x4068U) == 0xB0U && rd(link, 0xC0U) == 0x20420000U);
+	TEST_CHECK(rd(link, 0x4068U) == 0xB0U && rd(link, 0xBCU) == 0x20420000U);
 	TEST_CHECK(rd(link, 0U) == 0x271214E4U && rd(link, 8U) == 0x06040021U);
 	TEST_CHECK(rd(link, 0x34U) == 0x48U && rd(link, 0xACU) == 0x00420010U);
 	write_at(link, BASE + 0x19U, 1U, 2U);
@@ -183,7 +183,7 @@ int main(void)
 	memory(&link);
 	interrupts(&link);
 	wr(&link, 0x4064U, 0U);
-	TEST_CHECK(rd(&link, 0x4068U) == 0x80U && rd(&link, 0xC0U) == 0U);
+	TEST_CHECK(rd(&link, 0x4068U) == 0x80U && rd(&link, 0xBCU) == 0U);
 	TEST_CHECK(rd(&link, 0x8000U) == UINT32_MAX && read_at(&link, CHIP, 4U) == 0xDEADDEADU);
 	wr(&link, 0x4064U, 4U);
 	TEST_CHECK(rd(&link, 0x8010U) == 0U && rd(&link, 0x8004U) == 0x00100000U);

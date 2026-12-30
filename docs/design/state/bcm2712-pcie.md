@@ -24,7 +24,7 @@ and in the aperture. Invalid transfers return −1.
 |---|---|
 | 0x0000 | Type 1 header, 14e4:2712, revision 0x21. COMMAND, bus numbers, memory and 64-bit prefetchable limits and bases are writable. BARs read zero. |
 | 0x48, 0xAC | PM and PCI Express version 2 root port without a slot. Device control, link controls and root control are writable. Retrain reads zero. |
-| 0xBC, 0xC0 | Link capability from 0x4DC. The link status halfword shows 5 GT/s, the lane count and data link active when up, zero when down. |
+| 0xB8, 0xBC | Link capability from 0x4DC. The link status halfword shows 5 GT/s, the lane count and data link active when up, zero when down. |
 | 0x188, 0x43C, 0x4DC, 0x4F8 | Retain writes. The low 24 bits of 0x43C supply the class. Bits 11:4 of 0x4DC can change. Other extended configuration words read zero. |
 | 0x1100, 0x1104, 0x1108 | MDIO address, write data with bit 31 cleared, read data with bit 31 set and 0xC00 for register 1. |
 | 0x4064, 0x4068 | Bit 2 releases PERST#. Asserting it resets the child. Status reads 0xB0 with the link up and 0x80 otherwise. |
