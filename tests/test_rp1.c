@@ -93,7 +93,8 @@ static void dma_tests(void)
 	refused(&link, DMA_BASE - 1U, 2U);
 	refused(&link, 2U * DMA_BASE - 1U, 2U);
 	refused(&link, 2U * DMA_BASE, 1U);
-	refused(&link, CHIP_BASE, 1U);
+	refused(&link, CHIP_BASE - 1U, 1U);
+	refused(&link, CHIP_BASE + 0x400000U, 1U);
 	refused(&link, UINT64_MAX, 2U);
 	refused(&link, 0U, 0U);
 	link.function->attach(link.child, NULL, NULL);
@@ -172,6 +173,40 @@ static void registration(Link *link, Peripheral *p)
 	for (uint32 i = 1U; i < 32U; i++) {
 		link->bus->mmio_unregister(link->target, tokens[i]);
 	}
+}
+
+static void local_dma(Link *link)
+{
+	const uint8 bytes[] = {0x12U, 0x34U, 0x56U, 0x78U};
+	const uint32 words[] = {0x12U, 0x3412U, 0x78563412U};
+	uint8 copy[4];
+	Peripheral p = {0};
+	AthrillDeviceMmioToken token;
+
+	TEST_CHECK(add(link, &p, DEVICE, 9U, &token) == 0);
+	TEST_CHECK(link->bus->memory_read(link->target, CHIP_BASE, copy, 4U) == 0);
+	TEST_CHECK(copy[0] == 0x27U && copy[1] == 0x19U && copy[2] == 0U && copy[3] == 0x20U);
+	for (uint32 i = 0U; i < 3U; i++) {
+		uint32 size = 1U << i;
+
+		TEST_CHECK(link->bus->memory_write(link->target, DEVICE, bytes, size) == 0);
+		TEST_CHECK(p.address == DEVICE && p.size == size && p.data == words[i]);
+		memset(copy, 0, sizeof(copy));
+		TEST_CHECK(link->bus->memory_read(link->target, DEVICE, copy, size) == 0);
+		TEST_CHECK(memcmp(copy, bytes, size) == 0);
+	}
+	refused(link, DEVICE, 0U);
+	refused(link, DEVICE, 3U);
+	refused(link, DEVICE, 8U);
+	refused(link, DEVICE + 1U, 2U);
+	refused(link, DEVICE + 2U, 4U);
+	refused(link, DEVICE + 8U, 2U);
+	refused(link, CHIP_BASE + 0x3FFFFFU, 2U);
+	refused(link, CHIP_BASE + 0x108108U, 1U);
+	TEST_CHECK(p.calls == 6U);
+	refused(link, DEVICE + 4U, 4U);
+	TEST_CHECK(p.calls == 8U && link->writes == 0U);
+	link->bus->mmio_unregister(link->target, token);
 }
 
 static void transfers(Link *link)
@@ -353,6 +388,7 @@ int main(void)
 
 	dma_tests();
 	open_link(&link, TRUE);
+	local_dma(&link);
 	transfers(&link);
 	specifiers(&link);
 	registers(&link);

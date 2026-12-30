@@ -1505,6 +1505,11 @@ rp1_gpio.c Rp1Gpio.irqs[].value link made by connect
 rp1_gpio.c Rp1Gpio.pins[].gpio link made by connect
 rp1_gpio.c Rp1Gpio.pins[].bank set up from the pin number
 rp1_gpio.c Rp1Gpio.pins[].bit set up from the pin number
+rp1_gpio.c Rp1Gpio.pins[].number set up from the pin number
+rp1_gpio.c Rp1Gpio.signal_count set up from the device tree
+rp1_gpio.c Rp1Gpio.signals[].gpio link made by connect
+rp1_gpio.c Rp1Gpio.signals[].pin set up from the device tree
+rp1_gpio.c Rp1Gpio.signals[].function set up from the device tree
 bcm2712_mip.c Mip.base set up from the device tree
 bcm2712_mip.c Mip.count set up from the device tree
 bcm2712_mip.c Mip.levels derived from pending, mask_host and cfg on load
@@ -1603,15 +1608,15 @@ bcm2835_sdhost.c Bcm2835Sdhost.resources link made by create or connect
 bcm2835_sdhost.c Bcm2835Sdhost.target link made by create or connect
 bcm2835_sdhost.c Bcm2835Sdhost.target_ops link made by create or connect
 bcm2835_pwm.c Bcm2835Pwm.base set up from the device tree and connections
-bcm2835_pwm.c Bcm2835Pwm.channels[].dat saved by channel_fields as Channel.dat
-bcm2835_pwm.c Bcm2835Pwm.channels[].high saved by channel_fields as Channel.high
+bcm2835_pwm.c Bcm2835Pwm.channels[].wave.dat saved by channel_fields as MarkSpace.dat
+bcm2835_pwm.c Bcm2835Pwm.channels[].wave.high saved by channel_fields as MarkSpace.high
 bcm2835_pwm.c Bcm2835Pwm.channels[].line.value link made by connect
-bcm2835_pwm.c Bcm2835Pwm.channels[].mark saved by channel_fields as Channel.mark
-bcm2835_pwm.c Bcm2835Pwm.channels[].period saved by channel_fields as Channel.period
-bcm2835_pwm.c Bcm2835Pwm.channels[].rng saved by channel_fields as Channel.rng
+bcm2835_pwm.c Bcm2835Pwm.channels[].wave.mark saved by channel_fields as MarkSpace.mark
+bcm2835_pwm.c Bcm2835Pwm.channels[].wave.period saved by channel_fields as MarkSpace.period
+bcm2835_pwm.c Bcm2835Pwm.channels[].wave.rng saved by channel_fields as MarkSpace.rng
 bcm2835_pwm.c Bcm2835Pwm.channels[].sending derived by loaded from ctl
-bcm2835_pwm.c Bcm2835Pwm.channels[].start saved by channel_fields as Channel.start
-bcm2835_pwm.c Bcm2835Pwm.channels[].start_fraction saved by channel_fields as Channel.start_fraction
+bcm2835_pwm.c Bcm2835Pwm.channels[].wave.start saved by channel_fields as MarkSpace.start
+bcm2835_pwm.c Bcm2835Pwm.channels[].wave.start_fraction saved by channel_fields as MarkSpace.start_fraction
 bcm2835_pwm.c Bcm2835Pwm.clock_base set up from the device tree and connections
 bcm2835_pwm.c Bcm2835Pwm.clock_hz derived by loaded from clock_ctl and clock_div
 bcm2835_pwm.c Bcm2835Pwm.node link made by create or connect
@@ -1621,8 +1626,27 @@ bcm2835_pwm.c Bcm2835Pwm.restored derived set by loaded until the first advance
 bcm2835_pwm.c Bcm2835Pwm.source_hz set up from the device tree and connections
 bcm2835_pwm.c Bcm2835Pwm.target link made by create or connect
 bcm2835_pwm.c Bcm2835Pwm.target_ops link made by create or connect
-bcm2835_pwm.c Channel.line.value link made by connect
-bcm2835_pwm.c Channel.sending derived by loaded from ctl
+rp1_pwm.c Rp1Pwm.node link made by create
+rp1_pwm.c Rp1Pwm.target_ops link made by create
+rp1_pwm.c Rp1Pwm.target link made by create
+rp1_pwm.c Rp1Pwm.resources link made by connect
+rp1_pwm.c Rp1Pwm.context link made by connect
+rp1_pwm.c Rp1Pwm.base set up from the device tree
+rp1_pwm.c Rp1Pwm.size set up from the device tree
+rp1_pwm.c Rp1Pwm.hz set up from the device tree
+rp1_pwm.c Rp1Pwm.restored set by loaded until the first advance
+rp1_pwm.c Rp1Pwm.channels[].line.value link made by connect
+rp1_pwm.c Rp1Pwm.channels[].ctrl saved by channel_fields as Channel.ctrl
+rp1_pwm.c Rp1Pwm.channels[].active saved by channel_fields as Channel.active
+rp1_pwm.c Rp1Pwm.channels[].phase saved by channel_fields as Channel.phase
+rp1_pwm.c Rp1Pwm.channels[].wave.rng saved by channel_fields as Channel.wave.rng
+rp1_pwm.c Rp1Pwm.channels[].wave.dat saved by channel_fields as Channel.wave.dat
+rp1_pwm.c Rp1Pwm.channels[].wave.period saved by channel_fields as Channel.wave.period
+rp1_pwm.c Rp1Pwm.channels[].wave.mark saved by channel_fields as Channel.wave.mark
+rp1_pwm.c Rp1Pwm.channels[].wave.high saved by channel_fields as Channel.wave.high
+rp1_pwm.c Rp1Pwm.channels[].wave.start saved by channel_fields as Channel.wave.start
+rp1_pwm.c Rp1Pwm.channels[].wave.start_fraction saved by channel_fields as Channel.wave.start_fraction
+rp1_pwm.c Channel.line.value link made by connect
 bcm2835_i2c.c Bcm2835I2c.base set up from the device tree and connections
 bcm2835_i2c.c Bcm2835I2c.chip link looked up by loaded from chip_at
 bcm2835_i2c.c Bcm2835I2c.chip_instance link looked up by loaded from chip_at
@@ -1633,6 +1657,91 @@ bcm2835_i2c.c Bcm2835I2c.resource_context link made by create or connect
 bcm2835_i2c.c Bcm2835I2c.resources link made by create or connect
 bcm2835_i2c.c Bcm2835I2c.target link made by create or connect
 bcm2835_i2c.c Bcm2835I2c.target_ops link made by create or connect
+dw_i2c.c DwI2c.base set up from the device tree
+dw_i2c.c DwI2c.size set up from the device tree
+dw_i2c.c DwI2c.chip link looked up by loaded from chip_at
+dw_i2c.c DwI2c.chip_instance link looked up by loaded from chip_at
+dw_i2c.c DwI2c.tx_head derived from the order of the live items
+dw_i2c.c DwI2c.rx_head derived from the order of the live items
+dw_i2c.c DwI2c.irq.value link made by connect
+dw_i2c.c DwI2c.node link made by create
+dw_i2c.c DwI2c.resource_context link made by connect
+dw_i2c.c DwI2c.resources link made by connect
+dw_i2c.c DwI2c.target link made by create
+dw_i2c.c DwI2c.target_ops link made by create
+dw_ssi.c AthrillChannel.config.burst set up by chip attachment
+dw_ssi.c AthrillChannel.config.capacity set up by chip attachment
+dw_ssi.c AthrillChannel.config.directions set up by chip attachment
+dw_ssi.c AthrillChannel.config.memory_width set up by chip attachment
+dw_ssi.c AthrillChannel.config.notifications set up by chip attachment
+dw_ssi.c AthrillChannel.config.notify link made at start
+dw_ssi.c AthrillChannel.config.notify_context link made at start
+dw_ssi.c AthrillChannel.config.peripheral_width set up by chip attachment
+dw_ssi.c AthrillChannel.config.protocol_context link made at start
+dw_ssi.c AthrillChannel.config.protocol_ops link made at start
+dw_ssi.c AthrillChannel.config.selection.kind set up by chip attachment
+dw_ssi.c AthrillChannel.config.selection.value set up by chip attachment
+dw_ssi.c AthrillChannel.config.threshold set up by chip attachment
+dw_ssi.c AthrillChannel.fifo[].head derived from live item order
+dw_ssi.c AthrillChannel.fifo[].ready derived from fill and threshold by loaded
+dw_ssi.c AthrillSpiProtocol.channel link made at start
+dw_ssi.c AthrillSpiProtocol.child_context link made at start
+dw_ssi.c AthrillSpiProtocol.child_ops link made at start
+dw_ssi.c DwSsi.base set up from the device tree
+dw_ssi.c DwSsi.bus.chip_count saved by spi_bus_state as SpiBus.chip_count
+dw_ssi.c DwSsi.bus.chips[].bus checked under SpiBus.chips[].bus
+dw_ssi.c DwSsi.bus.chips[].channel checked under SpiBus.chips[].channel
+dw_ssi.c DwSsi.bus.chips[].chip_select checked under SpiBus.chips[].chip_select
+dw_ssi.c DwSsi.bus.chips[].gpio_select checked under SpiBus.chips[].gpio_select
+dw_ssi.c DwSsi.bus.chips[].instance checked under SpiBus.chips[].instance
+dw_ssi.c DwSsi.bus.chips[].line.value checked under SpiBus.chips[].line.value
+dw_ssi.c DwSsi.bus.chips[].ops checked under SpiBus.chips[].ops
+dw_ssi.c DwSsi.bus.chips[].protocol checked under SpiBus.chips[].protocol
+dw_ssi.c DwSsi.bus.chips[].selected saved by spi_bus_state as SpiBus.chips[].selected
+dw_ssi.c DwSsi.bus.target checked under SpiBus.target
+dw_ssi.c DwSsi.bus.target_ops checked under SpiBus.target_ops
+dw_ssi.c DwSsi.context link made by connect
+dw_ssi.c DwSsi.has_dma set up from the device tree and connections
+dw_ssi.c DwSsi.irq.value link made by connect
+dw_ssi.c DwSsi.node link made by create
+dw_ssi.c DwSsi.resources link made by connect
+dw_ssi.c DwSsi.rx_head derived from the order of the live items
+dw_ssi.c DwSsi.size set up from the device tree
+dw_ssi.c DwSsi.target link made by create
+dw_ssi.c DwSsi.target_ops link made by create
+dw_ssi.c DwSsi.tx_head derived from the order of the live items
+dw_ssi.c SpiBus.chips[].bus link made at start
+dw_ssi.c SpiBus.chips[].channel link made at start
+dw_ssi.c SpiBus.chips[].chip_select set up from the device tree
+dw_ssi.c SpiBus.chips[].gpio_select set up from the device tree
+dw_ssi.c SpiBus.chips[].instance link made at start
+dw_ssi.c SpiBus.chips[].line.value link made at start
+dw_ssi.c SpiBus.chips[].ops link made at start
+dw_ssi.c SpiBus.chips[].protocol link made at start
+dw_ssi.c SpiBus.target link made at start
+dw_ssi.c SpiBus.target_ops link made at start
+dw_axi_dmac.c DwAxiDmac.base set up from the device tree
+dw_axi_dmac.c DwAxiDmac.channel_count set up from the device tree
+dw_axi_dmac.c DwAxiDmac.channels[].block_ts saved by the channel function as Channel.block_ts
+dw_axi_dmac.c DwAxiDmac.channels[].bytes_done saved by the channel function as Channel.bytes_done
+dw_axi_dmac.c DwAxiDmac.channels[].cfg saved by the channel function as Channel.cfg
+dw_axi_dmac.c DwAxiDmac.channels[].ctl saved by the channel function as Channel.ctl
+dw_axi_dmac.c DwAxiDmac.channels[].dar saved by the channel function as Channel.dar
+dw_axi_dmac.c DwAxiDmac.channels[].enabled saved by the channel function as Channel.enabled
+dw_axi_dmac.c DwAxiDmac.channels[].intstatus saved by the channel function as Channel.intstatus
+dw_axi_dmac.c DwAxiDmac.channels[].llp saved by the channel function as Channel.llp
+dw_axi_dmac.c DwAxiDmac.channels[].loaded saved by the channel function as Channel.loaded
+dw_axi_dmac.c DwAxiDmac.channels[].sar saved by the channel function as Channel.sar
+dw_axi_dmac.c DwAxiDmac.channels[].signal_enable saved by the channel function as Channel.signal_enable
+dw_axi_dmac.c DwAxiDmac.channels[].status saved by the channel function as Channel.status
+dw_axi_dmac.c DwAxiDmac.channels[].status_enable saved by the channel function as Channel.status_enable
+dw_axi_dmac.c DwAxiDmac.channels[].suspended saved by the channel function as Channel.suspended
+dw_axi_dmac.c DwAxiDmac.irq.value link made by connect
+dw_axi_dmac.c DwAxiDmac.node link made by create
+dw_axi_dmac.c DwAxiDmac.size set up from the device tree
+dw_axi_dmac.c DwAxiDmac.target link made by create
+dw_axi_dmac.c DwAxiDmac.target_ops link made by create
+dw_axi_dmac.c DwAxiDmac.working dead only within a call
 bcm2835_spi.c AthrillChannel.config.burst set up by chip attachment
 bcm2835_spi.c AthrillChannel.config.capacity set up by chip attachment
 bcm2835_spi.c AthrillChannel.config.directions set up by chip attachment
@@ -1706,6 +1815,7 @@ bcm2835_aux.c Fifo.head derived from the order of the live items
 esp32c3_uart.c Uart.base set up from reg
 esp32c3_uart.c Uart.channel set up from the device tree
 esp32c3_uart.c Uart.console_read optional target hook set up by create
+esp32c3_uart.c Uart.chip set up from compatible
 esp32c3_uart.c Uart.context link made by connect
 esp32c3_uart.c Uart.frequencies set up from the device tree
 esp32c3_uart.c Uart.has_channel set up from the device tree
@@ -1723,6 +1833,7 @@ esp32c3_flash.c Flash.chip.id set up from jedec-id
 esp32c3_flash.c Flash.chip.size set up from size
 esp32c3_flash.c Flash.ops link made by create
 esp32c3_flash.c Flash.target link made by create
+esp32c3_flash.c Flash.type set up from compatible
 esp32c3_flash.c Flash.window set up from athrill,window
 mcp2515.c Chip.connected set up from the device tree and connections
 mcp2515.c Chip.context link made by create or connect
@@ -1764,9 +1875,12 @@ device_bus.cpp Request.frame saved by frame_fields
 device_bus.cpp Event.bytes saved by frame_fields
 device_bus.cpp AthrillDeviceBusFrame.data link to the bytes
 esp32c3_sha.c Sha.base set up from reg
+esp32c3_sha.c Sha.chip set up from compatible
 esp32c3_sha.c Sha.size set up from reg
 esp32c3_sha.c Sha.told_dma the diagnostic may be repeated after a restore
+esp32c3_sha.c Sha.told_wide the diagnostic may be repeated after a restore
 esp32c3_systimer.c Systimer.base set up from reg
+esp32c3_systimer.c Systimer.chip set up from compatible
 esp32c3_systimer.c Systimer.context link made by connect
 esp32c3_systimer.c Systimer.has_lines set up from interrupts
 esp32c3_systimer.c Systimer.hz set up from clock-frequency
@@ -1777,6 +1891,7 @@ esp32c3_systimer.c Systimer.rate.hz set up from the target clock
 esp32c3_systimer.c Systimer.resources link made by connect
 esp32c3_systimer.c Systimer.size set up from reg
 esp32c3_rtc_cntl.c Rtc.base set up from reg
+esp32c3_rtc_cntl.c Rtc.chip set up from compatible
 esp32c3_rtc_cntl.c Rtc.clocks set up from clock-frequencies
 esp32c3_rtc_cntl.c Rtc.context link made by connect
 esp32c3_rtc_cntl.c Rtc.has_line set up from interrupts
@@ -1788,6 +1903,7 @@ esp32c3_rtc_cntl.c Rtc.resources link made by connect
 esp32c3_rtc_cntl.c Rtc.size set up from reg
 esp32c3_rtc_cntl.c Rtc.warned the diagnostic may be repeated after a restore
 esp32c3_system.c System.base set up from reg
+esp32c3_system.c System.chip set up from compatible
 esp32c3_system.c System.clocks set up from clock-frequencies
 esp32c3_system.c System.ops link made by create
 esp32c3_system.c System.target link made by create
@@ -1916,6 +2032,7 @@ esp32c3_timg.c Timg.boot set up from flash-boot-protection
 esp32c3_timg.c Timg.causes set up from reset-causes
 esp32c3_timg.c Timg.controller.instance link made by connect
 esp32c3_timg.c Timg.controller.ops link made by connect
+esp32c3_timg.c Timg.chip set up from compatible
 esp32c3_timg.c Timg.clocks set up from clock-frequencies
 esp32c3_timg.c Timg.context link made by connect
 esp32c3_timg.c Timg.has_lines set up from interrupts

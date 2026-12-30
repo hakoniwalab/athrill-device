@@ -492,7 +492,7 @@ static const char *const structural_compatibles[] = {
 	"st,stm32f767zi-nucleo", "st,stm32h743zi-nucleo",
 	/* the SoC nodes: their blocks are their children's models */
 	"st,stm32f765", "st,stm32f767", "st,stm32f7", "st,stm32h743", "st,stm32h7",
-	"espressif,esp32c3"
+	"espressif,esp32c3", "espressif,esp32s3"
 };
 
 /* FMUv5 registrations are deliberately per model; there is no catch-all. */
@@ -544,10 +544,14 @@ static const char *const shakti_uart_compatibles[] = { "openhwgroup,shakti-uart-
 /* ESP32-C3 */
 static const char *const esp32c3_uart_compatibles[] = { "espressif,esp32c3-uart" };
 static const char *const esp32c3_flash_compatibles[] = { "espressif,esp32c3-flash" };
+static const char *const esp32s3_flash_compatibles[] = { "espressif,esp32s3-flash" };
 static const char *const esp32c3_sha_compatibles[] = { "espressif,esp32c3-sha" };
+static const char *const esp32s3_sha_compatibles[] = { "espressif,esp32s3-sha" };
 static const char *const esp32c3_systimer_compatibles[] = { "espressif,esp32c3-systimer" };
 static const char *const esp32c3_rtc_cntl_compatibles[] = { "espressif,esp32c3-rtc-cntl" };
+static const char *const esp32s3_rtc_cntl_compatibles[] = { "espressif,esp32s3-rtc-cntl" };
 static const char *const esp32c3_system_compatibles[] = { "espressif,esp32c3-system" };
+static const char *const esp32s3_system_compatibles[] = { "espressif,esp32s3-system" };
 static const char *const esp32c3_gpio_compatibles[] = { "espressif,esp32c3-gpio" };
 static const char *const esp32c3_spi_compatibles[] = { "espressif,esp32c3-spi" };
 static const char *const esp32c3_gdma_compatibles[] = { "espressif,esp32c3-gdma" };
@@ -558,9 +562,12 @@ static const char *const esp32c3_saradc_compatibles[] = { "espressif,esp32c3-sar
 static const char *const esp32s3_sens_adc_compatibles[] = { "espressif,esp32s3-sens-adc" };
 static const char *const esp32c3_ledc_compatibles[] = { "espressif,esp32c3-ledc" };
 static const char *const esp32s3_ledc_compatibles[] = { "espressif,esp32s3-ledc" };
-static const char *const esp32_i2c_compatibles[] = { "espressif,esp32c3-i2c" };
+static const char *const esp32_i2c_compatibles[] = { "espressif,esp32c3-i2c", "espressif,esp32s3-i2c" };
 static const char *const esp32_wifi_compatibles[] = { "espressif,esp32c3-wifi" };
 static const char *const esp32c3_timg_compatibles[] = { "espressif,esp32c3-timg" };
+static const char *const esp32s3_uart_compatibles[] = { "espressif,esp32s3-uart" };
+static const char *const esp32s3_systimer_compatibles[] = { "espressif,esp32s3-systimer" };
+static const char *const esp32s3_timg_compatibles[] = { "espressif,esp32s3-timg" };
 /* Armv8-A (Raspberry Pi 4) */
 static const char *const pl011_uart_compatibles[] = { "arm,pl011" };
 static const char *const aux_compatibles[] = { "brcm,bcm2835-aux" };
@@ -572,10 +579,14 @@ static const char *const brcmstb_reset_compatibles[] = { "brcm,brcmstb-reset" };
 static const char *const bcm2712_pcie_compatibles[] = { "brcm,bcm2712-pcie" };
 static const char *const rp1_compatibles[] = { "pci1de4,1" };
 static const char *const rp1_gpio_compatibles[] = { "raspberrypi,rp1-gpio" };
+static const char *const rp1_pwm_compatibles[] = { "raspberrypi,rp1-pwm" };
 static const char *const bcm2712_mip_compatibles[] = { "brcm,bcm2712-mip" };
 static const char *const bcm2835_spi_compatibles[] = { "brcm,bcm2835-spi" };
 static const char *const bcm2835_pwm_compatibles[] = { "brcm,bcm2835-pwm" };
 static const char *const bcm2835_i2c_compatibles[] = { "brcm,bcm2835-i2c" };
+static const char *const dw_i2c_compatibles[] = { "snps,designware-i2c" };
+static const char *const dw_ssi_compatibles[] = { "snps,dw-apb-ssi" };
+static const char *const dw_axi_dmac_compatibles[] = { "snps,axi-dma-1.01a" };
 static const char *const bcm2835_mailbox_compatibles[] = { "brcm,bcm2835-mbox" };
 static const char *const bcm2835_dma_compatibles[] = { "brcm,bcm2835-dma" };
 static const char *const bcm2835_sdhost_compatibles[] = { "brcm,bcm2835-sdhost" };
@@ -674,10 +685,14 @@ static const AthrillDeviceModelRegistration builtin_models[] = {
 	{ shakti_uart_compatibles, 1U, &athrill_device_shakti_uart_model },
 	{ esp32c3_uart_compatibles, 1U, &athrill_device_esp32c3_uart_model },
 	{ esp32c3_flash_compatibles, 1U, &athrill_device_esp32c3_flash_model },
+	{ esp32s3_flash_compatibles, 1U, &athrill_device_esp32s3_flash_model },
 	{ esp32c3_sha_compatibles, 1U, &athrill_device_esp32c3_sha_model },
+	{ esp32s3_sha_compatibles, 1U, &athrill_device_esp32s3_sha_model },
 	{ esp32c3_systimer_compatibles, 1U, &athrill_device_esp32c3_systimer_model },
 	{ esp32c3_rtc_cntl_compatibles, 1U, &athrill_device_esp32c3_rtc_cntl_model },
+	{ esp32s3_rtc_cntl_compatibles, 1U, &athrill_device_esp32s3_rtc_cntl_model },
 	{ esp32c3_system_compatibles, 1U, &athrill_device_esp32c3_system_model },
+	{ esp32s3_system_compatibles, 1U, &athrill_device_esp32s3_system_model },
 	{ esp32c3_gpio_compatibles, 1U, &athrill_device_esp32c3_gpio_model },
 	{ esp32c3_spi_compatibles, 1U, &athrill_device_esp32c3_spi_model },
 	{ esp32c3_gdma_compatibles, 1U, &athrill_device_esp32c3_gdma_model },
@@ -688,9 +703,12 @@ static const AthrillDeviceModelRegistration builtin_models[] = {
 	{ esp32s3_sens_adc_compatibles, 1U, &athrill_device_esp32s3_sens_adc_model },
 	{ esp32c3_ledc_compatibles, 1U, &athrill_device_esp32c3_ledc_model },
 	{ esp32s3_ledc_compatibles, 1U, &athrill_device_esp32s3_ledc_model },
-	{ esp32_i2c_compatibles, 1U, &athrill_device_esp32_i2c_model },
+	{ esp32_i2c_compatibles, 2U, &athrill_device_esp32_i2c_model },
 	{ esp32_wifi_compatibles, 1U, &athrill_device_esp32_wifi_model },
 	{ esp32c3_timg_compatibles, 1U, &athrill_device_esp32c3_timg_model },
+	{ esp32s3_uart_compatibles, 1U, &athrill_device_esp32s3_uart_model },
+	{ esp32s3_systimer_compatibles, 1U, &athrill_device_esp32s3_systimer_model },
+	{ esp32s3_timg_compatibles, 1U, &athrill_device_esp32s3_timg_model },
 	{ pl011_uart_compatibles, 1U, &athrill_device_pl011_uart_model },
 	{ aux_compatibles, 1U, &athrill_device_bcm2835_aux_model },
 	{ bt_compatibles, 1U, &athrill_device_bcm_bt_model },
@@ -704,10 +722,14 @@ static const AthrillDeviceModelRegistration builtin_models[] = {
 	{ bcm2712_pcie_compatibles, 1U, &athrill_device_bcm2712_pcie_model },
 	{ rp1_compatibles, 1U, &athrill_device_rp1_model },
 	{ rp1_gpio_compatibles, 1U, &athrill_device_rp1_gpio_model },
+	{ rp1_pwm_compatibles, 1U, &athrill_device_rp1_pwm_model },
 	{ bcm2712_mip_compatibles, 1U, &athrill_device_bcm2712_mip_model },
 	{ bcm2835_spi_compatibles, 1U, &athrill_device_bcm2835_spi_model },
 	{ bcm2835_pwm_compatibles, 1U, &athrill_device_bcm2835_pwm_model },
 	{ bcm2835_i2c_compatibles, 1U, &athrill_device_bcm2835_i2c_model },
+	{ dw_i2c_compatibles, 1U, &athrill_device_dw_i2c_model },
+	{ dw_ssi_compatibles, 1U, &athrill_device_dw_ssi_model },
+	{ dw_axi_dmac_compatibles, 1U, &athrill_device_dw_axi_dmac_model },
 	{ bcm2835_mailbox_compatibles, 1U, &athrill_device_bcm2835_mailbox_model },
 	{ bcm2835_dma_compatibles, 1U, &athrill_device_bcm2835_dma_model },
 	{ bcm2835_sdhost_compatibles, 1U, &athrill_device_bcm2835_sdhost_model },
@@ -3037,6 +3059,7 @@ static int is_spi_controller(const NodeRecord *node)
 		node_has_compatible(node, "st,stm32-spi-fifo") ||
 		node_has_compatible(node, "st,stm32-spi") ||
 		node_has_compatible(node, "brcm,bcm2835-spi") ||
+		node_has_compatible(node, "snps,dw-apb-ssi") ||
 		node_has_compatible(node, "ti,da830-spi") ||
 		node_has_compatible(node, "athrill,test-spi-controller");
 }
@@ -3045,6 +3068,7 @@ static int is_i2c_controller(const NodeRecord *node)
 {
 	return node_has_compatible(node, "st,stm32-i2c-v2") ||
 		node_has_compatible(node, "brcm,bcm2835-i2c") ||
+		node_has_compatible(node, "snps,designware-i2c") ||
 		node_has_compatible(node, "espressif,esp32c3-i2c") ||
 		node_has_compatible(node, "athrill,test-i2c-controller");
 }

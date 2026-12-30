@@ -39,6 +39,7 @@ PROPERTY_NAMES = [
     "athrill,output-signals", "athrill,output-gpios", "label", "linux,code",
     "athrill,full-scale-microvolt", "io-channels", "#io-channel-cells", "led-gpios",
     "athrill,ambient-microvolt", "athrill,reflection-microvolt",
+    "athrill,alternate-gpios", "athrill,alternate-pins",
 ]
 STRING_BLOCK = strings(*PROPERTY_NAMES)
 STRING_OFFSETS: dict[str, int] = {}
@@ -550,11 +551,22 @@ def main() -> None:
         ("reg", be32(0xC0, 0x40100000, 0x4000)),
         ("interrupt-parent", be32(1)), ("interrupts", be32(6, 4)),
     ], [])
-    rp1_gpio = node("gpio@c0400d0000", [
+    gpio_props = [
         ("compatible", strings("raspberrypi,rp1-gpio")),
         ("reg", be32(0xC0, 0x400D0000, 0xC000, 0xC0, 0x400E0000, 0xC000, 0xC0, 0x400F0000, 0xC000)),
         ("phandle", be32(2)), ("gpio-controller", b""), ("#gpio-cells", be32(2)),
         ("interrupt-parent", be32(1)), ("interrupts", be32(0, 4, 1, 4, 2, 4)),
+    ]
+    rp1_gpio = node("gpio@c0400d0000", gpio_props, [])
+    pwm_gpio = node("gpio@c0400d0000", gpio_props + [
+        ("athrill,alternate-gpios", be32(3, 2, 0)),
+        ("athrill,alternate-pins", be32(18, 3)),
+    ], [])
+    rp1_pwm = node("pwm@c040098000", [
+        ("compatible", strings("raspberrypi,rp1-pwm")),
+        ("reg", be32(0xC0, 0x40098000, 0x1000)),
+        ("clock-frequency", be32(50000000)),
+        ("phandle", be32(3)), ("gpio-controller", b""), ("#gpio-cells", be32(2)),
     ], [])
     high = node("high", [("compatible", strings("athrill,gpio-high")), ("gpios", be32(2, 12, 0))], [])
 
@@ -566,13 +578,57 @@ def main() -> None:
         ], []), device("mip@1000", 0x1000, 0xC0, compatible="brcm,bcm2712-mip",
                        extra=[("msi-ranges", be32(phandle, 0, 100, 1, 2))])])
 
+    eeprom = node("eeprom@50", [("compatible", strings("microchip,24lc64")), ("reg", be32(0x50))], [])
+    dw_i2c = node("i2c@1000", [
+        ("compatible", strings("snps,designware-i2c")), ("reg", be32(0x1000, 0x100)),
+        ("#address-cells", be32(1)), ("#size-cells", be32(0)),
+        ("interrupt-parent", be32(1)), ("interrupts", be32(7)),
+    ], [eeprom])
+
+    gpio_out = node("gpio@2000", [
+        ("compatible", strings("brcm,bcm2835-gpio")), ("reg", be32(0x2000, 0x100)),
+        ("phandle", be32(2)), ("gpio-controller", b""), ("#gpio-cells", be32(2)),
+    ], [])
+    lights = node("lights", [
+        ("compatible", strings("athrill,raspimouse-light-sensors")), ("phandle", be32(3)),
+        ("led-gpios", be32(2, 1, 0, 2, 2, 0, 2, 3, 0, 2, 4, 0)),
+        ("athrill,ambient-microvolt", be32(0x123 * 1000, 0x456 * 1000, 0x789 * 1000, 0xABC * 1000)),
+        ("athrill,reflection-microvolt", be32(0, 0, 0, 0)),
+    ], [])
+    adc = node("adc@0", [
+        ("compatible", strings("microchip,mcp3204")), ("reg", be32(0)),
+        ("spi-max-frequency", be32(1000000)),
+        ("value-source", be32(3)), ("athrill,vref-microvolt", be32(4096000)),
+    ], [])
+    dw_ssi = node("spi@1000", [
+        ("compatible", strings("snps,dw-apb-ssi")), ("reg", be32(0x1000, 0x100)),
+        ("#address-cells", be32(1)), ("#size-cells", be32(0)),
+        ("interrupt-parent", be32(1)), ("interrupts", be32(7)), ("cs-gpios", be32(2, 0, 1)),
+    ], [adc])
+
+    rp1_dma = node("dma@c040188000", [
+        ("compatible", strings("snps,axi-dma-1.01a")), ("reg", be32(0xC0, 0x40188000, 0x1000)),
+        ("phandle", be32(4)), ("#dma-cells", be32(1)), ("dma-channels", be32(2)),
+        ("interrupt-parent", be32(1)), ("interrupts", be32(17, 4)),
+    ], [])
+    rp1_spi = node("spi@c040050000", [
+        ("compatible", strings("snps,dw-apb-ssi")), ("reg", be32(0xC0, 0x40050000, 0x100)),
+        ("#address-cells", be32(1)), ("#size-cells", be32(0)),
+        ("interrupt-parent", be32(1)), ("interrupts", be32(7, 4)), ("cs-gpios", be32(2, 0, 1)),
+        ("dmas", be32(4, 7, 4, 8)), ("dma-names", strings("tx", "rx")),
+    ], [adc])
+
     blobs = {
+        "rp1-ssi-dma.dtb": rp1_board([rp1_gpio, rp1_dma, rp1_spi], [lights]),
+        "dw-ssi.dtb": board([provider("intc", 1, "#interrupt-cells", 1), gpio_out, lights, dw_ssi]),
+        "dw-i2c.dtb": board([provider("intc", 1, "#interrupt-cells", 1), dw_i2c]),
         "pci-ranges.dtb": pci_ranges,
         "bad-three-cells.dtb": board([node("bus", [("#address-cells", be32(3))], [])]),
         "bad-four-cells.dtb": board([node("pci", [pci[0], ("#address-cells", be32(4))], [])]),
         "pcie-rp1.dtb": board([root]),
         "rp1-uart.dtb": rp1_uart(),
         "rp1-gem.dtb": rp1_board([rp1_gem], []),
+        "rp1-pwm.dtb": rp1_board([pwm_gpio, rp1_pwm], []),
         "rp1-gpio.dtb": rp1_board([rp1_gpio], [high]),
         "rp1-outside.dtb": rp1_uart(outside=True),
         "rp1-bad-irq.dtb": rp1_uart(vector=61),
@@ -1119,6 +1175,31 @@ def main() -> None:
         ]
         blobs[f"esp32-i2c-{name}.dtb"] = board([
             provider("intc", 2, "#interrupt-cells", 1), node("i2c@60013000", props, chips),
+        ])
+    clocks = be32(80000000, 40000000, 136000, 68359, 0)
+    uart = ("athrill,clock-frequencies", be32(80000000, 17500000, 40000000))
+    for name, base, properties, irq in [
+        ("uart-most", 0x60000000, [uart, ("athrill,fifo-limits", be32(1024, 512))], None),
+        ("uart-large-tx", 0x60000000, [uart, ("athrill,fifo-limits", be32(1152, 512))], None),
+        ("uart-large-rx", 0x60000000, [uart, ("athrill,fifo-limits", be32(1024, 640))], None),
+        ("timg-three", 0x6001f000, [("athrill,clock-frequencies", clocks)], be32(7, 8, 9)),
+        ("timg-two", 0x6001f000, [("athrill,clock-frequencies", clocks)], be32(7, 8)),
+        ("timg-four", 0x6001f000, [("athrill,clock-frequencies", clocks)], be32(6, 7, 8, 9)),
+        ("systimer-three", 0x60023000, [("clock-frequency", be32(16000000))], be32(7, 8, 9)),
+        ("systimer-two", 0x60023000, [("clock-frequency", be32(16000000))], be32(7, 8)),
+    ]:
+        kind = name.split("-")[0]
+        if irq is not None:
+            properties += [("interrupt-parent", be32(2)), ("interrupts", irq)]
+        blobs[f"esp32s3-{name}.dtb"] = board([
+            provider("intc", 2, "#interrupt-cells", 1),
+            device(f"{kind}@{base:x}", base, 0x1000, compatible=f"espressif,esp32s3-{kind}", extra=properties),
+        ])
+    for name, table, window in [("flash", 0x800, 0x42000000), ("flash-short-table", 0x7fc, 0x42000000),
+                                ("flash-overflow", 0x800, 0xfe010000)]:
+        values = {**flash, "reg": windows[:-4] + be32(table), "athrill,window": be32(window)}
+        blobs[f"esp32s3-{name}.dtb"] = board([
+            node("flash-controller@60002000", [("compatible", strings("espressif,esp32s3-flash")), *values.items()], []),
         ])
     for name, size in [("sha", 0x1000), ("sha-min", 0x100), ("sha-short", 0xfc)]:
         blobs[f"esp32c3-{name}.dtb"] = board([

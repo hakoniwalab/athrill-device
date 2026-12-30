@@ -110,7 +110,7 @@ it, the board cannot be saved yet.
 | [SDHOST](bcm2835-sdhost.md) | `bcm2835_sdhost.c`, `protocol_sd.c` | the data of a transfer that is only half done |
 | [Mailbox and firmware](bcm2835-mailbox.md) | `bcm2835_mailbox.c`, `screen_input.c` | many small settings that the firmware remembers |
 | [Power management](bcm2835-pm.md) | `bcm2835_pm.c` | small: a watchdog and registers |
-| [PWM](bcm2835-pwm.md) | `bcm2835_pwm.c` | edges between two clocks, which must not drift |
+| [PWM](bcm2835-pwm.md) | `bcm2835_pwm.c`, `mark_space.c` | edges between two clocks, which must not drift |
 | [I2C](bcm2835-i2c.md) | `bcm2835_i2c.c` | a STOP that waits, and the chip under way |
 | [SPI](bcm2835-spi.md) | `bcm2835_spi.c`, `spi_bus.c` | two FIFOs, one waits for the other, and a DMA that answers within a request |
 | [mini UART](bcm2835-aux.md) | `bcm2835_aux.c` | two queues, and a terminal that is asked for its keys |
@@ -144,6 +144,15 @@ it, the board cannot be saved yet.
 | [Wi-Fi](esp32-wifi.md) | `esp32_wifi.c`, `wifi_ap.c`, `virtual_ap.c` | an access point with its queue. A restore cuts a cable of the host. Every line says how it is known |
 | [Echo host](echo-host.md) | `echo_host.c` | TCP connections of a computer behind the access point |
 
+### ESP32-S3
+
+Its UARTs, system timer, timer groups, flash, RTC controller and SHA accelerator are in the specifications of the ESP32-C3, each with a section on the differences.
+
+| Specification | Part | Why it is hard |
+|---|---|---|
+| [Interrupt matrix](esp32s3-intmtx.md) | `esp32s3_intmtx.c` | 99 sources, a table for each of two cores |
+| [Control of core 1](esp32s3-core1.md) | `esp32s3_core1.c` | reset, clock and stall make three states of a core |
+
 ### Raspberry Pi 4
 
 What it has beside the parts of the Zero 2 W. Its interrupt controller and its timers belong to the cores, in the target's repository.
@@ -164,7 +173,11 @@ What it has beside the parts of the Zero 2 W. Its interrupt controller and its t
 | [Reset lines of the BCM2712](brcmstb-reset.md) | `brcmstb_reset.c` | asserted lines in each bank |
 | [PCIe of the BCM2712](bcm2712-pcie.md) | `bcm2712_pcie.c` | bridge configuration, windows and link |
 | [RP1](rp1.md) | `rp1.c`, `pci_config.c` | configuration, MSI-X and RAM |
-| [RP1 GPIO](rp1-gpio.md) | `rp1_gpio.c` | the pin levels held by both pulls, outside drives and latched edges |
+| [RP1 GPIO](rp1-gpio.md) | `rp1_gpio.c` | alternate signals, outside drives, pulls and latched edges |
+| [RP1 PWM](rp1-pwm.md) | `rp1_pwm.c`, `mark_space.c` | staged controls and four independent periods |
+| [DesignWare SPI](dw-ssi.md) | `dw_ssi.c`, `spi_bus.c` | two frame FIFOs, a clock gated by SER and BAUDR, and GPIO chip selects |
+| [DesignWare AXI DMA](dw-axi-dmac.md) | `dw_axi_dmac.c` | linked blocks, partial items and requests that change during a move |
+| [DesignWare I2C](dw-i2c.md) | `dw_i2c.c` | two FIFOs, a command waiting for room and a repeated START |
 | [MSI controller of the BCM2712](bcm2712-mip.md) | `bcm2712_mip.c` | pending messages, masks and the choice of edge or level |
 | [SD host of the BCM2712](bcm2711-emmc2.md) | `bcm2711_emmc2.c`, `protocol_sd.c` | transfers that wait halfway and 128 configuration words |
 | [Ethernet MAC Cadence GEM, with a PHY](cadence-gem.md) | `cadence_gem.c`, `ethernet_phy.c` | rings in the guest's memory, and a frame that waits for room in them |

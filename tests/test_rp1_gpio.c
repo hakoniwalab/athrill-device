@@ -259,6 +259,71 @@ static void outside(void)
 	TEST_CHECK(w.levels[33] && rd(RIO + BANK(1U) + 8U) == 32U);
 }
 
+static void alternates(void)
+{
+	static const uint32 pins[] = { 18U, 3U, 18U, 8U, 30U, 0U };
+	const uint32 other = BANK(1U);
+	const uint32 bit = 1U << 18;
+
+	w = (World){ .alternate = pins, .cells = 6U, .lines = 3U };
+	setup(&w);
+	wr(PADS + PAD(18U), 0x46U);
+	wr(PADS + other + PAD(2U), 0x46U);
+	wr(CTRL(18U), 3U | (1U << 21));
+	wr(other + CTRL(2U), 0U);
+	wr(INTE, bit);
+	TEST_CHECK((rd(STATUS(18U)) & 0x3300U) == 0x3000U);
+	w.watches[0](w.signals[0], TRUE);
+	w.watches[2](w.signals[2], TRUE);
+	TEST_CHECK(w.levels[18] && w.levels[30] && w.irqs == 1U);
+	TEST_CHECK((rd(STATUS(18U)) & 0x3300U) == 0x3300U);
+	wr(CTRL(18U), IRQRESET | 8U);
+	TEST_CHECK(!w.levels[18] && !w.irqs);
+	w.watches[1](w.signals[1], TRUE);
+	TEST_CHECK(w.levels[18]);
+	w.watches[0](w.signals[0], FALSE);
+	TEST_CHECK(w.levels[18]);
+	wr(CTRL(18U), 8U | (1U << 12));
+	TEST_CHECK(!w.levels[18] && (rd(STATUS(18U)) & 0x3300U) == 0x3100U);
+	wr(CTRL(18U), 8U | (2U << 14));
+	TEST_CHECK(!w.levels[18] && (rd(STATUS(18U)) & 0x3300U) == 0x1300U);
+	wr(CTRL(18U), 8U);
+	wr(PADS + PAD(18U) + SET, 0x80U);
+	TEST_CHECK(!w.levels[18]);
+	wr(PADS + PAD(18U) + CLEAR, 0x80U);
+	TEST_CHECK(w.levels[18]);
+	wr(CTRL(18U), 3U);
+	TEST_CHECK(!w.levels[18] && (rd(STATUS(18U)) & EDGES) == EDGES);
+	reset();
+	wr(PADS + PAD(18U), 0x46U);
+	wr(CTRL(18U), 8U);
+	TEST_CHECK(!w.levels[18]);
+	model->destroy(w.gpio);
+}
+
+static void bad_alternates(void)
+{
+	uint32 pins[] = { 18U, 3U, 18U, 3U };
+
+	for (uint32 i = 0U; i < 7U; i++) {
+		w = (World){ .alternate = pins, .cells = 2U, .lines = 1U };
+		pins[0] = i == 0U ? PINS : 18U;
+		pins[1] = i == 1U ? 5U : i == 2U ? 9U : 3U;
+		if (i == 3U) {
+			w.cells = 1U;
+		} else if (i == 4U) {
+			w.lines = 0U;
+		} else if (i == 5U) {
+			w.lines = 2U;
+		} else if (i == 6U) {
+			w.cells = 4U;
+			w.lines = 2U;
+		}
+		TEST_CHECK(connect_gpio(&w) == -1);
+		model->destroy(w.gpio);
+	}
+}
+
 int main(void)
 {
 	setup(&w);
@@ -269,6 +334,8 @@ int main(void)
 	events();
 	outside();
 	model->destroy(w.gpio);
+	alternates();
+	bad_alternates();
 	printf("test_rp1_gpio: PASS\n");
 	return 0;
 }

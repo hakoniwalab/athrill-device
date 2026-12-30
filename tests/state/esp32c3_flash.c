@@ -1,4 +1,6 @@
 /* docs/design/state/esp32c3-flash.md
+ *
+ * esp32s3_flash.c includes this file for the ESP32-S3, with ESP32S3 defined.
  * Copyright 2026 Hakoniwa Laboratory
  * SPDX-License-Identifier: MIT
  */
@@ -11,7 +13,22 @@
 
 #define BLOCK 65536U
 #define SIZE (4U * BLOCK)
+
+#ifdef ESP32S3
+#define MODEL athrill_device_esp32s3_flash_model
+#define ENTRIES 512U
+#define EMPTY 0x4000U
+#define ENTRY_VALUES 65536U
+#define MOST_REGISTERS 65
+#define FREEZE_AT 0x150U
+#else
+#define MODEL athrill_device_esp32c3_flash_model
 #define ENTRIES 128U
+#define EMPTY 0x100U
+#define ENTRY_VALUES 512U
+#define MOST_REGISTERS 45
+#define FREEZE_AT 0xccU
+#endif
 #define WINDOW 0x42000000U
 #define SPI1 0x60002000U
 #define SPI0 0x60003000U
@@ -28,7 +45,7 @@
 
 enum { READ, WRITE, RESET };
 enum { BLANK, IMAGE, TOO_LONG };
-static const AthrillDeviceModelOps *const model = &athrill_device_esp32c3_flash_model;
+static const AthrillDeviceModelOps *const model = &MODEL;
 static const uint32 bases[] = {SPI1, SPI0, CACHE, TABLE};
 static const uint32 id[] = {0xc8, 0x40, 0x12};
 static const uint32 size = SIZE, window = WINDOW;
@@ -54,7 +71,7 @@ static sint32 get_reg(void *context, uint32 index, uint64 *address, uint64 *leng
 		return -1;
 	}
 	*address = bases[index];
-	*length = index == 3 ? 512 : 1024;
+	*length = index == 3 ? 4 * ENTRIES : 1024;
 	return 0;
 }
 
@@ -232,14 +249,58 @@ static uint64 call(void *world, const PartEvent *event, uint64 clock)
 PART_LINES(LINES);
 
 /* F indexes the tables by word address. The order below is only for X. */
-static const uint16 offsets[][45] = {
+static const uint16 offsets[][MOST_REGISTERS] = {
+#ifdef ESP32S3
+	{
+		8, 12, 16, 20, 24, 28, 32, 36, 40, 48, 52, 60, 152, 156, 160, 164, 168, 224, 232, 240, 1020,
+	},
+	{
+		8, 12, 16, 20, 24, 28, 32, 44, 48, 52, 60, 64, 68, 72, 76, 80, 168, 172, 176, 180, 188, 192, 196, 200, 204,
+		220, 224, 228, 232, 236, 240, 1020,
+	},
+	{
+		0, 4, 8, 12, 16, 20, 24, 32, 36, 44, 48, 56, 60, 68, 72, 76, 80, 84, 88, 92, 96, 100, 104, 108, 112, 116, 120,
+		128, 132, 140, 144, 152, 156, 160, 164, 168, 172, 176, 180, 184, 188, 192, 220, 232, 244, 296, 300, 308, 312,
+		316, 320, 324, 328, 332, 336, 340, 344, 348, 352, 356, 384, 388, 392, 396, 1020,
+	}
+#else
 	{8, 12, 20, 24, 28, 32, 36, 40, 52, 60, 152, 156, 160, 164, 168, 192, 220, 1020},
 	{8, 12, 16, 20, 24, 28, 32, 44, 52, 60, 84, 168, 172, 176, 180, 220, 224, 1020},
 	{0, 4, 8, 12, 16, 20, 24, 32, 36, 44, 48, 56, 60, 68, 72, 76, 80, 84, 88, 92, 96, 120,
 		132, 168, 172, 180, 184, 188, 192, 196, 200, 208, 212, 216, 220, 224, 228, 232, 236,
 		240, 244, 248, 252, 256, 1020}
+#endif
 };
 static const uint32 masks[][256] = {
+#ifdef ESP32S3
+	{
+		[2] = 0x1fceff8U, [3] = 0xfffU, [4] = 0x80000000U, [5] = 0x80ffffffU, [6] = 0xff00f200U, [7] = 0xfc00003fU,
+		[8] = 0xf000ffffU, [9] = 0x3ffU, [10] = 0x3ffU, [12] = 0xffffffffU, [13] = 0xe03U, [15] = 0x1faU,
+		[38] = 0xffffU, [39] = 0x3fU, [40] = 0x1ffffU, [41] = 0x7dU, [42] = 0x1eU, [56] = 0x7f7fcfffU, [58] = 0x1U,
+		[60] = 0xfU, [255] = 0xfffffffU,
+	},
+	{
+		[2] = 0x1bc63f8U, [3] = 0x40000003U, [4] = 0xfe007fffU, [5] = 0x80ffffffU, [6] = 0x240002c0U,
+		[7] = 0xfc00003fU, [8] = 0xf000ffffU, [11] = 0xff0000U, [12] = 0xffffffffU, [13] = 0x780U, [15] = 0x1ffU,
+		[16] = 0xfffcfffU, [17] = 0x7fffffU, [18] = 0xf000ffffU, [19] = 0xf000ffffU, [20] = 0x80ffffffU, [42] = 0x1fU,
+		[43] = 0x7ffffffU, [44] = 0x3ffffU, [45] = 0x1ffU, [47] = 0x1fU, [48] = 0x7ffffffU, [49] = 0x3ffffU,
+		[50] = 0x1ffU, [51] = 0x1ffU, [55] = 0x7f01ffffU, [56] = 0x7f7fffffU, [57] = 0x7f7fffffU, [58] = 0x1U,
+		[59] = 0x3U, [60] = 0x14U, [255] = 0xfffffffU,
+	},
+	{
+		[0] = 0x1dU, [1] = 0x3U, [2] = 0x7U, [3] = 0x3U, [4] = 0xffffffffU, [5] = 0xffffffffU, [6] = 0xffffffffU,
+		[8] = 0xffffffffU, [9] = 0xffffU, [11] = 0xffffffffU, [12] = 0x7fffffU, [14] = 0xffffffffU, [15] = 0xffffU,
+		[17] = 0xffffffffU, [18] = 0xffffU, [19] = 0x3f7U, [20] = 0xffffffffU, [21] = 0x7ffffffU, [22] = 0xffffffffU,
+		[23] = 0x7ffffffU, [24] = 0xfU, [25] = 0x3U, [26] = 0x7U, [27] = 0x3U, [28] = 0xffffffffU, [29] = 0xffffffffU,
+		[30] = 0xffffffffU, [32] = 0xffffffffU, [33] = 0xffffU, [35] = 0xffffffffU, [36] = 0x7fffffU,
+		[38] = 0xffffffffU, [39] = 0xffffU, [40] = 0x3f7U, [41] = 0xffffffffU, [42] = 0x7ffffffU, [43] = 0xffffffffU,
+		[44] = 0x7ffffffU, [45] = 0xffffffffU, [46] = 0xffffffffU, [47] = 0xffffffffU, [48] = 0xffffffffU,
+		[55] = 0x1ffU, [58] = 0x1fU, [61] = 0x1fU, [74] = 0x3U, [75] = 0x7U, [77] = 0x3U, [78] = 0x7U, [79] = 0x1U,
+		[80] = 0x12U, [81] = 0x12U, [82] = 0xffffffU, [83] = 0x7U, [84] = 0x3U, [85] = 0x3U, [86] = 0x1U, [87] = 0x1U,
+		[88] = 0x1U, [89] = 0x1U, [96] = 0x3U, [97] = 0x7U, [98] = 0xffffffffU, [99] = 0xffffffffU,
+		[255] = 0xfffffffU,
+	}
+#else
 	{[2] = 0x1fced88, [3] = 0xfff, [5] = 0x80ffffff, [6] = 0xff00f200, [7] = 0xfc00003f,
 		[8] = 0xf000ffff, [9] = 0x3ff, [10] = 0x3ff, [13] = 0x603, [15] = 0x1fa,
 		[38] = 0xfffe, [39] = UINT32_MAX, [40] = UINT32_MAX, [41] = 255, [42] = 30,
@@ -256,8 +317,24 @@ static const uint32 masks[][256] = {
 		[49] = 15, [50] = 7, [52] = 1, [53] = 1, [54] = 1, [55] = 4095, [56] = 4095,
 		[57] = 4095, [58] = 255, [59] = 1, [60] = 4095, [61] = 4095, [62] = 4095,
 		[63] = 15, [64] = 1, [255] = 0xfffffff}
+#endif
 };
 static const uint32 resets[][256] = {
+#ifdef ESP32S3
+	{
+		[2] = 0x2ca000U, [3] = 0xffcU, [5] = 0x30103U, [6] = 0x80000000U, [7] = 0x5c000007U, [8] = 0x70000000U,
+		[13] = 0x2U, [38] = 0x14U, [40] = 0xeaf4U, [56] = 0x20U, [58] = 0x1U, [255] = 0x2101040U,
+	},
+	{
+		[2] = 0x2c2000U, [4] = 0x2c21U, [5] = 0x30103U, [7] = 0x5c000007U, [8] = 0x70000000U, [16] = 0x55c070U,
+		[20] = 0x30103U, [51] = 0xaU, [55] = 0xb084U, [56] = 0x3020U, [57] = 0x3020U, [58] = 0x1U, [255] = 0x2101040U,
+	},
+	{
+		[1] = 0x3U, [2] = 0x5U, [19] = 0x8U, [25] = 0x3U, [26] = 0x5U, [40] = 0x8U, [45] = 0x44000000U,
+		[46] = 0x47ffffffU, [75] = 0x5U, [78] = 0x7U, [83] = 0x7U, [84] = 0x4U, [85] = 0x4U, [86] = 0x1U, [87] = 0x1U,
+		[89] = 0x1U, [255] = 0x2012310U,
+	}
+#else
 	{[2] = 0x2ca000, [3] = 0xffc, [5] = 0x30103, [6] = 0x80000000, [7] = 0x5c000007,
 		[8] = 0x70000000, [13] = 2, [38] = 20, [39] = 0x8002000, [40] = 0x5757a,
 		[55] = 1, [255] = 0x2007170},
@@ -266,11 +343,15 @@ static const uint32 resets[][256] = {
 	{[1] = 3, [2] = 5, [21] = 0x42000000, [22] = 0x427fffff, [23] = 0x3c000000,
 		[24] = 0x3c7fffff, [43] = 5, [46] = 7, [50] = 7, [52] = 1, [56] = 2048,
 		[57] = 2048, [58] = 255, [61] = 2048, [62] = 2048, [63] = 15, [64] = 1, [255] = 0x2007160}
+#endif
 };
 
 typedef struct {
 	uint8 mem[SIZE], sr[3];
-	uint32 addr, status, w[16], k[3][256], autoload, freeze;
+	uint32 addr, status, w[16], k[3][256];
+#ifndef ESP32S3
+	uint32 autoload, freeze;
+#endif
 	uint16 map[ENTRIES];
 } F;
 
@@ -289,10 +370,12 @@ static void reset(F *f)
 	f->status = 0;
 	memset(f->w, 0, sizeof(f->w));
 	memcpy(f->k, resets, sizeof(resets));
+#ifndef ESP32S3
 	f->autoload = 0;
 	f->freeze = 0;
+#endif
 	for (unsigned i = 0; i < ENTRIES; i++) {
-		f->map[i] = 256;
+		f->map[i] = EMPTY;
 		show(i);
 	}
 }
@@ -600,6 +683,20 @@ static uint32 read(F *f, unsigned bank, unsigned word)
 		}
 	}
 	if (bank == 2) {
+#ifdef ESP32S3
+		/* Bits of locks, syncs, loads, freezes and the state of the caches */
+		uint32 done = word == 7 || word == 31 ? 4 : word == 10 || word == 19 || word == 40 ? 8 :
+			word == 13 || word == 16 || word == 34 || word == 37 ? 2 : word == 76 ? 0x1001 : 0;
+
+		if (done) {
+			L(Q03);
+			return f->k[2][word] | done;
+		}
+		if (word == 84 || word == 85) {
+			L(Q04);
+			return f->k[2][word] | (4 * (f->k[2][word] % 2));
+		}
+#else
 		if (word == 7 || word == 10 || word == 13 || word == 44) {
 			L(Q03);
 			return word == 7 ? 4 : word == 44 ? 1 : 2;
@@ -608,6 +705,7 @@ static uint32 read(F *f, unsigned bank, unsigned word)
 			L(Q04);
 			return word == 16 ? f->autoload + 8 : f->freeze + 4 * (f->freeze % 2);
 		}
+#endif
 	}
 	if (masks[bank][word]) {
 		L(Q02);
@@ -621,8 +719,8 @@ static void write(F *f, unsigned bank, unsigned word, uint32 v)
 {
 	if (bank == 3) {
 		L(W04);
-		if (f->map[word] != v % 512) {
-			f->map[word] = v % 512;
+		if (f->map[word] != v % ENTRY_VALUES) {
+			f->map[word] = v % ENTRY_VALUES;
 			show(word);
 		}
 	} else if (!bank && (word == 1 || word == 11 || (word >= 22 && word < 38))) {
@@ -635,8 +733,14 @@ static void write(F *f, unsigned bank, unsigned word, uint32 v)
 			f->w[word - 22] = v;
 		}
 	} else if (masks[bank][word]) {
+#ifdef ESP32S3
+		if (bank == 2 && (word == 84 || word == 85)) {
+			L(W03);
+		}
+#endif
 		L(W02);
 		f->k[bank][word] = v & masks[bank][word];
+#ifndef ESP32S3
 	} else if (bank == 2 && (word == 16 || word == 51)) {
 		L(W03);
 		if (word == 16) {
@@ -644,6 +748,7 @@ static void write(F *f, unsigned bank, unsigned word, uint32 v)
 		} else {
 			f->freeze = v % 4;
 		}
+#endif
 	} else {
 		L(W05);
 		if (!bank && !word) {
@@ -667,7 +772,7 @@ static uint64 formula(void *context, const PartEvent *event, uint64 clock, unsig
 		for (unsigned bank = 0; bank < 4; bank++) {
 			uint32 word = (address - bases[bank]) / 4;
 
-			if (word < (bank == 3 ? 128U : 256U)) {
+			if (word < (bank == 3 ? ENTRIES : 256U)) {
 				if (event->op == READ) {
 					return read(f, bank, word);
 				}
@@ -683,7 +788,13 @@ static uint64 formula(void *context, const PartEvent *event, uint64 clock, unsig
 static void x(const void *context, PartX *to)
 {
 	static const char *const names[] = {"k1", "k0", "kc"};
-	static const unsigned counts[] = {18, 18, 45};
+	static const unsigned counts[] = {
+#ifdef ESP32S3
+		21, 32, 65
+#else
+		18, 18, 45
+#endif
+	};
 	const F *f = context;
 
 	part_x_bytes(to, "chip.mem", f->mem, SIZE);
@@ -700,8 +811,10 @@ static void x(const void *context, PartX *to)
 			part_x(to, names[bank], f->k[bank][offsets[bank][i] / 4]);
 		}
 	}
+#ifndef ESP32S3
 	part_x(to, "autoload", f->autoload);
 	part_x(to, "freeze", f->freeze);
+#endif
 	for (unsigned i = 0; i < ENTRIES; i++) {
 		part_x(to, "map", f->map[i]);
 	}
@@ -752,7 +865,11 @@ static std_bool mapped(const void *context)
 
 static const PartBad bad[] = {
 	{"C01", "chip.sr[0]", 1, mapped},
-	{"C02", "map[0]", 0x100, mapped}
+#ifdef ESP32S3
+	{"C02", "map", EMPTY, mapped}
+#else
+	{"C02", "map[0]", EMPTY, mapped}
+#endif
 };
 
 static uint64 due(const void *context)
@@ -818,7 +935,13 @@ static PartEvent event(PartRandom *random, const void *context)
 #define CLEAR {0, {RESET, 0, 0}, 0, NULL}
 
 /* F01 and F02 cover the gaps as well as the registers. */
-static PartStep f01[896], f02[1792], clear_registers[162], map_entries[256];
+#define REGISTERS (3 * 256 + ENTRIES)
+static PartStep f01[REGISTERS], f02[2 * REGISTERS], map_entries[2 * ENTRIES];
+#ifdef ESP32S3
+static PartStep clear_registers[236];
+#else
+static PartStep clear_registers[162];
+#endif
 
 static void register_scripts(void)
 {
@@ -826,8 +949,8 @@ static void register_scripts(void)
 	unsigned used = 0;
 
 	for (unsigned i = 0; i < ENTRIES; i++) {
-		map_entries[2 * i] = (PartStep)W(TABLE + i * 4, 0x101);
-		map_entries[2 * i + 1] = (PartStep)R(TABLE + i * 4, 0x101);
+		map_entries[2 * i] = (PartStep)W(TABLE + i * 4, EMPTY + 1);
+		map_entries[2 * i + 1] = (PartStep)R(TABLE + i * 4, EMPTY + 1);
 	}
 	/* Some registers reset with every writable bit set. Exercise the other
 	 * value too so that restoring the reset value makes a difference. */
@@ -837,20 +960,38 @@ static void register_scripts(void)
 				uint32 address = bases[bank] + i * 4;
 
 				clear_registers[used++] = (PartStep)W(address, 0);
+				#ifdef ESP32S3
+				clear_registers[used++] = (PartStep)R(address, bank == 2 && (i == 19 || i == 40) ? 8 : 0);
+#else
 				clear_registers[used++] = (PartStep)R(address, 0);
+#endif
 			}
 		}
 	}
 
 	for (unsigned bank = 0; bank < 4; bank++) {
-		for (unsigned i = 0; i < (bank == 3 ? 128U : 256U); i++) {
+		for (unsigned i = 0; i < (bank == 3 ? ENTRIES : 256U); i++) {
 			uint32 address = bases[bank] + i * 4;
-			uint32 initial_value = bank == 3 ? 0x100 : resets[bank][i];
-			uint32 all = bank == 3 ? 0x1ff : masks[bank][i];
+			uint32 initial_value = bank == 3 ? EMPTY : resets[bank][i];
+			uint32 all = bank == 3 ? ENTRY_VALUES - 1 : masks[bank][i];
 
 			if (bank == 0 && (i == 1 || i == 11 || (i >= 22 && i < 38))) {
 				all = UINT32_MAX;
 			}
+#ifdef ESP32S3
+			if (bank == 2) {
+				static const uint8 done[256] = {
+					[7] = 4, [10] = 8, [13] = 2, [16] = 2, [19] = 8, [31] = 4, [34] = 2, [37] = 2, [40] = 8
+				};
+				uint32 ones = i == 76 ? 0x1001 : done[i];
+
+				initial_value |= ones;
+				all |= ones;
+				if (i == 84 || i == 85) {	/* frozen at once */
+					all = 7;
+				}
+			}
+#else
 			if (bank == 2) {
 				switch (i) {
 				case 7:
@@ -872,6 +1013,7 @@ static void register_scripts(void)
 					break;
 				}
 			}
+#endif
 			f01[n] = (PartStep)R(address, initial_value);
 			f02[2 * n] = (PartStep)W(address, UINT32_MAX);
 			f02[2 * n + 1] = (PartStep)R(address, all);
@@ -884,14 +1026,24 @@ static const PartStep invalid[] = {
 	BAD(READ, SPI1, 0), BAD(WRITE, SPI0, 1), BAD(READ, CACHE, 2), BAD(WRITE, TABLE, 8),
 	BAD(READ, SPI1 + 1, 4), BAD(WRITE, SPI0 + 2, 4), BAD(READ, CACHE + 3, 4),
 	BAD(WRITE, SPI1 - 4, 4), BAD(READ, SPI1 + 0x400, 4), BAD(WRITE, SPI0 + 0x400, 4),
-	BAD(READ, CACHE + 0x400, 4), BAD(WRITE, TABLE + 0x200, 4), BAD(READ, WINDOW, 4)
+	BAD(READ, CACHE + 0x400, 4), BAD(WRITE, TABLE + 4 * ENTRIES, 4), BAD(READ, WINDOW, 4)
 };
 
 static const PartStep f03[] = {
+#ifdef ESP32S3
+	C(0x10000000), R(CMD, 0), W(CACHE + 0x28, 1), R(CACHE + 0x28, 8), W(CACHE + 0x1c, 3), R(CACHE + 0x1c, 4),
+	W(CACHE + 0x34, 1), R(CACHE + 0x34, 2), W(CACHE + 0x40, 1), R(CACHE + 0x40, 2),
+	W(CACHE + 0x4c, 4), R(CACHE + 0x4c, 12), W(CACHE + 0x7c, 3), R(CACHE + 0x7c, 4),
+	W(CACHE + 0x88, 1), R(CACHE + 0x88, 2), W(CACHE + 0x94, 1), R(CACHE + 0x94, 2),
+	W(CACHE + 0xa0, 4), R(CACHE + 0xa0, 12), R(CACHE + 0x130, 0x1001),
+	W(CACHE + 0x150, 1), R(CACHE + 0x150, 5), W(CACHE + 0x150, 2), R(CACHE + 0x150, 2),
+	W(CACHE + 0x154, 1), R(CACHE + 0x154, 5), R(CACHE + 0x150, 2)
+#else
 	C(0x10000000), R(CMD, 0), W(CACHE + 0x28, 1), R(CACHE + 0x28, 2),
 	W(CACHE + 0x34, 1), R(CACHE + 0x34, 2), W(CACHE + 0x1c, 3), R(CACHE + 0x1c, 4),
 	W(CACHE + 0x40, 1), R(CACHE + 0x40, 9), W(CACHE + 0xcc, 1), R(CACHE + 0xcc, 5),
 	W(CACHE + 0xcc, 2), R(CACHE + 0xcc, 2), R(CACHE + 0xb0, 1)
+#endif
 };
 
 static const PartStep f04[] = {
@@ -952,8 +1104,8 @@ static const PartStep f09[] = {
 };
 
 static const PartStep f10[] = {
-	W(TABLE, 0), W(TABLE, 1), {0, {WRITE, ACCESS(TABLE, 4), 0x801}, 0, ""},
-	W(TABLE, 0x100), W(TABLE, 4), R(TABLE, 4), W(TABLE + 508, 2), R(TABLE + 508, 2)
+	W(TABLE, 0), W(TABLE, 1), {0, {WRITE, ACCESS(TABLE, 4), 4 * ENTRY_VALUES + 1}, 0, ""},
+	W(TABLE, EMPTY), W(TABLE, 4), R(TABLE, 4), W(TABLE + 4 * ENTRIES - 4, 2), R(TABLE + 4 * ENTRIES - 4, 2)
 };
 
 static const PartStep f11[] = {
@@ -980,8 +1132,8 @@ static const PartStep f13[] = {
 
 static const PartStep f14[] = {
 	W(TABLE, 0), W(ADDR, 0x01000000), W(DATA, 0), C(WREN), C(PP), W(STATUS, 0x44),
-	C(WREN), C(0x04000000), C(WREN), W(CACHE + 0xcc, 3), CLEAR, R(TABLE, 0x100),
-	R(ADDR, 0), R(STATUS, 0), R(DATA, 0), R(CACHE + 0xcc, 0), C(0x08000000), R(STATUS, 0x44),
+	C(WREN), C(0x04000000), C(WREN), W(CACHE + FREEZE_AT, 3), CLEAR, R(TABLE, EMPTY),
+	R(ADDR, 0), R(STATUS, 0), R(DATA, 0), R(CACHE + FREEZE_AT, FREEZE_AT == 0xccU ? 0 : 4), C(0x08000000), R(STATUS, 0x44),
 	W(TABLE, 0), W(ADDR, 0x01000000), C(0x80000000), R(DATA, 0)
 };
 
@@ -1007,9 +1159,19 @@ int main(int argc, char **argv)
 {
 	static const uint32 waits[] = {0};
 	static const PartMoment moments[] = {{"After each event", every_step}};
+#ifdef ESP32S3
+	/* The 512 entries one by one would take minutes. The ESP32-C3's test does it, for the same lines of code. */
+	static const char *const each[] = {"chip.sr", "w", "k1", "k0", "kc", NULL};
+#else
 	static const char *const each[] = {"chip.sr", "w", "k1", "k0", "kc", "map", NULL};
+#endif
 	const PartCheck check = {
-		.name = "esp32c3-flash", .state = model->state, .configs = 2, .open = open_world, .close = close_world,
+#ifndef ESP32S3
+		.name = "esp32c3-flash",
+#else
+		.name = "esp32s3-flash",
+#endif
+		.state = model->state, .configs = 2, .open = open_world, .close = close_world,
 		.instance = instance, .model = call, .restored = restored, .formula_size = sizeof(F), .start = start,
 		.formula = formula, .x = x, .due = due, .conditions = conditions, .lines = line_names, .line_count = LINE_COUNT,
 		.event = event, .tick = {READ, ACCESS(CMD, 4), 0}, .waits = waits, .wait_count = PART_COUNT(waits),
