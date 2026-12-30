@@ -388,6 +388,7 @@ am1808_uart.c Uart.tx_event.active clear between DMA pulses
 am1808_uart.c Uart.tx_event.repeat clear between DMA pulses
 am1808_uart.c Uart.rx_event.active clear between DMA pulses
 am1808_uart.c Uart.rx_event.repeat clear between DMA pulses
+am1808_uart.c Uart16550.fifo standard FIFO depth and trigger levels set by connect
 am1808_uart.c Uart16550.target_ops link made at start
 am1808_uart.c Uart16550.target link made at start
 am1808_uart.c Uart16550.hz set up from the clocks and line format
@@ -410,6 +411,31 @@ am1808_uart.c Uart16550.tx.head derived from the order of the live items
 am1808_uart.c UartFlow.controller link made at start
 am1808_uart.c UartFlow.set_cts link made at start
 am1808_uart.c UartFlow.baud derived from divisor and oversampling by loaded
+bcm7271_uart.c Uart.base set up from reg by create
+bcm7271_uart.c Uart.node link made by create
+bcm7271_uart.c Uart16550.fifo FIFO depth and trigger levels fixed by the model
+bcm7271_uart.c Uart16550.target_ops link made at start
+bcm7271_uart.c Uart16550.target link made at start
+bcm7271_uart.c Uart16550.hz set up from the clocks and line format
+bcm7271_uart.c Uart16550.oversampling fixed by the model
+bcm7271_uart.c Uart16550.rx_enabled fixed by the model
+bcm7271_uart.c Uart16550.tx_enabled fixed by the model
+bcm7271_uart.c Uart16550.auto_flow set up from the device tree and model
+bcm7271_uart.c Uart16550.console set up from the device tree and model
+bcm7271_uart.c Uart16550.dma_request unused without DMA
+bcm7271_uart.c Uart16550.dma_context unused without DMA
+bcm7271_uart.c Uart16550.resources link made at start
+bcm7271_uart.c Uart16550.context link made at start
+bcm7271_uart.c Uart16550.irq.value link made at start
+bcm7271_uart.c Uart16550.child_ops link made at start
+bcm7271_uart.c Uart16550.flow_ops link made at start
+bcm7271_uart.c Uart16550.child link made at start
+bcm7271_uart.c Uart16550.rate.hz set up from the clocks and line format
+bcm7271_uart.c Uart16550.rx.head derived from the order of the live items
+bcm7271_uart.c Uart16550.tx.head derived from the order of the live items
+bcm7271_uart.c UartFlow.controller link made at start
+bcm7271_uart.c UartFlow.set_cts link made at start
+bcm7271_uart.c UartFlow.baud derived from divisor and oversampling by loaded
 ev3_uart_sensor.c Sensor.target_ops link made at start
 ev3_uart_sensor.c Sensor.target link made at start
 ev3_uart_sensor.c Sensor.node link made at start
@@ -2148,6 +2174,7 @@ bcm_bt.c Chip.target link made by create or connect
 bcm_bt.c Chip.wrong_baud dead only which notes were made
 bcm_bt.c H4.head derived set to 0 on load, only the order matters
 bcm_bt.c Hci.address set up from the device tree by create
+bcm_bt.c Hci.identity selected by athrill,chip at create
 bcm_bt.c LeConnection.peer.type dead nobody reads it after the beginning
 bcm_bt.c LeConnection.peer.value dead nobody reads it after the beginning
 bcm_bt.c LeConnection.queue[].bytes saved by le_queue_state

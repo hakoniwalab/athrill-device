@@ -6,19 +6,42 @@
 #include <stdio.h>
 #include <string.h>
 
+static const struct {
+	uint32 number;
+	char name[11];
+	uint8 version[8];
+	uint8 vendor;
+} identities[] = {
+	{43430U, "BCM43430A1", {6U, 0U, 0x10U, 6U, 15U, 0U, 9U, 0x22U}, 0x42U},
+	{43455U, "BCM4345C0", {7U, 0x10U, 0U, 7U, 15U, 0U, 0x19U, 0x61U}, 0x6bU}
+};
+
+std_bool hci_select_chip(Hci *hci, uint32 number)
+{
+	for (unsigned i = 0U; i < sizeof(identities) / sizeof(identities[0]); i++) {
+		if (identities[i].number == number) {
+			hci->identity = i;
+			return TRUE;
+		}
+	}
+	return FALSE;
+}
+
 void hci_reset(Hci *hci)
 {
+	const unsigned identity = hci->identity;
 	const LeLink le = hci->le;
 	uint8 address[6];
 
 	memcpy(address, hci->address, sizeof(address));
 	memset(hci, 0, sizeof(*hci));
+	hci->identity = identity;
 	memcpy(hci->address, address, sizeof(address));
 	hci->le = le;
 	memcpy(hci->le.public_address, address, sizeof(address));
 	le_link_reset(&hci->le);
 	memcpy(hci->event_mask, (uint8[]){0xff, 0xff, 0xff, 0xff, 0xff, 0x1f}, 6);
-	memcpy(hci->name, "BCM43430A1", sizeof("BCM43430A1"));
+	memcpy(hci->name, identities[identity].name, sizeof(identities[identity].name));
 	hci->page_timeout[1] = 0x20U;
 	memcpy(hci->accept_timeout, (uint8[]){0x00, 0x1f}, 2);
 	memcpy(hci->iac, (uint8[]){1, 0x33, 0x8b, 0x9e}, 4);
@@ -49,7 +72,6 @@ static void write_value(HciReply *reply, uint8 *value, uint8 size, const uint8 *
 
 static void information(Hci *hci, uint16 opcode, HciReply *reply)
 {
-	static const uint8 version[] = {6, 0, 0x10, 6, 15, 0, 9, 0x22};
 	static const uint8 commands[64] = {
 		[0] = 0x20,	/* Disconnect */
 		[2] = 0x80,	/* remote version */
@@ -73,7 +95,7 @@ static void information(Hci *hci, uint16 opcode, HciReply *reply)
 
 	switch (opcode) {
 	case 0x1001:
-		read_value(reply, version, sizeof(version));
+		read_value(reply, identities[hci->identity].version, sizeof(identities[0].version));
 		break;
 	case 0x1002:
 		read_value(reply, commands, sizeof(commands));
@@ -89,7 +111,7 @@ static void information(Hci *hci, uint16 opcode, HciReply *reply)
 		break;
 	case 0xfc79:
 		reply->length = 6U;
-		reply->data[0] = 0x42U;
+		reply->data[0] = identities[hci->identity].vendor;
 		break;
 	case 0xfc6e:
 		reply->length = 8U;

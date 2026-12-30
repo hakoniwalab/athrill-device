@@ -5,6 +5,7 @@
 #include "le_link.h"
 
 typedef struct {
+	unsigned identity;
 	uint8 address[6];
 	uint8 name[248];
 	uint8 event_mask[8];
@@ -34,7 +35,8 @@ enum {
 	HCI_INVALID = 0x12
 };
 
-/* Everything but the address and the port of le */
+std_bool hci_select_chip(Hci *hci, uint32 number);
+/* Everything but the identity, the address and the port of le */
 void hci_reset(Hci *hci);
 /* Does the host want events with this code? */
 std_bool hci_event_enabled(const Hci *hci, uint8 code);
