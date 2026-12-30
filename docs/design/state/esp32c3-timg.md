@@ -15,6 +15,7 @@ A timer of 54 bits, a watchdog with four stages, and a counter that measures the
 | `slow[0..2]` | the same, the other three | what can be measured: slow clock, fast clock / 256, 32 kHz crystal. 0: not there |
 | `boot` | `athrill,flash-boot-protection`, a flag | the watchdog runs after a reset, until the program stops it. Group 0 has it |
 | `rate` | the target | clocks in a second |
+| controller, causes | `athrill,reset-controller`, `athrill,reset-causes` | Optional pair. One phandle and two nonzero codes in CPU, core order |
 | events | CPU | read, write, reset, tick |
 
 ## 2. Hidden state X
@@ -30,6 +31,7 @@ A timer of 54 bits, a watchdog with four stages, and a counter that measures the
 | `hold[4]` | u32 | WDTCONFIG2 to 5 |
 | `key` | u32 | WDTWPROTECT |
 | `stage`, `from` | u2, u64 | the stage of the watchdog, and the clock at which it began. `from` has no meaning while the watchdog stands |
+| `waiting` | bool | A linked watchdog has requested a core reset and stands until it comes |
 | `past` | u32 | counts of the stage before `from`, from before a pause |
 | `cali` | bits 0xFFFF7000 | RTCCALICFG: 12 again and again, 14:13 which clock, 30:16 how many of its periods, 31 start |
 | `limit` | bits 0xFFFFFFF8 | RTCCALICFG2 |
@@ -49,7 +51,7 @@ runs   = conf 31 and clk 30
 now(t) = runs ? val +- n(t, at, f0, d0), + with conf 30 : val            modulo 2^54
 due(t) = runs and conf 10 and ((conf 30 ? now - alarm : alarm - now) mod 2^54) < 2^53
 dw     = pre, 0 counts as 65536.   fw = wconf 21 ? xtal : apb
-wruns  = (wconf 31 or (boot and wconf 14)) and clk 29
+wruns  = not waiting and (wconf 31 or (boot and wconf 14)) and clk 29
 act(k) = wconf's two bits for stage k: 0 nothing, 1 interrupt, 2 CPU reset, 3 core reset. With boot and wconf 14, and not wconf 31, stage 0 has 3
 c1     = floor(cali 30:16 * xtal / slow[cali 14:13])           for a clock that is there
 ```
@@ -60,6 +62,7 @@ c1     = floor(cali 30:16 * xtal / slow[cali 14:13])           for a clock that 
 |---|---|
 | C01 | `irq` = `raw & ena` |
 | C02 | `at` with `runs`, `from` with `wruns`, are not in the future |
+| C03 | `waiting` requires a controller |
 
 ## 3. F
 
@@ -85,10 +88,11 @@ M01  a measurement : without the clock, or with c1 > limit 31:7, mode := 1, ends
      else mode := 1, ends := t + c1 periods of the crystal, value := c1
 T01  after each write, and at each tick, due(t) : raw 0 := 1, conf 10 := 0. With conf 29 val := load and at := the clock at which it became due,
      which is t for an alarm that this write switched on or changed
-T02  wruns, past + n(t, from, fw, dw) >= hold[stage] : act(stage): 1: raw 1 := 1. 2, 3: -> the machine is to be reset, once however many stages ask for it.
+T02  wruns, past + n(t, from, fw, dw) >= hold[stage] : act(stage): 1: raw 1 := 1. 2, 3: with controller, ask for the corresponding code.
+     Stop at the first reset action, even on a late tick. After 2 the next stage begins at t, as a CPU reset does not reset the group. After 3 waiting := 1. A rejected code releases waiting. Without a controller ask for one system reset with reason 0 per update.
      from := the clock at which that was so, past := 0, stage := stage + 1, after 3 comes 0. Again, while it is so. hold 0 counts as 1
 T03  mode 1, t >= ends : mode := 2, or 3 if value = 0
-T04  irq := raw & ena -> each line that changed. After a write and a reset, not at a tick: -> the end of the batch
+T04  irq := raw & ena -> each line that changed. After a write or reset end the batch. A linked reset request ends it through the controller, including at a tick
 T05  the next tick : the first clock at which T01, T02 for a stage with an action, or T03 does something
 ```
 
@@ -115,15 +119,16 @@ A tick can come late, after a batch. Until it comes a read, and a snapshot, find
 | F12 | the lines | F |
 | F13 | no lines, a target that cannot reset its machine | it works; the reset is told once in the log and nothing else happens |
 | F14 | long stages, made short when 2^32 - 1 counts have gone by; no tick for 8 * 10^18 clocks; all with resets | one reset, at once |
+| F15 | Linked group, two reset stages reached on one late tick, feed, restore, reset | First cause only. The next stage after a CPU reset, stopped until reset after a core reset |
 
 ### Goes on the same, nothing too much, and broken values
 
-As in [the README](README.md). States that a restore has to meet: the timer up and down, standing, with an alarm on; each stage of the watchdog, paused; a measurement
+As in [the README](README.md). States that a restore has to meet: the timer up and down, standing, with an alarm on; each stage of the watchdog, paused or waiting for reset; a measurement
 under way that will end well, and one that will not.
 
 ## 5. Comparison with the code
 
-X as in 2. Products of clocks and frequencies are worked out in parts, they do not fit into 64 bits.
+Snapshot version 2 adds `waiting`. Products of clocks and frequencies are worked out in parts, they do not fit into 64 bits.
 
 ### Open
 
@@ -132,10 +137,11 @@ X as in 2. Products of clocks and frequencies are worked out in parts, they do n
 | O1 | M01 | How far RTC_CALI_VALUE has counted when it is given up. F: 0 |
 | O2 | Z01, W08 | When the first of the measurements that go on again and again is over. F: at once |
 | O3 | W05 | Whether a watchdog that is switched on begins anew. F: yes |
+| O4 | T02 | What the watchdog does after its CPU reset. F: it goes on with the next stage |
 
 ### Simplifications
 
 - When a prescaler is changed, the part of a count that has gone by is lost. At an alarm with load, the part of a clock.
 - WDT_CONF_UPDATE_EN is not needed: the configuration counts at once.
-- A CPU reset and a core reset reset the whole machine. The lengths of the reset signals are only kept.
+- A standalone group asks for a full reset for either action. A linked group uses the [RTC controller](esp32c3-rtc-cntl.md). Group 0 supplies 0B and 07, group 1 supplies 11 and 08. The reset lengths are storage only.
 - `apb` does not follow the clock that the program chooses in the SYSTEM registers.

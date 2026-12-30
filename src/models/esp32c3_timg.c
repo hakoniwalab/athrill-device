@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: MIT
  */
 #include "models.h"
+#include "esp32c3_clock.h"
 
 #include <stddef.h>
 #include <stdio.h>
@@ -42,55 +43,26 @@ typedef struct {
 	uint32 clocks[5];
 	std_bool boot, has_lines, warned;
 	AthrillDeviceIrqLine lines[2];
+	AthrillDeviceResetController controller;
+	uint32 causes[2];
 
 	uint32 conf;
 	uint64 val, at, kept, alarm, load;
 	uint32 wconf, pre, hold[4], key, stage;
 	uint64 from;
+	std_bool waiting;
 	uint32 past, cali, limit, value;
 	uint64 ends;
 	uint32 mode, ena, raw, clk, date, irq;
 } Timg;
-
-/* For a < divisor, divide a * b without losing the remainder. The
- * bitwise path is only needed for unusually large target clocks. */
-static uint64 fraction(uint64 a, uint32 b, uint64 divisor, std_bool round_up)
-{
-	uint64 quotient = 0;
-	uint64 rest = 0;
-
-	if (!b || a <= UINT64_MAX / b) {
-		rest = a * b;
-		quotient = rest / divisor;
-		rest %= divisor;
-	} else {
-		for (unsigned bit = 32; bit > 0; bit--) {
-			quotient *= 2;
-			if (rest >= divisor - rest) {
-				rest -= divisor - rest;
-				quotient++;
-			} else {
-				rest *= 2;
-			}
-			if (b & (1U << (bit - 1))) {
-				if (rest >= divisor - a) {
-					rest -= divisor - a;
-					quotient++;
-				} else {
-					rest += a;
-				}
-			}
-		}
-	}
-	return quotient + (round_up && rest != 0);
-}
 
 /* Divide by the rate first, then by the prescaler. Only the low 54
  * bits of the whole groups matter to the timer. */
 static uint64 counts(const Timg *s, uint64 elapsed, uint32 hz, uint32 divider)
 {
 	uint64 seconds = elapsed / s->rate;
-	uint64 part = (seconds % divider) * hz + fraction(elapsed % s->rate, hz, s->rate, FALSE);
+	uint64 rest;
+	uint64 part = (seconds % divider) * hz + esp32c3_fraction(elapsed % s->rate, hz, s->rate, &rest);
 	uint64 groups = seconds / divider;
 
 	if (groups > (UINT64_MAX - part / divider) / hz) {
@@ -113,7 +85,9 @@ static uint64 crossing(const Timg *s, uint64 since, uint64 k, uint32 hz, uint32 
 		return ATHRILL_DEVICE_NO_EVENT;
 	}
 	uint64 seconds = (k / hz) * divider + part / hz;
-	uint64 extra = fraction(s->rate % hz, part % hz, hz, TRUE);
+	uint64 rest;
+	uint64 extra = esp32c3_fraction(s->rate % hz, part % hz, hz, &rest);
+	extra += rest != 0;
 
 	extra += (s->rate / hz) * (part % hz);
 	if (extra > UINT64_MAX - since || seconds > (UINT64_MAX - since - extra) / s->rate) {
@@ -182,7 +156,7 @@ static uint64 alarm_time(const Timg *s, uint64 now)
 
 static std_bool wruns(const Timg *s)
 {
-	return (s->clk & WATCHDOG_CLOCK) && ((s->wconf & RUN) || (s->boot && (s->wconf & BOOT_PROTECT)));
+	return !s->waiting && (s->clk & WATCHDOG_CLOCK) && ((s->wconf & RUN) || (s->boot && (s->wconf & BOOT_PROTECT)));
 }
 
 static uint32 watchdog_hz(const Timg *s)
@@ -268,10 +242,10 @@ static void request_reset(Timg *s)
 	}
 }
 
-static void watchdog(Timg *s, uint64 now)
+static std_bool watchdog(Timg *s, uint64 now)
 {
 	if (!wruns(s)) {
-		return;
+		return FALSE;
 	}
 	uint64 end = stage_time(s, s->from, s->stage, s->past);
 	uint64 start = end;
@@ -284,7 +258,23 @@ static void watchdog(Timg *s, uint64 now)
 		if (act == 1) {
 			s->raw |= 2U;
 		} else if (act >= 2) {
-			reset = TRUE;
+			if (s->controller.ops) {
+				/* Only the first reset counts, even on a late tick. After a
+				 * reset of the CPU alone the next stage begins. The other
+				 * reset comes to this group too, which waits for it. */
+				s->waiting = act == 3;
+				if (!s->controller.ops->request(s->controller.instance, s->causes[act - 2])) {
+					if (act == 2) {
+						s->from = now;
+						s->past = 0;
+						s->stage = (s->stage + 1) % 4;
+					}
+					return TRUE;
+				}
+				s->waiting = FALSE;
+			} else {
+				reset = TRUE;
+			}
 		}
 		s->from = end;
 		s->past = 0;
@@ -304,6 +294,7 @@ static void watchdog(Timg *s, uint64 now)
 	if (reset) {
 		request_reset(s);
 	}
+	return FALSE;
 }
 
 static uint64 calibration(const Timg *s)
@@ -357,7 +348,7 @@ static void tell(Timg *s)
 	}
 }
 
-static void update(Timg *s, uint64 now, std_bool new_alarm)
+static std_bool update(Timg *s, uint64 now, std_bool new_alarm)
 {
 	if (runs(s) && (s->conf & ALARM_ON)) {
 		uint64 remaining = distance(s, count(s, now));
@@ -371,11 +362,12 @@ static void update(Timg *s, uint64 now, std_bool new_alarm)
 			}
 		}
 	}
-	watchdog(s, now);
+	std_bool requested = watchdog(s, now);
 	if (s->mode == 1 && now >= s->ends) {
 		s->mode = s->value ? 2 : 3;
 	}
 	tell(s);
+	return requested;
 }
 
 static sint32 tick(void *instance, uint64 now, AthrillDeviceTickResult *result)
@@ -579,8 +571,9 @@ static sint32 write_mmio(void *instance, uint64 address, uint32 size, uint64 val
 	std_bool was_on = (s->conf & ALARM_ON) != 0U;
 
 	write_register(s, offset, value, now);
-	update(s, now, old_alarm != s->alarm || (!was_on && (s->conf & ALARM_ON)));
-	s->ops->end_batch(s->machine);
+	if (!update(s, now, old_alarm != s->alarm || (!was_on && (s->conf & ALARM_ON)))) {
+		s->ops->end_batch(s->machine);
+	}
 	s->resources->request_tick(s->context);
 	return 0;
 }
@@ -622,6 +615,19 @@ static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 		free(s);
 		return -1;
 	}
+	std_bool linked = node->ops->get_property(node->context, "athrill,reset-controller", &data, &length) == 0;
+	if (linked && length != 4) {
+		free(s);
+		return -1;
+	}
+	std_bool causes = node->ops->get_property(node->context, "athrill,reset-causes", &data, &length) == 0;
+	if (linked != causes || (causes && (length != 8 ||
+	    node->ops->get_u32(node->context, "athrill,reset-causes", 0, &s->causes[0]) ||
+	    node->ops->get_u32(node->context, "athrill,reset-causes", 1, &s->causes[1]) ||
+	    !s->causes[0] || !s->causes[1]))) {
+		free(s);
+		return -1;
+	}
 	*instance = s;
 	return 0;
 }
@@ -632,6 +638,15 @@ static sint32 connect(void *instance, const AthrillDeviceConnectArgs *args)
 
 	s->resources = args->resources;
 	s->context = args->context;
+	const AthrillDeviceResourceOps *ops = s->resources;
+
+	if (s->causes[0] && (ops->abi_minor < 38U ||
+	    ops->struct_size < offsetof(AthrillDeviceResourceOps, get_reset_controller) +
+	                       sizeof(ops->get_reset_controller) ||
+	    !ops->get_reset_controller ||
+	    ops->get_reset_controller(s->context, "athrill,reset-controller", &s->controller))) {
+		return -1;
+	}
 	if (s->has_lines) {
 		for (unsigned i = 0; i < 2; i++) {
 			if (s->resources->get_interrupt(s->context, NULL, i, &s->lines[i])) {
@@ -659,6 +674,7 @@ static sint32 reset(void *instance)
 	s->hold[2] = 0xfffffU;
 	s->hold[3] = 0xfffffU;
 	s->key = UNLOCK;
+	s->waiting = FALSE;
 	feed(s, s->ops->time_now(s->machine));
 	s->cali = 0x13000U;
 	s->limit = 0xffffff98U;
@@ -708,10 +724,13 @@ static void timg_fields(void *instance, const AthrillStateIo *io)
 	ATHRILL_STATE_U32(io, s, clk, UINT32_MAX);
 	ATHRILL_STATE_U32(io, s, date, UINT32_MAX);
 	ATHRILL_STATE_U32(io, s, irq, UINT32_MAX);
+	if (ATHRILL_STATE_BOOL(io, s, waiting) && !s->controller.ops) {
+		io->refuse(io->context, "watchdog waiting without a reset controller");
+	}
 }
 
 static const AthrillDeviceStateOps timg_state = {
-	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "espressif,esp32c3-timg", 1, NULL,
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "espressif,esp32c3-timg", 2, NULL,
 	timg_fields, NULL, NULL
 };
 

@@ -34,7 +34,7 @@ typedef int std_bool; /* same size as Athrill std_types.h */
 #include "athrill_state.h"
 
 #define ATHRILL_DEVICE_ABI_MAJOR       1U
-#define ATHRILL_DEVICE_ABI_MINOR       37U
+#define ATHRILL_DEVICE_ABI_MINOR       39U
 #define ATHRILL_DEVICE_NO_EVENT        ((uint64)-1)
 #define ATHRILL_DEVICE_MAX_SPEC_CELLS  8U
 #define ATHRILL_DEVICE_PLUGIN_MAGIC    0x41544450U /* "ATDP" */
@@ -647,7 +647,27 @@ typedef struct AthrillDeviceTargetOps {
 	std_bool (*restoring)(void *target);
 	/* ABI 1.36. Private directory for changes to disks, or NULL without snapshots. */
 	const char *(*changes_directory)(void *target);
+	/* ABI 1.38. Optional. Restart the CPU alone, without resetting devices.
+	 * Check minor, struct_size and pointer before calling. */
+	void (*request_cpu_reset)(void *target, uint32 reason);
+	/* ABI 1.39. Optional. Set the CPU frequency in Hz from the next instruction.
+	 * May be called at the end of build, on reset, after restore or in an MMIO
+	 * write. Check minor, struct_size and pointer. The target timebase is separate. */
+	void (*set_cpu_clock)(void *target, uint64 hz);
 } AthrillDeviceTargetOps;
+
+typedef struct {
+	uint32 abi_major;
+	uint32 abi_minor;
+	uint32 struct_size;
+	/* The cause is a code of this controller. Return -1 for an unknown code. */
+	sint32 (*request)(void *instance, uint32 cause);
+} AthrillDeviceResetControllerOps;
+
+typedef struct {
+	const AthrillDeviceResetControllerOps *ops;
+	void *instance;
+} AthrillDeviceResetController;
 
 /*
  * Added in ABI 1.27: a device that has a port on a bus between machines
@@ -887,6 +907,9 @@ typedef struct AthrillDeviceResourceOps {
 	/* Resolve a provider phandle and cells in host byte order. */
 	sint32 (*resolve_interrupt)(void *context, uint32 phandle, const uint32 *cells,
 	                            uint32 cell_count, AthrillDeviceIrqLine *line);
+	/* ABI 1.38. Resolve a single phandle to an enabled, created controller. */
+	sint32 (*get_reset_controller)(void *context, const char *property,
+	                               AthrillDeviceResetController *out);
 } AthrillDeviceResourceOps;
 
 typedef struct {
@@ -968,6 +991,8 @@ typedef struct AthrillDeviceModelOps {
 	const AthrillDeviceStateOps *state;
 	/* ABI 1.37. Optional target for descendants, available after create. */
 	sint32 (*child_target)(void *instance, const AthrillDeviceTargetOps **ops, void **target);
+	/* ABI 1.38. Optional provider for athrill,reset-controller. */
+	const AthrillDeviceResetControllerOps *reset_controller;
 } AthrillDeviceModelOps;
 
 typedef struct {

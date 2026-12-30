@@ -35,6 +35,7 @@ PROPERTY_NAMES = [
     "device_type", "msi-ranges", "num-lanes", "athrill,structural", "gpio-controller",
     "athrill,clock-frequencies", "athrill,console-channel", "athrill,fifo-limits",
     "athrill,window", "jedec-id", "athrill,flash", "athrill,flash-boot-protection",
+    "athrill,reset-controller", "athrill,reset-causes",
 ]
 STRING_BLOCK = strings(*PROPERTY_NAMES)
 STRING_OFFSETS: dict[str, int] = {}
@@ -796,6 +797,46 @@ def main() -> None:
             provider("intc", 2, "#interrupt-cells", 1),
             device("timer@6001f000", 0x6001f000, size, compatible="espressif,esp32c3-timg", extra=props),
         ])
+    rtc_clocks = be32(136000, 0, 68359)
+    rtc = [("phandle", be32(3)), ("athrill,clock-frequencies", rtc_clocks)]
+    lines = [("interrupt-parent", be32(2)), ("interrupts", be32(27))]
+    link = [("athrill,reset-controller", be32(3))]
+    causes = [("athrill,reset-causes", be32(11, 7))]
+    for name, size, props, group in [
+        ("plain", 0x200, rtc, None), ("lines", 0x800, rtc + lines, None),
+        ("short", 0x1fc, rtc, None), ("missing", 0x200, [], None),
+        ("two", 0x200, [("athrill,clock-frequencies", rtc_clocks[:-4])], None),
+        ("irq", 0x200, rtc + lines[:1] + [("interrupts", be32(27, 28))], None),
+        ("linked", 0x800, rtc + lines, link + causes),
+        ("standalone", 0x800, rtc, []),
+        ("disabled", 0x800, rtc + [("status", strings("disabled"))], link + causes),
+        ("absent", 0x800, rtc, [("athrill,reset-controller", be32(4))] + causes),
+        ("wrong", 0x800, rtc, [("athrill,reset-controller", be32(2))] + causes),
+        ("cells", 0x800, rtc, [("athrill,reset-controller", be32(3, 4))] + causes),
+        ("no-causes", 0x800, rtc, link), ("no-link", 0x800, rtc, causes),
+        ("one-cause", 0x800, rtc, link + [("athrill,reset-causes", be32(11))]),
+    ]:
+        nodes = [provider("intc", 2, "#interrupt-cells", 1)]
+        if group is not None:
+            second = link + [("athrill,reset-causes", be32(17, 8))] if group else []
+            for index, codes in enumerate([group, second]):
+                address = 0x6001f000 + index * 0x1000
+                nodes.append(device(f"timer@{address:x}", address, 0x1000, compatible="espressif,esp32c3-timg",
+                                    extra=[("athrill,clock-frequencies", clocks)] + codes))
+        nodes.append(device("rtc-cntl@60008000", 0x60008000, size, compatible="espressif,esp32c3-rtc-cntl",
+                            extra=props))
+        blobs[f"esp32c3-rtc-cntl-{name}.dtb"] = board(nodes)
+
+    for name, clocks in [
+        ("normal", [40000000, 17500000]), ("other", [24000000, 16000000]),
+        ("missing", []), ("short", [40000000]), ("zero-xtal", [0, 17500000]),
+        ("zero-rc", [40000000, 0]), ("long", [40000000, 17500000, 1]),
+    ]:
+        props = [("compatible", strings("espressif,esp32c3-system")),
+                 ("reg", be32(0x600c0000, 0x28, 0x600c0038, 0xfc8))]
+        if clocks:
+            props.append(("athrill,clock-frequencies", be32(*clocks)))
+        blobs[f"esp32c3-system-{name}.dtb"] = board([node("system@600c0000", props, [])])
     for name, size, frequency, irq in [
         ("plain", 0x100, be32(16000000), None), ("lines", 0x1000, be32(16000000), be32(7, 8, 9)),
         ("short", 0xfc, be32(16000000), None), ("missing", 0x100, None, None),

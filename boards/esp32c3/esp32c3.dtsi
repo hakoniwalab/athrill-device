@@ -41,11 +41,20 @@
 			status = "disabled";
 		};
 
+		rtc_cntl: rtc-cntl@60008000 {
+			compatible = "espressif,esp32c3-rtc-cntl";
+			reg = <0x60008000 0x800>;
+			athrill,clock-frequencies = <136000 0 68359>;
+			interrupts = <27>;
+		};
+
 		timg0: timer@6001f000 {
 			compatible = "espressif,esp32c3-timg";
 			reg = <0x6001f000 0x1000>;
 			athrill,clock-frequencies = <80000000 40000000 136000 68359 0>;
 			athrill,flash-boot-protection;
+			athrill,reset-controller = <&rtc_cntl>;
+			athrill,reset-causes = <0x0b 0x07>;
 			interrupts = <32>, <33>;
 			status = "disabled";
 		};
@@ -54,6 +63,8 @@
 			compatible = "espressif,esp32c3-timg";
 			reg = <0x60020000 0x1000>;
 			athrill,clock-frequencies = <80000000 40000000 136000 68359 0>;
+			athrill,reset-controller = <&rtc_cntl>;
+			athrill,reset-causes = <0x11 0x08>;
 			interrupts = <34>, <35>;
 			status = "disabled";
 		};

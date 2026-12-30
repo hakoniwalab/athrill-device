@@ -9,7 +9,7 @@
 #include <string.h>
 
 enum { READ, WRITE, TICK, RESET };
-enum { FAST, FRACTIONAL, BOOT, PLAIN, CRYSTAL, LONG, CONFIG_COUNT };
+enum { FAST, FRACTIONAL, BOOT, PLAIN, CRYSTAL, LONG, LINKED, CONFIG_COUNT };
 enum {
 	CONF, LO, HI, UPDATE, ALARM, ALARM_HI, LOAD, LOAD_HI, APPLY,
 	WC = 18, PRE, H0, H1, H2, H3, FEED, KEY, CAL, CAL1, ENA, RAW, ST, CLR, CAL2,
@@ -25,7 +25,7 @@ enum {
 #define ALARM_ON 0x400U
 #define UNLOCK 0x50d83aa1U
 
-static const uint64 rates[] = {160000000, 100000000, 160000000, 160000000, 160000000, 1000000000};
+static const uint64 rates[] = {160000000, 100000000, 160000000, 160000000, 160000000, 1000000000, 160000000};
 static const uint32 clocks[] = {80000000, 40000000, 136000, 68359, 32768};
 static const AthrillDeviceModelOps *const model = &athrill_device_esp32c3_timg_model;
 
@@ -93,6 +93,14 @@ static sint32 property(void *context, const char *name, const void **data, uint3
 		*size = sizeof(clocks);
 		return 0;
 	}
+	if (w->config == LINKED && !strcmp(name, "athrill,reset-controller")) {
+		*size = 4;
+		return 0;
+	}
+	if (w->config == LINKED && !strcmp(name, "athrill,reset-causes")) {
+		*size = 8;
+		return 0;
+	}
 	if (w->config == BOOT && !strcmp(name, "athrill,flash-boot-protection")) {
 		*size = 0;
 		return 0;
@@ -108,6 +116,10 @@ static sint32 cell(void *context, const char *name, uint32 index, uint32 *value)
 {
 	World *w = context;
 
+	if (w->config == LINKED && index < 2 && !strcmp(name, "athrill,reset-causes")) {
+		*value = index ? 7 : 11;
+		return 0;
+	}
 	if (index >= 5 || strcmp(name, "athrill,clock-frequencies")) {
 		return -1;
 	}
@@ -123,6 +135,23 @@ static sint32 interrupt(void *context, const char *name, uint32 index, AthrillDe
 	return name || index >= 2 || w->config == PLAIN ? -1 : 0;
 }
 
+static sint32 request(void *context, uint32 cause)
+{
+	end_batch(context);
+	part_output('r', cause);
+	return 0;
+}
+
+static sint32 controller(void *context, const char *property, AthrillDeviceResetController *out)
+{
+	static const AthrillDeviceResetControllerOps ops = {
+		ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR, sizeof(ops), request
+	};
+
+	*out = (AthrillDeviceResetController){&ops, context};
+	return strcmp(property, "athrill,reset-controller") ? -1 : 0;
+}
+
 static void *open_world(unsigned config, std_bool restoring)
 {
 	static const AthrillDeviceNodeOps node_ops = {
@@ -134,7 +163,8 @@ static void *open_world(unsigned config, std_bool restoring)
 		.end_batch = end_batch, .request_system_reset = reset_machine
 	};
 	static const AthrillDeviceResourceOps resources = {
-		.struct_size = sizeof(resources), .get_interrupt = interrupt, .request_tick = wake
+		.abi_minor = ATHRILL_DEVICE_ABI_MINOR, .struct_size = sizeof(resources),
+		.get_interrupt = interrupt, .request_tick = wake, .get_reset_controller = controller
 	};
 	World *w = calloc(1, sizeof(*w));
 	AthrillDeviceNode node = {.path = "/timer", .ops = &node_ops, .context = w};
@@ -201,6 +231,8 @@ typedef struct {
 	uint32 reg[64], irq, stage, past, mode, value;
 	uint64 val, at, from, ends, clock;
 	unsigned config;
+	std_bool waiting;
+	std_bool asked;	/* the last update asked for a reset */
 } F;
 
 static uint64 pair(const F *f, unsigned index)
@@ -220,7 +252,7 @@ static std_bool protected_boot(const F *f)
 
 static std_bool wruns(const F *f)
 {
-	return ((f->reg[WC] >> 31) || protected_boot(f)) && (f->reg[CLK] & 0x20000000);
+	return !f->waiting && ((f->reg[WC] >> 31) || protected_boot(f)) && (f->reg[CLK] & 0x20000000);
 }
 
 static uint32 frequency(const F *f, std_bool watchdog)
@@ -535,6 +567,17 @@ static void update(F *f, std_bool changed_alarm)
 
 		if (act == 1) {
 			f->reg[RAW] |= 2;
+		} else if (act >= 2 && f->config == LINKED) {
+			f->asked = TRUE;
+			f->waiting = act == 3;
+			part_output('e', 0);
+			part_output('r', act == 2 ? 11 : 7);
+			if (act == 2) {
+				f->from = f->clock;
+				f->past = 0;
+				f->stage = (f->stage + 1) % 4;
+			}
+			break;
 		} else if (act >= 2 && f->config != PLAIN) {
 			resets = TRUE;
 		}
@@ -629,8 +672,11 @@ static uint64 formula(void *context, const PartEvent *event, uint64 t, unsigned 
 	uint32 was_on = f->reg[CONF] & ALARM_ON;
 
 	write_word(f, index, event->b);
+	f->asked = FALSE;
 	update(f, pair(f, ALARM) != old_alarm || (f->reg[CONF] & ALARM_ON) > was_on);
-	part_output('e', 0);
+	if (!f->asked) {
+		part_output('e', 0);
+	}
 	return 0;
 }
 
@@ -675,6 +721,7 @@ static void x(const void *context, PartX *to)
 	part_x(to, "clk", f->reg[CLK]);
 	part_x(to, "date", f->reg[DATE]);
 	part_x(to, "irq", f->irq);
+	part_x(to, "waiting", f->waiting);
 }
 
 static void conditions(const PartX *saved, const void *context, uint64 clock)
@@ -683,11 +730,12 @@ static void conditions(const PartX *saved, const void *context, uint64 clock)
 	uint32 clk = part_value(saved, "clk");
 	uint32 wc = part_value(saved, "wconf");
 	std_bool running = (clk & UP) && (part_value(saved, "conf") & RUN);
-	std_bool watching = (clk & 0x20000000) && ((wc & RUN) || (f->config == BOOT && (wc & 0x4000)));
+	std_bool watching = !part_value(saved, "waiting") && (clk & 0x20000000) && ((wc & RUN) || (f->config == BOOT && (wc & 0x4000)));
 
 	PART_CHECK(part_value(saved, "irq") == (part_value(saved, "raw") & part_value(saved, "ena")), "C01");
 	PART_CHECK(!running || part_value(saved, "at") <= clock, "C02");
 	PART_CHECK(!watching || part_value(saved, "from") <= clock, "C02");
+	PART_CHECK(!part_value(saved, "waiting") || f->config == LINKED, "C03");
 }
 
 static PartEvent event(PartRandom *random, const void *context)
@@ -961,7 +1009,15 @@ static const PartStep fractional[] = {
 	LATCH(3456000000005ULL)
 };
 
+static const PartStep linked[] = {
+	/* Stage 0 resets the CPU, stage 1 the core. The late tick finds both. */
+	W(H0, 1), W(H1, 1), W(WC, 0xd8000000), T(10, 2, "e0 r11"),
+	T(10, -1, "e0 r7"), W(FEED, 0), T(100, -1, ""), {0, {RESET, 0, 0}, 0, "e0"},
+	W(H0, 1), W(H1, 1), W(WC, 0xf0000000), T(10, -1, "e0 r7"), T(10, -1, "")
+};
+
 static const PartScript scripts[] = {
+	PART_SCRIPT("F15 linked", LINKED, linked),
 	PART_SCRIPT("F01", FAST, f01), PART_SCRIPT("F02", FAST, f02),
 	PART_SCRIPT("F03", FAST, f03), PART_SCRIPT("F04", FAST, f04),
 	PART_SCRIPT("F05 up", FAST, f05_up), PART_SCRIPT("F05 down", FAST, f05_down),
@@ -1081,7 +1137,15 @@ static std_bool timing_out(const void *context, const PartEvent *last, uint64 t)
 	return f->mode == 1 && !f->value;
 }
 
+static std_bool waiting(const void *context, const PartEvent *last, uint64 t)
+{
+	(void)last;
+	(void)t;
+	return ((const F *)context)->waiting;
+}
+
 static const PartMoment moments[] = {
+	{"Waiting for reset", waiting},
 	{"Up", timer_up}, {"Down", timer_down}, {"Stopped", stopped}, {"Alarm armed", alarm_pending},
 	{"Stage 0", stage_zero}, {"Stage 1", stage_one}, {"Stage 2", stage_two}, {"Stage 3", stage_three},
 	{"Paused watchdog", paused}, {"Measuring", measuring}, {"Timeout pending", timing_out}
@@ -1102,6 +1166,10 @@ static std_bool watching(const void *context)
 	return wruns(context);
 }
 
+static const PartNeedless needless[] = {
+	{"refuse watchdog waiting without a reset controller", "the standalone group cannot wait for a reset"}
+};
+
 static const PartBad bad[] = {
 	{"C01", "irq", 1, idle}, {"C02", "at", UINT64_MAX, running}, {"C02", "from", UINT64_MAX, watching}
 };
@@ -1116,7 +1184,7 @@ int main(int argc, char **argv)
 		.formula = formula, .x = x, .due = due, .conditions = conditions, .lines = line_names, .line_count = LINE_COUNT,
 		.event = event, .tick = {TICK, 0, 0}, .waits = waits, .wait_count = PART_COUNT(waits),
 		.scripts = scripts, .script_count = PART_COUNT(scripts), .moments = moments, .moment_count = PART_COUNT(moments),
-		.bad = bad, .bad_count = PART_COUNT(bad), .each = each
+		.needless = needless, .needless_count = PART_COUNT(needless), .bad = bad, .bad_count = PART_COUNT(bad), .each = each
 	};
 
 	register_scripts();
