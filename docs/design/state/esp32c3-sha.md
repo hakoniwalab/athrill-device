@@ -1,7 +1,8 @@
-# SHA accelerator of the ESP32-C3
+# SHA accelerator of the ESP32-C3 and ESP32-S3
 
 Code: `src/models/esp32c3_sha.c`. Manual: "ESP32-C3 Technical Reference Manual" 1.4 (TRM), chapter 21; the algorithms: FIPS PUB 180-4. Reset values: Espressif's
 `esp32c3.svd`. Tests: `tests/state/esp32c3_sha.c`, `tests/test_esp32c3_sha.c`.
+For the ESP32-S3: its TRM 1.8, chapter 18, `esp32s3.svd`, `tests/state/esp32s3_sha.c`. [Section 6](#6-the-esp32-s3) has what is different.
 
 It takes a block of 64 bytes and a hash so far, and gives the next hash. Padding is the program's work. There is no time in this part: T is not used.
 
@@ -78,3 +79,13 @@ X as in 2. That DMA was told of is not saved: after a restore it may be told onc
 
 - A block takes no time. No interrupt, as only DMA raises it.
 - The working mode with DMA is not there. HMAC and RSA_DS do not use this part.
+
+## 6. The ESP32-S3
+
+Compatible and saved type `espressif,esp32s3-sha`. The differences:
+
+- **More words:** H_0 to H_15 from 0x40 and M_0 to M_31 from 0x80, for the algorithms with blocks of 128 bytes. SHA-1, SHA-224 and SHA-256 use the first
+  8 and 16, as above.
+- **Two registers more:** `t_string` (T_STRING, 0x04, u32) and `t_length` (T_LENGTH, 0x08, u6). They only keep what is written.
+- **SHA-384, SHA-512, SHA-512/224, SHA-512/256 and SHA-512/t are not there.** MODE 3 to 7 is W05, and once in a run a line in the log says so.
+- `date` is 0x20190402 after a reset.

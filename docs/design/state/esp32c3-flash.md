@@ -1,8 +1,10 @@
-# Flash of the ESP32-C3: chip, SPI1, cache and its address table
+# Flash of the ESP32-C3 and ESP32-S3: chip, SPI1, cache and its address table
 
 Code: `src/models/spi_nor.[ch]` (the chip), `src/models/esp32c3_flash.c` (the controllers). Registers: Espressif's `esp32c3.svd`; the "ESP32-C3 Technical
 Reference Manual" 1.4 (TRM) has only chapter 3.3.3 on the windows, and no chapter on SPI0, SPI1 and the cache. What a command of the chip does is
 common to 25-series SPI flash chips (JEDEC JESD216 names them). Tests: `tests/state/esp32c3_flash.c`, `tests/test_esp32c3_flash.c`.
+For the ESP32-S3: its TRM 1.8, chapter 4.3, `esp32s3.svd`, and the header `ext_mem_defs.h` of ESP-IDF (Apache-2.0) for the entries of the table;
+`tests/state/esp32s3_flash.c` and `tests/test_esp32s3_parts.c`. The text describes the ESP32-C3; [section 6](#6-the-esp32-s3) has what is different.
 
 The CPU sends commands to the flash chip through SPI1. SPI0 belongs to the cache, which shows blocks of 64 KiB of the flash in a window of 8 MiB:
 entry `i` of a table says what is at `window + i * 64 KiB`. The window has two addresses on the chip, one for instructions and one for data; the target
@@ -207,3 +209,98 @@ X as in 2. Everything else is P.
 - SPI0 does not have to be set up. The window works with the cache switched off.
 - The number of lines (dual, quad), dummy cycles and the clock do not matter.
 - Protection bits of the status register are kept and protect nothing.
+
+## 6. The ESP32-S3
+
+Compatible and saved type `espressif,esp32s3-flash`. It has a cache for instructions and one for data. The differences:
+
+- **The table has 512 entries** of 16 bits for a window of 32 MiB, so its window in `reg` has 0x800 bytes. Bit 14: nothing is there; bits 13:0 say which
+  64 KiB of the flash. `map` is 0x4000 after a reset. Bit 15 asks for the external RAM, which this part does not have: `block(i)` is zeros.
+- **The caches are always done.** Q03: DCACHE_LOCK_CTRL and ICACHE_LOCK_CTRL read 4, DCACHE_SYNC_CTRL 8, ICACHE_SYNC_CTRL 2, DCACHE_OCCUPY_CTRL 2,
+  DCACHE_PRELOAD_CTRL and ICACHE_PRELOAD_CTRL 2, CACHE_STATE 0x1001. DCACHE_AUTOLOAD_CTRL and ICACHE_AUTOLOAD_CTRL are in KC and read with bit 3 set.
+- **Two freezes**, DCACHE_FREEZE and ICACHE_FREEZE. They are in KC, so `autoload` and `freeze` are not there. Q04 holds for each: bit 2 reads as bit 0. After a
+  reset bit 2 is set, until the first write.
+- **The tables** are the ones below. What is common to both chips, the commands M01 to M08 and the flash chip N01 to N10, is the same.
+
+Table K1, SPI1:
+
+| | Offset | Bits | Reset | | Offset | Bits | Reset |
+|---|---|---|---|---|---|---|---|
+| CTRL | 0x8 | 0x1fceff8 | 0x2ca000 | CACHE_FCTRL | 0x3c | 0x1fa | 0x0 |
+| CTRL1 | 0xc | 0xfff | 0xffc | FLASH_WAITI_CTRL | 0x98 | 0xffff | 0x14 |
+| CTRL2 | 0x10 | 0x80000000 | 0x0 | FLASH_SUS_CMD | 0x9c | 0x3f | 0x0 |
+| CLOCK | 0x14 | 0x80ffffff | 0x30103 | FLASH_SUS_CTRL | 0xa0 | 0x1ffff | 0xeaf4 |
+| USER | 0x18 | 0xff00f200 | 0x80000000 | SUS_STATUS | 0xa4 | 0x7d | 0x0 |
+| USER1 | 0x1c | 0xfc00003f | 0x5c000007 | TIMING_CALI | 0xa8 | 0x1e | 0x0 |
+| USER2 | 0x20 | 0xf000ffff | 0x70000000 | DDR | 0xe0 | 0x7f7fcfff | 0x20 |
+| MOSI_DLEN | 0x24 | 0x3ff | 0x0 | CLOCK_GATE | 0xe8 | 0x1 | 0x1 |
+| MISO_DLEN | 0x28 | 0x3ff | 0x0 | INT_ENA | 0xf0 | 0xf | 0x0 |
+| EXT_ADDR | 0x30 | 0xffffffff | 0x0 | DATE | 0x3fc | 0xfffffff | 0x2101040 |
+| MISC | 0x34 | 0xe03 | 0x2 | | | | |
+
+Table K0, SPI0:
+
+| | Offset | Bits | Reset | | Offset | Bits | Reset |
+|---|---|---|---|---|---|---|---|
+| CTRL | 0x8 | 0x1bc63f8 | 0x2c2000 | TIMING_CALI | 0xa8 | 0x1f | 0x0 |
+| CTRL1 | 0xc | 0x40000003 | 0x0 | DIN_MODE | 0xac | 0x7ffffff | 0x0 |
+| CTRL2 | 0x10 | 0xfe007fff | 0x2c21 | DIN_NUM | 0xb0 | 0x3ffff | 0x0 |
+| CLOCK | 0x14 | 0x80ffffff | 0x30103 | DOUT_MODE | 0xb4 | 0x1ff | 0x0 |
+| USER | 0x18 | 0x240002c0 | 0x0 | SPI_SMEM_TIMING_CALI | 0xbc | 0x1f | 0x0 |
+| USER1 | 0x1c | 0xfc00003f | 0x5c000007 | SPI_SMEM_DIN_MODE | 0xc0 | 0x7ffffff | 0x0 |
+| USER2 | 0x20 | 0xf000ffff | 0x70000000 | SPI_SMEM_DIN_NUM | 0xc4 | 0x3ffff | 0x0 |
+| RD_STATUS | 0x2c | 0xff0000 | 0x0 | SPI_SMEM_DOUT_MODE | 0xc8 | 0x1ff | 0x0 |
+| EXT_ADDR | 0x30 | 0xffffffff | 0x0 | ECC_CTRL | 0xcc | 0x1ff | 0xa |
+| MISC | 0x34 | 0x780 | 0x0 | SPI_SMEM_AC | 0xdc | 0x7f01ffff | 0xb084 |
+| CACHE_FCTRL | 0x3c | 0x1ff | 0x0 | DDR | 0xe0 | 0x7f7fffff | 0x3020 |
+| CACHE_SCTRL | 0x40 | 0xfffcfff | 0x55c070 | SPI_SMEM_DDR | 0xe4 | 0x7f7fffff | 0x3020 |
+| SRAM_CMD | 0x44 | 0x7fffff | 0x0 | CLOCK_GATE | 0xe8 | 0x1 | 0x1 |
+| SRAM_DRD_CMD | 0x48 | 0xf000ffff | 0x0 | CORE_CLK_SEL | 0xec | 0x3 | 0x0 |
+| SRAM_DWR_CMD | 0x4c | 0xf000ffff | 0x0 | INT_ENA | 0xf0 | 0x14 | 0x0 |
+| SRAM_CLK | 0x50 | 0x80ffffff | 0x30103 | DATE | 0x3fc | 0xfffffff | 0x2101040 |
+
+Table KC, cache:
+
+| | Offset | Bits | Reset | | Offset | Bits | Reset |
+|---|---|---|---|---|---|---|---|
+| DCACHE_CTRL | 0x0 | 0x1d | 0x0 | ICACHE_AUTOLOAD_CTRL | 0xa0 | 0x3f7 | 0x8 |
+| DCACHE_CTRL1 | 0x4 | 0x3 | 0x3 | ICACHE_AUTOLOAD_SCT0_ADDR | 0xa4 | 0xffffffff | 0x0 |
+| DCACHE_TAG_POWER_CTRL | 0x8 | 0x7 | 0x5 | ICACHE_AUTOLOAD_SCT0_SIZE | 0xa8 | 0x7ffffff | 0x0 |
+| DCACHE_PRELOCK_CTRL | 0xc | 0x3 | 0x0 | ICACHE_AUTOLOAD_SCT1_ADDR | 0xac | 0xffffffff | 0x0 |
+| DCACHE_PRELOCK_SCT0_ADDR | 0x10 | 0xffffffff | 0x0 | ICACHE_AUTOLOAD_SCT1_SIZE | 0xb0 | 0x7ffffff | 0x0 |
+| DCACHE_PRELOCK_SCT1_ADDR | 0x14 | 0xffffffff | 0x0 | IBUS_TO_FLASH_START_VADDR | 0xb4 | 0xffffffff | 0x44000000 |
+| DCACHE_PRELOCK_SCT_SIZE | 0x18 | 0xffffffff | 0x0 | IBUS_TO_FLASH_END_VADDR | 0xb8 | 0xffffffff | 0x47ffffff |
+| DCACHE_LOCK_ADDR | 0x20 | 0xffffffff | 0x0 | DBUS_TO_FLASH_START_VADDR | 0xbc | 0xffffffff | 0x0 |
+| DCACHE_LOCK_SIZE | 0x24 | 0xffff | 0x0 | DBUS_TO_FLASH_END_VADDR | 0xc0 | 0xffffffff | 0x0 |
+| DCACHE_SYNC_ADDR | 0x2c | 0xffffffff | 0x0 | CACHE_ILG_INT_ENA | 0xdc | 0x1ff | 0x0 |
+| DCACHE_SYNC_SIZE | 0x30 | 0x7fffff | 0x0 | CORE0_ACS_CACHE_INT_ENA | 0xe8 | 0x1f | 0x0 |
+| DCACHE_OCCUPY_ADDR | 0x38 | 0xffffffff | 0x0 | CORE1_ACS_CACHE_INT_ENA | 0xf4 | 0x1f | 0x0 |
+| DCACHE_OCCUPY_SIZE | 0x3c | 0xffff | 0x0 | CACHE_WRAP_AROUND_CTRL | 0x128 | 0x3 | 0x0 |
+| DCACHE_PRELOAD_ADDR | 0x44 | 0xffffffff | 0x0 | CACHE_MMU_POWER_CTRL | 0x12c | 0x7 | 0x5 |
+| DCACHE_PRELOAD_SIZE | 0x48 | 0xffff | 0x0 | CACHE_ENCRYPT_DECRYPT_RECORD_DISABLE | 0x134 | 0x3 | 0x0 |
+| DCACHE_AUTOLOAD_CTRL | 0x4c | 0x3f7 | 0x8 | CACHE_ENCRYPT_DECRYPT_CLK_FORCE_ON | 0x138 | 0x7 | 0x7 |
+| DCACHE_AUTOLOAD_SCT0_ADDR | 0x50 | 0xffffffff | 0x0 | CACHE_BRIDGE_ARBITER_CTRL | 0x13c | 0x1 | 0x0 |
+| DCACHE_AUTOLOAD_SCT0_SIZE | 0x54 | 0x7ffffff | 0x0 | CACHE_PRELOAD_INT_CTRL | 0x140 | 0x12 | 0x0 |
+| DCACHE_AUTOLOAD_SCT1_ADDR | 0x58 | 0xffffffff | 0x0 | CACHE_SYNC_INT_CTRL | 0x144 | 0x12 | 0x0 |
+| DCACHE_AUTOLOAD_SCT1_SIZE | 0x5c | 0x7ffffff | 0x0 | CACHE_MMU_OWNER | 0x148 | 0xffffff | 0x0 |
+| ICACHE_CTRL | 0x60 | 0xf | 0x0 | CACHE_CONF_MISC | 0x14c | 0x7 | 0x7 |
+| ICACHE_CTRL1 | 0x64 | 0x3 | 0x3 | DCACHE_FREEZE | 0x150 | 0x3 | 0x4 |
+| ICACHE_TAG_POWER_CTRL | 0x68 | 0x7 | 0x5 | ICACHE_FREEZE | 0x154 | 0x3 | 0x4 |
+| ICACHE_PRELOCK_CTRL | 0x6c | 0x3 | 0x0 | ICACHE_ATOMIC_OPERATE_ENA | 0x158 | 0x1 | 0x1 |
+| ICACHE_PRELOCK_SCT0_ADDR | 0x70 | 0xffffffff | 0x0 | DCACHE_ATOMIC_OPERATE_ENA | 0x15c | 0x1 | 0x1 |
+| ICACHE_PRELOCK_SCT1_ADDR | 0x74 | 0xffffffff | 0x0 | CACHE_REQUEST | 0x160 | 0x1 | 0x0 |
+| ICACHE_PRELOCK_SCT_SIZE | 0x78 | 0xffffffff | 0x0 | CLOCK_GATE | 0x164 | 0x1 | 0x1 |
+| ICACHE_LOCK_ADDR | 0x80 | 0xffffffff | 0x0 | CACHE_TAG_OBJECT_CTRL | 0x180 | 0x3 | 0x0 |
+| ICACHE_LOCK_SIZE | 0x84 | 0xffff | 0x0 | CACHE_TAG_WAY_OBJECT | 0x184 | 0x7 | 0x0 |
+| ICACHE_SYNC_ADDR | 0x8c | 0xffffffff | 0x0 | CACHE_VADDR | 0x188 | 0xffffffff | 0x0 |
+| ICACHE_SYNC_SIZE | 0x90 | 0x7fffff | 0x0 | CACHE_TAG_CONTENT | 0x18c | 0xffffffff | 0x0 |
+| ICACHE_PRELOAD_ADDR | 0x98 | 0xffffffff | 0x0 | DATE | 0x3fc | 0xfffffff | 0x2012310 |
+| ICACHE_PRELOAD_SIZE | 0x9c | 0xffff | 0x0 | | | | |
+
+| | Lines | Question and choice |
+|---|---|---|
+| O5 | CACHE_STATE | The SVD has 12 bits for each cache and does not say what they mean. The mask ROM waits for 1 in each. F: 0x1001 |
+| O6 | W04, bit 15 | What an entry for the external RAM shows without one. F: zeros |
+
+The TRM's rule that a program may use the window only while the cache is on does not hold here. The test leaves out the entries of the table all at once;
+the ESP32-C3's test, of the same lines of code, does it one by one.
