@@ -32,6 +32,7 @@ PROPERTY_NAMES = [
     "athrill,usb-input", "athrill,screen-input", "athrill,framebuffer-memory",
     "athrill,framebuffer-size", "athrill,pinmux", "athrill,kick-disabled",
     "clock-frequency", "enable-gpios", "gpios",
+    "device_type", "msi-ranges", "num-lanes", "athrill,structural", "gpio-controller",
     "athrill,clock-frequencies", "athrill,console-channel", "athrill,fifo-limits",
 ]
 STRING_BLOCK = strings(*PROPERTY_NAMES)
@@ -498,7 +499,76 @@ def main() -> None:
         ("compatible", strings("athrill,test-mmio")),
         ("reg", be32(0, 0, 0, 0x100)),
     ], [])])])
+    pci = [("device_type", strings("pci")), ("#address-cells", be32(3))]
+    pci_ranges = board([node("bus", [
+        ("compatible", strings("simple-bus")),
+        ("#address-cells", be32(2)), ("#size-cells", be32(1)),
+        ("ranges", be32(2, 0x1000, 0x8000, 0x1000)),
+    ], [node("pci", pci + [
+        ("#size-cells", be32(2)),
+        ("ranges", be32(0x02000000, 1, 0x2000, 2, 0x1100, 0, 0x400)),
+    ], [node("device", [
+        ("compatible", strings("athrill,test-mmio")),
+        ("reg", be32(0x82001000, 1, 0x2040, 0, 0x20)),
+    ], [])])])])
+    port = pci + [
+        ("compatible", strings("brcm,bcm2712-pcie")),
+        ("reg", be32(0x1000, 0x9310, 0x80000000, 0x1000000)),
+        ("num-lanes", be32(4)), ("#size-cells", be32(2)),
+    ]
+    rp1 = [("compatible", strings("pci1de4,1")), ("reg", be32(0x10000, 0, 0, 0, 0))]
+    root = node("pcie@1000", port, [node("rp1@0", rp1, [])])
+
+    def rp1_board(children: list[bytes], others: list[bytes]) -> bytes:
+        chip = node("rp1@0", rp1 + [
+            ("#address-cells", be32(2)), ("#size-cells", be32(1)),
+            ("phandle", be32(1)), ("interrupt-controller", b""), ("#interrupt-cells", be32(2)),
+        ], children)
+        ranges = ("ranges", be32(0x02000000, 0, 0x80000000, 0x80000000, 0, 0x1000000))
+        return board([node("pcie@1000", port + [ranges], [chip])] + others)
+
+    def rp1_uart(vector: int = 25, outside: bool = False, parent: int = 1) -> bytes:
+        def uart(offset: int, irq: int) -> bytes:
+            return node(f"uart@c0{offset:x}", [
+                ("compatible", strings("arm,pl011")),
+                ("reg", be32(0xC0, offset, 0x1000)),
+                ("interrupt-parent", be32(parent)), ("interrupts", be32(irq, 4)),
+            ], [])
+
+        children = [uart(0x40030000, vector)]
+        if outside:
+            children.append(uart(0x40400000, 26))
+        return rp1_board(children, [provider("intc", 2, "#interrupt-cells", 2)])
+
+    rp1_gpio = node("gpio@c0400d0000", [
+        ("compatible", strings("raspberrypi,rp1-gpio")),
+        ("reg", be32(0xC0, 0x400D0000, 0xC000, 0xC0, 0x400E0000, 0xC000, 0xC0, 0x400F0000, 0xC000)),
+        ("phandle", be32(2)), ("gpio-controller", b""), ("#gpio-cells", be32(2)),
+        ("interrupt-parent", be32(1)), ("interrupts", be32(0, 4, 1, 4, 2, 4)),
+    ], [])
+    high = node("high", [("compatible", strings("athrill,gpio-high")), ("gpios", be32(2, 12, 0))], [])
+
+    def mip(phandle: int, count: int) -> bytes:
+        return board([node("gic", [
+            ("compatible", strings("arm,gic-v3")), ("phandle", be32(9)),
+            ("athrill,structural", b""),
+            ("#interrupt-cells", be32(count)), ("interrupt-controller", b""),
+        ], []), device("mip@1000", 0x1000, 0xC0, compatible="brcm,bcm2712-mip",
+                       extra=[("msi-ranges", be32(phandle, 0, 100, 1, 2))])])
+
     blobs = {
+        "pci-ranges.dtb": pci_ranges,
+        "bad-three-cells.dtb": board([node("bus", [("#address-cells", be32(3))], [])]),
+        "bad-four-cells.dtb": board([node("pci", [pci[0], ("#address-cells", be32(4))], [])]),
+        "pcie-rp1.dtb": board([root]),
+        "rp1-uart.dtb": rp1_uart(),
+        "rp1-gpio.dtb": rp1_board([rp1_gpio], [high]),
+        "rp1-outside.dtb": rp1_uart(outside=True),
+        "rp1-bad-irq.dtb": rp1_uart(vector=61),
+        "rp1-bad-provider.dtb": rp1_uart(parent=2),
+        "mip.dtb": mip(9, 3),
+        "mip-unknown.dtb": mip(7, 3),
+        "mip-wrong-cells.dtb": mip(9, 2),
         "valid.dtb": board([clock("clock", 1),
                             device("device@1000", 0x1000, 0x100, 1)]),
         "order.dtb": board([clock("clock", 1),

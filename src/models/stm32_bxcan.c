@@ -935,7 +935,8 @@ static sint32 bxcan_connect(void *instance, const AthrillDeviceConnectArgs *args
 			return -1;
 		}
 	}
-	if ((args->resources->struct_size < sizeof(AthrillDeviceResourceOps)) || (args->resources->bus_connect == NULL) ||
+	if ((args->resources->struct_size < offsetof(AthrillDeviceResourceOps, pci_function_provide)) ||
+	    (args->resources->bus_connect == NULL) ||
 	    (args->resources->bus_cancel == NULL)) {
 		fprintf(stderr, "%s: needs device resources with bus cancellation\n", c->path);
 		return -1;

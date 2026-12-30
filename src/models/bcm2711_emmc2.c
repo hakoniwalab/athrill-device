@@ -752,7 +752,7 @@ static sint32 connect(void *instance, const AthrillDeviceConnectArgs *args)
 
 	h->resources = args->resources;
 	h->context = args->context;
-	if (h->resources->struct_size < sizeof(*h->resources) || !h->resources->get_sd_card) {
+	if (h->resources->struct_size < offsetof(AthrillDeviceResourceOps, pci_function_provide) || !h->resources->get_sd_card) {
 		return -1;
 	}
 	return h->resources->get_interrupt(h->context, NULL, 0U, &h->irq);
