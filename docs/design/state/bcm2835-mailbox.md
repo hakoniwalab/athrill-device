@@ -97,7 +97,7 @@ G01  with a display, the tags of the picture make one wish, from fb and in their
 G02  allocate : at an address of the GPU, or at the start of area, if that is a multiple of v[0], a power of 2
 G03  set or test : the field := v.  Too short : the wish is wrong
 G04  a wish fits : sizes within W x H, 16, 24 or 32 bits, the view within the virtual picture and area.  It gives the pitch
-G05  accepted : it fits, does not both allocate and release, and other settings leave the size of a picture that is there
+G05  accepted : it fits, the memory of an allocated one is wholly in area or in that of the processor, it does not both allocate and release, and other settings leave the size of a picture that is there
 G06  accepted and no test : fb := the wish.  Its size is set by allocate, and 0 by release
 G07  the answer to a field : of the wish if accepted, else of fb
 G08  allocate : the address for the GPU and the size
@@ -119,7 +119,7 @@ G10  all settings in one tag
 | F06 | power | devices and domains are separate |
 | F07 | a pin of the expander | |
 | F08 | a picture from the start to its release | |
-| F09 | wishes that do not fit | the old picture stays |
+| F09 | wishes that do not fit, and addresses without memory | the old picture stays |
 | F10 | each message of the list, with and without a display | |
 | F11 | unknown tags | one note each |
 | F12 | 18 of them | 16 are remembered |
@@ -155,14 +155,16 @@ None found.
 
 | | Lines | Question and choice |
 |---|---|---|
-| O1 | G02 | An address of the GPU is taken as it is, also outside `area`. The window would show that memory |
-| O2 | W04 | An answer that cannot be written is still counted: the letter comes back, and settings stay |
-| O3 | T12 | After 16 notes a new unknown tag has none |
+| O1 | T12 | After 16 notes a new unknown tag has none |
 
 ### Simplifications
 
 The firmware takes no time. Sound, video and code for the GPU are not there. Clocks and power only have a value.
 
 ## 6. Decisions
+
+A picture can be outside `area`: the driver of Linux gives one its own memory, and the window shows it. An address without memory is refused.
+
+An answer that cannot be written, as over a ROM, is lost with a warning. The letter comes back and the settings stay, as the GPU does not hear of it.
 
 The palette is not saved: it cannot be read back, and 8-bit pictures are refused, so nobody can tell. If they come, it has to be.
