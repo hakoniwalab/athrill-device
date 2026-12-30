@@ -738,7 +738,8 @@ static PartEvent event(PartRandom *random, const void *context)
 	if (word == OPTIONS && choice % 4) {
 		value = part_random(random, 64);
 	} else if (word == STALL && choice % 4) {
-		value = 0x84000000U * part_random(random, 2) + 0x2100000U * part_random(random, 2);
+		value = 0x84000000U * part_random(random, 2);
+		value += 0x2100000U * part_random(random, 2);
 	}
 #endif
 	if (word == KEY) {
