@@ -1775,6 +1775,22 @@ esp32c3_systimer.c Systimer.ops link made by create
 esp32c3_systimer.c Systimer.rate.hz set up from the target clock
 esp32c3_systimer.c Systimer.resources link made by connect
 esp32c3_systimer.c Systimer.size set up from reg
+esp32c3_rtc_cntl.c Rtc.base set up from reg
+esp32c3_rtc_cntl.c Rtc.clocks set up from clock-frequencies
+esp32c3_rtc_cntl.c Rtc.context link made by connect
+esp32c3_rtc_cntl.c Rtc.has_line set up from interrupts
+esp32c3_rtc_cntl.c Rtc.line.value link made by connect
+esp32c3_rtc_cntl.c Rtc.machine link made by create
+esp32c3_rtc_cntl.c Rtc.ops link made by create
+esp32c3_rtc_cntl.c Rtc.rate set up from the target clock
+esp32c3_rtc_cntl.c Rtc.resources link made by connect
+esp32c3_rtc_cntl.c Rtc.size set up from reg
+esp32c3_rtc_cntl.c Rtc.warned the diagnostic may be repeated after a restore
+esp32c3_system.c System.base set up from reg
+esp32c3_system.c System.clocks set up from clock-frequencies
+esp32c3_system.c System.ops link made by create
+esp32c3_system.c System.target link made by create
+esp32c3_system.c System.warned the diagnostic may be repeated after a restore
 esp32_gpio.c Esp32Gpio.chip set up from compatible
 esp32_gpio.c Esp32Gpio.node link made by create
 esp32_gpio.c Esp32Gpio.target_ops link made by create
@@ -1896,6 +1912,9 @@ esp32_i2c.c Esp32I2c.line.value link made by connect
 esp32_i2c.c Esp32I2c.has_line set up from interrupts
 esp32c3_timg.c Timg.base set up from reg
 esp32c3_timg.c Timg.boot set up from flash-boot-protection
+esp32c3_timg.c Timg.causes set up from reset-causes
+esp32c3_timg.c Timg.controller.instance link made by connect
+esp32c3_timg.c Timg.controller.ops link made by connect
 esp32c3_timg.c Timg.clocks set up from clock-frequencies
 esp32c3_timg.c Timg.context link made by connect
 esp32c3_timg.c Timg.has_lines set up from interrupts

@@ -1,5 +1,5 @@
 /*
- * ABI 1.14 DMA request lines and ABI 1.38 streams (dma_provide, dma_request, get_dma_master)
+ * ABI 1.14 DMA request lines and ABI 1.40 streams (dma_provide, dma_request, get_dma_master)
  * through the runtime, with the STM32 DMAMUX model as the request router
  * (tests/dtb dma-request.dtb, models in tests/test_plugin_dma.c).
  *

@@ -402,9 +402,13 @@ espressif,esp32c3-sha 1
 espressif,esp32c3-systimer 1
 	Systimer.conf Systimer.load Systimer.kept Systimer.off Systimer.target Systimer.tconf Systimer.alarm Systimer.step
 	Systimer.armed Systimer.ena Systimer.raw Systimer.date Systimer.irq
-espressif,esp32c3-timg 1
+espressif,esp32c3-timg 2
 	Timg.conf Timg.val Timg.at Timg.kept Timg.alarm Timg.load Timg.wconf Timg.pre Timg.hold Timg.key Timg.stage Timg.from
-	Timg.past Timg.cali Timg.limit Timg.value Timg.ends Timg.mode Timg.ena Timg.raw Timg.clk Timg.date Timg.irq
+	Timg.past Timg.cali Timg.limit Timg.value Timg.ends Timg.mode Timg.ena Timg.raw Timg.clk Timg.date Timg.irq Timg.waiting
+espressif,esp32c3-rtc-cntl 1
+	Rtc.reg Rtc.val Rtc.at Rtc.phase Rtc.alarm Rtc.stage Rtc.past Rtc.pending Rtc.irq Rtc.sleep_warned
+espressif,esp32c3-system 1
+	System.reg System.hz
 espressif,esp32c3-gdma 1
 	Esp32Gdma.kept Esp32Gdma.raw Esp32Gdma.ena Esp32Gdma.irq Esp32Gdma.runs Esp32Gdma.desc Esp32Gdma.pos
 	Esp32Gdma.bf0 Esp32Gdma.bf1 Esp32Gdma.next Esp32Gdma.eof Esp32Gdma.bfr Esp32Gdma.due

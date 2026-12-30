@@ -47,7 +47,7 @@
       "dma_controllers": 1,
       "dma_references": 2,
       "dt_boards": 1,
-      "dt_irq_nodes": 11,
+      "dt_irq_nodes": 12,
       "dt_mmio_nodes": 25,
       "dt_negative_nodes": 1,
       "dt_nodes": 27,
@@ -1093,6 +1093,7 @@
           "/",
           "/soc",
           "/soc/flash-controller@60002000",
+          "/soc/rtc-cntl@60008000",
           "/soc/timer@6001f000",
           "/soc/timer@60020000",
           "/soc/timer@60023000",
@@ -1105,7 +1106,6 @@
           "/soc/spi@60024000",
           "/soc/dma-controller@6003f000",
           "/soc/adc@60040000",
-          "/soc/rtc-cntl@60008000",
           "/soc/efuse@60008800",
           "/soc/apb-ctrl@60026000",
           "/soc/usb-serial-jtag@60043000",
@@ -1153,6 +1153,24 @@
       "known_defect": null,
       "name": "esp32c3__esp32c3__soc__flash-controller@60002000__ADV-DT-003.T1",
       "node_path": "/soc/flash-controller@60002000",
+      "source_file": "tests/gen/test_gen_esp32c3__esp32c3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32c3/esp32c3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1610645504,
+            "size": 2048
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "esp32c3__esp32c3__soc__rtc-cntl@60008000__ADV-DT-003.T1",
+      "node_path": "/soc/rtc-cntl@60008000",
       "source_file": "tests/gen/test_gen_esp32c3__esp32c3.c",
       "test_spec_id": "ADV-DT-003.T1",
       "will_fail": false
@@ -1382,24 +1400,6 @@
       "derived_properties": {
         "reg": [
           {
-            "address": 1610645504,
-            "size": 2048
-          }
-        ]
-      },
-      "item_id": "ADV-DT-003",
-      "known_defect": null,
-      "name": "esp32c3__esp32c3__soc__rtc-cntl@60008000__ADV-DT-003.T1",
-      "node_path": "/soc/rtc-cntl@60008000",
-      "source_file": "tests/gen/test_gen_esp32c3__esp32c3.c",
-      "test_spec_id": "ADV-DT-003.T1",
-      "will_fail": false
-    },
-    {
-      "board": "esp32c3/esp32c3.dtb",
-      "derived_properties": {
-        "reg": [
-          {
             "address": 1610647552,
             "size": 512
           }
@@ -1595,6 +1595,26 @@
       "node_path": "/soc/radio-baseband@6001d000",
       "source_file": "tests/gen/test_gen_esp32c3__esp32c3.c",
       "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32c3/esp32c3.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              27
+            ],
+            "provider_path": "/soc/interrupt-controller@600c2000"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "esp32c3__esp32c3__soc__rtc-cntl@60008000__ADV-DT-004.T1",
+      "node_path": "/soc/rtc-cntl@60008000",
+      "source_file": "tests/gen/test_gen_esp32c3__esp32c3.c",
+      "test_spec_id": "ADV-DT-004.T1",
       "will_fail": false
     },
     {
@@ -1856,7 +1876,7 @@
     {
       "board": "esp32c3/esp32c3.dtb",
       "derived_properties": {
-        "dtb_size": 5471
+        "dtb_size": 5220
       },
       "item_id": "ADV-DT-005",
       "known_defect": null,

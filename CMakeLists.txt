@@ -88,6 +88,8 @@ add_library(athrill_device STATIC
   src/models/esp32c3_flash.c
   src/models/esp32c3_sha.c
   src/models/esp32c3_systimer.c
+  src/models/esp32c3_rtc_cntl.c
+  src/models/esp32c3_system.c
   src/models/esp32c3_timg.c
   src/models/esp32_gpio.c
   src/models/esp32_spi.c
@@ -491,6 +493,8 @@ if(BUILD_TESTING)
   set(state_model_esp32c3_flash esp32c3_flash spi_nor)
   set(state_model_esp32c3_sha esp32c3_sha ../sha256)
   set(state_model_esp32c3_systimer esp32c3_systimer)
+  set(state_model_esp32c3_rtc_cntl esp32c3_rtc_cntl)
+  set(state_model_esp32c3_system esp32c3_system)
   set(state_model_esp32c3_timg esp32c3_timg)
   set(state_model_esp32_gpio esp32_gpio)
   set(state_model_esp32_spi esp32_spi spi_bus)
@@ -556,7 +560,7 @@ if(BUILD_TESTING)
       bench_sensor pwm_actuator ublox_m8 dshot_esc imu_filter icm20689 icm42688p bmi055
       bcm2835_pm bcm2835_gpio bcm2835_dma bcm2835_sdhost bcm2835_mailbox pl011_uart bcm2835_pwm bcm2835_i2c bcm2835_spi bcm2835_aux mcp2515 w5500 virtio_block virtio_net cadence_gem bcm2835_usb bcm2835_sdhci sdio_card bcm_bt bcm2711_emmc2
       mcp3204 raspimouse_light_sensors raspimouse_pulse_counter brcmstb_gpio esp32c3_uart brcmstb_rescal brcmstb_reset bcm2712_mip
-      rp1_gpio esp32c3_flash esp32c3_sha esp32c3_systimer esp32c3_timg esp32c3_intmtx esp32_gpio esp32_spi esp32_gdma esp32_adc esp32_ledc esp32_i2c)
+      rp1_gpio esp32c3_flash esp32c3_sha esp32c3_systimer esp32c3_rtc_cntl esp32c3_system esp32c3_timg esp32c3_intmtx esp32_gpio esp32_spi esp32_gdma esp32_adc esp32_ledc esp32_i2c)
     add_executable(test_state_${part} tests/state/${part}.c tests/state/part_check.c)
     target_compile_definitions(test_state_${part} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
     target_include_directories(test_state_${part} PRIVATE tests tests/state src/models src/net)
@@ -1028,7 +1032,7 @@ if(BUILD_TESTING)
   target_include_directories(test_uart_16550 PRIVATE src/models)
   target_link_libraries(test_uart_16550 PRIVATE athrill_device)
   add_test(NAME uart-16550 COMMAND test_uart_16550)
-  foreach(model bcm2835_aux esp32c3_uart esp32c3_flash esp32c3_sha esp32c3_systimer esp32c3_timg uart_flow bcm_bt bcm_bt_patch hci hci_init le_link le_connection)
+  foreach(model bcm2835_aux esp32c3_uart esp32c3_flash esp32c3_sha esp32c3_systimer esp32c3_rtc_cntl esp32c3_system esp32c3_timg uart_flow bcm_bt bcm_bt_patch hci hci_init le_link le_connection)
     add_executable(test_${model} tests/test_${model}.c)
     target_compile_definitions(test_${model} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
     target_include_directories(test_${model} PRIVATE src/models)
@@ -1041,10 +1045,15 @@ if(BUILD_TESTING)
   target_compile_definitions(test_esp32c3_flash PRIVATE TEST_DTB_DIR="${TEST_DTB_DIR}")
   target_compile_definitions(test_esp32c3_sha PRIVATE TEST_DTB_DIR="${TEST_DTB_DIR}")
   target_compile_definitions(test_esp32c3_systimer PRIVATE TEST_DTB_DIR="${TEST_DTB_DIR}")
+  target_compile_definitions(test_esp32c3_rtc_cntl PRIVATE TEST_DTB_DIR="${TEST_DTB_DIR}")
+  target_compile_definitions(test_esp32c3_system PRIVATE TEST_DTB_DIR="${TEST_DTB_DIR}")
+  target_sources(test_esp32c3_system PRIVATE tests/state_check.c)
   target_compile_definitions(test_esp32c3_timg PRIVATE TEST_DTB_DIR="${TEST_DTB_DIR}")
   add_dependencies(test_esp32c3_flash generate-test-dtbs)
   add_dependencies(test_esp32c3_sha generate-test-dtbs)
   add_dependencies(test_esp32c3_systimer generate-test-dtbs)
+  add_dependencies(test_esp32c3_rtc_cntl generate-test-dtbs)
+  add_dependencies(test_esp32c3_system generate-test-dtbs)
   add_dependencies(test_esp32c3_timg generate-test-dtbs)
   target_compile_definitions(test_state_esp32c3_flash PRIVATE TEST_DTB_DIR="${TEST_DTB_DIR}")
   add_dependencies(test_state_esp32c3_flash generate-test-dtbs)
@@ -1876,6 +1885,16 @@ if(BUILD_TESTING)
   target_include_directories(test_plugin_135 PRIVATE include)
   set_target_properties(test_plugin_135 PROPERTIES PREFIX "")
 
+  add_library(test_plugin_137 MODULE tests/test_plugin.c)
+  target_compile_definitions(test_plugin_137 PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES TEST_PLUGIN_137)
+  target_include_directories(test_plugin_137 PRIVATE include)
+  set_target_properties(test_plugin_137 PROPERTIES PREFIX "")
+
+  add_library(test_plugin_138 MODULE tests/test_plugin.c)
+  target_compile_definitions(test_plugin_138 PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES TEST_PLUGIN_138)
+  target_include_directories(test_plugin_138 PRIVATE include)
+  set_target_properties(test_plugin_138 PROPERTIES PREFIX "")
+
   add_library(test_plugin_dma MODULE tests/test_plugin_dma.c)
   target_compile_definitions(test_plugin_dma PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
   target_include_directories(test_plugin_dma PRIVATE include)
@@ -1904,7 +1923,8 @@ if(BUILD_TESTING)
   add_test(NAME rp1-gem-runtime COMMAND test_device_tree rp1-gem)
   add_test(NAME device-tree-framework
     COMMAND test_device_tree $<TARGET_FILE:test_plugin_good> $<TARGET_FILE:test_plugin_bad>
-      $<TARGET_FILE:test_plugin_old_minor> $<TARGET_FILE:test_plugin_135>)
+      $<TARGET_FILE:test_plugin_old_minor> $<TARGET_FILE:test_plugin_135> $<TARGET_FILE:test_plugin_137>
+      $<TARGET_FILE:test_plugin_138>)
   add_test(NAME channel-engine COMMAND test_channel)
   add_test(NAME channel-state COMMAND test_channel_state)
   add_test(NAME protocol-spi COMMAND test_spi_protocol)

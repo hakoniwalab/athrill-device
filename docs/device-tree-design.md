@@ -199,7 +199,7 @@ major, ABI minor, and structure size. A major mismatch is fatal. A consumer
 accepts the same major and a newer minor only up to the fields covered by
 `struct_size`; unknown tail fields are ignored.
 
-ABI 1.38 appends `stream` to `AthrillDeviceDmaProviderOps` and `dma_stream` to
+ABI 1.40 appends `stream` to `AthrillDeviceDmaProviderOps` and `dma_stream` to
 `AthrillDeviceResourceOps`. A requester names exactly one `dmas` tuple. Its
 provider model moves up to `length` bytes from memory into `data`, or from
 `data` into memory with `to_memory`. In the latter direction `last` marks the
@@ -209,6 +209,19 @@ line, a missing or ambiguous name, or a provider without `stream`.
 A provider may supply either callback or both. A level request on a stream-only
 line returns -1. Check `struct_size` before reading `stream` so that an ABI 1.14
 provider can still supply `request` alone.
+
+ABI 1.39 appends `set_cpu_clock` to the target operations. The optional hook
+receives the CPU rate in Hz at the end of build, on reset, after restore and
+on an MMIO write that changes it. The next instruction uses the new rate.
+`time_now` and `time_frequency_hz` retain their timebase. ABI 1.38 plugins
+still use the existing model and plugin tables.
+
+ABI 1.38 adds the optional target hook `request_cpu_reset` for a CPU restart
+without a device reset. A model can supply `reset_controller` to handle reset
+requests in its own cause codes. During connect, `get_reset_controller` resolves
+a single phandle to an enabled, created provider. The `athrill,reset-controller`
+property orders the provider before the consumer. Check minor, struct size
+and pointer for each addition. ABI 1.37 plugins can still supply `child_target`.
 
 ABI 1.37 appends `pci_function_provide`, `get_pci_function` and `resolve_interrupt`
 to `AthrillDeviceResourceOps`. The last takes a phandle and host-order cells
@@ -239,7 +252,7 @@ which providers to accept. Outside a child bus, a request naming a model with
 #include "std_types.h"
 
 #define ATHRILL_DEVICE_ABI_MAJOR       1U
-#define ATHRILL_DEVICE_ABI_MINOR       37U
+#define ATHRILL_DEVICE_ABI_MINOR       40U
 #define ATHRILL_DEVICE_NO_EVENT        ((uint64)-1)
 #define ATHRILL_DEVICE_MAX_SPEC_CELLS  8U
 #define ATHRILL_DEVICE_PLUGIN_MAGIC    0x41544450U /* "ATDP" */
