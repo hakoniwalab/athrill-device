@@ -1445,7 +1445,7 @@ int main(int argc, char **argv)
 		.begin = begin, .begin_count = PART_COUNT(begin), .scripts = scripts, .script_count = PART_COUNT(scripts),
 		.moments = moments, .moment_count = PART_COUNT(moments), .bad = bad, .bad_count = PART_COUNT(bad),
 		.each = each, .needless = needless, .needless_count = PART_COUNT(needless), .more = reentrant,
-		.runs = 12, .steps = 180
+		.runs = 12, .steps = 180, .broken = 400
 	};
 
 	TEST_CHECK(model(C3)->state->fields == model(S3)->state->fields);
