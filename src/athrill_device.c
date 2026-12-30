@@ -563,7 +563,7 @@ static const char *const esp32s3_sens_adc_compatibles[] = { "espressif,esp32s3-s
 static const char *const esp32c3_ledc_compatibles[] = { "espressif,esp32c3-ledc" };
 static const char *const esp32s3_ledc_compatibles[] = { "espressif,esp32s3-ledc" };
 static const char *const esp32_i2c_compatibles[] = { "espressif,esp32c3-i2c", "espressif,esp32s3-i2c" };
-static const char *const esp32_wifi_compatibles[] = { "espressif,esp32c3-wifi" };
+static const char *const esp32_wifi_compatibles[] = { "espressif,esp32c3-wifi", "espressif,esp32s3-wifi" };
 static const char *const esp32c3_timg_compatibles[] = { "espressif,esp32c3-timg" };
 static const char *const esp32s3_uart_compatibles[] = { "espressif,esp32s3-uart" };
 static const char *const esp32s3_systimer_compatibles[] = { "espressif,esp32s3-systimer" };
@@ -704,7 +704,7 @@ static const AthrillDeviceModelRegistration builtin_models[] = {
 	{ esp32c3_ledc_compatibles, 1U, &athrill_device_esp32c3_ledc_model },
 	{ esp32s3_ledc_compatibles, 1U, &athrill_device_esp32s3_ledc_model },
 	{ esp32_i2c_compatibles, 2U, &athrill_device_esp32_i2c_model },
-	{ esp32_wifi_compatibles, 1U, &athrill_device_esp32_wifi_model },
+	{ esp32_wifi_compatibles, 2U, &athrill_device_esp32_wifi_model },
 	{ esp32c3_timg_compatibles, 1U, &athrill_device_esp32c3_timg_model },
 	{ esp32s3_uart_compatibles, 1U, &athrill_device_esp32s3_uart_model },
 	{ esp32s3_systimer_compatibles, 1U, &athrill_device_esp32s3_systimer_model },

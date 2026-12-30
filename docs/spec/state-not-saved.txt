@@ -2217,6 +2217,7 @@ esp32_wifi.c EchoHost.rate.hz set up from the clock by create
 esp32_wifi.c EchoHost.send link made by create or connect
 esp32_wifi.c Esp32Wifi.analog set up from the device tree by create
 esp32_wifi.c Esp32Wifi.analog_size set up from the device tree by create
+esp32_wifi.c Esp32Wifi.chip set up from the device tree by create
 esp32_wifi.c Esp32Wifi.context link made by create or connect
 esp32_wifi.c Esp32Wifi.irq.value link made by create or connect
 esp32_wifi.c Esp32Wifi.mac set up from the device tree by create

@@ -1,4 +1,4 @@
-/* The Wi-Fi MAC of the ESP32-C3, as far as it is known: docs/design/state/esp32-wifi.md. No manual describes these
+/* The Wi-Fi MAC of the ESP32-C3 and the ESP32-S3, as far as it is known: docs/design/state/esp32-wifi.md. No manual describes these
  * registers. What is here was found by recording the accesses of a program that runs in Athrill.
  * Copyright 2026 Hakoniwa Laboratory
  * SPDX-License-Identifier: MIT
@@ -17,10 +17,10 @@ enum {
 	TX_FAILED_CLEAR = 0xca4, TX_FAILED = 0xca8, TX_DONE_CLEAR = 0xcac, TX_DONE = 0xcb0, TX_START = 0xd08,
 	READY = 0xd14, TX_RESULT = 0x1320
 };
-enum { ANALOG_DONE = 0x4c, ANALOG_IDLE = 0x50, SYNTHESIZER = 0xc4 };
+enum { ANALOG_PLL = 0x40, ANALOG_DONE = 0x4c, ANALOG_IDLE = 0x50, SYNTHESIZER = 0xc4 };
 enum { RX_ON = 1U << 31, RX_RELOAD = 1, CAUSE_TX = 1 << 7, CAUSE_RX = 1 << 24 };
 enum { SIZE_MASK = 0xfff, LINK_MASK = 0xfffff };
-/* Before a received frame, as ESP-IDF's wifi_pkt_rx_ctrl_t for the ESP32-C3 (Apache-2.0) */
+/* Before a received frame, as ESP-IDF's wifi_pkt_rx_ctrl_t for these chips (Apache-2.0) */
 enum { INFO = 48, SIGNAL = -50, NOISE = -95, CHECK_SEQUENCE = 4 };
 enum { TELL_NO_ROOM = 1 };
 enum { AIR_US = 200, PIECES = 16 };
@@ -29,6 +29,17 @@ enum { AIR_US = 200, PIECES = 16 };
 #define MEMORY 0x3fc00000U
 
 typedef struct {
+	const char *compatible;
+	uint32 mac_size;	/* the ESP32-S3 has its random numbers in the last 0x1000 bytes */
+	uint32 pll;		/* what ANALOG_PLL always says */
+} Chip;
+
+static const Chip chips[] = {
+	{"espressif,esp32c3-wifi", MAC_SIZE, 0}, {"espressif,esp32s3-wifi", 0x2000, 1U << 24}
+};
+
+typedef struct {
+	const Chip *chip;
 	const AthrillDeviceTargetOps *ops;
 	void *target;
 	const AthrillDeviceResourceOps *resources;
@@ -220,7 +231,7 @@ static uint8 *place(Esp32Wifi *w, uint64 address, uint32 size, uint32 *offset, s
 	if (size != 4 || (address & 3)) {
 		return NULL;
 	}
-	*mac = address >= w->mac && address - w->mac < MAC_SIZE;
+	*mac = address >= w->mac && address - w->mac < w->chip->mac_size;
 	if (*mac) {
 		*offset = (uint32)(address - w->mac);
 		return w->registers + *offset;
@@ -247,7 +258,7 @@ static sint32 read_mmio(void *instance, uint64 address, uint32 size, uint64 *val
 	} else if (offset == ANALOG_IDLE) {
 		*value = UINT32_MAX;
 	} else {
-		*value = get32(at) | (offset == ANALOG_DONE ? 1U << 24 : 0);
+		*value = get32(at) | (offset == ANALOG_DONE ? 1U << 24 : offset == ANALOG_PLL ? w->chip->pll : 0);
 	}
 	return 0;
 }
@@ -342,14 +353,16 @@ static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 	if (!w) {
 		return -1;
 	}
+	w->chip = &chips[!strcmp(args->node->matched_compatible, chips[1].compatible)];
 	w->ops = ops;
 	w->target = args->target;
 	w->path = args->node->path;
 	w->rate.hz = ops->time_frequency_hz(args->target);
-	if (node->get_reg(args->node->context, 0, &w->mac, &w->mac_size) != 0 || w->mac_size != MAC_SIZE ||
+	if (node->get_reg(args->node->context, 0, &w->mac, &w->mac_size) != 0 || w->mac_size != w->chip->mac_size ||
 	    node->get_reg(args->node->context, 1, &w->analog, &w->analog_size) != 0 || w->analog_size != ANALOG_SIZE ||
 	    ((w->mac | w->analog) & 3)) {
-		fprintf(stderr, "%s: reg has the MAC, 0x3000 bytes, and the analog registers, 0x1000 bytes, at multiples of 4\n", w->path);
+		fprintf(stderr, "%s: reg has the MAC, 0x%x bytes, and the analog registers, 0x1000 bytes, at multiples of 4\n", w->path,
+			(unsigned)w->chip->mac_size);
 		destroy(w);
 		return -1;
 	}
