@@ -1,8 +1,8 @@
 # Saving and restoring a device model
 
-Status: works for the EV3 board (`lego-ev3`), Pixhawk 4 and Pixhawk 6C. A board with a model that cannot be saved yet
-is refused, with the name of the part. **The form of the saved files may still change**, and a file of an older form is
-refused. Issue: hakoniwalab/athrill-device#271.
+Status: works for the EV3 board (`lego-ev3`), Pixhawk 4, Pixhawk 6C, and the Raspberry Pi Zero 2 W without USB,
+Bluetooth, Wi-Fi and virtio. A board with a model that cannot be saved yet is refused, with the name of the part. **The
+form of the saved files may still change**, and a file of an older form is refused. Issue: hakoniwalab/athrill-device#271.
 
 | To know | Read |
 |---|---|
