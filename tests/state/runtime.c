@@ -76,7 +76,7 @@ static void edge(Model *m, unsigned pin, char kind, std_bool level)
 static void driven(void *instance, std_bool level)
 {
 	Model *m = instance;
-	edge(m, 0, 'a' + m->id, level);
+	edge(m, m->id == C, 'a' + m->id, level);
 	if (m->id == A && m->world->reenter) {
 		m->world->reenter = FALSE;
 		m->ops->publish_gpio_outputs(m->context, &m->lines[1], 1, level);
@@ -118,8 +118,8 @@ static sint32 connect_model(void *instance, const AthrillDeviceConnectArgs *args
 			return -1;
 		}
 	}
-	if (m->id != C && (m->ops->gpio_subscribe(m->context, m->lines[0], driven, m) ||
-		m->ops->bus_connect(m->context, ATHRILL_DEVICE_BUS_SERIAL, &listener, m) != 1)) {
+	if (m->ops->gpio_subscribe(m->context, m->lines[m->id == C], driven, m) ||
+		(m->id != C && m->ops->bus_connect(m->context, ATHRILL_DEVICE_BUS_SERIAL, &listener, m) != 1)) {
 		return -1;
 	}
 	return m->ops->watch_gpio(m->context, m->lines[m->id == B], watched, m);
@@ -423,7 +423,7 @@ static uint64 model_event(void *world, const PartEvent *e, uint64 t)
 PART_LINES(LINES);
 
 typedef struct {
-	std_bool line[PINS], told[WATCHES];
+	std_bool line[PINS], outside[PINS], told[WATCHES];
 	uint64 busy[PORTS];
 	Values model[MODELS];
 	struct {
@@ -578,18 +578,20 @@ static uint64 formula(void *context, const PartEvent *e, uint64 t, unsigned know
 	switch (e->op) {
 	case DRIVE:
 	case REENTER:
-		if (f->line[a] == (std_bool)e->b) {
+		if (f->outside[a] == (std_bool)e->b && f->line[a] == (std_bool)e->b) {
 			L(D01);
 			return 0;
 		}
 		L(D02);
-		f->line[a] = e->b;
+		f->line[a] = f->outside[a] = e->b;
 		if (!a) {
 			part_output('a', e->b);
 			if (e->op == REENTER) {
 				publish(f, 1, e->b);
 			}
 			part_output('b', e->b);
+		} else {
+			part_output('c', e->b);
 		}
 		break;
 	case PUBLISH:
@@ -627,6 +629,7 @@ static void x(const void *context, PartX *to)
 	const F *f = context;
 	for (unsigned i = 0; i < PINS; i++) {
 		part_x(to, "gpio_lines.level", f->line[i]);
+		part_x(to, "gpio_lines.outside", f->outside[i]);
 	}
 	for (unsigned i = 0; i < WATCHES; i++) {
 		part_x(to, "gpio_watches.level", f->told[i]);
@@ -705,6 +708,7 @@ static const PartStep f07[] = {
 	Q(2, -1), STEP(1, FAIL_RESET, 0, 0, -1, "p0 t1 p1 t1 z0 t1 z1 t1"),
 	ARM_AT(A, 0), STEP(0, FAIL_TICK, 0, 0, -1, "k0 t1 e1")
 };
+static const PartStep f08[] = {P(1, 1, "x1 z1"), D(1, "a1 b1"), D(1, ""), P(1, 0, "x0 z0"), D(1, "a1 b1"), P(1, 0, ""), Z, D(0, "a0 b0")};
 static const PartStep deadline[] = {
 	ARM_AT(A, 1000), T(0, "i1000 c1"), T(1, "i999 c1"), T(999, "k0 t1000 i" NEVER " c1")
 };
@@ -725,7 +729,7 @@ static const PartStep request[] = {
 static const PartScript scripts[] = {
 	PART_SCRIPT("F01", 0, f01), PART_SCRIPT("F02", 0, f02), PART_SCRIPT("F03", 0, f03),
 	PART_SCRIPT("F04", 0, f04), PART_SCRIPT("F05", 0, f05), PART_SCRIPT("F06", 0, f06),
-	PART_SCRIPT("F07", 0, f07), PART_SCRIPT("S05", 0, deadline), PART_SCRIPT("no skip", 1, deadline),
+	PART_SCRIPT("F07", 0, f07), PART_SCRIPT("F08", 0, f08), PART_SCRIPT("S05", 0, deadline), PART_SCRIPT("no skip", 1, deadline),
 	PART_SCRIPT("timed", 0, timed), PART_SCRIPT("second port", 1, second), PART_SCRIPT("nested", 0, nested),
 	PART_SCRIPT("request", 0, request)
 };
@@ -735,11 +739,12 @@ static const PartScript scripts[] = {
 AT(s01, last->op == DRIVE && f->line[0])
 AT(s02, last->op == DRIVE && f->told[0] && !f->line[0])
 AT(s03, last->op == RESET && f->line[0] && !f->told[0])
+AT(s06, last->op == PUBLISH && f->line[0] && !f->outside[0])
 AT(s04, last->op == TICK && f->busy[0] > t && f->port[0].waiting)
 AT(s05, last->op == TICK && f->skip && f->model[A].due == t + 1000)
 
 static const PartMoment moments[] = {
-	{"S01", s01}, {"S02", s02}, {"S03", s03}, {"S04", s04}, {"S05", s05}
+	{"S01", s01}, {"S02", s02}, {"S03", s03}, {"S04", s04}, {"S06", s06}, {"S05", s05}
 };
 
 static std_bool skips(unsigned config)
@@ -761,9 +766,9 @@ static std_bool skips(unsigned config)
 
 int main(int argc, char **argv)
 {
-	static const AthrillDeviceStateOps state = {ATHRILL_STATE_ABI, sizeof(state), "runtime", 1, NULL, fields, NULL, NULL};
+	static const AthrillDeviceStateOps state = {ATHRILL_STATE_ABI, sizeof(state), "runtime", 2, NULL, fields, NULL, NULL};
 	static const uint32 waits[] = {0, 1, 2, 5, 20};
-	static const char *const each[] = {"gpio_lines.level", "gpio_watches.level", "bus_ports.ports.line_busy_until", NULL};
+	static const char *const each[] = {"gpio_lines.level", "gpio_lines.outside", "gpio_watches.level", "bus_ports.ports.line_busy_until", NULL};
 	PartCheck check = {
 		.name = "runtime", .state = &state, .configs = 2, .open = open_world, .close = close_world,
 		.instance = instance, .model = model_event, .carry = carry, .formula_size = sizeof(F), .start = start,

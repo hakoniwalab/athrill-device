@@ -684,6 +684,20 @@ static void read_frame_tag(const Bcm2835Mailbox *m, FrameRequest *request, uint3
 	}
 }
 
+/* The Arm can give a picture its own memory. An address where there is none would show nothing. */
+static std_bool memory_is_there(const Bcm2835Mailbox *m, uint32 address, uint32 bytes)
+{
+	const uint32 *areas[] = { m->arm_memory, m->framebuffer_memory };
+	uint32 i;
+
+	for (i = 0U; i < 2U; i++) {
+		if ((address >= areas[i][0]) && (((uint64)address + bytes) <= ((uint64)areas[i][0] + areas[i][1]))) {
+			return TRUE;
+		}
+	}
+	return FALSE;
+}
+
 static std_bool apply_frame(Bcm2835Mailbox *m, FrameRequest *request)
 {
 	uint32 bytes = frame_bytes(m, &request->fb.frame);
@@ -692,6 +706,9 @@ static std_bool apply_frame(Bcm2835Mailbox *m, FrameRequest *request)
 		return FALSE;
 	}
 	if (request->allocate) {
+		if (!memory_is_there(m, request->fb.frame.address, bytes)) {
+			return FALSE;
+		}
 		request->fb.size = bytes;
 	} else if (request->release) {
 		request->fb.size = 0U;
@@ -817,7 +834,10 @@ static void answer_message(Bcm2835Mailbox *m, uint32 letter)
 	if (!good) {
 		fprintf(stderr, "WARNING: %s: a wrong message of %u bytes at 0x%08llx\n", m->node->path, sent, (unsigned long long)address);
 	}
-	(void)m->target_ops->memory_write(m->target, address, m->message, size & ~3U);
+	/* The letter comes back all the same: the GPU does not hear that nothing took its answer. */
+	if ((m->target_ops->memory_write(m->target, address, m->message, size & ~3U) != 0) && good) {
+		fprintf(stderr, "WARNING: %s: the answer at 0x%08llx cannot be written\n", m->node->path, (unsigned long long)address);
+	}
 }
 
 static void update_irq(Bcm2835Mailbox *m)
@@ -1176,12 +1196,12 @@ static void frame_state(Bcm2835Mailbox *m, const AthrillStateIo *io)
 	for (i = 0U; i < 4U; i++) {
 		f.overscan[i] = ATHRILL_STATE_U32(io, fb, frame.overscan[i], UINT32_MAX);
 	}
-	ATHRILL_STATE_U32(io, fb, frame.address, UINT32_MAX);
+	f.address = ATHRILL_STATE_U32(io, fb, frame.address, UINT32_MAX);
 	ATHRILL_STATE_BOOL(io, fb, frame.blank);
 	size = ATHRILL_STATE_U32(io, fb, size, UINT32_MAX);
 	if (size != 0U) {
 		bytes = frame_bytes(m, &f);
-		if ((bytes != size) || (f.pitch != pitch)) {
+		if ((bytes != size) || (f.pitch != pitch) || !memory_is_there(m, f.address, bytes)) {
 			io->refuse(io->context, "invalid framebuffer");
 		}
 	}

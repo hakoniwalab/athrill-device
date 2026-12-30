@@ -150,6 +150,7 @@ typedef struct {
 typedef struct {
 	uint64 handle;
 	std_bool level;
+	std_bool outside;		/* what it was driven to last: an output can hide it */
 	AthrillDeviceGpioEdge follower;	/* told when an output changes the level */
 	void *follower_instance;
 } RuntimeGpioLine;
@@ -1580,6 +1581,7 @@ static RuntimeGpioLine *gpio_line_of(AthrillDeviceRuntime *runtime, uint64 handl
 	runtime->gpio_lines = grown;
 	grown[runtime->gpio_line_count].handle = handle;
 	grown[runtime->gpio_line_count].level = FALSE;
+	grown[runtime->gpio_line_count].outside = FALSE;
 	grown[runtime->gpio_line_count].follower = NULL;
 	grown[runtime->gpio_line_count].follower_instance = NULL;
 	return &grown[runtime->gpio_line_count++];
@@ -1603,10 +1605,11 @@ static sint32 runtime_gpio_drive(AthrillDeviceRuntime *runtime,
 	if (g == NULL) {
 		return -1;
 	}
-	if (g->level == level) {
+	if (g->level == level && g->outside == level) {
 		return 0;
 	}
 	g->level = level;
+	g->outside = level;
 	for (i = 0U; i < runtime->gpio_subscriber_count; i++) {
 		if (runtime->gpio_subscribers[i].handle == line.value) {
 			runtime->gpio_subscribers[i].callback(runtime->gpio_subscribers[i].instance,
@@ -4085,6 +4088,7 @@ static void runtime_fields(AthrillDeviceRuntime *runtime, const AthrillStateIo *
 {
 	for (uint32 i = 0U; i < runtime->gpio_line_count; i++) {
 		ATHRILL_STATE_BOOL(io, runtime, gpio_lines[i].level);
+		ATHRILL_STATE_BOOL(io, runtime, gpio_lines[i].outside);
 	}
 	for (uint32 i = 0U; i < runtime->gpio_watch_count; i++) {
 		ATHRILL_STATE_BOOL(io, runtime, gpio_watches[i].level);
@@ -4151,7 +4155,7 @@ void athrill_device_state(AthrillDeviceRuntime *runtime, const AthrillStateParts
 		return;
 	}
 	if (parts->mode != ATHRILL_STATE_LOADED) {
-		const AthrillStateIo *io = parts->begin(parts->context, "board", "", "athrill-device", 1U);
+		const AthrillStateIo *io = parts->begin(parts->context, "board", "", "athrill-device", 2U);
 		if (io != NULL) {
 			runtime_fields(runtime, io);
 			parts->end(parts->context);
