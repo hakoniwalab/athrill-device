@@ -251,7 +251,7 @@ Without a name or matching key, every byte starts at `0xFF`. Programming and
 erasing affect only the simulated chip. Reset keeps its contents and clears
 the mappings. A snapshot includes the entire chip.
 
-## ESP32-C3 CPU clock
+## ESP32-C3 and ESP32-S3 CPU clock
 
 The system node supplies the crystal and RC_FAST rates in Hz in
 `athrill,clock-frequencies = <40000000 17500000>`. Both cells are required

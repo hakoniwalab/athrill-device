@@ -551,6 +551,7 @@ static const char *const esp32c3_systimer_compatibles[] = { "espressif,esp32c3-s
 static const char *const esp32c3_rtc_cntl_compatibles[] = { "espressif,esp32c3-rtc-cntl" };
 static const char *const esp32s3_rtc_cntl_compatibles[] = { "espressif,esp32s3-rtc-cntl" };
 static const char *const esp32c3_system_compatibles[] = { "espressif,esp32c3-system" };
+static const char *const esp32s3_system_compatibles[] = { "espressif,esp32s3-system" };
 static const char *const esp32c3_gpio_compatibles[] = { "espressif,esp32c3-gpio" };
 static const char *const esp32c3_spi_compatibles[] = { "espressif,esp32c3-spi" };
 static const char *const esp32c3_gdma_compatibles[] = { "espressif,esp32c3-gdma" };
@@ -686,6 +687,7 @@ static const AthrillDeviceModelRegistration builtin_models[] = {
 	{ esp32c3_rtc_cntl_compatibles, 1U, &athrill_device_esp32c3_rtc_cntl_model },
 	{ esp32s3_rtc_cntl_compatibles, 1U, &athrill_device_esp32s3_rtc_cntl_model },
 	{ esp32c3_system_compatibles, 1U, &athrill_device_esp32c3_system_model },
+	{ esp32s3_system_compatibles, 1U, &athrill_device_esp32s3_system_model },
 	{ esp32c3_gpio_compatibles, 1U, &athrill_device_esp32c3_gpio_model },
 	{ esp32c3_spi_compatibles, 1U, &athrill_device_esp32c3_spi_model },
 	{ esp32c3_gdma_compatibles, 1U, &athrill_device_esp32c3_gdma_model },

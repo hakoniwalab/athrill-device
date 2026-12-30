@@ -2,7 +2,7 @@
 
 Espressif's ESP32-S3 with a terminal on UART0, for the Xtensa target of Athrill.
 The chip's mask ROM loads a program from the flash and starts it. The ROM is Espressif's and not part of this repository; the target's README says how to get it.
-No image of ESP-IDF was tried yet. Programs that start at the reset vector run, too, with both cores.
+The official image of AtomVM 0.6.6, made with ESP-IDF, runs `hello_world`. Programs that start at the reset vector run, too, with both cores.
 How to start: [README of athrill-target-xtensa](https://github.com/hakoniwalab/athrill-target-xtensa#readme).
 
 | File | What it is |
@@ -41,9 +41,9 @@ Without `DEVICE_CONFIG_FLASH_main` the flash is empty. The CPU, its memory with 
 | [Flash](../../docs/design/state/esp32c3-flash.md#6-the-esp32-s3) | 8 MiB behind SPI1, and a window of 32 MiB through the address table. There is no cache |
 | [RTC controller](../../docs/design/state/esp32c3-rtc-cntl.md#6-the-esp32-s3) | reset causes, the slow timer with its alarm, the RTC watchdog, registers that keep their value over a core reset |
 | [SHA](../../docs/design/state/esp32c3-sha.md#6-the-esp32-s3) | SHA-1, SHA-224 and SHA-256, without DMA |
-| SYSTEM | clocks, resets and power of the peripherals: the registers keep what is written and change nothing |
+| [System registers](../../docs/design/state/esp32c3-system.md#6-the-esp32-s3) | CPU clock selection and divider. Clocks, resets and power of the peripherals keep what is written and change nothing |
 
-Each specification says what is not modelled. eFuses, RTC GPIO and I2C, APB_CTRL, SPI3, USB, the memory protection and the stack guard are register blocks. Every other register is missing: an access to it stops the simulator with the address.
+Each specification says what is not modelled. eFuses, RTC GPIO and I2C, APB_CTRL, SPI3, USB, the memory protection, the stack guard, the continuous conversions of the ADC, the touch sensor, the analog registers and those of the radio are register blocks. Every other register is missing: an access to it stops the simulator with the address.
 
 ## Making the DTB
 

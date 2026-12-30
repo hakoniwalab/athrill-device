@@ -190,18 +190,13 @@
 		};
 
 		/*
-		 * Clocks, resets and power of the peripherals keep what is written and change nothing.
+		 * The clock of the CPU. Clocks, resets and power of the peripherals keep what is written and change nothing.
 		 * The target owns the registers 0x00 and 0x04, the interrupt matrix 0x30 to 0x3f.
-		 * Reset values from Espressif's esp32s3.svd (Apache-2.0).
 		 */
 		system: system@600c0008 {
-			compatible = "athrill,register-block";
+			compatible = "espressif,esp32s3-system";
 			reg = <0x600c0008 0x28>, <0x600c0040 0xfc0>;
-			athrill,reset-values = <0x4 0xc0>, <0x8 0xc>, <0xc 0x1>, <0x10 0xf9c1e06f>,
-				<0x14 0x600>, <0x1c 0x1fe>, <0x20 0xff>, <0x24 0x2001001>,
-				<0x38 0x1>, <0x3c 0x1>, <0x40 0x5>, <0x48 0x7ff00000>,
-				<0x54 0x1>, <0x58 0x1>, <0x5c 0x3>, <0x60 0x3>,
-				<0x64 0x3>, <0x68 0x3>, <0xff4 0x2101220>;
+			athrill,clock-frequencies = <40000000 17500000>;	/* crystal, RC_FAST */
 		};
 
 #include "esp32s3-registers.dtsi"

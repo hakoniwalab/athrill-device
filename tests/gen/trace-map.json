@@ -68,9 +68,9 @@
       "dma_references": 2,
       "dt_boards": 1,
       "dt_irq_nodes": 13,
-      "dt_mmio_nodes": 31,
+      "dt_mmio_nodes": 35,
       "dt_negative_nodes": 1,
-      "dt_nodes": 33,
+      "dt_nodes": 37,
       "gpio_chip_selects": 0,
       "gpio_interrupt_consumers": 0,
       "pwm_entries": 0,
@@ -1993,8 +1993,12 @@
           "/soc/assist-debug@600ce000",
           "/soc/wcl@600d0000",
           "/soc/rng@60035000",
+          "/soc/apb-saradc@60040000",
+          "/soc/sens@60008840",
           "/soc/radio-front-end@60005000",
-          "/soc/analog@6000e000"
+          "/soc/analog@6000e000",
+          "/soc/radio-front-end@6001c000",
+          "/soc/radio-baseband@6001d000"
         ]
       },
       "item_id": "ADV-DT-002",
@@ -2552,6 +2556,42 @@
       "derived_properties": {
         "reg": [
           {
+            "address": 1610874880,
+            "size": 1024
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "esp32s3__esp32s3__soc__apb-saradc@60040000__ADV-DT-003.T1",
+      "node_path": "/soc/apb-saradc@60040000",
+      "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32s3/esp32s3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1610647616,
+            "size": 960
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "esp32s3__esp32s3__soc__sens@60008840__ADV-DT-003.T1",
+      "node_path": "/soc/sens@60008840",
+      "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32s3/esp32s3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
             "address": 1610633216,
             "size": 8192
           }
@@ -2579,6 +2619,42 @@
       "known_defect": null,
       "name": "esp32s3__esp32s3__soc__analog@6000e000__ADV-DT-003.T1",
       "node_path": "/soc/analog@6000e000",
+      "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32s3/esp32s3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1610727424,
+            "size": 4096
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "esp32s3__esp32s3__soc__radio-front-end@6001c000__ADV-DT-003.T1",
+      "node_path": "/soc/radio-front-end@6001c000",
+      "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32s3/esp32s3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1610731520,
+            "size": 4096
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "esp32s3__esp32s3__soc__radio-baseband@6001d000__ADV-DT-003.T1",
+      "node_path": "/soc/radio-baseband@6001d000",
       "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
       "test_spec_id": "ADV-DT-003.T1",
       "will_fail": false
@@ -2942,7 +3018,7 @@
     {
       "board": "esp32s3/esp32s3.dtb",
       "derived_properties": {
-        "dtb_size": 7139
+        "dtb_size": 7524
       },
       "item_id": "ADV-DT-005",
       "known_defect": null,

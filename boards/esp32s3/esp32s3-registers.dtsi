@@ -127,6 +127,23 @@ rng: rng@60035000 {
 	athrill,read-random = <0x7c>;
 };
 
+/* The digital side of the ADC. ESP-IDF's bootloader starts it for random numbers and needs no samples */
+apb_saradc: apb-saradc@60040000 {
+	compatible = "athrill,register-block";
+	reg = <0x60040000 0x400>;
+	athrill,reset-values = <0x0 0x407f8240>, <0x4 0xa1fe>, <0xc 0xff0808>, <0x38 0x900>,
+		<0x3c 0x6b4000>, <0x44 0x3ffed>, <0x48 0x3ffed>, <0x6c 0xff>,
+		<0x70 0x4>, <0x3fc 0x2101180>;
+};
+
+/* SENS without the ADC: touch pads, temperature sensor, coprocessor, and the clocks of all of them */
+sens: sens@60008840 {
+	compatible = "athrill,register-block";
+	reg = <0x60008840 0x3c0>;
+	athrill,reset-values = <0x10 0x19000>, <0x14 0x4002>, <0x1c 0xfff07fff>, <0xbc 0xa0000000>,
+		<0x1bc 0x2101180>;
+};
+
 /* The Technical Reference Manual does not have these addresses. The mask ROM writes to the analog block's internal bus and
  * to the radio through them. That a register only keeps its value is a guess. */
 radio-front-end@60005000 {
@@ -136,4 +153,13 @@ radio-front-end@60005000 {
 analog@6000e000 {
 	compatible = "athrill,register-block";
 	reg = <0x6000e000 0x1000>;
+	athrill,read-set = <0x40 0x1000000>;	/* the PLL is adjusted: ESP-IDF waits for it */
+};
+radio-front-end@6001c000 {
+	compatible = "athrill,register-block";
+	reg = <0x6001c000 0x1000>;
+};
+radio-baseband@6001d000 {
+	compatible = "athrill,register-block";
+	reg = <0x6001d000 0x1000>;
 };
