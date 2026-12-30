@@ -15,7 +15,7 @@ next is the state.
 | revisions, serial number, memory, DMA channels, MAC address | `athrill,...`, `local-mac-address` | what is answered |
 | `clock[i]` | `athrill,clock-rates` | id, rate at reset, lowest and highest |
 | `area`, `W`, `H` | `athrill,framebuffer-memory`, `-size` | a display, if there |
-| `window` | configuration key | a viewer. A machine with one cannot be saved |
+| `window` | configuration key | a viewer. It is outside: a save tells that there is one, and after a restore a viewer connects again |
 | events | CPU | read, write, reset |
 
 Without a window there is no time.
