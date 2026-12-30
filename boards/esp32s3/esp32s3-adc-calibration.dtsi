@@ -1,0 +1,32 @@
+/* SPDX-License-Identifier: MIT
+ * An ESP32-S3 whose A/D converters are calibrated, for programs that ask ESP-IDF for a voltage. Without it nothing
+ * is burnt, and ESP-IDF refuses to calibrate. To use it, include this file after esp32s3.dts:
+ *
+ *	/dts-v1/;
+ *	#include "esp32s3.dts"
+ *	#include "esp32s3-adc-calibration.dtsi"
+ *
+ * The bits are those of ESP-IDF's esp_efuse_table.csv (Apache-2.0). For the values of a chip of your own take its
+ * words of BLOCK1 and BLOCK2, which `espefuse.py summary` shows, and work out the full scales as below.
+ */
+
+&efuse {
+	athrill,reset-values =
+		/* BLOCK1: 31:26 ADC2 at attenuation 3 */
+		<0x58 0x3c000000>,
+		/* BLOCK2: 1:0 its version, 1: calibrated. The fields that are 0 mean the smallest count of ADC1 */
+		<0x6c 0x1>,
+		/* 16:9, 23:17, 30:24 ADC2 at attenuations 0 to 2, so that it counts as ADC1 */
+		<0x78 0x14145000>,
+		/* The reset values of the other registers, as without this file */
+		<0x1c8 0x2>, <0x1e8 0x1fe1c>, <0x1ec 0x12000000>, <0x1f4 0x288000>,
+		<0x1f8 0x190>, <0x1fc 0x2101290>;
+};
+
+/*
+ * With these fields ESP-IDF expects the counts 3200, 2400, 1700 and 900 at 850 mV.
+ * Full scale: 850000 * 4096 / count, rounded down
+ */
+&adc {
+	athrill,full-scale-microvolt = <1088000 1450666 2048000 3868444>;
+};

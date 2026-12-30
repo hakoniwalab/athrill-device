@@ -65,9 +65,9 @@
       "chip_compatibles": {},
       "chip_nodes": 0,
       "dma_controllers": 1,
-      "dma_references": 2,
+      "dma_references": 4,
       "dt_boards": 1,
-      "dt_irq_nodes": 13,
+      "dt_irq_nodes": 14,
       "dt_mmio_nodes": 35,
       "dt_negative_nodes": 1,
       "dt_nodes": 37,
@@ -1978,6 +1978,7 @@
           "/soc/i2c@60013000",
           "/soc/i2c@60027000",
           "/soc/spi@60024000",
+          "/soc/spi@60025000",
           "/soc/dma-controller@6003f000",
           "/soc/adc@60008800",
           "/soc/system@600c0008",
@@ -1985,7 +1986,6 @@
           "/soc/rtc-io@60008400",
           "/soc/rtc-i2c@60008c00",
           "/soc/apb-ctrl@60026000",
-          "/soc/spi3@60025000",
           "/soc/usb-serial-jtag@60038000",
           "/soc/usb-wrap@60039000",
           "/soc/sensitive@600c1000",
@@ -2282,6 +2282,24 @@
       "derived_properties": {
         "reg": [
           {
+            "address": 1610764288,
+            "size": 4096
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "esp32s3__esp32s3__soc__spi@60025000__ADV-DT-003.T1",
+      "node_path": "/soc/spi@60025000",
+      "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32s3/esp32s3.dtb",
+      "derived_properties": {
+        "reg": [
+          {
             "address": 1610870784,
             "size": 4096
           }
@@ -2403,24 +2421,6 @@
       "known_defect": null,
       "name": "esp32s3__esp32s3__soc__apb-ctrl@60026000__ADV-DT-003.T1",
       "node_path": "/soc/apb-ctrl@60026000",
-      "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
-      "test_spec_id": "ADV-DT-003.T1",
-      "will_fail": false
-    },
-    {
-      "board": "esp32s3/esp32s3.dtb",
-      "derived_properties": {
-        "reg": [
-          {
-            "address": 1610764288,
-            "size": 1024
-          }
-        ]
-      },
-      "item_id": "ADV-DT-003",
-      "known_defect": null,
-      "name": "esp32s3__esp32s3__soc__spi3@60025000__ADV-DT-003.T1",
-      "node_path": "/soc/spi3@60025000",
       "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
       "test_spec_id": "ADV-DT-003.T1",
       "will_fail": false
@@ -2947,6 +2947,26 @@
         "interrupts": [
           {
             "cells": [
+              22
+            ],
+            "provider_path": "/soc/interrupt-controller@600c2000"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "esp32s3__esp32s3__soc__spi@60025000__ADV-DT-004.T1",
+      "node_path": "/soc/spi@60025000",
+      "source_file": "tests/gen/test_gen_esp32s3__esp32s3.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "esp32s3/esp32s3.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
               66
             ],
             "provider_path": "/soc/interrupt-controller@600c2000"
@@ -3018,7 +3038,7 @@
     {
       "board": "esp32s3/esp32s3.dtb",
       "derived_properties": {
-        "dtb_size": 7524
+        "dtb_size": 7640
       },
       "item_id": "ADV-DT-005",
       "known_defect": null,
@@ -3051,6 +3071,30 @@
             "provider": {
               "cells": [
                 0
+              ],
+              "provider_compatible": "espressif,esp32s3-gdma",
+              "provider_path": "/soc/dma-controller@6003f000"
+            }
+          },
+          {
+            "consumer_path": "/soc/spi@60025000",
+            "index": 0,
+            "name": "tx",
+            "provider": {
+              "cells": [
+                1
+              ],
+              "provider_compatible": "espressif,esp32s3-gdma",
+              "provider_path": "/soc/dma-controller@6003f000"
+            }
+          },
+          {
+            "consumer_path": "/soc/spi@60025000",
+            "index": 1,
+            "name": "rx",
+            "provider": {
+              "cells": [
+                1
               ],
               "provider_compatible": "espressif,esp32s3-gdma",
               "provider_path": "/soc/dma-controller@6003f000"
