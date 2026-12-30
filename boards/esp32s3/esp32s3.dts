@@ -1,0 +1,43 @@
+/* SPDX-License-Identifier: MIT
+ * An ESP32-S3 with a terminal on UART0.
+ */
+/dts-v1/;
+#include "esp32s3.dtsi"
+
+/ {
+	model = "ESP32-S3";
+};
+
+&uart0 {
+	athrill,console-channel = <0>;
+	status = "okay";
+};
+
+&uart1 {
+	status = "okay";
+};
+
+&uart2 {
+	status = "okay";
+};
+
+&timg0 {
+	status = "okay";
+};
+
+&timg1 {
+	status = "okay";
+};
+
+&systimer {
+	status = "okay";
+};
+
+&flash {
+	athrill,flash = "main";
+	status = "okay";
+};
+
+&sha {
+	status = "okay";
+};

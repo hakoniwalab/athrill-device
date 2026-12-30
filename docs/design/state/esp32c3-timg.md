@@ -1,7 +1,9 @@
-# Timer group of the ESP32-C3
+# Timer group of the ESP32-C3 and ESP32-S3
 
 Code: `src/models/esp32c3_timg.c`. Manual: "ESP32-C3 Technical Reference Manual" 1.4 (TRM), chapters 11 and 12; offsets, writable bits and reset values:
 Espressif's `esp32c3.svd`. Tests: `tests/state/esp32c3_timg.c`, `tests/test_esp32c3_timg.c`.
+For the ESP32-S3: its TRM 1.8, chapters 12 and 13, `esp32s3.svd`, `tests/state/esp32s3_timg.c` and `tests/test_esp32s3_parts.c`. The text describes the
+ESP32-C3; [section 6](#6-the-esp32-s3) has what is different.
 
 A timer of 54 bits, a watchdog with four stages, and a counter that measures the slow clock with the crystal. The chip has two groups.
 
@@ -145,3 +147,18 @@ Snapshot version 2 adds `waiting`. Products of clocks and frequencies are worked
 - WDT_CONF_UPDATE_EN is not needed: the configuration counts at once.
 - A standalone group asks for a full reset for either action. A linked group uses the [RTC controller](esp32c3-rtc-cntl.md). Group 0 supplies 0B and 07, group 1 supplies 11 and 08. The reset lengths are storage only.
 - `apb` does not follow the clock that the program chooses in the SYSTEM registers.
+
+## 6. The ESP32-S3
+
+Compatible and saved type `espressif,esp32s3-timg`. The differences:
+
+- **Two timers.** The second one has the registers 0x24 to 0x44, in the order of 0x00 to 0x20, and its own `conf`, `val`, `at`, `kept`, `alarm` and `load`,
+  saved after those of the first. W01 to W03 and T01 hold for each.
+- **Interrupts:** 0 the first timer, 1 the second, 2 the watchdog; so `ena`, `raw` and `irq` have 3 bits and `interrupts` three lines.
+- **The clocks are always there:** `runs` = `conf` 31, `wruns` without `clk` 29. REGCLK keeps bit 31 and is 0 after a reset. W04 is `clk := v & 0x80000000`.
+- **T0CONFIG and T1CONFIG have no bit 12:** W01 looks at the other bits only.
+- **The watchdog counts `apb` only:** WDTCONFIG0 has the bits 0xFF9FF000.
+- `date` is 0x2003071 after a reset.
+
+F16: both timers at once, up and down, from both clocks, each with its alarm; bit 12 written; the second one stopped, and loaded at an alarm.
+S: both run with different counts, the second with an alarm on.

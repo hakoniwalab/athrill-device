@@ -238,7 +238,7 @@ the address pointer to zero.
 
 ## SPI flash
 
-For an `espressif,esp32c3-flash` node, set `athrill,flash = "main"` and add
+For an `espressif,esp32c3-flash` or `espressif,esp32s3-flash` node, set `athrill,flash = "main"` and add
 this line to `device_config.txt` to load an image at startup.
 
 ```text
@@ -251,7 +251,7 @@ Without a name or matching key, every byte starts at `0xFF`. Programming and
 erasing affect only the simulated chip. Reset keeps its contents and clears
 the mappings. A snapshot includes the entire chip.
 
-## ESP32-C3 CPU clock
+## ESP32-C3 and ESP32-S3 CPU clock
 
 The system node supplies the crystal and RC_FAST rates in Hz in
 `athrill,clock-frequencies = <40000000 17500000>`. Both cells are required
@@ -263,10 +263,10 @@ at build, reset, restore and each change. A change ends the instruction batch
 and applies from the next instruction. Older targets can still read and write
 the registers. See the [system model](design/state/esp32c3-system.md).
 
-## ESP32-C3 resets
+## ESP32-C3 and ESP32-S3 resets
 
-The board uses `espressif,esp32c3-rtc-cntl` with slow clocks
-`<136000 0 68359>` and interrupt source 27. Both timer groups point to it
+The boards use `espressif,esp32c3-rtc-cntl` and `espressif,esp32s3-rtc-cntl`
+with slow clocks `<136000 0 68359>` and interrupt source 27 or 39. Both timer groups point to it
 with `athrill,reset-controller = <&rtc_cntl>`. Set `athrill,reset-causes`
 to `<0x0b 0x07>` for group 0 and `<0x11 0x08>` for group 1. Without
 both properties a group requests a system reset with reason zero.

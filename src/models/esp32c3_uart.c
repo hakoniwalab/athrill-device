@@ -1,4 +1,4 @@
-/* UART0 and UART1 of the ESP32-C3. See docs/design/state/esp32c3-uart.md.
+/* The UARTs of the ESP32-C3 and ESP32-S3. See docs/design/state/esp32c3-uart.md.
  * Copyright 2026 Hakoniwa Laboratory
  * SPDX-License-Identifier: MIT
  */
@@ -6,8 +6,8 @@
 
 #include <stdlib.h>
 
-#define TX_DEPTH 512U
-#define RX_DEPTH 256U
+#define TX_DEPTH 1024U
+#define RX_DEPTH 512U
 #define FIFO_BLOCK 128U
 #define IRQ_MASK 0xfffffU
 #define CORE_ENABLE (1U << 22)
@@ -23,10 +23,12 @@ enum {
 	AT_CMD_CHAR, MEM_CONF, CLK_CONF, DATE, ID, REGISTER_COUNT
 };
 
-/* Table K */
-static const struct {
+typedef struct {
 	uint32 offset, writable, reset;
-} registers[REGISTER_COUNT] = {
+} Register;
+
+/* Table K */
+static const Register esp32c3_registers[REGISTER_COUNT] = {
 	[CLKDIV]         = {0x14, 0x00f00fff, 0x2b6},
 	[RX_FILT]        = {0x18, 0x000001ff, 0x8},
 	[CONF0]          = {0x20, 0x1fffffff, 0x1000001c},
@@ -48,15 +50,43 @@ static const struct {
 	[ID]             = {0x80, 0x7fffffff, 0x40000500}
 };
 
-#define CONF1_RX_THRESHOLD 0x1ffU
-#define CONF1_TX_THRESHOLD_SHIFT 9U
-#define CONF1_TX_THRESHOLD (0x1ffU << CONF1_TX_THRESHOLD_SHIFT)
-#define CONF1_TIMEOUT_ENABLE (1U << 21)
-#define MEM_CONF_TIMEOUT_SHIFT 16U
-#define MEM_CONF_TIMEOUT (0x3ffU << MEM_CONF_TIMEOUT_SHIFT)
-#define MEM_RX_STATUS_VALUE 0x80100U
+static const Register esp32s3_registers[REGISTER_COUNT] = {
+	[CLKDIV]         = {0x14, 0x00f00fff, 0x2b6},
+	[RX_FILT]        = {0x18, 0x000001ff, 0x8},
+	[CONF0]          = {0x20, 0x1fffffff, 0x1000001c},
+	[CONF1]          = {0x24, 0x00ffffff, 0x18060},
+	[FLOW_CONF]      = {0x34, 0x0000003f, 0},
+	[SLEEP_CONF]     = {0x38, 0x000003ff, 0xf0},
+	[SWFC_CONF0]     = {0x3c, 0x0003ffff, 0x4ce0},
+	[SWFC_CONF1]     = {0x40, 0x0003ffff, 0x4400},
+	[TXBRK_CONF]     = {0x44, 0x000000ff, 0xa},
+	[IDLE_CONF]      = {0x48, 0x000fffff, 0x40100},
+	[RS485_CONF]     = {0x4c, 0x000003ff, 0},
+	[AT_CMD_PRECNT]  = {0x50, 0x0000ffff, 0x901},
+	[AT_CMD_POSTCNT] = {0x54, 0x0000ffff, 0x901},
+	[AT_CMD_GAPTOUT] = {0x58, 0x0000ffff, 0xb},
+	[AT_CMD_CHAR]    = {0x5c, 0x0000ffff, 0x32b},
+	[MEM_CONF]       = {0x60, 0x1ffffffe, 0x140012},
+	[CLK_CONF]       = {0x78, 0x0fffffff, 0x3701000},
+	[DATE]           = {0x7c, UINT32_MAX, 0x2008270},
+	[ID]             = {0x80, 0x7fffffff, 0x40000500}
+};
 
 typedef struct {
+	const Register *registers;
+	uint32 tx_most, rx_most;	/* the largest limits that a node may give */
+	uint32 threshold_bits;		/* CONF1: the receiver's threshold, then the transmitter's */
+	uint32 timeout_enable;		/* CONF1 */
+	uint32 timeout_shift;		/* MEM_CONF */
+	uint32 mem_rx_status;
+	std_bool writes_only;		/* only a write and a reset end the batch */
+} Chip;
+
+static const Chip esp32c3 = {esp32c3_registers, 512U, 256U, 9U, 1U << 21, 16U, 0x80100U, FALSE};
+static const Chip esp32s3 = {esp32s3_registers, 1024U, 512U, 10U, 1U << 23, 17U, 0x100200U, TRUE};
+
+typedef struct {
+	const Chip *chip;
 	const AthrillDeviceTargetOps *ops;
 	void *target;
 	const AthrillDeviceResourceOps *resources;
@@ -166,17 +196,20 @@ static void tell(Uart *u)
 			(void)u->ops->irq_set(u->target, u->line, level);
 		}
 	}
-	u->ops->end_batch(u->target);
+	if (!u->chip->writes_only) {
+		u->ops->end_batch(u->target);
+	}
 }
 
 static void update(Uart *u)
 {
-	uint32 thresholds = u->reg[CONF1];
+	uint32 bits = u->chip->threshold_bits;
+	uint32 most = (1U << bits) - 1U;
 
-	if (u->rx_count > (thresholds & CONF1_RX_THRESHOLD)) {
+	if (u->rx_count > (u->reg[CONF1] & most)) {
 		u->raw |= 1U;
 	}
-	if (u->tx_count < ((thresholds & CONF1_TX_THRESHOLD) >> CONF1_TX_THRESHOLD_SHIFT)) {
+	if (u->tx_count < ((u->reg[CONF1] >> bits) & most)) {
 		u->raw |= 2U;
 	}
 	tell(u);
@@ -195,7 +228,7 @@ static void begin(Uart *u, uint64 now)
 
 static void enqueue(Uart *u, uint8 data, uint64 now)
 {
-	uint32 timeout = (u->reg[MEM_CONF] & MEM_CONF_TIMEOUT) >> MEM_CONF_TIMEOUT_SHIFT;
+	uint32 timeout = (u->reg[MEM_CONF] >> u->chip->timeout_shift) & 0x3ffU;
 
 	u->rx[(u->rx_head + u->rx_count) % RX_DEPTH] = data;
 	u->rx_count++;
@@ -242,6 +275,9 @@ static uint32 read_register(Uart *u, uint32 offset)
 			u->rx_count--;
 			if (full && can_fetch(u)) {
 				u->resources->request_tick(u->context);
+				if (u->chip->writes_only) {
+					u->ops->end_batch(u->target);
+				}
 			}
 		}
 		if (!u->rx_count) {
@@ -264,12 +300,12 @@ static uint32 read_register(Uart *u, uint32 offset)
 	case 0x74:
 		return 0xfffU;
 	case 0x68:
-		return MEM_RX_STATUS_VALUE;
+		return u->chip->mem_rx_status;
 	case 0x6c:
 		return u->busy ? 0x10U : 0U;
 	default:
 		for (uint32 i = 0; i < REGISTER_COUNT; i++) {
-			if (registers[i].offset == offset) {
+			if (u->chip->registers[i].offset == offset) {
 				return u->reg[i];
 			}
 		}
@@ -309,8 +345,8 @@ static void write_register(Uart *u, uint32 offset, uint32 value)
 		break;
 	default:
 		for (uint32 i = 0; i < REGISTER_COUNT; i++) {
-			if (registers[i].offset == offset) {
-				u->reg[i] = value & registers[i].writable;
+			if (u->chip->registers[i].offset == offset) {
+				u->reg[i] = value & u->chip->registers[i].writable;
 				break;
 			}
 		}
@@ -329,7 +365,7 @@ static sint32 write_mmio(void *instance, uint64 address, uint32 size, uint64 val
 	std_bool was_listening = u->console_read && listening(u);
 	std_bool had_room = was_listening && !rx_full(u);
 	write_register(u, offset, (uint32)value);
-	if (offset == registers[CONF0].offset) {
+	if (offset == u->chip->registers[CONF0].offset) {
 		if (u->reg[CONF0] & (1U << 18)) {
 			u->tx_count = 0U;
 		}
@@ -338,10 +374,10 @@ static sint32 write_mmio(void *instance, uint64 address, uint32 size, uint64 val
 			u->quiet = FALSE;
 		}
 	}
-	if (offset == registers[CLK_CONF].offset && (u->reg[CLK_CONF] & (CORE_RESET | TX_RESET))) {
+	if (offset == u->chip->registers[CLK_CONF].offset && (u->reg[CLK_CONF] & (CORE_RESET | TX_RESET))) {
 		u->busy = FALSE;
 	}
-	if (offset == 0U || offset == registers[CLK_CONF].offset) {
+	if (offset == 0U || offset == u->chip->registers[CLK_CONF].offset) {
 		uint64 now = u->ops->time_now(u->target);
 		std_bool scheduled = running && u->busy;
 
@@ -361,6 +397,9 @@ static sint32 write_mmio(void *instance, uint64 address, uint32 size, uint64 val
 		u->resources->request_tick(u->context);
 	}
 	update(u);
+	if (u->chip->writes_only) {
+		u->ops->end_batch(u->target);
+	}
 	return 0;
 }
 
@@ -382,7 +421,7 @@ static sint32 tick(void *instance, uint64 now, AthrillDeviceTickResult *result)
 	}
 	if (u->quiet && now >= u->quiet_at) {
 		u->quiet = FALSE;
-		if (u->reg[CONF1] & CONF1_TIMEOUT_ENABLE) {
+		if (u->reg[CONF1] & u->chip->timeout_enable) {
 			u->raw |= 1U << 8;
 		}
 		update(u);
@@ -407,7 +446,7 @@ static sint32 tick(void *instance, uint64 now, AthrillDeviceTickResult *result)
 	return 0;
 }
 
-static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
+static sint32 create(const AthrillDeviceCreateArgs *args, const Chip *chip, void **instance)
 {
 	const AthrillDeviceNode *node = args->node;
 	const char *clocks_name = "athrill,clock-frequencies";
@@ -421,6 +460,7 @@ static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 	if (!u) {
 		return -1;
 	}
+	u->chip = chip;
 	u->ops = args->target_ops;
 	u->target = args->target;
 	if (node->ops->get_reg(node->context, 0U, &u->base, &size) != 0 || size < 0x84U ||
@@ -437,8 +477,8 @@ static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 	if (node->ops->get_property(node->context, limits_name, &data, &length) != 0 || length != 8U ||
 	    node->ops->get_u32(node->context, limits_name, 0U, &u->tx_most) != 0 ||
 	    node->ops->get_u32(node->context, limits_name, 1U, &u->rx_most) != 0 ||
-	    !u->tx_most || u->tx_most > TX_DEPTH || u->tx_most % FIFO_BLOCK ||
-	    !u->rx_most || u->rx_most > RX_DEPTH || u->rx_most % FIFO_BLOCK) {
+	    !u->tx_most || u->tx_most > chip->tx_most || u->tx_most % FIFO_BLOCK ||
+	    !u->rx_most || u->rx_most > chip->rx_most || u->rx_most % FIFO_BLOCK) {
 		free(u);
 		return -1;
 	}
@@ -454,6 +494,16 @@ static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 	u->has_line = node->ops->get_property(node->context, "interrupts", &data, &length) == 0;
 	*instance = u;
 	return 0;
+}
+
+static sint32 create_esp32c3(const AthrillDeviceCreateArgs *args, void **instance)
+{
+	return create(args, &esp32c3, instance);
+}
+
+static sint32 create_esp32s3(const AthrillDeviceCreateArgs *args, void **instance)
+{
+	return create(args, &esp32s3, instance);
 }
 
 static sint32 connect(void *instance, const AthrillDeviceConnectArgs *args)
@@ -478,7 +528,7 @@ static sint32 reset(void *instance)
 	u->ena = 0U;
 	u->raw = 2U;
 	for (uint32 i = 0; i < REGISTER_COUNT; i++) {
-		u->reg[i] = registers[i].reset;
+		u->reg[i] = u->chip->registers[i].reset;
 	}
 	u->tx_count = 0U;
 	u->rx_count = 0U;
@@ -487,6 +537,9 @@ static sint32 reset(void *instance)
 	u->since = u->console_read ? u->ops->time_now(u->target) : 0U;
 	u->next_in = u->since;
 	tell(u);
+	if (u->chip->writes_only) {
+		u->ops->end_batch(u->target);
+	}
 	return 0;
 }
 
@@ -526,12 +579,22 @@ static void uart_fields(void *instance, const AthrillStateIo *io)
 	ATHRILL_STATE_U64(io, u, next_in);
 }
 
-static const AthrillDeviceStateOps uart_state = {
+static const AthrillDeviceStateOps esp32c3_state = {
 	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "espressif,esp32c3-uart", 2, NULL, uart_fields, NULL, NULL
 };
 
 const AthrillDeviceModelOps athrill_device_esp32c3_uart_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "esp32c3-uart", "1", NULL,
-	create, free, &mmio, NULL, NULL, NULL, connect, reset, tick, NULL, NULL, &uart_state
+	create_esp32c3, free, &mmio, NULL, NULL, NULL, connect, reset, tick, NULL, NULL, &esp32c3_state
+};
+
+static const AthrillDeviceStateOps esp32s3_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "espressif,esp32s3-uart", 1, NULL, uart_fields, NULL, NULL
+};
+
+const AthrillDeviceModelOps athrill_device_esp32s3_uart_model = {
+	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
+	sizeof(AthrillDeviceModelOps), "esp32s3-uart", "1", NULL,
+	create_esp32s3, free, &mmio, NULL, NULL, NULL, connect, reset, tick, NULL, NULL, &esp32s3_state
 };

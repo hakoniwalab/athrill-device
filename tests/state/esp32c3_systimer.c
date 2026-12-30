@@ -1,6 +1,8 @@
 /* docs/design/state/esp32c3-systimer.md
  * Copyright 2026 Hakoniwa Laboratory
  * SPDX-License-Identifier: MIT
+ *
+ * esp32s3_systimer.c includes this file for the ESP32-S3, with ESP32S3 defined.
  */
 #include "part_check.h"
 #include "models.h"
@@ -12,7 +14,15 @@ enum { READ, WRITE, TICK, RESET };
 enum { FAST, FRACTIONAL, SLOW, THREE, PLAIN, LONG, CONFIG_COUNT };
 enum { CONF, OP0, OP1, LOAD0, LOAD1 = 5, TARGET0 = 7, TARGET1 = 9, TARGET2 = 11,
 	MODE0 = 13, MODE1, MODE2, VALUE0, VALUE1 = 18, COMP0 = 20, COMP1, COMP2,
-	UNIT0, UNIT1, ENA, RAW, CLR, ST, DATE = 63 };
+	UNIT0, UNIT1, ENA, RAW, CLR, ST, REAL0, REAL_END = 35, DATE = 63 };
+
+#ifdef ESP32S3
+#define MODEL athrill_device_esp32s3_systimer_model
+#define DATE_RESET 0x2012251
+#else
+#define MODEL athrill_device_esp32c3_systimer_model
+#define DATE_RESET 0x2006171
+#endif
 
 #define BASE 0x60023000U
 #define HZ 16000000U
@@ -23,7 +33,7 @@ enum { CONF, OP0, OP1, LOAD0, LOAD1 = 5, TARGET0 = 7, TARGET1 = 9, TARGET2 = 11,
 #define ACCESS(word, size) ((uint32)(4U * (word)) | ((uint64)(size) << 32))
 
 static const uint64 rates[] = {160000000, 100000000, 1000000, 3, 160000000, 1000000000};
-static const AthrillDeviceModelOps *const model = &athrill_device_esp32c3_systimer_model;
+static const AthrillDeviceModelOps *const model = &MODEL;
 
 typedef struct {
 	void *timer;
@@ -232,7 +242,7 @@ static void reset(F *f)
 
 	*f = (F){.config = config, .irq = irq};
 	f->word[CONF] = 0x46000000U;
-	f->word[DATE] = 0x2006171U;
+	f->word[DATE] = DATE_RESET;
 	tell(f);
 	part_output('e', 0);
 }
@@ -259,6 +269,14 @@ static uint32 read_word(const F *f, unsigned word)
 		L(Q01);
 		return f->word[word];
 	}
+#ifdef ESP32S3
+	if (word >= REAL0 && word < REAL_END) {
+		L(Q01);
+		uint64 alarm = f->alarm[(word - REAL0) / 2];
+
+		return (word - REAL0) % 2 ? alarm >> 32 : alarm;
+	}
+#endif
 	L(Q02);
 	return 0;
 }
@@ -543,7 +561,7 @@ static const PartStep f01[] = {
 	R(TARGET0, 0), R(TARGET0 + 1, 0), R(TARGET1, 0), R(TARGET1 + 1, 0), R(TARGET2, 0), R(TARGET2 + 1, 0),
 	R(MODE0, 0), R(MODE1, 0), R(MODE2, 0), R(VALUE0, 0), R(VALUE0 + 1, 0), R(VALUE1, 0), R(VALUE1 + 1, 0),
 	R(COMP0, 0), R(COMP1, 0), R(COMP2, 0), R(UNIT0, 0), R(UNIT1, 0),
-	R(ENA, 0), R(RAW, 0), R(CLR, 0), R(ST, 0), R(DATE, 0x2006171),
+	R(ENA, 0), R(RAW, 0), R(CLR, 0), R(ST, 0), R(DATE, DATE_RESET),
 	BAD(READ, 0, 0), BAD(READ, 0, 1), BAD(WRITE, 0, 2), BAD(READ, 0, 3), BAD(WRITE, 0, 8),
 	BAD(READ, 1, 4), BAD(WRITE, 2, 4), BAD(READ, 3, 4), BAD(READ, -4, 4), BAD(WRITE, 0x100, 4),
 	BAD(READ, 0x1000, 4), T(0, -1, "")
@@ -558,7 +576,11 @@ static void fill_f02(void)
 		[LOAD0] = 0xfffff, [LOAD0 + 1] = UINT32_MAX, [LOAD1] = 0xfffff, [LOAD1 + 1] = UINT32_MAX,
 		[TARGET0] = 0xfffff, [TARGET0 + 1] = UINT32_MAX, [TARGET1] = 0xfffff, [TARGET1 + 1] = UINT32_MAX,
 		[TARGET2] = 0xfffff, [TARGET2 + 1] = UINT32_MAX,
-		[MODE0] = 0xc3ffffff, [MODE1] = 0xc3ffffff, [MODE2] = 0xc3ffffff, [ENA] = 7, [DATE] = UINT32_MAX
+		[MODE0] = 0xc3ffffff, [MODE1] = 0xc3ffffff, [MODE2] = 0xc3ffffff, [ENA] = 7, [DATE] = UINT32_MAX,
+#ifdef ESP32S3
+		/* the period, from the time when it was loaded */
+		[REAL0] = 0x3ffffff, [REAL0 + 2] = 0x3ffffff, [REAL0 + 4] = 0x3ffffff
+#endif
 	};
 
 	for (unsigned i = 0; i < 64; i++) {
@@ -662,6 +684,16 @@ static const PartStep f14[] = {
 	R(ST, 2), W(CLR, 2), R(ST, 0)
 };
 
+#ifdef ESP32S3
+static const PartStep f15[] = {
+	W(CONF, 0x46800000), W(TARGET1, 0x12345), W(TARGET1 + 1, 0x89abcdef), R(REAL0 + 2, 0), R(REAL0 + 3, 0),
+	W(COMP1, 1), R(REAL0 + 2, 0x89abcdef), R(REAL0 + 3, 0x12345), W(TARGET1 + 1, 1), R(REAL0 + 2, 0x89abcdef),
+	W(MODE1, PERIOD | 4), W(COMP1, 1), R(REAL0 + 2, 4), R(REAL0 + 3, 0), T(40, 40, ""), R(REAL0 + 2, 8),
+	T(90, 30, ""), R(REAL0 + 2, 16), W(MODE1, 0), R(REAL0 + 2, 1), R(REAL0 + 3, 0x12345),
+	R(REAL0, 0), R(REAL0 + 1, 0), R(REAL0 + 4, 0), R(REAL0 + 5, 0)
+};
+#endif
+
 static const PartStep longest[] = {
 	W(CONF, 0x46800000), W(TARGET1, 0x7ffff), W(TARGET1 + 1, 0xffffffff), W(COMP1, 1),
 	T(0, 140737488355327938ULL, ""), T(140737488355327937ULL, 1, ""),
@@ -680,6 +712,9 @@ static const PartScript scripts[] = {
 	PART_SCRIPT("F07 maximum", FAST, f07_max), PART_SCRIPT("F07 fractional", FRACTIONAL, f07_fractional),
 	PART_SCRIPT("F08", FAST, f08), PART_SCRIPT("F09", FAST, f09), PART_SCRIPT("F10", FAST, f10),
 	PART_SCRIPT("F11", FAST, f11), PART_SCRIPT("F12", FAST, f12), PART_SCRIPT("F13", FAST, f13),
+#ifdef ESP32S3
+	PART_SCRIPT("F15", FAST, f15),
+#endif
 	PART_SCRIPT("F14", PLAIN, f14), PART_SCRIPT("Longest deadline", LONG, longest),
 	PART_SCRIPT("End of time", LONG, near_end)
 };
@@ -747,7 +782,12 @@ int main(int argc, char **argv)
 	static const char *const each[] = {"load", "kept", "off", "target", "tconf", "alarm", "step", "armed", NULL};
 	static const uint32 waits[] = {0, 1, 2, 6, 7, 10, 11, 25, 100, 10000, 1000000};
 	const PartCheck check = {
-		.name = "esp32c3-systimer", .state = model->state, .configs = CONFIG_COUNT, .open = open_world,
+#ifndef ESP32S3
+		.name = "esp32c3-systimer",
+#else
+		.name = "esp32s3-systimer",
+#endif
+		.state = model->state, .configs = CONFIG_COUNT, .open = open_world,
 		.close = close_world, .instance = instance, .model = call, .formula_size = sizeof(F), .start = start,
 		.formula = formula, .x = x, .due = due, .conditions = conditions, .lines = line_names, .line_count = LINE_COUNT,
 		.event = event, .tick = {TICK, 0, 0}, .waits = waits, .wait_count = PART_COUNT(waits),

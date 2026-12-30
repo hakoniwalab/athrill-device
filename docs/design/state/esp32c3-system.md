@@ -96,3 +96,14 @@ with a reset. The loaded callback reports the rate after the load pass.
 
 The PLL setting selects a table row. The model treats PLL switching as
 instantaneous.
+
+## 6. The ESP32-S3
+
+Compatible and saved type `espressif,esp32s3-system`. The rates are from the ESP32-S3 Technical Reference Manual 1.8, tables 7.2-1 and 7.2-2, the
+reset values from `esp32s3.svd`. The differences:
+
+- **Eight bytes later:** the target has the two registers at the start, which control core 1. `base` is 0x600C0008, the windows have the sizes 0x28 and
+  0xFC0, and `reg` has 1018 words. From there on the offsets are the ones above.
+- **240 MHz:** source 1 with period 2, but only while bit 2 of CPU_PER_CONF selects the PLL's 480 MHz. Otherwise it is O1.
+- **Reset values:** 14 is 600, and FF4 is 2101220 in the place of FFC.
+- Both cores run at the same rate.

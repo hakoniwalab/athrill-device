@@ -1,4 +1,5 @@
-/* RTC controller of the ESP32-C3. See docs/design/state/esp32c3-rtc-cntl.md.
+/* RTC controller of the ESP32-C3 and the ESP32-S3. See docs/design/state/esp32c3-rtc-cntl.md
+ * and esp32s3-rtc-cntl.md.
  * Copyright 2026 Hakoniwa Laboratory
  * SPDX-License-Identifier: MIT
  */
@@ -13,13 +14,6 @@ enum {
 	RESET_STATE = 0x38 / 4, ENA = 0x40 / 4, RAW, ST, CLR, WORDS = 0x200 / 4
 };
 
-/* Word indices for registers whose locations vary between chips. */
-static const struct {
-	unsigned clock, config, hold, feed, key, set, clear, time1;
-} layout = {
-	0x70 / 4, 0x90 / 4, 0x94 / 4, 0xa4 / 4, 0xa8 / 4, 0x100 / 4, 0x104 / 4, 0xdc / 4
-};
-
 #define MASK ((1ULL << 48) - 1U)
 #define UNLOCK 0x50d83aa1U
 #define BOOT (1U << 12)
@@ -30,9 +24,11 @@ static const struct {
 
 /* SVD reset values and stored bits, including the controller's own
  * cause, snapshots and raw interrupts. Other bits read zero. */
-static const struct {
+typedef struct {
 	uint32 initial, mask;
-} registers[WORDS] = {
+} Register;
+
+static const Register c3_registers[WORDS] = {
 	[0x000 / 4] = {0x1c00a000U, 0x7ff3ffcfU}, /* OPTIONS0 */
 	[0x004 / 4] = {0x00000000U, 0xffffffffU}, /* SLP_TIMER0 */
 	[0x008 / 4] = {0x00000000U, 0x0000ffffU}, /* SLP_TIMER1 */
@@ -101,7 +97,105 @@ static const struct {
 	[0x1fc / 4] = {0x02007270U, 0x0fffffffU}, /* DATE */
 };
 
+static const Register s3_registers[WORDS] = {
+	[0x000 / 4] = {0x1c00a000U, 0x7f83ffcfU}, /* OPTIONS0 */
+	[0x004 / 4] = {0x00000000U, 0xffffffffU}, /* SLP_TIMER0 */
+	[0x008 / 4] = {0x00000000U, 0x0000ffffU}, /* SLP_TIMER1 */
+	[0x00c / 4] = {0x00000000U, 0x38000000U}, /* TIME_UPDATE */
+	[0x010 / 4] = {0x00000000U, 0xffffffffU}, /* TIME_LOW0 */
+	[0x014 / 4] = {0x00000000U, 0x0000ffffU}, /* TIME_HIGH0 */
+	[0x018 / 4] = {0x00000000U, 0xe0400000U}, /* STATE0 */
+	[0x01c / 4] = {0x28140403U, 0xffffffffU}, /* TIMER1 */
+	[0x020 / 4] = {0x01080000U, 0xffff8000U}, /* TIMER2 */
+	[0x024 / 4] = {0x14160a08U, 0xffffffffU}, /* TIMER3 */
+	[0x028 / 4] = {0x10200a08U, 0xffffffffU}, /* TIMER4 */
+	[0x02c / 4] = {0x00008000U, 0x0000ff00U}, /* TIMER5 */
+	[0x030 / 4] = {0x10200a08U, 0xffffffffU}, /* TIMER6 */
+	[0x034 / 4] = {0x00440000U, 0xdfdc0000U}, /* ANA_CONF */
+	[0x038 / 4] = {0x00003000U, 0x030c3fffU}, /* RESET_STATE */
+	[0x03c / 4] = {0x00060000U, 0xffff8000U}, /* WAKEUP_STATE */
+	[0x040 / 4] = {0x00000000U, 0x001fffffU}, /* INT_ENA_RTC */
+	[0x044 / 4] = {0x00000000U, 0x00000408U}, /* INT_RAW_RTC */
+	[0x050 / 4] = {0x00000000U, 0xffffffffU}, /* STORE0 */
+	[0x054 / 4] = {0x00000000U, 0xffffffffU}, /* STORE1 */
+	[0x058 / 4] = {0x00000000U, 0xffffffffU}, /* STORE2 */
+	[0x05c / 4] = {0x00000000U, 0xffffffffU}, /* STORE3 */
+	[0x060 / 4] = {0x00066c80U, 0xc08fffffU}, /* EXT_XTL_CONF */
+	[0x064 / 4] = {0x00000000U, 0xe0000000U}, /* EXT_WAKEUP_CONF */
+	[0x068 / 4] = {0x00000000U, 0xfffff000U}, /* SLP_REJECT_CONF */
+	[0x06c / 4] = {0x00000000U, 0xe0000000U}, /* CPU_PERIOD_CONF */
+	[0x070 / 4] = {0x00000000U, 0xffc00000U}, /* SDIO_ACT_CONF */
+	[0x074 / 4] = {0x1158321cU, 0xfffff7feU}, /* CLK_CONF */
+	[0x078 / 4] = {0x00400000U, 0xffc00000U}, /* SLOW_CLK_CONF */
+	[0x07c / 4] = {0x0ab0be0aU, 0xfefffeffU}, /* SDIO_CONF */
+	[0x080 / 4] = {0x00010800U, 0x3ffffc00U}, /* BIAS_CONF */
+	[0x084 / 4] = {0xa0000000U, 0xf03fc080U}, /* RTC */
+	[0x088 / 4] = {0x00000925U, 0x003c0fffU}, /* PWC */
+	[0x08c / 4] = {0x00000000U, 0x0fffffffU}, /* REGULATOR_DRV_CTRL */
+	[0x090 / 4] = {0x00545010U, 0xf87e7818U}, /* DIG_PWC */
+	[0x094 / 4] = {0xaa805080U, 0xffc0f980U}, /* DIG_ISO */
+	[0x098 / 4] = {0x00013214U, 0xffffffffU}, /* WDTCONFIG0 */
+	[0x09c / 4] = {0x00030d40U, 0xffffffffU}, /* WDTCONFIG1 */
+	[0x0a0 / 4] = {0x00013880U, 0xffffffffU}, /* WDTCONFIG2 */
+	[0x0a4 / 4] = {0x00000fffU, 0xffffffffU}, /* WDTCONFIG3 */
+	[0x0a8 / 4] = {0x00000fffU, 0xffffffffU}, /* WDTCONFIG4 */
+	[0x0b0 / 4] = {0x50d83aa1U, 0xffffffffU}, /* WDTWPROTECT */
+	[0x0b4 / 4] = {0x04b00000U, 0xcffe0000U}, /* SWD_CONF */
+	[0x0b8 / 4] = {0x8f1d312aU, 0xffffffffU}, /* SWD_WPROTECT */
+	[0x0bc / 4] = {0x00000000U, 0xfff00000U}, /* SW_CPU_STALL */
+	[0x0c0 / 4] = {0x00000000U, 0xffffffffU}, /* STORE4 */
+	[0x0c4 / 4] = {0x00000000U, 0xffffffffU}, /* STORE5 */
+	[0x0c8 / 4] = {0x00000000U, 0xffffffffU}, /* STORE6 */
+	[0x0cc / 4] = {0x00000000U, 0xffffffffU}, /* STORE7 */
+	[0x0d8 / 4] = {0x00000000U, 0x003fffffU}, /* PAD_HOLD */
+	[0x0dc / 4] = {0x00000000U, 0xffffffffU}, /* DIG_PAD_HOLD */
+	[0x0e0 / 4] = {0x00000000U, 0x003fffffU}, /* EXT_WAKEUP1 */
+	[0x0e8 / 4] = {0x43ff0010U, 0x5ffffff0U}, /* BROWN_OUT */
+	[0x0ec / 4] = {0x00000000U, 0xffffffffU}, /* TIME_LOW1 */
+	[0x0f0 / 4] = {0x00000000U, 0x0000ffffU}, /* TIME_HIGH1 */
+	[0x0f4 / 4] = {0x00000000U, 0xffffffffU}, /* XTAL32K_CLK_FACTOR */
+	[0x0f8 / 4] = {0x0ff00000U, 0xffffffffU}, /* XTAL32K_CONF */
+	[0x0fc / 4] = {0x00000000U, 0xa00007ffU}, /* ULP_CP_TIMER */
+	[0x100 / 4] = {0x00100200U, 0xf03fffffU}, /* ULP_CP_CTRL */
+	[0x104 / 4] = {0x008a0810U, 0x0bffffffU}, /* COCPU_CTRL */
+	[0x108 / 4] = {0x10000100U, 0xffffffffU}, /* TOUCH_CTRL1 */
+	[0x10c / 4] = {0x000840ccU, 0xfffffffcU}, /* TOUCH_CTRL2 */
+	[0x110 / 4] = {0xf0000102U, 0xffffff07U}, /* TOUCH_SCAN_CTRL */
+	[0x114 / 4] = {0x78000000U, 0xfc3fffffU}, /* TOUCH_SLP_THRES */
+	[0x118 / 4] = {0x50000000U, 0xff000000U}, /* TOUCH_APPROACH */
+	[0x11c / 4] = {0x96aa8800U, 0xffffff80U}, /* TOUCH_FILTER_CTRL */
+	[0x120 / 4] = {0x00000000U, 0x001fffffU}, /* USB_CONF */
+	[0x124 / 4] = {0x007fffffU, 0x007fffffU}, /* TOUCH_TIMEOUT_CTRL */
+	[0x12c / 4] = {0x00000000U, 0x00000001U}, /* OPTION1 */
+	[0x134 / 4] = {0x0000c800U, 0xffffff00U}, /* ULP_CP_TIMER_1 */
+	[0x140 / 4] = {0x28340000U, 0xfffffc00U}, /* RETENTION_CTRL */
+	[0x144 / 4] = {0x00000000U, 0xfc000000U}, /* PG_CTRL */
+	[0x148 / 4] = {0x00000007U, 0x00000007U}, /* FIB_SEL */
+	[0x14c / 4] = {0x00000000U, 0xfffffffcU}, /* TOUCH_DAC */
+	[0x150 / 4] = {0x00000000U, 0xfffe0000U}, /* TOUCH_DAC1 */
+	[0x154 / 4] = {0x00000000U, 0x80000000U}, /* COCPU_DISABLE */
+	[0x1fc / 4] = {0x02101271U, 0x0fffffffU}, /* DATE */
+};
+
 typedef struct {
+	const char *name;
+	const Register *registers;
+	uint32 causes;		/* a reset of the chip or the system: 1 for each core, at its place in RESET_STATE */
+	/* Word indices for registers whose locations vary between chips. */
+	unsigned clock, config, hold, feed, key, set, clear, time1;
+} Chip;
+
+static const Chip c3 = {
+	"esp32c3-rtc-cntl", c3_registers, 1U,
+	0x70 / 4, 0x90 / 4, 0x94 / 4, 0xa4 / 4, 0xa8 / 4, 0x100 / 4, 0x104 / 4, 0xdc / 4
+};
+static const Chip s3 = {
+	"esp32s3-rtc-cntl", s3_registers, 1U | (1U << 6),
+	0x74 / 4, 0x98 / 4, 0x9c / 4, 0xac / 4, 0xb0 / 4, 0x138 / 4, 0x13c / 4, 0xec / 4
+};
+
+typedef struct {
+	const Chip *chip;
 	const AthrillDeviceTargetOps *ops;
 	void *machine;
 	const AthrillDeviceResourceOps *resources;
@@ -139,9 +233,10 @@ static unsigned kind(uint32 cause)
 	}
 }
 
-static void set_cause(Rtc *s, uint32 cause)
+/* The cores that are reset: core 0, or all */
+static void set_cause(Rtc *s, uint32 cause, uint32 cores)
 {
-	s->reg[RESET_STATE] = (s->reg[RESET_STATE] & ~63U) | cause;
+	s->reg[RESET_STATE] = (s->reg[RESET_STATE] & ~(63U * cores)) | (cause * cores);
 }
 
 static sint32 request(void *instance, uint32 cause)
@@ -159,7 +254,7 @@ static sint32 request(void *instance, uint32 cause)
 		return 0;
 	}
 	if (level == CPU) {
-		set_cause(s, cause);
+		set_cause(s, cause, 1U);
 		if (ops->abi_minor >= 38U &&
 		    ops->struct_size >= offsetof(AthrillDeviceTargetOps, request_cpu_reset) +
 		                        sizeof(ops->request_cpu_reset)) {
@@ -176,7 +271,7 @@ static sint32 request(void *instance, uint32 cause)
 		}
 		reset_target(s->machine, cause);
 	} else if (!s->warned) {
-		fprintf(stderr, "esp32c3-rtc-cntl: target cannot reset (cause 0x%x)\n", cause);
+		fprintf(stderr, "%s: target cannot reset (cause 0x%x)\n", s->chip->name, cause);
 		s->warned = TRUE;
 	}
 	return 0;
@@ -184,7 +279,7 @@ static sint32 request(void *instance, uint32 cause)
 
 static uint32 frequency(const Rtc *s)
 {
-	unsigned source = s->reg[layout.clock] >> 30;
+	unsigned source = s->reg[s->chip->clock] >> 30;
 
 	return source < 3 ? s->clocks[source] : 0;
 }
@@ -255,12 +350,12 @@ static void tell(Rtc *s)
 
 static std_bool running(const Rtc *s)
 {
-	return (s->reg[layout.config] & (BOOT | ENABLE)) != 0;
+	return (s->reg[s->chip->config] & (BOOT | ENABLE)) != 0;
 }
 
 static unsigned action(const Rtc *s, unsigned stage)
 {
-	uint32 conf = s->reg[layout.config];
+	uint32 conf = s->reg[s->chip->config];
 
 	if (!stage && (conf & BOOT)) {
 		return 4;
@@ -272,7 +367,7 @@ static unsigned action(const Rtc *s, unsigned stage)
 
 static uint64 hold(const Rtc *s, unsigned stage)
 {
-	uint64 length = s->reg[layout.hold + stage];
+	uint64 length = s->reg[s->chip->hold + stage];
 
 	return length ? length << (stage == 0) : 1;
 }
@@ -383,10 +478,10 @@ static sint32 read_mmio(void *instance, uint64 address, uint32 size, uint64 *val
 
 static void write_watchdog(Rtc *s, unsigned word, uint32 value)
 {
-	if (s->reg[layout.key] != UNLOCK) {
+	if (s->reg[s->chip->key] != UNLOCK) {
 		return;
 	}
-	if (word == layout.feed) {
+	if (word == s->chip->feed) {
 		feed(s);
 		return;
 	}
@@ -404,33 +499,35 @@ static uint32 write_register(Rtc *s, unsigned word, uint32 value)
 {
 	uint32 *r = s->reg;
 
-	if (word >= layout.config && word <= layout.feed) {
+	if (word >= s->chip->config && word <= s->chip->feed) {
 		write_watchdog(s, word, value);
-	} else if (word == layout.set) {
-		r[ENA] |= value & registers[ENA].mask;
-	} else if (word == layout.clear) {
+	} else if (word == s->chip->set) {
+		r[ENA] |= value & s->chip->registers[ENA].mask;
+	} else if (word == s->chip->clear) {
 		r[ENA] &= ~value;
 	} else if (word == CLR) {
 		r[RAW] &= ~value;
 	} else if (word == UPDATE) {
-		r[UPDATE] = value & registers[UPDATE].mask;
+		r[UPDATE] = value & s->chip->registers[UPDATE].mask;
 		if (value & ENABLE) {
-			r[layout.time1] = r[TIME0];
-			r[layout.time1 + 1] = r[TIME0 + 1];
+			r[s->chip->time1] = r[TIME0];
+			r[s->chip->time1 + 1] = r[TIME0 + 1];
 			r[TIME0] = s->val;
 			r[TIME0 + 1] = s->val >> 32;
 		}
 	} else if (word == RESET_STATE) {
-		r[word] = (r[word] & 63U) | (value & registers[word].mask & ~63U);
+		uint32 causes = 63U * s->chip->causes;
+
+		r[word] = (r[word] & causes) | (value & s->chip->registers[word].mask & ~causes);
 	} else if (word != RAW && word != TIME0 && word != TIME0 + 1 &&
-	           word != layout.time1 && word != layout.time1 + 1) {
-		r[word] = value & registers[word].mask;
+	           word != s->chip->time1 && word != s->chip->time1 + 1) {
+		r[word] = value & s->chip->registers[word].mask;
 	}
 	if (word == SLP_HI) {
 		s->alarm = (value & (1U << 16)) != 0;
 	}
 	if (word == STATE && (value & ENABLE) && !s->sleep_warned) {
-		fprintf(stderr, "esp32c3-rtc-cntl: sleep is not modelled\n");
+		fprintf(stderr, "%s: sleep is not modelled\n", s->chip->name);
 		s->sleep_warned = TRUE;
 	}
 	if (word == OPTIONS) {
@@ -469,7 +566,7 @@ static sint32 write_mmio(void *instance, uint64 address, uint32 size, uint64 val
 	return 0;
 }
 
-static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
+static sint32 create(const AthrillDeviceCreateArgs *args, void **instance, const Chip *chip)
 {
 	const AthrillDeviceNode *node = args->node;
 	const char *frequencies = "athrill,clock-frequencies";
@@ -480,6 +577,7 @@ static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 	if (!s) {
 		return -1;
 	}
+	s->chip = chip;
 	s->ops = args->target_ops;
 	s->machine = args->target;
 	if (!s->ops || !s->ops->time_now || !s->ops->time_frequency_hz || !s->ops->end_batch ||
@@ -502,6 +600,16 @@ static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 	}
 	*instance = s;
 	return 0;
+}
+
+static sint32 create_c3(const AthrillDeviceCreateArgs *args, void **instance)
+{
+	return create(args, instance, &c3);
+}
+
+static sint32 create_s3(const AthrillDeviceCreateArgs *args, void **instance)
+{
+	return create(args, instance, &s3);
 }
 
 static sint32 connect(void *instance, const AthrillDeviceConnectArgs *args)
@@ -531,12 +639,12 @@ static sint32 reset(void *instance)
 	}
 	if (kind(cause) != CORE) {
 		for (unsigned i = 0; i < WORDS; i++) {
-			s->reg[i] = registers[i].initial;
+			s->reg[i] = s->chip->registers[i].initial;
 		}
 		s->alarm = FALSE;
 		feed(s);
 	}
-	set_cause(s, cause);
+	set_cause(s, cause, s->chip->causes);
 	s->pending = 0;
 	tell(s);
 	s->ops->end_batch(s->machine);
@@ -557,12 +665,12 @@ static void rtc_fields(void *instance, const AthrillStateIo *io)
 	uint32 reg[WORDS];
 
 	for (unsigned i = 0; i < WORDS; i++) {
-		reg[i] = ATHRILL_STATE_U32(io, s, reg[i], registers[i].mask);
-		if (reg[i] & ~registers[i].mask) {
+		reg[i] = ATHRILL_STATE_U32(io, s, reg[i], s->chip->registers[i].mask);
+		if (reg[i] & ~s->chip->registers[i].mask) {
 			io->refuse(io->context, "reserved register bits");
 		}
 	}
-	if (!kind(reg[RESET_STATE] & 63U)) {
+	if (!kind(reg[RESET_STATE] & 63U) || (s->chip->causes != 1U && !kind((reg[RESET_STATE] >> 6) & 63U))) {
 		io->refuse(io->context, "unknown reset cause");
 	}
 	uint64 val = ATHRILL_STATE_U64(io, s, val);
@@ -581,9 +689,9 @@ static void rtc_fields(void *instance, const AthrillStateIo *io)
 	if (alarm && val == (((uint64)reg[SLP_HI] << 32) | reg[SLP_LO])) {
 		io->refuse(io->context, "alarm already reached");
 	}
-	uint64 length = (uint64)reg[layout.hold + stage] << (stage == 0);
+	uint64 length = (uint64)reg[s->chip->hold + stage] << (stage == 0);
 
-	if (past >= (length ? length : 1) || (!(reg[layout.config] & (ENABLE | BOOT)) && (stage || past))) {
+	if (past >= (length ? length : 1) || (!(reg[s->chip->config] & (ENABLE | BOOT)) && (stage || past))) {
 		io->refuse(io->context, "invalid watchdog position");
 	}
 	if (pending && kind(pending) < CORE) {
@@ -599,8 +707,19 @@ static const AthrillDeviceStateOps rtc_state = {
 	rtc_fields, NULL, NULL
 };
 
+static const AthrillDeviceStateOps s3_state = {
+	ATHRILL_STATE_ABI, sizeof(s3_state), "espressif,esp32s3-rtc-cntl", 1, NULL,
+	rtc_fields, NULL, NULL
+};
+
 const AthrillDeviceModelOps athrill_device_esp32c3_rtc_cntl_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "esp32c3-rtc-cntl", "1", NULL,
-	create, free, &mmio, NULL, NULL, NULL, connect, reset, tick, NULL, NULL, &rtc_state, NULL, &controller
+	create_c3, free, &mmio, NULL, NULL, NULL, connect, reset, tick, NULL, NULL, &rtc_state, NULL, &controller
+};
+
+const AthrillDeviceModelOps athrill_device_esp32s3_rtc_cntl_model = {
+	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
+	sizeof(AthrillDeviceModelOps), "esp32s3-rtc-cntl", "1", NULL,
+	create_s3, free, &mmio, NULL, NULL, NULL, connect, reset, tick, NULL, NULL, &s3_state, NULL, &controller
 };

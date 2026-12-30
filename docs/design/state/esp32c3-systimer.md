@@ -1,7 +1,9 @@
-# System timer of the ESP32-C3
+# System timer of the ESP32-C3 and ESP32-S3
 
 Code: `src/models/esp32c3_systimer.c`. Manual: "ESP32-C3 Technical Reference Manual" 1.4 (TRM), chapter 10; offsets, writable bits and reset values:
 Espressif's `esp32c3.svd`. Tests: `tests/state/esp32c3_systimer.c`, `tests/test_esp32c3_systimer.c`.
+For the ESP32-S3: its TRM 1.8, chapter 11, `esp32s3.svd`, `tests/state/esp32s3_systimer.c` and `tests/test_esp32s3_parts.c`. The text describes the ESP32-C3;
+[section 6](#6-the-esp32-s3) has what is different.
 
 Two counters of 52 bits and three comparators, each with its interrupt.
 
@@ -117,3 +119,14 @@ X as in 2. `t * hz` does not fit into 64 bits after some hours: the product is w
 - The counters run on in the clock's average, not 1/3 and 1/2 of the crystal in turn.
 - VALUE_VALID is always 1. Loading and latching take no time.
 - The CPU is never stalled, so the stall bits are only kept. So is CLK_EN.
+
+## 6. The ESP32-S3
+
+Compatible and saved type `espressif,esp32s3-systimer`. X and F are the same, but
+
+```text
+Z01  date := 0x2012251
+Q01  read REAL_TARGETx_LO and HI, 0x74 + 8 * x and 0x78 + 8 * x : alarm[x]. Here the low half comes first
+```
+
+F15: `alarm` in target mode, before and after COMPx_LOAD, and in period mode after each alarm.
