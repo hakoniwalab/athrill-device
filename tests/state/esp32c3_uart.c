@@ -11,7 +11,7 @@
 enum { READ, WRITE, INPUT, TICK, RESET };
 enum { FIFO = 0, RAW = 4, ST = 8, ENA = 12, CLR = 16, DIV = 20, STATUS = 28,
 	CONF0 = 32, CONF1 = 36, MEM = 96, FSM = 108, CLOCK = 120, ID = 128 };
-enum { PORT, PLAIN, EXTREME, UART1, CONFIG_COUNT };
+enum { PORT, PLAIN, EXTREME, UART1, TYPED, CONFIG_COUNT };
 #define BASE 0x60000000U
 #define APB 0x3500000U
 #define XTAL 0x3700000U
@@ -22,12 +22,13 @@ static const uint32 hz[CONFIG_COUNT][3] = {
 	{80000000, 17500000, 40000000},
 	{80000000, 17500000, 40000000},
 	{1, 1000000000, 999999937},
+	{80000000, 17500000, 40000000},
 	{80000000, 17500000, 40000000}
 };
 static const uint32 fifo_limits[CONFIG_COUNT][2] = {
-	{512, 256}, {512, 256}, {512, 256}, {384, 128}
+	{512, 256}, {512, 256}, {512, 256}, {384, 128}, {512, 256}
 };
-static const uint64 rates[] = {160000000, 160000000, 1000000000, 160000000};
+static const uint64 rates[] = {160000000, 160000000, 1000000000, 160000000, 160000000};
 static const AthrillDeviceModelOps *const model = &athrill_device_esp32c3_uart_model;
 
 typedef struct {
@@ -35,7 +36,25 @@ typedef struct {
 	uint64 clock;
 	unsigned config;
 	sint32 (*input)(void *, uint8);
+	const PartEvent *tick;
 } World;
+
+/* A tick can present a stamped byte from the target. The target supplies
+ * the same input to both instances, including after a restore. */
+static std_bool console_read(void *context, uint32 channel, uint64 since, uint8 *data)
+{
+	World *w = context;
+
+	part_touch();
+	if (channel != 2U || !w->tick) {
+		part_fail("wrong console read");
+	}
+	if (!w->tick->b || w->tick->a < since) {
+		return FALSE;
+	}
+	*data = (uint8)w->tick->b;
+	return TRUE;
+}
 
 static uint64 now(void *context)
 {
@@ -150,12 +169,17 @@ static void *open_world(unsigned config, std_bool restoring)
 		.struct_size = sizeof(target), .time_now = now, .time_frequency_hz = rate, .irq_set = irq_set,
 		.console_write = send_byte, .end_batch = end_batch
 	};
+	static const AthrillDeviceTargetOps typed = {
+		.abi_major = ATHRILL_DEVICE_ABI_MAJOR, .abi_minor = ATHRILL_DEVICE_ABI_MINOR,
+		.struct_size = sizeof(typed), .time_now = now, .time_frequency_hz = rate, .irq_set = irq_set,
+		.console_write = send_byte, .end_batch = end_batch, .console_read = console_read
+	};
 	static const AthrillDeviceResourceOps resources = {
 		.struct_size = sizeof(resources), .get_interrupt = interrupt, .console_listen = listen, .request_tick = wake
 	};
 	World *w = calloc(1, sizeof(*w));
 	AthrillDeviceNode node = {.path = "/uart", .ops = &node_ops, .context = w};
-	AthrillDeviceCreateArgs create = {&target, w, &node};
+	AthrillDeviceCreateArgs create = {config == TYPED ? &typed : &target, w, &node};
 	AthrillDeviceConnectArgs connect = {&resources, w};
 
 	(void)restoring;
@@ -204,16 +228,18 @@ static uint64 call(void *world, const PartEvent *event, uint64 clock)
 	case RESET:
 		return (uint64)(int64_t)model->reset(w->uart);
 	default:
+		w->tick = event;
 		if (model->tick(w->uart, clock, &tick) || tick.contract != ATHRILL_DEVICE_TICK_DEADLINE || !tick.can_skip) {
 			part_fail("a wrong tick");
 		}
+		w->tick = NULL;
 		return tick.next_event_interval;
 	}
 }
 
 #define LINES(X) X(Z01) X(A01) X(Q01) X(Q02) X(Q03) X(Q04) X(Q05) X(Q06) \
 	X(W01) X(W02) X(W03) X(W04) X(W05) X(W06) X(W07) X(W08) \
-	X(R01) X(R02) X(R03) X(T01) X(T02) X(T03) X(T04) X(I01) X(I02)
+	X(R01) X(R02) X(R03) X(R04) X(R05) X(T01) X(T02) X(T03) X(T04) X(T05) X(I01) X(I02)
 PART_LINES(LINES);
 
 /* F uses word addresses and sequences, with the oldest byte first. */
@@ -222,7 +248,7 @@ typedef struct {
 	uint8 tx[512], rx[256], out;
 	uint32 ntx, nrx;
 	std_bool busy, quiet, irq;
-	uint64 tx_end, quiet_at;
+	uint64 tx_end, quiet_at, since, next_in;
 	uint64 clock;
 	unsigned config;
 } F;
@@ -332,6 +358,9 @@ static void reset(F *f)
 	f->nrx = 0;
 	f->busy = FALSE;
 	f->quiet = FALSE;
+	if (f->config == TYPED) {
+		f->since = f->next_in = f->clock;
+	}
 	tell(f);
 }
 
@@ -411,10 +440,21 @@ static uint32 read_word(F *f, uint32 offset)
 	}
 }
 
+static std_bool listening(const F *f)
+{
+	return f->config == TYPED && receives(f->word[30]) && !bits(f->word[8], 17, 17);
+}
+
+static std_bool room(const F *f)
+{
+	return f->nrx < 128U * bits(f->word[24], 3, 1) && f->nrx < fifo_limits[f->config][1];
+}
+
 static void write_word(F *f, uint32 offset, uint32 w, uint64 t)
 {
 	uint32 index = offset / 4U;
 	uint32 old = f->word[index];
+	std_bool was_listening = listening(f);
 
 	if (masks[index]) {
 		f->word[index] = w & masks[index];
@@ -469,6 +509,10 @@ static void write_word(F *f, uint32 offset, uint32 w, uint64 t)
 			L(W07);
 		}
 	}
+	if (!was_listening && listening(f)) {
+		L(R04);
+		f->since = f->next_in = t;
+	}
 	L(W08);
 	thresholds(f);
 }
@@ -482,11 +526,7 @@ static uint64 input(F *f, uint8 byte, uint64 t)
 		L(R01);
 		return UINT64_MAX;
 	}
-	uint32 room = 128U * bits(f->word[24], 3, 1);
-	if (room > fifo_limits[f->config][1]) {
-		room = fifo_limits[f->config][1];
-	}
-	if (f->nrx >= room) {
+	if (!room(f)) {
 		L(R02);
 		f->raw |= 16U;
 		thresholds(f);
@@ -506,10 +546,15 @@ static uint64 due(const void *context)
 	uint64 tx = f->busy && sends(f->word[30]) ? f->tx_end : PART_NO_CLOCK;
 	uint64 rx = f->quiet ? f->quiet_at : PART_NO_CLOCK;
 
-	return tx < rx ? tx : rx;
+	uint64 next = tx < rx ? tx : rx;
+	if (listening(f) && room(f) && f->next_in > f->clock && f->next_in < next) {
+		L(T05);
+		return f->next_in;
+	}
+	return next;
 }
 
-static uint64 tick(F *f, uint64 t)
+static uint64 tick(F *f, uint64 t, const PartEvent *event)
 {
 	if (f->busy && sends(f->word[30]) && t >= f->tx_end) {
 		L(T01);
@@ -531,6 +576,11 @@ static uint64 tick(F *f, uint64 t)
 		}
 		thresholds(f);
 	}
+	if (listening(f) && room(f) && t >= f->next_in && event->b && event->a >= f->since) {
+		L(R05);
+		input(f, (uint8)event->b, t);
+		f->next_in = t + character(f);
+	}
 	L(T04);
 	uint64 next = due(f);
 	return next == PART_NO_CLOCK ? next : next - t;
@@ -545,7 +595,7 @@ static uint64 formula(void *context, const PartEvent *event, uint64 t, unsigned 
 	f->clock = t;
 	switch (event->op) {
 	case TICK:
-		return tick(f, t);
+		return tick(f, t, event);
 	case INPUT:
 		return input(f, (uint8)event->a, t);
 	case RESET:
@@ -597,6 +647,8 @@ static void x(const void *context, PartX *to)
 		part_x_any(to, "quiet_at");
 	}
 	part_x(to, "irq", f->irq);
+	part_x(to, "since", f->since);
+	part_x(to, "next_in", f->next_in);
 }
 
 static void conditions(const PartX *saved, const void *context, uint64 clock)
@@ -617,6 +669,9 @@ static void conditions(const PartX *saved, const void *context, uint64 clock)
 	PART_CHECK(!part_value(saved, "quiet") || (rx && part_value(saved, "quiet_at") >= clock), "C05");
 	PART_CHECK((!bits(format, 18, 18) || !tx) && (!bits(format, 17, 17) || !rx), "C06");
 	PART_CHECK((!sends(clk) || busy || !tx) && (!busy || (!bits(clk, 23, 23) && !bits(clk, 26, 26))), "C07");
+	uint64 since = part_value(saved, "since");
+	uint64 next_in = part_value(saved, "next_in");
+	PART_CHECK(f->config == TYPED ? since <= clock && next_in >= since : !since && !next_in, "C08");
 }
 
 static PartEvent event(PartRandom *random, const void *context)
@@ -667,6 +722,9 @@ static PartEvent event(PartRandom *random, const void *context)
 		unsigned op = part_random(random, 2) ? WRITE : READ;
 
 		return (PartEvent){op, ACCESS(offset, size), part_random(random, UINT32_MAX)};
+	}
+	if (choice < 99 && f->config == TYPED) {
+		return (PartEvent){TICK, f->clock, 1U + part_random(random, 255)};
 	}
 	return (PartEvent){choice == 99 ? RESET : TICK, 0, 0};
 }
@@ -853,6 +911,19 @@ static const PartStep f16[] = {
 	W(ID, 0x80000000), R(ID, 0), W(ID, 0x92345678), R(ID, 0x12345678), W(ID, 0x40000500), R(ID, 0x40000500)
 };
 
+static const PartStep f17[] = {
+	W(CLOCK, APB), W(DIV, 1), W(MEM, 0x140012),
+	{10, {TICK, 10, 'a'}, 20, "e0"}, {19, {TICK, 10, 'b'}, 1, ""},
+	{1, {TICK, 10, 'b'}, 20, "e0"}, {20, {TICK, 10, 'c'}, 20, "e0"},
+	GET('a'), GET('b'), GET('c'), T(20, -1, "")
+};
+
+static const PartStep f18[] = {
+	W(CLOCK, APB), W(DIV, 1), W(CONF0, 0x2001cU), T(10, -1, ""), W(CONF0, 0x1c),
+	{0, {TICK, 9, 'x'}, -1, ""}, {0, {TICK, 10, 'a'}, 20, "e0"}, GET('a'),
+	T(5, 15, ""), RESET_STEP, {0, {TICK, 10, 'x'}, -1, ""}
+};
+
 static const PartStep longest[] = {
 	W(CLOCK, 0x35fffff), W(DIV, 0xf00fff), W(MEM, 0x3ff0012), IN(1), T(0, 1076867024062500000ULL, ""),
 	W(CLOCK, 0x3600000), W(DIV, 0), W(FIFO, 1), T(1, 1076867024062499999ULL, "c1 e0"), GET(1), T(0, -1, "")
@@ -865,7 +936,8 @@ static const PartScript scripts[] = {
 	PART_SCRIPT("F08", PORT, f08), PART_SCRIPT("F09", PORT, f09),
 	PART_SLOW_SCRIPT("F10", PORT, f10), PART_SCRIPT("F11", PORT, f11), PART_SCRIPT("F12", PORT, f12),
 	PART_SCRIPT("F13", PORT, f13), PART_SCRIPT("F14", PORT, f14), PART_SCRIPT("F15", PLAIN, f15),
-	PART_SCRIPT("F16", PORT, f16), PART_SCRIPT("Longest timeout", EXTREME, longest)
+	PART_SCRIPT("F16", PORT, f16), PART_SCRIPT("F17", TYPED, f17), PART_SCRIPT("F18", TYPED, f18),
+	PART_SCRIPT("Longest timeout", EXTREME, longest)
 };
 
 static std_bool s01(const void *context, const PartEvent *last, uint64 t)
@@ -943,9 +1015,23 @@ static std_bool s09(const void *context, const PartEvent *last, uint64 t)
 	return f->ntx > 128 && f->nrx > 128;
 }
 
+static std_bool s10(const void *context, const PartEvent *last, uint64 t)
+{
+	const F *f = context;
+
+	return last->op == TICK && f->config == TYPED && f->next_in > t;
+}
+
+static std_bool s11(const void *context, const PartEvent *last, uint64 t)
+{
+	const F *f = context;
+
+	return last->op == WRITE && listening(f) && f->since == t && t > 0;
+}
+
 static const PartMoment moments[] = {
 	{"S01", s01}, {"S02", s02}, {"S03", s03}, {"S04", s04}, {"S05", s05},
-	{"S06", s06}, {"S07", s07}, {"S08", s08}, {"S09", s09}
+	{"S06", s06}, {"S07", s07}, {"S08", s08}, {"S09", s09}, {"S10", s10}, {"S11", s11}
 };
 
 static std_bool idle(const void *context)
