@@ -843,6 +843,11 @@ static void conditions(const PartX *saved, const void *context, uint64 clock)
 	PART_CHECK(V("timeout_armed") == 0U || V("count") != 0U, "C06");
 	PART_CHECK((V("flow.rts") != 0U) == (f->p->child && on && (V("cr") & RTS_AUTO ? V("count") < rx_level(f) : (V("cr") & RTS_ON) != 0U)), "C07");
 	PART_CHECK((V("bus_receiving") != 0U) == (f->p->bus && on), "C08");
+	for (uint32 i = 0; i < V("count") && i < f->nrx; i++) {
+		char name[16];
+		snprintf(name, sizeof(name), "fifo[%u]", (unsigned)i);
+		PART_CHECK((V(name) & ~0x8ffULL) == 0U, "C09");
+	}
 #undef V
 }
 
@@ -988,17 +993,20 @@ static std_bool full(const void *context) { return ((const F *)context)->nrx == 
 static std_bool idle(const void *context) { return ((const F *)context)->ntx == 0U; }
 static std_bool no_file(const void *context) { return !((const F *)context)->reading; }
 static std_bool nothing(const void *context) { return ((const F *)context)->nrx == 0U; }
+static std_bool waiting(const void *context) { return ((const F *)context)->nrx != 0U; }
 static std_bool chip(const void *context) { return ((const F *)context)->p->child && !((const F *)context)->rts; }
 static std_bool line(const void *context) { return ((const F *)context)->p->bus && !((const F *)context)->told_on; }
 static const PartBad bad[] = {
 	{"C01", "irq_level", 1, quiet}, {"C02", "count", 33, full}, {"C03", "tx_due", 5, idle}, {"C05", "typing", 1, no_file},
-	{"C06", "timeout_armed", 1, nothing}, {"C07", "flow.rts", 1, chip}, {"C08", "bus_receiving", 1, line}
+	{"C06", "timeout_armed", 1, nothing}, {"C07", "flow.rts", 1, chip}, {"C08", "bus_receiving", 1, line},
+	{"C09", "fifo", 0x100, waiting}
 };
 #define REGISTER "a register with bits that no program can set: they are not looked at, or read as saved"
 static const PartNeedless needless[] = {
 	{"limit ilpr", REGISTER}, {"limit ibrd", REGISTER}, {"limit fbrd", REGISTER}, {"limit lcr_h", REGISTER}, {"limit cr", REGISTER},
 	{"limit ifls", REGISTER}, {"limit imsc", REGISTER}, {"limit ris", REGISTER}, {"limit dmacr", REGISTER}, {"limit rsr", REGISTER},
 	{"refuse invalid control register", REGISTER}, {"limit fifo", "the same for a character"},
+	{"refuse invalid receive character", "an error that no line here makes: the program reads it once, as saved"},
 	{"refuse DEVICE_CONFIG_PL#_RX_FILE: what was read of it has to be the same, the rest can differ",
 		"another file does no harm, but the run would not be the same"}
 };
