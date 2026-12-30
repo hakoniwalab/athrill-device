@@ -1,0 +1,27 @@
+/* SPDX-License-Identifier: MIT
+ * Wi-Fi for a board that includes esp32c3.dtsi: docs/design/state/esp32-wifi.md. Without this file nothing answers the
+ * driver, and it does not get beyond the start of the radio.
+ */
+
+/* The driver measures and waits for this bit. That there is nothing else to say is a guess. */
+&radio_fe {
+	athrill,read-set = <0x174 0x10000>;
+};
+
+/* The channel is set here: a part of the Wi-Fi model */
+&analog {
+	status = "disabled";
+};
+
+&soc {
+	wifi: wifi@60033000 {
+		compatible = "espressif,esp32c3-wifi";
+		reg = <0x60033000 0x3000>, <0x6000e000 0x1000>;
+		interrupts = <0>;
+	};
+	/* The driver only writes and reads here */
+	radio-front-end@60011000 {
+		compatible = "athrill,register-block";
+		reg = <0x60011000 0x1000>;
+	};
+};

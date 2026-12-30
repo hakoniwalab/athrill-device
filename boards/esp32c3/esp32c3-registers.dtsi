@@ -70,11 +70,11 @@ radio-front-end@60005000 {
 	compatible = "athrill,register-block";
 	reg = <0x60005000 0x1000>;
 };
-radio-front-end@60006000 {
+radio_fe: radio-front-end@60006000 {
 	compatible = "athrill,register-block";
 	reg = <0x60006000 0x1000>;
 };
-analog@6000e000 {
+analog: analog@6000e000 {
 	compatible = "athrill,register-block";
 	reg = <0x6000e000 0x1000>;
 };

@@ -141,6 +141,8 @@ it, the board cannot be saved yet.
 | [ADC](esp32-adc.md) | `esp32_adc.c` | two conversions with separate deadlines and voltages sampled at completion |
 | [LEDC](esp32-ledc.md) | `esp32_ledc.c` | four fractional timers, channel settings that wait for an overflow and fades |
 | [I2C](esp32-i2c.md) | `esp32_i2c.c` | a command list, two RAMs and a transfer that can wait for the clock or hold the bus across END |
+| [Wi-Fi](esp32-wifi.md) | `esp32_wifi.c`, `wifi_ap.c`, `virtual_ap.c` | an access point with its queue. A restore cuts a cable of the host. Every line says how it is known |
+| [Echo host](echo-host.md) | `echo_host.c` | TCP connections of a computer behind the access point |
 
 ### ESP32-S3
 
