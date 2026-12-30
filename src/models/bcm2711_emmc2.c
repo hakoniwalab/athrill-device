@@ -4,7 +4,7 @@
  * the Raspberry Pi 5 (brcm,bcm2712-sdhci), by its difference to the first one.
  *
  *   reg, interrupts. The BCM2712 has a second reg for configuration.
- *   The card is the node's child (zephyr,sdmmc-disk, sdcard.c).
+ *   The card is the node's child (zephyr,sdmmc-disk or athrill,sdio-card).
  *
  * Boards with a BCM2712 report the capabilities 0x15EAC832, 0x80002570. Here bit 28 is
  * clear: ADMA2 has 32-bit descriptors only. The configuration is kept, without an effect
@@ -15,13 +15,14 @@
  * is written again. ADMA2 follows the table in memory. No transfer takes time.
  *
  * Left out: tuning, 1.8 V signalling (host control 2 is kept), 64-bit ADMA2,
- * command queue, SDIO card interrupts, suspend/resume, boot, eMMC and CRC errors.
+ * command queue, suspend/resume, boot, eMMC and CRC errors.
  *
  * Copyright 2026 Hakoniwa Laboratory
  * SPDX-License-Identifier: MIT
  */
 #include "models.h"
 #include "athrill_protocol_sd.h"
+#include "sdio_card.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -62,6 +63,7 @@
 #define DMA_IRQ 0x08U
 #define WRITE_READY 0x10U
 #define READ_READY 0x20U
+#define CARD_IRQ 0x100U
 #define ANY_ERROR 0x8000U
 #define CMD_TIMEOUT (1U << 16)
 #define CMD_INDEX_ERROR (1U << 19)
@@ -80,6 +82,7 @@
 #define ADMA_MOVE 3U
 #define ADMA_LENGTH 4U
 #define MAX_DESCRIPTORS 65536U
+#define MAX_SDIO_LENGTH (511U * 512U)
 
 typedef struct {
 	uint32 host_size;
@@ -105,6 +108,8 @@ typedef struct {
 	std_bool open;
 	std_bool sdma_paused;
 	uint8 buffer[2048];
+	uint8 *sdio_buffer;
+	uint32 length;
 } Transfer;
 
 typedef struct {
@@ -119,14 +124,19 @@ typedef struct {
 	AthrillDeviceIrqLine irq;
 	std_bool level;
 	AthrillSdProtocol *card;
+	std_bool sdio;
+	std_bool dat1;
 	uint32 reg[REGISTERS / 4U];
 	Transfer data;
 } Host;
 
 static void update_irq(Host *h)
 {
-	uint32 status = h->reg[STATUS / 4U] & ~ANY_ERROR;
+	uint32 status = h->reg[STATUS / 4U] & ~(ANY_ERROR | CARD_IRQ);
 
+	if (h->dat1 && (h->reg[ENABLE / 4U] & CARD_IRQ)) {
+		status |= CARD_IRQ;
+	}
 	if (status & ERROR_BITS) {
 		status |= ANY_ERROR;
 	}
@@ -138,6 +148,14 @@ static void update_irq(Host *h)
 	}
 }
 
+static void card_irq(void *context, std_bool level)
+{
+	Host *h = context;
+
+	h->dat1 = level;
+	update_irq(h);
+}
+
 static void raise_status(Host *h, uint32 bits)
 {
 	h->reg[STATUS / 4U] |= bits & h->reg[ENABLE / 4U];
@@ -146,6 +164,8 @@ static void raise_status(Host *h, uint32 bits)
 
 static void drop_data(Host *h)
 {
+	free(h->data.sdio_buffer);
+	h->data.sdio_buffer = NULL;
 	h->data.direction = ATHRILL_SD_DATA_NONE;
 	h->data.position = 0U;
 	h->data.sdma_paused = FALSE;
@@ -232,16 +252,45 @@ static void data_error(Host *h, uint32 error)
 	raise_status(h, error);
 }
 
-/*
- * The SD protocol allows one read or write per command. For each further
- * block, ask the card for the next block address, keeping the first answer
- * in the controller's response registers.
- */
+static uint32 bytes_left(const Transfer *d)
+{
+	return d->remaining * d->size - d->position;
+}
+
+static uint8 *block_buffer(Transfer *d)
+{
+	if (d->sdio_buffer != NULL) {
+		return d->sdio_buffer + (d->length - d->remaining * d->size);
+	}
+	return d->buffer;
+}
+
+/* CMD53 gives the card the entire transfer in one call. */
+static std_bool start_sdio(Host *h)
+{
+	Transfer *d = &h->data;
+
+	d->length = d->size * d->remaining;
+	if (d->open || d->length == 0U || d->length > MAX_SDIO_LENGTH) {
+		return FALSE;
+	}
+	d->sdio_buffer = malloc(d->length);
+	if (d->sdio_buffer == NULL) {
+		return FALSE;
+	}
+	return d->direction == ATHRILL_SD_DATA_WRITE ||
+		(athrill_sd_read(h->card, d->sdio_buffer, d->length) == 0 && athrill_sd_transfer_done(h->card) == 0);
+}
+
+/* A memory card needs another command for each further block. */
 static std_bool prepare_block(Host *h)
 {
 	Transfer *d = &h->data;
 	AthrillSdResponse response;
 
+	if (d->sdio_buffer != NULL) {
+		return TRUE;
+	}
 	if (athrill_sd_pending(h->card) == ATHRILL_SD_DATA_NONE &&
 	    (athrill_sd_command(h->card, d->index, d->argument, &response) != 0 ||
 	     response.data != d->direction)) {
@@ -256,18 +305,32 @@ static std_bool prepare_block(Host *h)
 	return TRUE;
 }
 
+static std_bool give_block(Host *h)
+{
+	Transfer *d = &h->data;
+
+	if (d->sdio_buffer != NULL) {
+		if (d->direction == ATHRILL_SD_DATA_READ || d->remaining > 1U) {
+			return TRUE;
+		}
+		return athrill_sd_write(h->card, d->sdio_buffer, d->length) == 0 && athrill_sd_transfer_done(h->card) == 0;
+	}
+	return (d->direction == ATHRILL_SD_DATA_READ || athrill_sd_write(h->card, d->buffer, d->size) == 0) &&
+		athrill_sd_transfer_done(h->card) == 0;
+}
+
 static void block_done(Host *h)
 {
 	Transfer *d = &h->data;
 
-	if ((d->direction == ATHRILL_SD_DATA_WRITE &&
-	     athrill_sd_write(h->card, d->buffer, d->size) != 0) ||
-	    athrill_sd_transfer_done(h->card) != 0) {
+	if (!give_block(h)) {
 		data_error(h, DATA_TIMEOUT);
 		return;
 	}
 	d->position = 0U;
-	d->argument++;
+	if (d->sdio_buffer == NULL) {
+		d->argument++;
+	}
 	if (!d->open) {
 		d->remaining--;
 		if (d->mode & MODE_COUNT) {
@@ -295,11 +358,12 @@ static uint32 pio(Host *h, AthrillSdDataDirection direction, uint32 size, uint32
 	if (d->direction != direction || (d->mode & MODE_DMA)) {
 		return 0U;
 	}
+	uint8 *buffer = block_buffer(d);
 	for (uint32 i = 0U; i < size && d->position < d->size; i++) {
 		if (direction == ATHRILL_SD_DATA_READ) {
-			result |= (uint32)d->buffer[d->position] << (8U * i);
+			result |= (uint32)buffer[d->position] << (8U * i);
 		} else {
-			d->buffer[d->position] = (uint8)(value >> (8U * i));
+			buffer[d->position] = (uint8)(value >> (8U * i));
 		}
 		d->position++;
 	}
@@ -335,11 +399,6 @@ static void adma_error(Host *h, uint32 state)
 	data_error(h, ADMA_IRQ);
 }
 
-static uint32 bytes_left(const Transfer *d)
-{
-	return d->remaining * d->size - d->position;
-}
-
 /* A descriptor or an SDMA boundary may split a block anywhere. */
 static std_bool move_data(Host *h, uint32 address, uint32 length)
 {
@@ -358,7 +417,7 @@ static std_bool move_data(Host *h, uint32 address, uint32 length)
 		if (d->position == 0U && !prepare_block(h)) {
 			return FALSE;
 		}
-		uint8 *p = &d->buffer[d->position];
+		uint8 *p = block_buffer(d) + d->position;
 		sint32 rc;
 		if (d->direction == ATHRILL_SD_DATA_READ) {
 			rc = h->ops->memory_write(h->target, memory, p, n);
@@ -495,10 +554,14 @@ static void start_data(Host *h, uint32 index, AthrillSdDataDirection direction)
 	d->open = is_open(d->mode);
 	d->direction = (d->mode & MODE_READ) ? ATHRILL_SD_DATA_READ : ATHRILL_SD_DATA_WRITE;
 	h->reg[ADMA_ERROR / 4U] = 0U;
-	if (d->remaining == 0U) {
+	if (h->sdio && (d->remaining == 0U || index != 53U)) {
+		data_error(h, DATA_TIMEOUT);
+	} else if (d->remaining == 0U) {
 		drop_data(h);
 		raise_status(h, DATA_DONE);
 	} else if (d->size == 0U || d->size > sizeof(d->buffer) || direction != d->direction) {
+		data_error(h, DATA_TIMEOUT);
+	} else if (h->sdio && !start_sdio(h)) {
 		data_error(h, DATA_TIMEOUT);
 	} else if (!(d->mode & MODE_DMA)) {
 		pio_ready(h);
@@ -770,7 +833,13 @@ static sint32 reset(void *instance)
 	}
 	athrill_sd_protocol_destroy(h->card);
 	h->card = NULL;
+	h->sdio = FALSE;
+	h->dat1 = FALSE;
 	if (h->resources->get_sd_card(h->context, &ops, &card) == 0) {
+		h->sdio = ops == &sdio_card_ops;
+		if (h->sdio) {
+			sdio_card_irq(card, card_irq, h);
+		}
 		return athrill_sd_protocol_create(ops, card, &h->card);
 	}
 	return 0;
@@ -780,6 +849,7 @@ static void destroy(void *instance)
 {
 	Host *h = instance;
 
+	drop_data(h);
 	athrill_sd_protocol_destroy(h->card);
 	free(h->configuration);
 	free(h);
@@ -795,23 +865,64 @@ static sint32 tick(void *instance, uint64 now, AthrillDeviceTickResult *result)
 	return 0;
 }
 
-/* A read has its block from the card already, a write gives it at the end of the block. */
+/* Check the whole span before using the saved count to locate a block. */
+static std_bool valid_sdio(uint32 mode, uint32 index, uint32 argument, uint32 size, uint32 remaining,
+	uint32 length, std_bool paused)
+{
+	std_bool writing = (argument >> 31) != 0U;
+
+	return index == 53U && writing == ((mode & MODE_READ) == 0U) &&
+		paused == ((mode & MODE_DMA) != 0U) && mode <= 0x3FU && !is_open(mode) &&
+		remaining != 0U && remaining <= 0xFFFFU && length <= MAX_SDIO_LENGTH &&
+		length % size == 0U && length >= remaining * size && ((mode & MODE_COUNT) || length == size);
+}
+
+/* A read has already left the card. A write still needs its whole prefix. */
+static void sdio_state(Host *h, const AthrillStateIo *io, std_bool reading, uint32 length, uint32 left)
+{
+	Transfer *d = &h->data;
+	uint8 *buffer = io->mode == ATHRILL_STATE_CHECK ? NULL : d->sdio_buffer;
+
+	if (io->mode == ATHRILL_STATE_LOAD) {
+		free(d->sdio_buffer);
+		buffer = d->sdio_buffer = calloc(1U, length);
+		if (buffer == NULL) {
+			io->refuse(io->context, "no memory for the SDIO transfer");
+			return;
+		}
+		d->direction = reading ? ATHRILL_SD_DATA_READ : ATHRILL_SD_DATA_WRITE;
+		d->open = FALSE;
+		athrill_sd_protocol_resume(h->card, reading ? ATHRILL_SD_DATA_NONE : ATHRILL_SD_DATA_WRITE, FALSE);
+	}
+	if (reading) {
+		io->bytes(io->context, "sdio_buffer", buffer ? buffer + (length - left) : NULL, left);
+	} else {
+		io->bytes(io->context, "sdio_buffer", buffer, length - left);
+	}
+}
+
+/* A memory card gives or takes a block at a time. */
 static void transfer_state(Host *h, const AthrillStateIo *io)
 {
 	uint8 *buffer = h->data.buffer;
 	uint32 mode = ATHRILL_STATE_U32(io, h, data.mode, UINT32_MAX);
 	std_bool reading = (mode & MODE_READ) != 0U;
 
-	ATHRILL_STATE_U32(io, h, data.index, UINT32_MAX);
-	ATHRILL_STATE_U32(io, h, data.argument, UINT32_MAX);
+	uint32 index = ATHRILL_STATE_U32(io, h, data.index, UINT32_MAX);
+	uint32 argument = ATHRILL_STATE_U32(io, h, data.argument, UINT32_MAX);
 	uint32 size = ATHRILL_STATE_U32(io, h, data.size, sizeof(h->data.buffer));
-	ATHRILL_STATE_U32(io, h, data.remaining, UINT32_MAX);
-	ATHRILL_STATE_BOOL(io, h, data.sdma_paused);
+	uint32 remaining = ATHRILL_STATE_U32(io, h, data.remaining, UINT32_MAX);
+	std_bool paused = ATHRILL_STATE_BOOL(io, h, data.sdma_paused);
 	uint32 position = ATHRILL_STATE_U32(io, h, data.position, UINT32_MAX);
+	uint32 length = h->sdio ? ATHRILL_STATE_U32(io, h, data.length, UINT32_MAX) : 0U;
 	std_bool under_way = !(mode & MODE_DMA) || position != 0U;
 
-	if (position >= size) {
-		io->refuse(io->context, "an impossible SD transfer");
+	if (position >= size || (h->sdio && !valid_sdio(mode, index, argument, size, remaining, length, paused))) {
+		io->refuse(io->context, "an impossible SD state");
+		return;
+	}
+	if (h->sdio) {
+		sdio_state(h, io, reading, length, remaining * size - position);
 		return;
 	}
 	if (!reading) {
@@ -835,16 +946,31 @@ static void fields(void *instance, const AthrillStateIo *io)
 	};
 	Host *h = instance;
 	std_bool active = h->data.direction != ATHRILL_SD_DATA_NONE;
+	uint32 status = 0U, enable = 0U;
 
 	for (uint32 i = 0U; i < sizeof(kept); i++) {
 		uint32 word = kept[i] / 4U;
-		ATHRILL_STATE_U32(io, h, reg[word], UINT32_MAX);
+		uint32 value = ATHRILL_STATE_U32(io, h, reg[word], UINT32_MAX);
+		if (kept[i] == STATUS) {
+			status = value;
+		} else if (kept[i] == ENABLE) {
+			enable = value;
+		}
+	}
+	if (h->sdio) {
+		std_bool dat1 = ATHRILL_STATE_BOOL(io, h, dat1);
+		if (((status & CARD_IRQ) != 0U) != (dat1 && (enable & CARD_IRQ))) {
+			io->refuse(io->context, "an impossible SD state");
+			return;
+		}
 	}
 	if (io->mode == ATHRILL_STATE_LOAD) {
 		h->level = (h->reg[STATUS / 4U] & h->reg[SIGNAL / 4U]) != 0U;
 	}
 	if (athrill_state_bool(io->value(io->context, "active", ATHRILL_STATE_TYPE_BOOL, &active, 1U))) {
 		transfer_state(h, io);
+	} else if (io->mode == ATHRILL_STATE_LOAD) {
+		drop_data(h);
 	}
 }
 

@@ -2165,11 +2165,13 @@ bcm2711_emmc2.c Host.irq.value link made by create or connect
 bcm2711_emmc2.c Host.level derived from the status on load
 bcm2711_emmc2.c Host.ops link made by create or connect
 bcm2711_emmc2.c Host.resources link made by create or connect
+bcm2711_emmc2.c Host.sdio set up from the card operations by reset
 bcm2711_emmc2.c Host.target link made by create or connect
 bcm2711_emmc2.c Host.variant set up from the compatible
 bcm2711_emmc2.c Host.data.direction derived from active and the mode on load
 bcm2711_emmc2.c Host.data.open derived from the mode on load
 bcm2711_emmc2.c Host.data.buffer saved by transfer_state, as far as it matters
+bcm2711_emmc2.c Host.data.sdio_buffer saved by sdio_state, as far as it matters
 mcp3204.c Mcp3204.inputs link made by create or connect
 mcp3204.c Mcp3204.inputs_instance link made by create or connect
 mcp3204.c Mcp3204.node link made by create or connect
