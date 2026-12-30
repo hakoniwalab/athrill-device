@@ -767,16 +767,21 @@ static PartEvent event(PartRandom *random, const void *context)
 		uint32 routes[] = {45, signals(f) - 1, signals(f), 7};
 
 		offset = SEL(p);
-		value = PART_PICK(random, routes) + 2 * signals(f) * part_random(random, 8);
+		value = PART_PICK(random, routes);
+		value += 2 * signals(f) * part_random(random, 8);
 	} else if (choice < 85) {
-		offset = PART_PICK(random, words) + 12 * part_random(random, banks(f)) + 4 * part_random(random, 3);
+		offset = PART_PICK(random, words);
+		offset += 12 * part_random(random, banks(f));
+		offset += 4 * part_random(random, 3);
 	} else if (choice < 90) {
 		return (PartEvent){READ, WORD(PART_PICK(random, probes)), 0};
 	} else if (choice < 94) {
 		offset = PART_PICK(random, kept);
 	} else if (choice < 98) {
-		return (PartEvent){value & 1U ? READ : WRITE, ACCESS(part_random(random, 0x1200),
-			PART_PICK(random, sizes)), value};
+		uint32 size = PART_PICK(random, sizes);
+
+		offset = part_random(random, 0x1200);
+		return (PartEvent){value & 1U ? READ : WRITE, ACCESS(offset, size), value};
 	} else {
 		return (PartEvent){choice == 98 ? RESET : TICK, 0, 0};
 	}
