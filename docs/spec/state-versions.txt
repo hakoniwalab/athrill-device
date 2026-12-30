@@ -387,6 +387,11 @@ snps,designware-i2c 1
 	DwI2c.mask DwI2c.flags DwI2c.rx_tl DwI2c.tx_tl DwI2c.enable DwI2c.sda_hold DwI2c.abort_source
 	DwI2c.slv_data_nack_only DwI2c.dma_cr DwI2c.dma_tdlr DwI2c.dma_rdlr DwI2c.sda_setup DwI2c.ack_general_call
 	DwI2c.fs_spklen DwI2c.tx_count DwI2c.tx DwI2c.rx_count DwI2c.rx DwI2c.bus DwI2c.chip_at DwI2c.flushed DwI2c.warnings
+snps,axi-dma-1.01a 1
+	Channel.sar Channel.dar Channel.ctl Channel.cfg Channel.llp Channel.block_ts Channel.status Channel.status_enable
+	Channel.intstatus Channel.signal_enable Channel.bytes_done Channel.enabled Channel.suspended Channel.loaded
+	DwAxiDmac.common_cfg DwAxiDmac.common_status_enable DwAxiDmac.common_signal_enable DwAxiDmac.requested
+	DwAxiDmac.irq_level DwAxiDmac.warnings
 snps,dw-apb-ssi 1
 	DwSsi.irq_level DwSsi.ctrlr0 DwSsi.ctrlr1 DwSsi.ssienr DwSsi.mwcr DwSsi.ser DwSsi.baudr DwSsi.txftlr DwSsi.rxftlr
 	DwSsi.imr DwSsi.flags DwSsi.dmacr DwSsi.dmatdlr DwSsi.dmardlr DwSsi.rx_sample_dly DwSsi.spi_ctrlr0 DwSsi.txd_drive_edge

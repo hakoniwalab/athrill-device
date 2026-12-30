@@ -1693,6 +1693,28 @@ dw_ssi.c SpiBus.chips[].ops link made at start
 dw_ssi.c SpiBus.chips[].protocol link made at start
 dw_ssi.c SpiBus.target link made at start
 dw_ssi.c SpiBus.target_ops link made at start
+dw_axi_dmac.c DwAxiDmac.base set up from the device tree
+dw_axi_dmac.c DwAxiDmac.channel_count set up from the device tree
+dw_axi_dmac.c DwAxiDmac.channels[].block_ts saved by the channel function as Channel.block_ts
+dw_axi_dmac.c DwAxiDmac.channels[].bytes_done saved by the channel function as Channel.bytes_done
+dw_axi_dmac.c DwAxiDmac.channels[].cfg saved by the channel function as Channel.cfg
+dw_axi_dmac.c DwAxiDmac.channels[].ctl saved by the channel function as Channel.ctl
+dw_axi_dmac.c DwAxiDmac.channels[].dar saved by the channel function as Channel.dar
+dw_axi_dmac.c DwAxiDmac.channels[].enabled saved by the channel function as Channel.enabled
+dw_axi_dmac.c DwAxiDmac.channels[].intstatus saved by the channel function as Channel.intstatus
+dw_axi_dmac.c DwAxiDmac.channels[].llp saved by the channel function as Channel.llp
+dw_axi_dmac.c DwAxiDmac.channels[].loaded saved by the channel function as Channel.loaded
+dw_axi_dmac.c DwAxiDmac.channels[].sar saved by the channel function as Channel.sar
+dw_axi_dmac.c DwAxiDmac.channels[].signal_enable saved by the channel function as Channel.signal_enable
+dw_axi_dmac.c DwAxiDmac.channels[].status saved by the channel function as Channel.status
+dw_axi_dmac.c DwAxiDmac.channels[].status_enable saved by the channel function as Channel.status_enable
+dw_axi_dmac.c DwAxiDmac.channels[].suspended saved by the channel function as Channel.suspended
+dw_axi_dmac.c DwAxiDmac.irq.value link made by connect
+dw_axi_dmac.c DwAxiDmac.node link made by create
+dw_axi_dmac.c DwAxiDmac.size set up from the device tree
+dw_axi_dmac.c DwAxiDmac.target link made by create
+dw_axi_dmac.c DwAxiDmac.target_ops link made by create
+dw_axi_dmac.c DwAxiDmac.working dead only within a call
 bcm2835_spi.c AthrillChannel.config.burst set up by chip attachment
 bcm2835_spi.c AthrillChannel.config.capacity set up by chip attachment
 bcm2835_spi.c AthrillChannel.config.directions set up by chip attachment
