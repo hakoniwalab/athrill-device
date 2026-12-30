@@ -1,0 +1,97 @@
+/* SPDX-License-Identifier: MIT
+ * Addresses from the ESP32-S3 Technical Reference Manual 1.8, tables 4.3-3 and 9.3-1.
+ */
+/ {
+	#address-cells = <1>;
+	#size-cells = <1>;
+	compatible = "espressif,esp32s3";
+
+	cpus {
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		cpu0: cpu@0 {
+			device_type = "cpu";
+			compatible = "cdns,tensilica-xtensa-lx7";
+			reg = <0>;
+		};
+
+		cpu1: cpu@1 {
+			device_type = "cpu";
+			compatible = "cdns,tensilica-xtensa-lx7";
+			reg = <1>;
+		};
+	};
+
+	soc {
+		compatible = "simple-bus";
+		#address-cells = <1>;
+		#size-cells = <1>;
+		ranges;
+		interrupt-parent = <&intc>;
+
+		/*
+		 * The target owns it, and the control of core 1 at 0x600c0000.
+		 * The one cell of `interrupts` is the source, 0 to 98. Each core maps it for itself.
+		 */
+		intc: interrupt-controller@600c2000 {
+			compatible = "espressif,esp32s3-intmtx";
+			reg = <0x600c2000 0x1000>, <0x600c0030 0x10>;
+			interrupt-controller;
+			#interrupt-cells = <1>;
+		};
+
+		timg0: timer@6001f000 {
+			compatible = "espressif,esp32s3-timg";
+			reg = <0x6001f000 0x1000>;
+			athrill,clock-frequencies = <80000000 40000000 136000 68359 0>;
+			athrill,flash-boot-protection;
+			interrupts = <50>, <51>, <52>;
+			status = "disabled";
+		};
+
+		timg1: timer@60020000 {
+			compatible = "espressif,esp32s3-timg";
+			reg = <0x60020000 0x1000>;
+			athrill,clock-frequencies = <80000000 40000000 136000 68359 0>;
+			interrupts = <53>, <54>, <55>;
+			status = "disabled";
+		};
+
+		systimer: timer@60023000 {
+			compatible = "espressif,esp32s3-systimer";
+			reg = <0x60023000 0x1000>;
+			clock-frequency = <16000000>;
+			interrupts = <57>, <58>, <59>;
+			status = "disabled";
+		};
+
+		/* 80 MHz APB clock, 17.5 MHz internal oscillator, 40 MHz crystal: the sources of the UARTs' clock */
+		uart0: serial@60000000 {
+			compatible = "espressif,esp32s3-uart";
+			reg = <0x60000000 0x1000>;
+			athrill,clock-frequencies = <80000000 17500000 40000000>;
+			athrill,fifo-limits = <1024 512>;
+			interrupts = <27>;
+			status = "disabled";
+		};
+
+		uart1: serial@60010000 {
+			compatible = "espressif,esp32s3-uart";
+			reg = <0x60010000 0x1000>;
+			athrill,clock-frequencies = <80000000 17500000 40000000>;
+			athrill,fifo-limits = <896 384>;
+			interrupts = <28>;
+			status = "disabled";
+		};
+
+		uart2: serial@6002e000 {
+			compatible = "espressif,esp32s3-uart";
+			reg = <0x6002e000 0x1000>;
+			athrill,clock-frequencies = <80000000 17500000 40000000>;
+			athrill,fifo-limits = <768 256>;
+			interrupts = <29>;
+			status = "disabled";
+		};
+	};
+};

@@ -847,7 +847,7 @@ static const PartStep f05[] = {
 };
 
 /* The long scripts exercise the full queues, including the byte beyond each limit. */
-static PartStep f06[136], f07[ROOM(TX_MOST) + RX_MOST + 16], f07_other[ROOM(OTHER_TX) + OTHER_RX + 16], f10[136];
+static PartStep f06[136], f07[ROOM(TX_MOST) + RX_MOST + 16], f07_other[ROOM(OTHER_TX) + OTHER_RX + 16], f10[136], f19[136];
 
 static void fill_f07(PartStep *steps, uint32 tx, uint32 rx)
 {
@@ -906,6 +906,11 @@ static void fill_scripts(void)
 	f10[step++] = (PartStep)GET(1);
 	f10[step++] = (PartStep)W(CLR, 16);
 	f10[step++] = (PartStep)R(RAW, 3);
+
+	/* A read that makes room for a typed character ends the batch on both chips. */
+	memcpy(f19, f10, sizeof(f19));
+	f19[131] = (PartStep){0, {READ, ACCESS(FIFO, 4), 0}, 0, "e0"};
+	f19[133] = (PartStep){0, {READ, ACCESS(FIFO, 4), 0}, 1, "e0"};
 }
 
 static const PartStep f08[] = {
@@ -988,7 +993,7 @@ static const PartScript scripts[] = {
 	PART_SCRIPT("F08", PORT, f08), PART_SCRIPT("F09", PORT, f09),
 	PART_SLOW_SCRIPT("F10", PORT, f10), PART_SCRIPT("F11", PORT, f11), PART_SCRIPT("F12", PORT, f12),
 	PART_SCRIPT("F13", PORT, f13), PART_SCRIPT("F14", PORT, f14), PART_SCRIPT("F15", PLAIN, f15),
-	PART_SCRIPT("F16", PORT, f16), PART_SCRIPT("F17", TYPED, f17), PART_SCRIPT("F18", TYPED, f18),
+	PART_SCRIPT("F16", PORT, f16), PART_SCRIPT("F17", TYPED, f17), PART_SCRIPT("F18", TYPED, f18), PART_SCRIPT("F19", TYPED, f19),
 	PART_SCRIPT("Longest timeout", EXTREME, longest)
 };
 
