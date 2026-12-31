@@ -1,14 +1,19 @@
 #!/usr/bin/env python3
-"""A small network for the machine in Athrill, without rights or tools of the host:
+"""A small network for machines in Athrill, without rights or tools of the host:
 
-    ethernet_user.py <host>:<port> [--forward <port>:<port of the machine>] ...
+    ethernet_user.py <host>:<port> ... [--forward <port>:<port of the first machine>] ...
 
-Joins the cable of Athrill's network card (DEVICE_CONFIG_ETHERNET_TCP_PORT or
-DEVICE_CONFIG_W5500_TCP_PORT) and is, for the machine there, a router with DHCP and
-DNS. Programs of the host reach the machine by the forwarded ports of 127.0.0.1:
+Joins the cables of Athrill's network cards (DEVICE_CONFIG_ETHERNET_TCP_PORT,
+DEVICE_CONFIG_W5500_TCP_PORT or DEVICE_CONFIG_WIFI_TCP_PORT) and is, for each machine, a router with DHCP and DNS.
+Programs of the host reach the first machine by the forwarded ports of 127.0.0.1:
 
     ethernet_user.py 127.0.0.1:7700 --forward 2222:22
     ssh -p 2222 <user>@127.0.0.1
+
+With two cables the machines also talk to each other directly. They get 192.168.77.2 and
+192.168.77.3 in the order here. Give each its own MAC address:
+
+    ethernet_user.py 127.0.0.1:7700 127.0.0.1:7701
 
 The machine reaches with TCP and UDP what this program can reach by IPv4, but not the
 host's own 127.0.0.1; --closed keeps it from everything outside. A router's address
@@ -26,6 +31,7 @@ SPDX-License-Identifier: MIT
 """
 import argparse
 import ipaddress
+from itertools import islice
 import queue
 import selectors
 import socket
@@ -304,14 +310,20 @@ class Names:
 
 
 class Network:
-    def __init__(self, cable, forwards, subnet, closed):
+    def __init__(self, cable, forwards, subnet, closed, first=None):
         self.cable_address, self.closed = cable, closed
+        self.selector = first.selector if first else selectors.DefaultSelector()
+        self.cables = first.cables if first else []
         hosts = subnet.hosts()
-        self.subnet, self.router, self.machine = subnet, next(hosts).packed, next(hosts).packed
+        self.subnet, self.router = subnet, next(hosts).packed
+        self.machine = next(islice(hosts, len(self.cables), None)).packed
+        self.cables.append(self)
+        self.station = None			# the address of its machine, by its last frame
+        self.warned = False
+        self.retry_at = 0.0
         self.machine_mac = None
         self.cable = None
         self.incoming, self.outgoing = bytearray(), bytearray()
-        self.selector = selectors.DefaultSelector()
         self.connections, self.flows = {}, {}
         self.next_port = 49152
         self.identification = 0
@@ -346,11 +358,13 @@ class Network:
 
     def connect_cable(self):
         try:
-            self.cable = socket.create_connection(self.cable_address, 1)
+            self.cable = socket.create_connection(self.cable_address, 1 if len(self.cables) == 1 else 0.2)
         except OSError:
+            self.retry_at = time.monotonic() + (0 if len(self.cables) == 1 else 1)	# the others go on
             return
         self.cable.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         self.cable.setblocking(False)
+        self.warned = False
         self.incoming, self.outgoing = bytearray(), bytearray()
         self.selector.register(self.cable, selectors.EVENT_READ, self.cable_ready)
 
@@ -358,6 +372,7 @@ class Network:
         self.selector.unregister(self.cable)
         self.cable.close()
         self.cable = None
+        self.station = None
         self.machine_mac = None
         for connection in list(self.connections.values()):
             connection.close()
@@ -399,6 +414,9 @@ class Network:
         if self.cable is None:
             return
         frame = (mac + ROUTER_MAC + struct.pack(">H", kind) + payload).ljust(60, b"\0")
+        self.queue_frame(frame)
+
+    def queue_frame(self, frame):
         self.outgoing += struct.pack(">I", len(frame)) + frame
         # the loop sends it
         self.selector.modify(self.cable, selectors.EVENT_READ | selectors.EVENT_WRITE, self.cable_ready)
@@ -430,6 +448,25 @@ class Network:
     # what comes from the machine
 
     def from_machine(self, frame):
+        if len(frame) >= 12:
+            target, source = frame[:6], frame[6:12]
+            others = [c for c in self.cables if c is not self and c.cable is not None]
+            for other in others:
+                if source == other.station:
+                    if not self.warned:
+                        here, there = (f"{h}:{p}" for h, p in (self.cable_address, other.cable_address))
+                        print(f"ethernet_user: {here} and {there} use {source.hex(':')}. "
+                              "Give each machine its own MAC address.", file=sys.stderr)
+                        self.warned = True
+                    return
+            self.station = source
+            group = target[0] & 1
+            for other in others:
+                if group or target == other.station:
+                    if len(other.outgoing) <= BUFFER:
+                        other.queue_frame(frame)
+                    if not group:
+                        return
         if len(frame) < 34 or frame[:6] not in (ROUTER_MAC, BROADCAST_MAC):
             return
         kind = struct.unpack(">H", frame[12:14])[0]
@@ -598,20 +635,23 @@ class Network:
 
     def run(self):
         while True:
-            if self.cable is None:
-                self.connect_cable()
-            timeouts = [c.resend_at for c in self.connections.values() if c.resend_at is not None]
-            limit = 0.2 if self.cable is None else 1.0
+            for cable in self.cables:
+                if cable.cable is None and cable.retry_at <= time.monotonic():
+                    cable.connect_cable()
+            timeouts = [c.resend_at for cable in self.cables for c in cable.connections.values()
+                        if c.resend_at is not None]
+            limit = 0.2 if any(c.cable is None for c in self.cables) else 1.0
             wait = min([limit] + [max(0.0, at - time.monotonic()) for at in timeouts])
             for key, events in self.selector.select(wait):
                 if key.fileobj.fileno() >= 0:		# not closed by one before it
                     key.data(events)
             now = time.monotonic()
-            for connection in list(self.connections.values()):
-                if connection.resend_at is not None and connection.resend_at <= now:
-                    connection.resend()
-            for key in [k for k, flow in self.flows.items() if now - flow[1] > UDP_IDLE]:
-                self.close_flow(key)
+            for cable in self.cables:
+                for connection in list(cable.connections.values()):
+                    if connection.resend_at is not None and connection.resend_at <= now:
+                        connection.resend()
+                for key in [k for k, flow in cable.flows.items() if now - flow[1] > UDP_IDLE]:
+                    cable.close_flow(key)
 
 
 def forward(text):
@@ -622,17 +662,26 @@ def forward(text):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="A small network for the machine in Athrill: a router with DHCP and DNS.")
-    parser.add_argument("cable", help="<host>:<port> of Athrill's network card")
+    parser = argparse.ArgumentParser(description="A small network for machines in Athrill: a router with DHCP and DNS.",
+                                     epilog="For example, 127.0.0.1:7700 127.0.0.1:7701 gives the machines "
+                                     "192.168.77.2 and 192.168.77.3. Give each its own MAC address. "
+                                     "The network runs in the time of the host.")
+    parser.add_argument("cable", nargs="+", help="<host>:<port> of each of Athrill's network cards")
     parser.add_argument("--forward", type=forward, action="append", default=[], metavar="PORT:PORT",
-                        help="a port of 127.0.0.1 and the machine's port that it leads to")
+                        help="a port of 127.0.0.1 and the first machine's port that it leads to")
     parser.add_argument("--subnet", type=ipaddress.IPv4Network, default="192.168.77.0/24",
-                        help="the first address is the router's, the second the machine's (%(default)s)")
+                        help="the first host is the router, then the machines in order (%(default)s)")
     parser.add_argument("--closed", action="store_true", help="the machine reaches nothing outside")
     options = parser.parse_args()
-    host, port = options.cable.rsplit(":", 1)
+    cables = [(host, int(port)) for host, port in (c.rsplit(":", 1) for c in options.cable)]
+    if len(set(cables)) != len(cables):
+        sys.exit("ethernet_user: the same cable twice")
+    if next(islice(options.subnet.hosts(), len(cables), None), None) is None:
+        sys.exit("ethernet_user: the subnet is too small for the router and the machines")
     try:
-        network = Network((host, int(port)), options.forward, options.subnet, options.closed)
+        network = Network(cables[0], options.forward, options.subnet, options.closed)
+        for cable in cables[1:]:
+            Network(cable, [], options.subnet, options.closed, network)
     except OSError as error:
         sys.exit(f"ethernet_user: a port of --forward cannot be used: {error}")
     try:
