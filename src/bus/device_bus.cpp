@@ -93,6 +93,7 @@ struct AthrillDeviceBusPort {
 		uint64_t ties = 0;
 		uint64_t unacknowledged = 0;
 		uint64_t short_frames = 0;	// Ethernet: less than a header
+		uint64_t cut = 0;
 	} count;
 };
 
@@ -102,6 +103,8 @@ struct Bus {
 	bool common_time = false;
 	uint64_t can_free = 0;		// CAN occupies the whole line
 	uint64_t worked = 0;		// the last boundary at which it worked
+	uint32_t cut = 0;
+	size_t next_fault = 0;
 	std::vector<std::unique_ptr<AthrillDeviceBusPort>> ports;
 	std::map<std::string, AthrillDeviceBusPort *> addresses;	// Ethernet: the last port to send from each MAC
 	std::mutex mutex;		// without a common time only
@@ -172,6 +175,21 @@ AthrillDeviceBusPort *destination(AthrillDeviceBusPort &sender, const std::strin
 	return found == addresses.end() ? nullptr : found->second;
 }
 
+// DB-48: all before the time, in the order of the list.
+void apply_faults(Bus &bus, uint64_t before)
+{
+	const auto &faults = bus.config.faults;
+	while (bus.next_fault < faults.size() && faults[bus.next_fault].time < before) {
+		const Fault &fault = faults[bus.next_fault++];
+		if (fault.cut) {
+			bus.cut |= fault.ports;
+		}
+		else {
+			bus.cut &= ~fault.ports;
+		}
+	}
+}
+
 // Who receives it is decided at the start (DB-14).
 bool forward(AthrillDeviceBusPort &sender, const Request &request, uint64_t start, uint64_t end)
 {
@@ -181,6 +199,14 @@ bool forward(AthrillDeviceBusPort &sender, const Request &request, uint64_t star
 	bool somebody = false;
 	bool ack = bus.config.kind != ATHRILL_DEVICE_BUS_CAN;
 
+	// A saved cut can outlive the list (N04). Test both with one comparison.
+	if ((bus.config.faults.size() | bus.cut) != 0U) {
+		apply_faults(bus, start + 1U);		// DB-48: also at the start
+		if ((bus.cut & (1U << sender.number)) != 0U) {
+			sender.count.cut++;
+			return true;
+		}
+	}
 	if (bus.config.kind == ATHRILL_DEVICE_BUS_ETHERNET) {
 		if (request.bytes.size() < 14U) {
 			sender.count.short_frames++;
@@ -381,6 +407,7 @@ void work_on(Bus &bus, uint64_t boundary)
 			break;
 		}
 	}
+	apply_faults(bus, boundary);
 	bus.worked = boundary;
 }
 
@@ -562,10 +589,10 @@ AthrillDeviceBus *create(const char *config_path, uint32_t machine_num, uint64_t
 	}
 	auto all = std::make_unique<AthrillDeviceBus>();
 	all->machine_num = machine_num;
-	for (const auto &config : configs) {
+	for (auto &config : configs) {
 		auto bus = std::make_unique<Bus>();
 
-		bus->config = config;
+		bus->config = std::move(config);
 		bus->common_time = window_ns != 0U;
 		all->buses.push_back(std::move(bus));
 	}
@@ -607,6 +634,9 @@ void destroy(AthrillDeviceBus *all)
 			const auto &count = port->count;
 			std::string extra = bus->config.kind == ATHRILL_DEVICE_BUS_ETHERNET ?
 				", too short " + std::to_string(count.short_frames) : "";
+			if (bus->config.kind == ATHRILL_DEVICE_BUS_SERIAL && !bus->config.faults_file.empty()) {
+				extra = ", lost by a cut " + std::to_string(count.cut);
+			}
 			if (bus->config.kind == ATHRILL_DEVICE_BUS_CAN) {
 				extra = ", unacknowledged " + std::to_string(count.unacknowledged) +
 					", arbitration lost " + std::to_string(count.lost) +
@@ -775,6 +805,7 @@ void port_fields(const AthrillStateIo *io, AthrillDeviceBusPort &port)
 	ATHRILL_STATE_U64(io, &port, count.ties);
 	ATHRILL_STATE_U64(io, &port, count.unacknowledged);
 	ATHRILL_STATE_U64(io, &port, count.short_frames);
+	ATHRILL_STATE_U64(io, &port, count.cut);
 }
 
 // A MAC address and the number of its port
@@ -813,7 +844,29 @@ void address_fields(const AthrillStateIo *io, Bus &bus)
 void bus_fields(const AthrillStateIo *io, Bus &bus)
 {
 	ATHRILL_STATE_U64(io, &bus, can_free);
-	ATHRILL_STATE_U64(io, &bus, worked);
+	const uint64_t worked = ATHRILL_STATE_U64(io, &bus, worked);
+	const uint32_t cut = ATHRILL_STATE_U32(io, &bus, cut, bus.config.kind == ATHRILL_DEVICE_BUS_SERIAL ? 3U : 0U);
+	if (!is_saving(io)) {
+		const auto &faults = bus.config.faults;
+		const auto next = std::lower_bound(faults.begin(), faults.end(), worked,
+			[](const Fault &fault, uint64_t time) { return fault.time < time; });
+		if (io->mode == ATHRILL_STATE_LOAD) {
+			bus.next_fault = next - faults.begin();
+		}
+		else {
+			// Only the last entry for each direction before worked counts.
+			uint32_t unchecked = 3U;
+			for (auto it = next; it != faults.begin() && unchecked != 0U;) {
+				const Fault &fault = *--it;
+				const uint32_t ports = fault.ports & unchecked;
+				if ((cut & ports) != (fault.cut ? ports : 0U)) {
+					io->refuse(io->context, "the faults disagree with the saved cut");
+					break;
+				}
+				unchecked &= ~ports;
+			}
+		}
+	}
 	for (auto &port : bus.ports) {
 		port_fields(io, *port);
 	}
@@ -842,7 +895,7 @@ extern "C" ATHRILL_DEVICE_BUS_EXPORT void athrill_device_bus_state(AthrillDevice
 		parts->refuse(parts->context, "bus", "", "athrill3 and athrill-device-bus have different versions of athrill_state.h");
 		return;
 	}
-	const AthrillStateIo *io = parts->begin(parts->context, "bus", "", "athrill-device-bus", 1);
+	const AthrillStateIo *io = parts->begin(parts->context, "bus", "", "athrill-device-bus", 2);
 	if (io != nullptr) {
 		for (auto &bus : all->buses) {
 			bus_fields(io, *bus);

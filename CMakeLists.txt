@@ -370,7 +370,7 @@ if(BUILD_TESTING)
     add_dependencies(test_device_bus athrill_device_bus)
     # The numbers are those of the rules in docs/device-bus.md.
     foreach(_case IN ITEMS DB-03 DB-04 DB-10 DB-13 DB-14 DB-16 DB-21 DB-22 DB-24 DB-25 DB-27 DB-28 DB-29
-        DB-30 DB-30-threads DB-41 DB-42 DB-43 DB-44 DB-45 DB-46 DB-47 can-life can-immediate can-random
+        DB-30 DB-30-threads DB-41 DB-42 DB-43 DB-44 DB-45 DB-46 DB-47 DB-48 DB-49 DB-50 DB-51 can-life can-immediate can-random
         DB-24-ethernet DB-17-ethernet cycle ports config)
       add_test(NAME device-bus-${_case} COMMAND test_device_bus $<TARGET_FILE:athrill_device_bus> ${_case})
       set_tests_properties(device-bus-${_case} PROPERTIES TIMEOUT 60)
@@ -445,6 +445,8 @@ if(BUILD_TESTING)
     set_tests_properties(device-bus-mcp2515 PROPERTIES TIMEOUT 60)
     set_tests_properties(device-bus-DB-17-ethernet PROPERTIES
       PASS_REGULAR_EXPRESSION "other not receiving 1, .*too short 1")
+    set_tests_properties(device-bus-DB-50 PROPERTIES PASS_REGULAR_EXPRESSION "nobody there 1, other not receiving 0, .*lost by a cut 2")
+    set_tests_properties(device-bus-config PROPERTIES PASS_REGULAR_EXPRESSION "lost by a cut 0" FAIL_REGULAR_EXPRESSION "check failed")
     set_tests_properties(device-bus-ethernet-loss PROPERTIES
       PASS_REGULAR_EXPRESSION "WARNING: .*lost a frame.*lost 3 frames on the bus"
       FAIL_REGULAR_EXPRESSION "told late [1-9];WARNING: .*lost a frame.*WARNING: .*lost a frame")

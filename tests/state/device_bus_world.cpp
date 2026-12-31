@@ -41,6 +41,11 @@ AthrillDeviceBus *bus_world_open(AthrillDeviceBusKind kind, uint64_t cycle_us, u
 	return all.release();
 }
 
+void bus_world_fault(AthrillDeviceBus *all, uint64_t at_us, unsigned from_port, int cut)
+{
+	all->buses[0]->config.faults.push_back({at_us * 1000U, from_port == 2U ? 3U : 1U << from_port, cut != 0});
+}
+
 void bus_world_close(AthrillDeviceBus *all)
 {
 	delete all;

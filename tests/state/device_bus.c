@@ -10,6 +10,7 @@
 #include "part_check.h"
 
 AthrillDeviceBus *bus_world_open(AthrillDeviceBusKind kind, uint64 cycle_us, uint64 delay_us, uint32 ports);
+void bus_world_fault(AthrillDeviceBus *all, uint64 at_us, unsigned from_port, int cut);
 void bus_world_close(AthrillDeviceBus *all);
 #ifdef _WIN32
 __declspec(dllimport)
@@ -25,15 +26,48 @@ enum { MAX_PORTS = 3, MAX_REQUESTS = 48, MAX_NOTICES = 48, MAX_EVENTS = 160, MAX
 #define WINDOW (10U * US)
 
 /* P */
+enum { BOTH = 2, MAX_FAULTS = 32 };
+typedef struct {
+	uint64 at_us;
+	unsigned from_port;
+	std_bool cut;
+} Fault;
+
 typedef struct {
 	int kind;
 	uint64 cycle, delay;	/* us */
 	unsigned ports;
+	unsigned nf;
+	Fault faults[MAX_FAULTS];
 } Setup;
-enum { LINE, SLOW_LINE, LAN, CAN_FAST, CAN_SLOW, AIR, CONFIGS };
-static const Setup setups[CONFIGS] = {
-	{SERIAL, 10, 0, 2}, {SERIAL, 20, 25, 2}, {ETHERNET, 10, 10, 3}, {CAN, 10, 0, 3}, {CAN, 40, 0, 3}, {RADIO, 20, 0, 3}
+enum { LINE, SLOW_LINE, LAN, CAN_FAST, CAN_SLOW, AIR, CUT, ONE_WAY, JOIN, LATER, PAST, EARLY, REJOINED, RANDOM, CONFIGS = RANDOM + 12 };
+static Setup setups[CONFIGS] = {
+	{SERIAL, 10, 0, 2}, {SERIAL, 20, 25, 2}, {ETHERNET, 10, 10, 3}, {CAN, 10, 0, 3}, {CAN, 40, 0, 3}, {RADIO, 20, 0, 3},
+	{SERIAL, 10, 0, 2, 1, {{10, BOTH, TRUE}}},
+	{SERIAL, 10, 0, 2, 2, {{10, 0, TRUE}, {30, 0, FALSE}}},
+	{SERIAL, 10, 0, 2, 2, {{10, BOTH, TRUE}, {20, BOTH, FALSE}}},
+	{SERIAL, 10, 0, 2, 1, {{20, BOTH, TRUE}}},
+	{SERIAL, 10, 0, 2, 2, {{2, 0, TRUE}, {5, 0, FALSE}}},
+	{SERIAL, 10, 0, 2, 1, {{8, 1, TRUE}}},
+	{SERIAL, 10, 0, 2, 2, {{10, BOTH, TRUE}, {19, 1, FALSE}}}
 };
+
+static void random_lists(void)
+{
+	PartRandom random = {48};
+	for (unsigned i = RANDOM; i < CONFIGS; i++) {
+		Setup *p = &setups[i];
+		*p = setups[i % 2U ? LINE : SLOW_LINE];
+		p->nf = 1U + part_random(&random, MAX_FAULTS);
+		uint64 at = 0;
+		for (unsigned j = 0; j < p->nf; j++) {
+			at += part_random(&random, 40);
+			unsigned from_port = part_random(&random, 3);
+			std_bool cut = part_random(&random, 2);
+			p->faults[j] = (Fault){at, from_port, cut};
+		}
+	}
+}
 
 /* A frame, made from a number */
 typedef struct {
@@ -171,6 +205,10 @@ static void *open_world(unsigned config, std_bool restoring)
 	(void)restoring;	/* a new machine resets its devices, and so tells the bus, also before a restore */
 	w->p = &setups[config];
 	w->bus = bus_world_open((AthrillDeviceBusKind)w->p->kind, w->p->cycle, w->p->delay, w->p->ports);
+	for (unsigned i = 0; i < w->p->nf; i++) {
+		const Fault *fault = &w->p->faults[i];
+		bus_world_fault(w->bus, fault->at_us, fault->from_port, fault->cut);
+	}
 	for (unsigned i = w->p->ports; i-- > 0U;) {
 		w->ports[i] = module->ops->open(w->bus, i, "line", 0x1000, (AthrillDeviceBusKind)w->p->kind);
 	}
@@ -193,7 +231,7 @@ static void *instance(void *world) { return ((World *)world)->bus; }
 
 static const AthrillStateIo *begin(void *context, const char *kind, const char *name, const char *type, uint32_t version)
 {
-	if (strcmp(kind, "bus") || strcmp(name, "") || strcmp(type, "athrill-device-bus") || version != 1U) {
+	if (strcmp(kind, "bus") || strcmp(name, "") || strcmp(type, "athrill-device-bus") || version != 2U) {
 		part_fail("the bus is saved as %s %s %s %u", kind, name, type, (unsigned)version);
 	}
 	return context;
@@ -207,7 +245,7 @@ static void fields(void *bus, const AthrillStateIo *io)
 	athrill_device_bus_state(bus, &parts);
 }
 static const AthrillDeviceStateOps bus_state = {
-	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "athrill-device-bus", 1, NULL, fields, NULL, NULL
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "athrill-device-bus", 2, NULL, fields, NULL, NULL
 };
 
 static uint64 call(void *world, const PartEvent *e, uint64 t)
@@ -259,8 +297,8 @@ static uint64 call(void *world, const PartEvent *e, uint64 t)
 
 /* F, from docs/device-bus.md */
 
-#define LINES(X) X(A01) X(A02) X(A03) X(A04) X(A05) X(A06) X(W01) X(W02) X(W03) X(W04) X(W05) X(W06) X(L01) X(L02) X(L03) X(L04) X(L05) \
-	X(S01) X(S02) X(S03) X(S04) X(R01) X(R02) X(R03) X(R04) X(E01) X(E02) X(E03) X(E04) X(E05)
+#define LINES(X) X(A01) X(A02) X(A03) X(A04) X(A05) X(A06) X(W01) X(W02) X(W03) X(W04) X(W05) X(W06) X(W07) X(L01) X(L02) X(L03) X(L04) X(L05) \
+	X(S01) X(S02) X(S03) X(S04) X(R01) X(R02) X(R03) X(R04) X(R05) X(E01) X(E02) X(E03) X(E04) X(E05)
 PART_LINES(LINES);
 
 typedef struct {
@@ -282,7 +320,7 @@ typedef struct {
 } Event;
 
 typedef struct {
-	uint64 sent, received, nobody, deaf, cancelled, late, lost, ties, unacknowledged, tiny;
+	uint64 sent, received, nobody, deaf, cancelled, late, lost, ties, unacknowledged, tiny, cut;
 } Counts;
 
 typedef struct {
@@ -300,6 +338,8 @@ typedef struct {
 	const Setup *p;
 	Port ports[MAX_PORTS];
 	uint64 worked, can_free, clock, next_work;
+	std_bool cut[2];
+	unsigned next_fault;
 	std_bool frame_goes, lost_waits;	/* for the moments */
 	struct {
 		uint8 mac[6];
@@ -488,6 +528,11 @@ static void send(F *f, unsigned n, const Request *r, uint64 t)
 		answer(f, n, r, STARTED, t, t, over);
 	}
 	f->frame_goes = over > f->clock;
+	if (f->p->kind == SERIAL && f->cut[n]) {
+		L(R05);
+		p->count.cut++;
+		goto sent;
+	}
 	if (f->p->kind == ETHERNET && r->frame.size < 14U) {
 		L(E04);
 		p->count.tiny++;
@@ -602,6 +647,20 @@ static void work(F *f, uint64 boundary)
 				sender = i;
 			}
 		}
+		if (f->next_fault < f->p->nf) {
+			const Fault *fault = &f->p->faults[f->next_fault];
+			const uint64 time = fault->at_us * US;
+			if (time < boundary && time <= told && time <= starts) {
+				L(W07);
+				for (unsigned i = 0; i < 2; i++) {
+					if (fault->from_port == BOTH || fault->from_port == i) {
+						f->cut[i] = fault->cut;
+					}
+				}
+				f->next_fault++;
+				continue;
+			}
+		}
 		if ((told < starts ? told : starts) >= boundary) {
 			break;
 		}
@@ -694,6 +753,7 @@ static void x(const void *context, PartX *to)
 	const F *f = context;
 	part_x(to, "can_free", f->can_free);
 	part_x(to, "worked", f->worked);
+	part_x(to, "cut", f->cut[0] + 2U * f->cut[1]);
 	for (unsigned n = 0; n < f->p->ports; n++) {
 		const Port *p = &f->ports[n];
 		part_x(to, "requests.count", p->nr);
@@ -739,6 +799,7 @@ static void x(const void *context, PartX *to)
 		part_x(to, "count.ties", p->count.ties);
 		part_x(to, "count.unacknowledged", p->count.unacknowledged);
 		part_x(to, "count.short_frames", p->count.tiny);
+		part_x(to, "count.cut", p->count.cut);
 	}
 	part_x(to, "addresses.count", f->na);
 	for (unsigned i = 0; i < f->na; i++) {
@@ -754,6 +815,7 @@ static void conditions(const PartX *saved, const void *context, uint64 clock)
 	PART_CHECK(part_value(saved, "worked") <= clock && part_value(saved, "worked") % (f->p->cycle * US) == 0U, "C01");
 	PART_CHECK(f->p->kind == CAN || part_value(saved, "can_free") == 0U, "C02");
 	PART_CHECK(f->p->kind == ETHERNET || part_value(saved, "addresses.count") == 0U, "C03");
+	PART_CHECK(f->p->kind == SERIAL || part_value(saved, "cut") == 0U, "C06");
 	for (unsigned n = 0, at = 0; n < f->p->ports; n++) {
 		snprintf(name, sizeof(name), "next_request[%u]", n);
 		uint64 next = part_value(saved, name);
@@ -849,9 +911,30 @@ static const PartStep f07[] = {
 	LISTEN(1, 1), {5000, {CLOSE, 1, 0}, 0, ""}, W(5000), {1000, {SUBMIT, 2U << 8, 'x'}, 0, ""}, W(9000), NEXT_IS(0, 20000),
 	GET(0, 0, OUT(3, 20000, 10000, 20000, 0, 0)), NOTHING(20000, 1)
 };
+/* DB-48, DB-49: starts at 9999, 10000, 19999 and 20000 */
+static const PartStep f08[] = {
+	LISTEN(0, 1), LISTEN(1, 1), A_FRAME(9999, 0, 1, 'a', 0), W(1), A_FRAME(0, 1, 0, 'b', 0),
+	A_FRAME(9999, 0, 1, 'c', 1), W(1), A_FRAME(0, 1, 1, 'd', 1), W(10000),
+	GET(0, 0, OUT(3, 10999, 9999, 10999, 0, 0)), GET(0, 0, OUT(3, 20999, 19999, 20999, 0, 1)),
+	{0, {TAKE, 0, 0}, 1, NULL}, NOTHING(0, 0), {0, {TAKE, 1, 0}, 1, NULL},
+	GET(0, 1, OUT(3, 20000, 10000, 20000, 1, 0)), GET(0, 1, OUT(3, 21000, 20000, 21000, 1, 1)), NOTHING(0, 1)
+};
+/* One direction is cut while the other goes on. */
+static const PartStep f09[] = {
+	LISTEN(0, 1), LISTEN(1, 1), A_FRAME(5000, 0, 0, 'a', 0), A_FRAME(0, 0, 0, 'b', 1),
+	A_FRAME(0, 0, 0, 'c', 2), A_FRAME(0, 0, 0, 'd', 3), W(5000), A_FRAME(0, 1, 1, 'x', 0),
+	W(10000), W(10000), W(10000), W(10000), {0, {TAKE, 0, 0}, 1, NULL}, GET(0, 1, OUT(3, 11000, 10000, 11000, 1, 0)),
+	{0, {TAKE, 1, 0}, 1, NULL}, {0, {TAKE, 1, 0}, 1, NULL}, NOTHING(0, 1)
+};
+/* DB-50: the other end is deaf, then closed. */
+static const PartStep f10[] = {
+	W(10000), A_FRAME(0, 0, 1, 'a', 0), {1000, {CLOSE, 1, 0}, 0, ""}, A_FRAME(0, 0, 1, 'b', 1), W(9000),
+	GET(0, 0, OUT(3, 11000, 10000, 11000, 0, 0)), GET(0, 0, OUT(3, 12000, 11000, 12000, 0, 1)), NOTHING(0, 1)
+};
 static const PartScript scripts[] = {
 	PART_SCRIPT("F01", LINE, f01), PART_SCRIPT("F02", LINE, f02), PART_SCRIPT("F03", CAN_FAST, f03), PART_SCRIPT("F04", CAN_FAST, f04),
-	PART_SCRIPT("F05", CAN_FAST, f05), PART_SCRIPT("F06", LAN, f06), PART_SCRIPT("F07", LINE, f07)
+	PART_SCRIPT("F05", CAN_FAST, f05), PART_SCRIPT("F06", LAN, f06), PART_SCRIPT("F07", LINE, f07),
+	PART_SCRIPT("F08", JOIN, f08), PART_SCRIPT("F09", ONE_WAY, f09), PART_SCRIPT("F10", CUT, f10)
 };
 
 #define AT(name, condition) static std_bool name(const void *context, const PartEvent *last, uint64 t) \
@@ -866,27 +949,91 @@ AT(s07, last->op == WORK && f->worked != t && a->nn && b->nr)
 AT(s08, last->op == RESET && a->nr && a->ne)
 AT(s09, f->na > 1U && a->ne)
 AT(s10, b->closed && a->nr)
+AT(s11, last->op == WORK && f->p->nf && !f->cut[0] && f->next_fault == 0U && a->line_free > t && a->nr)
+AT(s12, last->op == WORK && f->cut[0] && a->nr && f->next_fault < f->p->nf && !f->p->faults[f->next_fault].cut)
 static const PartMoment moments[] = {
-	{"S01", s01}, {"S02", s02}, {"S03", s03}, {"S04", s04}, {"S05", s05}, {"S06", s06}, {"S07", s07}, {"S08", s08}, {"S09", s09}, {"S10", s10}
+	{"S01", s01}, {"S02", s02}, {"S03", s03}, {"S04", s04}, {"S05", s05}, {"S06", s06}, {"S07", s07}, {"S08", s08}, {"S09", s09}, {"S10", s10},
+	{"S11", s11}, {"S12", s12}
 };
 
 static std_bool always(const void *context) { (void)context; return TRUE; }
 static std_bool no_can(const void *context) { return ((const F *)context)->p->kind != CAN; }
 static std_bool no_lan(const void *context) { return ((const F *)context)->p->kind != ETHERNET; }
+static std_bool no_serial(const void *context) { return ((const F *)context)->p->kind != SERIAL; }
 static std_bool waits_first(const void *context) { return ((const F *)context)->ports[0].nr != 0U; }
 static const PartBad bad[] = {
 	{"C01", "worked", 1, always}, {"C02", "can_free", 5, no_can}, {"C03", "addresses.count", 1, no_lan}, {"C04", "life_start", 1ULL << 40, always},
-	{"C05", "number", 1ULL << 40, waits_first}
+	{"C05", "number", 1ULL << 40, waits_first}, {"C06", "cut", 1, no_serial}
 };
+
+/* The same four characters as in F09. Save at 10 or 20 us. */
+static void another_list(const char *name, uint64 at, unsigned config, int whole)
+{
+	World *old = open_world(CUT, FALSE);
+	World *restored = open_world(config, TRUE);
+	World *run = whole < 0 ? NULL : open_world((unsigned)whole, FALSE);
+	uint64 clock = 0;
+	for (unsigned i = 0; clock < at; i++) {
+		clock += f09[i].wait;
+		if (run) {
+			part_compare(name, old, run, &f09[i].event, clock);
+		} else {
+			call(old, &f09[i].event, clock);
+		}
+	}
+	PartX *saved = part_save(old);
+	const char *reason = part_refusal(restored, saved);
+	if (run == NULL) {
+		if (!reason || strcmp(reason, "the faults disagree with the saved cut")) {
+			part_fail("%s: the new list must be refused", name);
+		}
+	} else {
+		if (reason) {
+			part_fail("%s: %s", name, reason);
+		}
+		part_load(restored, saved);
+		const PartEvent work = {WORK, 0, 0};
+		for (clock += WINDOW; clock <= 50000; clock += WINDOW) {
+			part_compare(name, run, restored, &work, clock);
+		}
+		PartX *expected = part_save(run), *actual = part_save(restored);
+		part_compare_x(name, expected, actual);
+		part_free(expected);
+		part_free(actual);
+		for (unsigned n = 0; n < 2; n++) {
+			const PartEvent take = {TAKE, n, 0};
+			for (unsigned i = 0; i < 5; i++) {
+				part_compare(name, run, restored, &take, clock);
+			}
+		}
+		close_world(run);
+	}
+	part_free(saved);
+	close_world(old);
+	close_world(restored);
+}
+
+static void more(void)
+{
+	another_list("N01", 10000, LATER, LATER);
+	another_list("N02", 10000, LINE, LINE);
+	another_list("N03", 20000, JOIN, JOIN);
+	another_list("N04", 20000, LINE, CUT);
+	another_list("N05", 10000, EARLY, -1);
+	another_list("N06", 20000, REJOINED, -1);
+	another_list("N07", 10000, PAST, PAST);
+}
 
 int main(int argc, char **argv)
 {
 	static const uint32 waits[] = {0, 0, 1000, 1000, 3000, 5000, 9999, 10000};
 	static const char *const checks[] = {"count.sent", "count.received", "count.nobody", "count.deaf", "count.cancelled", "count.overflow",
-		"count.late", "count.lost", "count.ties", "count.unacknowledged", "count.short_frames", NULL};	/* only in the report at the end */
+		"count.late", "count.lost", "count.ties", "count.unacknowledged", "count.short_frames", "count.cut", NULL};	/* only in the report at the end */
 	static const char left_out[] = "it and what follows would be left out: no harm, but the run would not be the same";
 	static const PartNeedless needless[] = {
 		{"limit kind", "the bus passes over it"},
+		{"limit cut", "only the two directions of a serial line have a meaning"},
+		{"refuse the faults disagree with the saved cut", "a different line would go on from the snapshot"},
 		{"refuse a notice without a kind", left_out}, {"refuse a request without a length", left_out},
 		{"refuse an event without a kind", left_out}
 	};
@@ -895,7 +1042,9 @@ int main(int argc, char **argv)
 		.model = call, .formula_size = sizeof(F), .start = start, .formula = formula, .x = x, .due = due, .conditions = conditions,
 		.lines = line_names, .line_count = LINE_COUNT, .event = event, .tick = {WORK, 0, 0}, .waits = waits, .wait_count = PART_COUNT(waits),
 		.scripts = scripts, .script_count = PART_COUNT(scripts), .moments = moments, .moment_count = PART_COUNT(moments), .bad = bad,
-		.bad_count = PART_COUNT(bad), .needless = needless, .needless_count = PART_COUNT(needless), .checks = checks, .steps = 300, .broken = 1000
+		.bad_count = PART_COUNT(bad), .needless = needless, .needless_count = PART_COUNT(needless), .checks = checks, .more = more,
+		.steps = 300, .broken = 1000
 	};
+	random_lists();
 	return part_check_main(&check, argc, argv);
 }
