@@ -67,6 +67,7 @@ DEVICE_HELPERS = {
 # state functions are reached, as opposed to a second copy under the model.
 DELEGATED = {
     "Uart.uart": "Uart16550", "Uart16550.flow": "UartFlow",
+    "Pl011.regs": "Pl011Regs",
     "Timg.timer": "Timer", "Esp32s3Sha.sha": "Sha",
     "Spi.bus": "SpiBus", "Lcd.input": "ScreenInputQueue",
     "VirtioBlock.mmio": "VirtioMmio", "VirtioBlock.queue": "VirtioQueue",
