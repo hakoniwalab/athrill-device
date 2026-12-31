@@ -195,6 +195,9 @@ K18  reset device, state 3 or 4, else 19 (x4.6.11) : K12 for 2 to 31, state 2, a
 
 ### Transfers
 
+The types of a TRB on a transfer ring (x6.4.6): 1 normal, 2 setup, 3 data, 4 status, 6 link, 7 event data, 8 no operation. 5 is isochronous and does not fit.
+A link has the number 6 on the command ring, too.
+
 ```text
 T01  a doorbell for endpoint d : running, or stopped, which makes it running, also in the output. rung := 1, work. Else nothing
 T02  read the TRB at d.trb. Another cycle bit : rung := 0. A link : trb := its address, cycle changes with bit 1, with its bit 5 put(transfer, 1, the link, 0).
