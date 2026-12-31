@@ -528,8 +528,8 @@ static sint32 reset_model(void *instance)
 {
 	UsbAcm *u = instance;
 
-	acm_reset(&u->device);
 	u->busy_until = 0;	/* the runtime has reset the port: nothing is booked any more */
+	acm_reset(&u->device);
 	return 0;
 }
 
