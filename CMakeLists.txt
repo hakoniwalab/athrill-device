@@ -102,6 +102,8 @@ add_library(athrill_device STATIC
   src/models/esp32_i2c.c
   src/models/esp32_wifi.c
   src/models/spi_nor.c
+  src/models/esp32_vhci.c
+  src/models/bt_radio.c
   src/models/bcm_bt.c
   src/models/bcm_bt_patch.c
   src/models/h4.c
@@ -433,6 +435,8 @@ if(BUILD_TESTING)
       add_test(NAME bcm-bt-bus-${_case} COMMAND test_bcm_bt_bus $<TARGET_FILE:athrill_device_bus> ${_case})
       set_tests_properties(bcm-bt-bus-${_case} PROPERTIES TIMEOUT 60 FAIL_REGULAR_EXPRESSION "told late [1-9]")
     endforeach()
+    add_test(NAME esp32-vhci-bus COMMAND test_bcm_bt_bus $<TARGET_FILE:athrill_device_bus> vhci)
+    set_tests_properties(esp32-vhci-bus PROPERTIES TIMEOUT 60 FAIL_REGULAR_EXPRESSION "told late [1-9]")
     add_test(NAME device-bus-mcp2515
       COMMAND test_mcp2515_bus $<TARGET_FILE:athrill_device_bus> mcp2515-bus.json)
     set_tests_properties(device-bus-mcp2515 PROPERTIES TIMEOUT 60)
@@ -497,7 +501,9 @@ if(BUILD_TESTING)
   set(state_model_raspimouse_light_sensors raspimouse_light_sensors)
   set(state_model_raspimouse_pulse_counter raspimouse_pulse_counter)
   set(state_model_sdio_card sdio_card brcm_backplane brcm_boot brcm_data brcm_events brcm_fmac sdpcm bcdc virtual_ap)
-  set(state_model_bcm_bt bcm_bt bcm_bt_patch h4 hci hci_le le_link le_connection)
+  set(bt_controller bt_radio h4 hci hci_le le_link le_connection)
+  set(state_model_bcm_bt bcm_bt bcm_bt_patch ${bt_controller})
+  set(state_model_esp32_vhci esp32_vhci ${bt_controller})
   set(state_model_virtio_net virtio_net virtio_mmio)
   set(state_model_cadence_gem cadence_gem ethernet_phy)
   set(state_model_virtio_block virtio_block virtio_mmio)
@@ -589,7 +595,7 @@ if(BUILD_TESTING)
       mcp3204 raspimouse_light_sensors raspimouse_pulse_counter brcmstb_gpio esp32c3_uart brcmstb_rescal brcmstb_reset bcm2712_mip
       rp1_gpio esp32c3_flash esp32c3_sha esp32c3_systimer esp32c3_rtc_cntl esp32c3_system esp32c3_timg esp32c3_intmtx esp32_gpio esp32_spi esp32_gdma esp32_adc esp32_ledc esp32_i2c
       esp32s3_uart esp32s3_systimer esp32s3_timg esp32s3_flash esp32s3_sha esp32s3_rtc_cntl esp32s3_system esp32s3_intmtx esp32s3_core1
-      rp1_pwm dw_i2c dw_ssi dw_axi_dmac esp32_wifi echo_host)
+      rp1_pwm dw_i2c dw_ssi dw_axi_dmac esp32_wifi esp32_vhci echo_host)
     set(state_test tests/state/${part}.c)
     if(part STREQUAL "bcm7271_uart")
       set(state_test tests/state/uart_16550.c)
@@ -1073,7 +1079,7 @@ if(BUILD_TESTING)
   target_include_directories(test_uart_16550 PRIVATE src/models)
   target_link_libraries(test_uart_16550 PRIVATE athrill_device)
   add_test(NAME uart-16550 COMMAND test_uart_16550)
-  foreach(model bcm7271_uart bcm2835_aux esp32c3_uart esp32c3_flash esp32c3_sha esp32c3_systimer esp32c3_rtc_cntl esp32c3_system esp32c3_timg esp32s3_parts uart_flow bcm_bt bcm_bt_patch hci hci_init le_link le_connection)
+  foreach(model bcm7271_uart bcm2835_aux esp32c3_uart esp32c3_flash esp32c3_sha esp32c3_systimer esp32c3_rtc_cntl esp32c3_system esp32c3_timg esp32s3_parts uart_flow esp32_vhci bcm_bt bcm_bt_patch hci hci_init le_link le_connection)
     add_executable(test_${model} tests/test_${model}.c)
     target_compile_definitions(test_${model} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
     target_include_directories(test_${model} PRIVATE src/models)

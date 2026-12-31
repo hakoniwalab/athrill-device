@@ -162,6 +162,12 @@
 			interrupts = <43>;
 		};
 
+		bluetooth: bluetooth@600f0000 {
+			compatible = "athrill,esp32-vhci";
+			reg = <0x600f0000 0x28>;
+			status = "disabled";
+		};
+
 #include "esp32c3-registers.dtsi"
 	};
 };

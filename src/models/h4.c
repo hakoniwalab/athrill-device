@@ -30,6 +30,11 @@ std_bool h4_to_host(H4 *h4, uint8 type, const uint8 *bytes, uint32 size, std_boo
 	return TRUE;
 }
 
+std_bool h4_ready(const H4 *h4)
+{
+	return h4->count <= sizeof(h4->output) - H4_REPLY;
+}
+
 static void complete(H4 *h4, const H4Host *host, void *context)
 {
 	const uint8 *packet = h4->packet;
@@ -37,7 +42,7 @@ static void complete(H4 *h4, const H4Host *host, void *context)
 	HciReply reply = {0};
 	uint8 *event;
 
-	if (h4->count > sizeof(h4->output) - H4_REPLY) {
+	if (!h4_ready(h4)) {
 		fprintf(stderr, "INFO: Bluetooth command with no credit\n");
 		return;
 	}
@@ -74,14 +79,14 @@ static uint32 payload(const uint8 *packet)
 	}
 }
 
-void h4_receive(H4 *h4, uint8 data, const H4Host *host, void *context)
+std_bool h4_receive(H4 *h4, uint8 data, const H4Host *host, void *context)
 {
 	static const uint8 sizes[] = {0, 4, 5, 4, 3, 5};
 
 	if (!h4->used) {
 		if (!data || data >= sizeof(sizes)) {
 			fprintf(stderr, "INFO: Bluetooth unknown H4 type %02x\n", data);
-			return;
+			return FALSE;
 		}
 		h4->needed = sizes[data];
 	}
@@ -103,7 +108,9 @@ void h4_receive(H4 *h4, uint8 data, const H4Host *host, void *context)
 			fprintf(stderr, "INFO: Bluetooth unexpected H4 packet %02x\n", h4->packet[0]);
 		}
 		h4->used = 0U;
+		return TRUE;
 	}
+	return FALSE;
 }
 
 /* The packets for the host begin at the start of the buffer after a restore. */

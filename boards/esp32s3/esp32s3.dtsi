@@ -211,6 +211,12 @@
 			athrill,clock-frequencies = <40000000 17500000>;	/* crystal, RC_FAST */
 		};
 
+		bluetooth: bluetooth@600f0000 {
+			compatible = "athrill,esp32-vhci";
+			reg = <0x600f0000 0x28>;
+			status = "disabled";
+		};
+
 #include "esp32s3-registers.dtsi"
 	};
 };

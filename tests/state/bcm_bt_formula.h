@@ -1,4 +1,4 @@
-/* F of docs/design/state/bcm-bt.md: the Bluetooth chip on a UART. The world gives to_uart, to_cts, to_air and to_bus.
+/* F of docs/design/state/bcm-bt.md and esp32-vhci.md. The world gives to_air, to_bus and, for the UART, to_uart and to_cts.
  * SPDX-License-Identifier: MIT
  */
 #ifndef BCM_BT_FORMULA_H
@@ -8,9 +8,14 @@
 
 #include <string.h>
 
-#define LINES(X) X(Z01) X(Z02) X(U01) X(U02) X(U03) X(U04) X(H01) X(H02) X(H03) X(H04) X(H05) X(H06) X(H07) X(H08) X(H09) X(H10) \
-	X(C01) X(C02) X(C03) X(C04) X(C05) X(R01) X(R02) X(R03) X(R04) X(R05) X(E01) X(E02) X(E03) X(E04) X(E05) X(E06) X(E07) X(E08) X(E09) X(E10) X(E11) \
-	X(E12) X(E13) X(E14) X(E15) X(A01) X(A02) X(A03) X(A04) X(A05) X(A06) X(A07) X(A08) X(A09) X(A10) \
+#ifdef VHCI
+#define TRANSPORT(X) X(V01) X(V02) X(V03) X(V04) X(V05) X(V06) X(V07)
+#else
+#define TRANSPORT(X) X(Z01) X(U01) X(U02) X(U03) X(U04) X(H02) X(C01) X(C02) X(C03) X(C04)
+#endif
+#define LINES(X) TRANSPORT(X) X(Z02) X(H01) X(H03) X(H04) X(H05) X(H06) X(H07) X(H08) X(H09) X(H10) \
+	X(C05) X(R01) X(R02) X(R03) X(R04) X(R05) X(E01) X(E02) X(E03) X(E04) X(E05) X(E06) X(E07) X(E08) X(E09) X(E10) X(E11) \
+	X(E12) X(E13) X(E14) X(E15) X(E16) X(A01) X(A02) X(A03) X(A04) X(A05) X(A06) X(A07) X(A08) X(A09) X(A10) \
 	X(L01) X(L02) X(L03) X(L04) X(L05) X(L06) X(L07) X(L08) X(L09) X(L10) X(L11) X(L12) X(L13) X(L14) X(L15) X(L16) X(L17) X(L18) X(L19) X(L20) X(L21) X(L22) \
 	X(L23) X(L24) X(T01)
 PART_LINES(LINES);
@@ -27,6 +32,8 @@ typedef struct {
 	uint64 hz;	/* P */
 	uint8 own[6];
 	std_bool bcm43455;
+	uint32 status, remaining, words[4];
+	std_bool sent;
 	std_bool bus;
 	void *world;
 	uint32 rate;	/* the UART's, and whether it lets the chip send: from there */
@@ -43,6 +50,7 @@ typedef struct {
 
 	uint8 name[248], mask[8], class_[3], le_host[2], page[2], accept[2], iac[4], activity[4], scan_on, page_type;
 	uint8 random[6], le_mask[8];
+	uint32 rand_state;
 	struct { uint32 interval, type, own, channels, size, more; uint8 b[31], more_b[31]; std_bool on; uint64 next; uint32 dice; } adv;
 	struct { uint32 interval, window, active, own; std_bool on, once; uint64 since; uint32 count; struct { uint32 event; Address who; } seen[SEEN]; } scan;
 	struct { uint32 connections; std_bool cancelled, on; uint32 interval, window, own; uint64 since; Address peer; Timing timing; } wish;
@@ -57,8 +65,10 @@ typedef struct {
 	} c;
 } F;
 
+#ifndef VHCI
 static void to_uart(void *world, uint8 byte);
 static void to_cts(void *world, std_bool ready);
+#endif
 static void to_air(void *world, uint64 start, uint64 length, const uint8 *b, uint32 size);
 static void to_bus(void *world, std_bool receives);
 
@@ -527,6 +537,11 @@ static void fresh(F *f)
 	memcpy(f->activity, "\0\10\22", 4);
 	f->scan_on = f->page_type = 0;
 	memset(f->random, 0, 6);
+	f->rand_state = 2166136261U;
+	for (unsigned i = 0; i < 6; i++) {
+		f->rand_state = (f->rand_state ^ f->own[i]) * 16777619U;
+	}
+	f->rand_state |= 1U;
 	memcpy(f->le_mask, "\37\0\0\0\0\0\0", 8);
 	memset(&f->adv, 0, sizeof(f->adv));
 	memset(&f->scan, 0, sizeof(f->scan));
@@ -702,6 +717,17 @@ static uint32 le_command(F *f, uint32 command, const uint8 *b, Reply *r)
 	case 0x2013: case 0x2016: return about_connection(f, command, b);
 	default: break;
 	}
+	if (command == 0x2018U) {
+		L(E16);
+		r->n = 8;
+		for (unsigned i = 0; i < 8; i += 4) {
+			f->rand_state ^= f->rand_state << 13;
+			f->rand_state ^= f->rand_state >> 17;
+			f->rand_state ^= f->rand_state << 5;
+			put(r->b, i, 4, f->rand_state);
+		}
+		return OK;
+	}
 	L(E08);
 	r->n = command == 0x2002U ? 3 : command == 0x2003U || command == 0x201cU ? 8 : 1;
 	memcpy(r->b, command == 0x2002U ? "\33\0\10" : command == 0x201cU ? "\367\167\377\17\0\0\0" : "\0\0\0\0\0\0\0", r->n);
@@ -738,7 +764,7 @@ static std_bool kept(F *f, uint32 command, const uint8 *b, uint32 n, Reply *r)
 static void basic(F *f, uint32 command, const uint8 *b, uint32 n, Reply *r)
 {
 	static const uint8 commands[64] = {[0] = 0x20, [2] = 0x80, [5] = 0xc0, [6] = 1, [7] = 0xff, [8] = 3, [9] = 7, [11] = 0x70, [13] = 3, [14] = 0xb8, [15] = 2, [24] = 0x60, [25] = 0xf7,
-		[26] = 0x7f, [27] = 0x24, [28] = 8};
+		[26] = 0x7f, [27] = 0xa4, [28] = 8};
 	const struct { uint32 command, size; const void *b; } constants[] = {
 		{0x1001, 8, f->bcm43455 ? "\7\0\0\7\17\0\31\141" : "\6\0\20\6\17\0\11\42"},
 		{0x1002, 64, commands}, {0x1003, 8, "\0\0\0\0\140\0\0"}, {0x1005, 7, "\373\0\0\1\0\0"},
@@ -746,7 +772,7 @@ static void basic(F *f, uint32 command, const uint8 *b, uint32 n, Reply *r)
 		{0xfc6e, 8, f->bcm43455 ? "\57\0\0\0\0\0\0" : "\0\0\0\0\0\0\0"}, {0xc25, 2, "\140"}, {0xc38, 1, "\1"}
 	};
 	static const struct { uint32 command, size; } sizes[] = {{0x2001, 8}, {0x2002, 0}, {0x2003, 0}, {0x2005, 6}, {0x2006, 15}, {0x2007, 0}, {0x2008, 32}, {0x2009, 32}, {0x200a, 1},
-		{0x200b, 7}, {0x200c, 2}, {0x200d, 25}, {0x200e, 0}, {0x200f, 0}, {0x2013, 14}, {0x2016, 2}, {0x201c, 0}};
+		{0x200b, 7}, {0x200c, 2}, {0x200d, 25}, {0x200e, 0}, {0x200f, 0}, {0x2013, 14}, {0x2016, 2}, {0x2018, 0}, {0x201c, 0}};
 	if (command == 0xc03U) {
 		L(R03);
 		if (n) {
@@ -791,6 +817,7 @@ static void basic(F *f, uint32 command, const uint8 *b, uint32 n, Reply *r)
 	}
 }
 
+#ifndef VHCI
 static uint32 patch(F *f, uint32 command, const uint8 *b, uint32 n)
 {
 	uint32 at = n >= 4U ? le(b, 4) : 0U;
@@ -830,6 +857,8 @@ static uint32 patch(F *f, uint32 command, const uint8 *b, uint32 n)
 	return OK;
 }
 
+#endif
+
 static void does_command(F *f)
 {
 	Reply r = {0};
@@ -840,6 +869,11 @@ static void does_command(F *f)
 		return;
 	}
 	L(H05);
+#ifdef VHCI
+	if (command >= 0xfc00U) {
+		r.status = NOT_KNOWN;
+	} else {
+#else
 	if (command == 0xfc18U) {
 		uint32 baud = n == 6U ? le(b + 2, 4) : 0U;
 		r.status = WRONG;
@@ -851,6 +885,7 @@ static void does_command(F *f)
 	} else if (command == 0xfc2eU || command == 0xfc4cU || command == 0xfc4eU) {
 		r.status = patch(f, command, b, n);
 	} else {
+#endif
 		L(C05);
 		basic(f, command, b, n, &r);
 	}
@@ -884,16 +919,19 @@ static void does_data(F *f)
 static uint64 from_host(F *f, uint8 byte)
 {
 	static const uint8 sizes[] = {0, 4, 5, 4, 3, 5};
-	uint32 difference = f->rate > f->baud ? f->rate - f->baud : f->baud - f->rate, before = f->count;
+
 	if (!f->on || f->ready) {
 		L(H01);
 		return UINT64_MAX;
 	}
+#ifndef VHCI
+	uint32 difference = f->rate > f->baud ? f->rate - f->baud : f->baud - f->rate, before = f->count;
 	if (difference > f->baud / 50U) {
 		L(H02);
 		f->used = 0;
 		return UINT64_MAX;
 	}
+#endif
 	if (!f->used) {
 		if (byte == 0U || byte > 5U) {
 			L(H03);
@@ -920,15 +958,22 @@ static uint64 from_host(F *f, uint8 byte)
 			L(H08);
 		}
 		f->used = 0;
+#ifdef VHCI
+		f->sent = TRUE;
+		L(V04);
+#endif
 	}
+#ifndef VHCI
 	if (f->count > before) {
 		to_cts(f->world, FALSE);
 	}
+#endif
 	return 0;
 }
 
 /* The chip */
 
+#ifndef VHCI
 static void power(F *f, std_bool on)
 {
 	L(Z01);
@@ -946,9 +991,12 @@ static void power(F *f, std_bool on)
 	f->ready = on ? f->clock + usec(f, 1000) : 0U;
 }
 
+#endif
+
 static uint64 tick(F *f)
 {
 	uint64 next = UINT64_MAX, other;
+#ifndef VHCI
 	if (f->ready && f->clock >= f->ready) {
 		L(U01);
 		f->ready = 0;
@@ -971,6 +1019,7 @@ static uint64 tick(F *f)
 		f->byte_at = f->clock + (10U * f->hz + f->baud - 1U) / f->baud;
 	}
 	next = f->byte_at ? f->byte_at : f->ready ? f->ready : next;
+#endif
 	if (f->on) {
 		if (f->wish.cancelled) {
 			f->wish.cancelled = FALSE;
@@ -999,12 +1048,23 @@ static void x_asked(PartX *to, const Asked *a)
 static void x(const void *context, PartX *to)
 {
 	const F *f = context;
+#ifdef VHCI
+	part_x(to, "status", f->status);
+	part_x(to, "sent", f->sent);
+	part_x(to, "remaining", f->remaining);
+	for (unsigned i = 0; i < 4; i++) {
+		part_x(to, "words", f->words[i]);
+	}
+#else
 	part_x(to, "powered", f->on);
 	part_x(to, "ready", f->ready);
 	part_x(to, "next_byte", f->byte_at);
-	part_x(to, "air_end", f->air);
+#endif
+	part_x(to, "radio.air_end", f->air);
+#ifndef VHCI
 	part_x(to, "baud", f->baud);
 	part_x(to, "next_baud", f->next_baud);
+#endif
 	part_x(to, "used", f->used);
 	if (f->used) {
 		part_x(to, "needed", f->needed);
@@ -1013,6 +1073,7 @@ static void x(const void *context, PartX *to)
 	}
 	part_x(to, "count", f->count);
 	part_x_bytes(to, "output", f->out, f->count);
+#ifndef VHCI
 	part_x(to, "loading", f->loading);
 	if (f->loading) {
 		part_x(to, "bytes", f->bytes);
@@ -1020,6 +1081,7 @@ static void x(const void *context, PartX *to)
 		part_x(to, "first", f->first_at);
 		part_x(to, "end", f->end_at);
 	}
+#endif
 	part_x_bytes(to, "name", f->name, 248);
 	part_x_bytes(to, "event_mask", f->mask, 8);
 	part_x_bytes(to, "device_class", f->class_, 3);
@@ -1031,6 +1093,7 @@ static void x(const void *context, PartX *to)
 	part_x_bytes(to, "page_scan", f->activity, 4);
 	part_x(to, "page_type", f->page_type);
 	part_x_bytes(to, "random_address", f->random, 6);
+	part_x(to, "rand_state", f->rand_state);
 	part_x_bytes(to, "event_mask", f->le_mask, 8);
 	part_x(to, "advertiser.interval", f->adv.interval);
 	part_x(to, "advertiser.type", f->adv.type);

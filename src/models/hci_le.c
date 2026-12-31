@@ -191,6 +191,16 @@ static void read_command(LeLink *link, uint16 opcode, HciReply *reply)
 		reply->data[0] = LE_PACKET_MAX;
 		reply->data[2] = LE_ACL_PACKETS;
 		break;
+	case 0x2018:
+		reply->length = 8U;
+		for (uint32 i = 0; i < reply->length; i += 4U) {
+			uint32 value = le_random(&link->rand_state);
+
+			for (uint32 j = 0; j < 4U; j++) {
+				reply->data[i + j] = (uint8)(value >> (8U * j));
+			}
+		}
+		break;
 	case 0x201c:
 		/* advertising (not directed), scanning, connecting and one connection, and two of them at once unless both
 		 * could end in a connection */
@@ -216,7 +226,7 @@ void hci_le_command(LeLink *link, uint16 opcode, const uint8 *data, uint8 length
 	} commands[] = {
 		{0x2001, 8}, {0x2002, 0}, {0x2003, 0}, {0x2005, 6}, {0x2006, 15}, {0x2007, 0}, {0x2008, 32}, {0x2009, 32},
 		{0x200a, 1}, {0x200b, 7}, {0x200c, 2}, {0x200d, 25}, {0x200e, 0}, {0x200f, 0},
-		{0x2013, 14}, {0x2016, 2}, {0x201c, 0}
+		{0x2013, 14}, {0x2016, 2}, {0x2018, 0}, {0x201c, 0}
 	};
 
 	for (uint32 i = 0; i < sizeof(commands) / sizeof(commands[0]); i++) {

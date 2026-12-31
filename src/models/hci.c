@@ -87,7 +87,7 @@ static void information(Hci *hci, uint16 opcode, HciReply *reply)
 		[24] = 0x60,	/* LE host support */
 		[25] = 0xf7,	/* LE mask, buffer, features, random address, advertising */
 		[26] = 0x7f,	/* LE advertising, scanning, connecting, filter accept list size */
-		[27] = 0x24,	/* LE connection update, remote features */
+		[27] = 0xa4,	/* LE connection update, remote features, Rand */
 		[28] = 0x08,	/* LE states */
 	};
 	static const uint8 features[8] = {[4] = 0x60};	/* LE; no BR/EDR, though the real chip has it */

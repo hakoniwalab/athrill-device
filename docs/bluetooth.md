@@ -1,4 +1,6 @@
-# Bluetooth of the Raspberry Pi Zero 2 W and 5
+# Bluetooth LE
+
+## Raspberry Pi Zero 2 W and 5
 
 `bcm_bt` is the Bluetooth part of the board's radio chip, on the UART with four wires: a BCM43430A1, or with
 `athrill,chip = <43455>` the BCM4345C0 of the Raspberry Pi 5. Linux loads its firmware into it
@@ -9,16 +11,34 @@ and drives it with HCI commands. Several machines hear each other over a bus of 
 { "buses": [ { "name": "air", "type": "radio", "cycle_us": 1000 } ] }
 ```
 
-## What it can do
+## ESP32-C3 and ESP32-S3
+
+The `esp32_vhci` device does not exist on either chip. Athrill supplies it at 0x600f0000. To enable it on a board, use
+
+```dts
+&bluetooth {
+	status = "okay";
+	local-bd-address = [02 00 00 00 00 01];
+	athrill,bus = "air";
+};
+```
+
+Give each machine its own address. The default is 02:00:00:00:00:01. Without a bus the controller hears nobody.
+The host exchanges H4 packets through registers. See the [registers and saved state](design/state/esp32-vhci.md).
+
+## What the controllers can do
 
 Bluetooth LE with the commands of Bluetooth 4.0: advertising, scanning, and one connection at a time as central or as
 peripheral. Two machines with Raspberry Pi OS find each other with `bluetoothctl`, connect, read and write values of GATT
 and get notifications.
 
-It is not the whole chip:
+Both controllers support LE Rand (0x2018). It returns eight deterministic bytes. HCI_Reset starts the sequence again
+from the public address. Advertising has its own sequence.
+
+The models have these limits.
 
 - It reports "BR/EDR not supported". The real chip has Classic Bluetooth too. The model only reports what works.
-- The name and the revision stay those of the chip's ROM after the firmware is loaded, as the firmware is not run.
+- On the Raspberry Pi the name and the revision stay those of the chip's ROM after the firmware is loaded, as the firmware is not run.
 - No second connection, no encryption and so no pairing, no data length extension: a packet has up to 27 bytes.
 - No directed advertising, no accept list, no resolvable private addresses made by the controller.
 - The signal strength in the reports is always -50 dBm.
