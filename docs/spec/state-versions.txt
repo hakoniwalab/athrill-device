@@ -3,10 +3,10 @@
 athrill-device 2 AthrillDeviceRuntime.gpio_lines[].level AthrillDeviceRuntime.gpio_lines[].outside AthrillDeviceRuntime.gpio_watches[].level AthrillDeviceRuntime.bus_ports.ports[].line_busy_until AthrillDeviceRuntime.nodes[].tick_contract AthrillDeviceRuntime.nodes[].tick_due AthrillDeviceRuntime.nodes[].tick_requested
 arm,pl011 2
 	Pl011.irq_level Pl011Regs.ilpr Pl011Regs.ibrd Pl011Regs.fbrd Pl011Regs.lcr_h Pl011Regs.cr Pl011Regs.ifls Pl011Regs.imsc Pl011Regs.ris Pl011Regs.dmacr Pl011Regs.rsr
-	Pl011.head Pl011.count Pl011.fifo Pl011.overrun Pl011.timeout_armed Pl011.timeout_clock Pl011.receiver_started Pl011.since
+	UartReceive.head UartReceive.count UartReceive.fifo UartReceive.overrun UartReceive.timeout_armed UartReceive.timeout_clock Pl011.receiver_started Pl011.since
 	Pl011.next_terminal Pl011.terminal_pending Pl011.terminal_byte Pl011Input.reading Pl011Input.position Pl011Input.beginning
-	Pl011.typing Pl011.next_character Pl011.sent Pl011.flow.baud Pl011.flow.rts Pl011.cts Pl011.tx_head Pl011.tx_count Pl011.tx
-	Pl011.tx_due Pl011.bus_receiving Pl011.bus_warned
+	Pl011.typing Pl011.next_character Pl011.sent Pl011.flow.baud Pl011.flow.rts Pl011.cts UartTransmit.tx_head UartTransmit.tx_count UartTransmit.tx
+	UartTransmit.tx_due Pl011.bus_receiving Pl011.bus_warned
 athrill,gpio-high 0
 athrill,esc-fault-bypass 0
 athrill,esc-fault-schedule 0

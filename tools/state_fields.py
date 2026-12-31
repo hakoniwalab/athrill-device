@@ -68,6 +68,8 @@ DEVICE_HELPERS = {
 DELEGATED = {
     "Uart.uart": "Uart16550", "Uart16550.flow": "UartFlow",
     "Pl011.regs": "Pl011Regs",
+    "Pl011.rx": "UartReceive",
+    "Pl011.tx": "UartTransmit",
     "Timg.timer": "Timer", "Esp32s3Sha.sha": "Sha",
     "Spi.bus": "SpiBus", "Lcd.input": "ScreenInputQueue",
     "VirtioBlock.mmio": "VirtioMmio", "VirtioBlock.queue": "VirtioQueue",
