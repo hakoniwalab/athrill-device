@@ -26,6 +26,29 @@ typedef struct {
 	std_bool at_level_or_empty;
 } UartFinishResult;
 
+typedef struct {
+	uint8 data;
+	std_bool empty;
+} UartShiftResult;
+
+/* The part clears the loss when its status is read. */
+static inline UartReceiveResult uart_model_append(UartReceive *rx, uint16 word, uint32 room, uint32 level)
+{
+	if (rx->count >= room) {
+		rx->overrun = TRUE;
+		return (UartReceiveResult){ TRUE, FALSE };
+	}
+	rx->fifo[(rx->head + rx->count) % UART_MODEL_CAPACITY] = word;
+	rx->count++;
+	return (UartReceiveResult){ FALSE, rx->count == level };
+}
+
+static inline void uart_model_wait(UartReceive *rx, uint64 clock, uint64 clocks)
+{
+	rx->timeout_armed = rx->count && clocks;
+	rx->timeout_clock = rx->timeout_armed ? clock + clocks : 0U;
+}
+
 /* R02-R05: a full queue loses the character. The next one carries the loss. */
 static inline UartReceiveResult uart_model_receive(UartReceive *rx, uint16 word, uint32 room, uint32 level,
 	uint16 loss, uint64 clock, uint64 clocks)
@@ -94,6 +117,33 @@ static inline UartPutResult uart_model_put(UartTransmit *tx, uint8 data, uint32 
 static inline std_bool uart_model_can_start(const UartTransmit *tx)
 {
 	return !tx->tx_due && tx->tx_count;
+}
+
+/* The shifter takes the first character out of the queue at the start. */
+static inline UartShiftResult uart_model_shift(UartTransmit *tx)
+{
+	uint8 data = tx->tx[tx->tx_head];
+
+	tx->tx_head = (tx->tx_head + 1U) % UART_MODEL_CAPACITY;
+	tx->tx_count--;
+	return (UartShiftResult){ data, !tx->tx_count };
+}
+
+/* A FIFO clear leaves the character on the line alone. */
+static inline void uart_model_clear_waiting(UartTransmit *tx)
+{
+	tx->tx_count = 0U;
+}
+
+/* Start the next character at the time this one left, even on a late tick. */
+static inline std_bool uart_model_due(UartTransmit *tx, uint64 clock, uint64 *finished)
+{
+	if (!tx->tx_due || tx->tx_due > clock) {
+		return FALSE;
+	}
+	*finished = tx->tx_due;
+	tx->tx_due = 0U;
+	return TRUE;
 }
 
 /* T08: keep the first character in place until its time is up. */

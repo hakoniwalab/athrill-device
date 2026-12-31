@@ -13,30 +13,23 @@
 
 #include <stdlib.h>
 
-enum { SIZE = 0x20 };
-
 typedef struct {
 	const AthrillDeviceNode *node;
 	uint64 base;
 	Uart16550 uart;
 } Uart;
 
-static std_bool access(const Uart *port, uint64 address, uint32 size)
-{
-	return address >= port->base && address - port->base < SIZE &&
-		(size == 1U || size == 2U || size == 4U) && (address & 3U) + size <= 4U;
-}
-
 static sint32 read_register(void *instance, uint64 address, uint32 size, uint64 *value)
 {
 	Uart *port = instance;
-	if (!value || !access(port, address, size)) {
+	Uart16550Access access;
+
+	if (!value || !uart_16550_regs_access(port->base, address, size, &access)) {
 		return -1;
 	}
 	Uart16550 *u = &port->uart;
-	uart_16550_advance(u, u->target_ops->time_now(u->target));
-	unsigned offset = (unsigned)(address - port->base);
-	*value = (offset & 3U) ? 0U : uart_16550_read(u, offset / 4U);
+	uart_16550_advance(u, u->line.target_ops->time_now(u->line.target));
+	*value = access.shift ? 0U : uart_16550_read(u, access.offset / 4U);
 	uart_16550_update_irq(u);
 	return 0;
 }
@@ -44,14 +37,15 @@ static sint32 read_register(void *instance, uint64 address, uint32 size, uint64 
 static sint32 write_register(void *instance, uint64 address, uint32 size, uint64 value)
 {
 	Uart *port = instance;
-	if (!access(port, address, size)) {
+	Uart16550Access access;
+
+	if (!uart_16550_regs_access(port->base, address, size, &access)) {
 		return -1;
 	}
 	Uart16550 *u = &port->uart;
-	uart_16550_advance(u, u->target_ops->time_now(u->target));
-	unsigned offset = (unsigned)(address - port->base);
-	if (!(offset & 3U)) {
-		uart_16550_write(u, offset / 4U, (uint8)value);
+	uart_16550_advance(u, u->line.target_ops->time_now(u->line.target));
+	if (!access.shift) {
+		uart_16550_write(u, access.offset / 4U, (uint8)value);
 		uart_16550_finish_write(u);
 	}
 	return 0;
@@ -63,13 +57,13 @@ static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 	const AthrillDeviceNode *node = args->node;
 	Uart *port = calloc(1U, sizeof(*port));
 	uint64 size;
-	if (!port || node->ops->get_reg(node->context, 0U, &port->base, &size) != 0 || size < SIZE) {
+	if (!port || node->ops->get_reg(node->context, 0U, &port->base, &size) != 0 || size < UART_16550_SIZE) {
 		free(port);
 		return -1;
 	}
 	port->node = node;
-	port->uart.target_ops = args->target_ops;
-	port->uart.target = args->target;
+	port->uart.line.target_ops = args->target_ops;
+	port->uart.line.target = args->target;
 	port->uart.fifo = &fifo;
 	port->uart.rx_enabled = TRUE;
 	port->uart.tx_enabled = TRUE;

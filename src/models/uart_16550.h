@@ -3,12 +3,8 @@
 #define UART_16550_H
 
 #include "athrill_clock_rate.h"
-#include "uart_flow.h"
-
-typedef struct {
-	uint8 bytes[32];
-	unsigned head, count;
-} Uart16550Fifo;
+#include "uart_line.h"
+#include "gen/uart_16550_regs.h"
 
 typedef struct {
 	unsigned depth;
@@ -17,27 +13,21 @@ typedef struct {
 
 typedef struct {
 	const Uart16550FifoConfig *fifo;
-	const AthrillDeviceTargetOps *target_ops;
-	void *target;
+	UartReceive rx;
+	UartTransmit tx;
+	UartLine line;
+	Uart16550Regs regs;
 	uint64 hz;
 	unsigned oversampling;
 	std_bool rx_enabled, tx_enabled, auto_flow, console;
 	void (*dma_request)(void *context, std_bool transmit);
 	void *dma_context;
 
-	const AthrillDeviceResourceOps *resources;
-	void *context;
 	AthrillDeviceIrqLine irq;
-	const AthrillDeviceUartPeripheralOps *child_ops;
-	const UartFlowOps *flow_ops;
-	void *child;
-	UartFlow flow;
-	AthrillClockRate rate;
-	uint64 tx_due, rx_due, since, next_input;
-	std_bool cts, irq_level, empty_interrupt, timeout, overrun;
-	uint8 ier, fcr, lcr, mcr, msr, scratch, shift;
+	std_bool irq_level, empty_interrupt, timeout;
+	uint8 shift;
 	uint16 divisor;
-	Uart16550Fifo rx, tx;
+	AthrillClockRate rate;
 } Uart16550;
 
 sint32 uart_16550_connect(Uart16550 *u, const AthrillDeviceConnectArgs *args);

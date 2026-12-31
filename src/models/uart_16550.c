@@ -3,38 +3,24 @@
  */
 #include "uart_16550.h"
 
-#include <stddef.h>
-
-enum { FIFO = 1, DMA = 8, LOOP = 16, AUTO_FLOW = 32 };
-enum { MODEM = 0, EMPTY = 2, DATA = 4, ERROR = 6, TIMEOUT = 12, IDLE = 1 };
-
 static uint64 now(const Uart16550 *u)
 {
-	return u->target_ops->time_now(u->target);
+	return u->line.target_ops->time_now(u->line.target);
 }
 
 static unsigned depth(const Uart16550 *u)
 {
-	return (u->fcr & FIFO) ? u->fifo->depth : 1U;
+	return uart_16550_fifo_enabled(u->regs.fcr) ? u->fifo->depth : 1U;
 }
 
 static unsigned trigger(const Uart16550 *u)
 {
-	return u->fifo->levels[u->fcr >> 6];
+	return u->fifo->levels[uart_16550_receive_level(u->regs.fcr)];
 }
 
-static void push(const Uart16550 *u, Uart16550Fifo *fifo, uint8 value)
+static uint8 uart_16550_character(const Uart16550 *u, uint8 data)
 {
-	fifo->bytes[(fifo->head + fifo->count) % u->fifo->depth] = value;
-	fifo->count++;
-}
-
-static uint8 pop(const Uart16550 *u, Uart16550Fifo *fifo)
-{
-	uint8 value = fifo->bytes[fifo->head];
-	fifo->head = (fifo->head + 1U) % u->fifo->depth;
-	fifo->count--;
-	return value;
+	return data & uart_16550_data_mask(u->regs.lcr);
 }
 
 static unsigned bit_divisor(const Uart16550 *u)
@@ -47,394 +33,301 @@ static uint64 character_clocks(const Uart16550 *u, unsigned bits)
 	return athrill_clocks_of_counts_up(u->rate, bits * bit_divisor(u), u->hz);
 }
 
-static unsigned frame_bits(const Uart16550 *u)
+static uint64 uart_16550_frame_clocks(const Uart16550 *u)
 {
-	return 7 + (u->lcr & 3U) + !!(u->lcr & 8U) + !!(u->lcr & 4U);
+	return character_clocks(u, uart_16550_frame_bits(u->regs.lcr));
+}
+
+static uint64 uart_16550_timeout_clocks(const Uart16550 *u)
+{
+	if (!u->rx.count || !uart_16550_fifo_enabled(u->regs.fcr) || !u->divisor) {
+		return 0;
+	}
+	/* The timeout includes a parity slot even with parity disabled. */
+	return character_clocks(u, 4U * (3U + uart_16550_data_bits(u->regs.lcr)));
+}
+
+static std_bool uart_16550_tx_is_waiting(const Uart16550 *u)
+{
+	return uart_model_can_start(&u->tx);
+}
+
+static std_bool uart_16550_has_room(const Uart16550 *u)
+{
+	return u->tx.tx_count < depth(u);
+}
+
+static std_bool uart_16550_is_timed(const Uart16550 *u)
+{
+	return (u->line.child && !u->console) || uart_16550_loop(u->regs.mcr);
 }
 
 static unsigned interrupt(const Uart16550 *u)
 {
-	if ((u->ier & 4) && u->overrun) {
-		return ERROR;
+	uint8 ier = u->regs.ier;
+
+	if (uart_16550_error_irq_enabled(ier) && u->rx.overrun) {
+		return UART_16550_ID_ERROR;
 	}
-	if (u->ier & 1) {
+	if (uart_16550_data_irq_enabled(ier)) {
 		if (u->rx.count >= trigger(u)) {
-			return DATA;
+			return UART_16550_ID_DATA;
 		}
 		if (u->timeout) {
-			return TIMEOUT;
+			return UART_16550_ID_TIMEOUT;
 		}
 	}
-	if ((u->ier & 2) && u->empty_interrupt) {
-		return EMPTY;
+	if (uart_16550_empty_irq_enabled(ier) && u->empty_interrupt) {
+		return UART_16550_ID_EMPTY;
 	}
-	if ((u->ier & 8) && (u->msr & 15)) {
-		return MODEM;
+	if (uart_16550_modem_irq_enabled(ier) && uart_16550_modem_changes(u->regs.msr)) {
+		return UART_16550_ID_MODEM;
 	}
-	return IDLE;
+	return UART_16550_ID_NONE;
 }
 
-void uart_16550_update_irq(Uart16550 *u)
+static std_bool uart_16550_shows_empty(const Uart16550 *u)
 {
-	std_bool active = interrupt(u) != IDLE;
+	return interrupt(u) == UART_16550_ID_EMPTY;
+}
+
+static std_bool uart_16550_interrupt_level(const Uart16550 *u)
+{
+	return interrupt(u) != UART_16550_ID_NONE;
+}
+
+static void uart_16550_set_interrupt(Uart16550 *u, std_bool active)
+{
 	if (active != u->irq_level) {
 		u->irq_level = active;
-		u->target_ops->irq_set(u->target, u->irq, active);
+		u->line.target_ops->irq_set(u->line.target, u->irq, active);
 	}
 }
 
 static void dma_event(Uart16550 *u, std_bool transmit)
 {
-	if (u->dma_request && (u->fcr & (FIFO | DMA)) == (FIFO | DMA)) {
+	uint8 fcr = u->regs.fcr;
+
+	if (u->dma_request && uart_16550_fifo_enabled(fcr) && uart_16550_dma_mode(fcr)) {
 		u->dma_request(u->dma_context, transmit);
 	}
 }
 
-static void reschedule(Uart16550 *u)
+static void uart_16550_dma_receive(Uart16550 *u)
 {
-	if (u->resources->request_tick) {
-		u->resources->request_tick(u->context);
+	dma_event(u, FALSE);
+}
+
+static void uart_16550_dma_transmit(Uart16550 *u)
+{
+	dma_event(u, TRUE);
+}
+
+static void uart_16550_request_tick(Uart16550 *u)
+{
+	if (u->line.resources->request_tick) {
+		u->line.resources->request_tick(u->line.context);
 	}
+}
+
+static void uart_16550_write_console(Uart16550 *u, uint8 data)
+{
+	u->line.target_ops->console_write(u->line.target, 0, data);
 }
 
 /* The smaller trigger levels hold RTS off until empty. */
-static void update_rts(Uart16550 *u)
+static std_bool uart_16550_rts_level(const Uart16550 *u)
 {
-	std_bool ready = u->rx_enabled && !(u->mcr & LOOP);
-	if (ready && (u->mcr & AUTO_FLOW) && !(u->mcr & 2)) {
-		ready = FALSE;
-	} else if (ready && (u->mcr & AUTO_FLOW)) {
-		unsigned level = trigger(u);
-		ready = u->rx.count < level && (u->flow.rts || level == u->fifo->levels[3] || !u->rx.count);
+	uint8 mcr = u->regs.mcr;
+
+	if (!u->rx_enabled || uart_16550_loop(mcr)) {
+		return FALSE;
 	}
-	if (ready != u->flow.rts) {
-		u->flow.rts = ready;
-		if (u->flow_ops && u->flow_ops->rts_changed) {
-			u->flow_ops->rts_changed(u->child);
-		}
+	if (!uart_16550_automatic_flow(mcr)) {
+		return TRUE;
 	}
+	unsigned level = trigger(u);
+	return uart_16550_rts(mcr) && u->rx.count < level &&
+		(u->line.flow.rts || level == u->fifo->levels[3] || !u->rx.count);
 }
 
-static void update_modem(Uart16550 *u)
+static void uart_16550_update_modem(Uart16550 *u)
 {
-	uint8 inputs = u->cts ? 0x10 : 0;
-	if (u->mcr & LOOP) {
-		inputs = ((u->mcr & 1) << 5) | ((u->mcr & 2) << 3) | ((u->mcr & 12) << 4);
+	uint8 mcr = u->regs.mcr;
+	uint8 inputs = u->line.cts ? UART_16550_MSR_CTS : 0;
+
+	if (uart_16550_loop(mcr)) {
+		inputs = ((mcr & UART_16550_MCR_DTR) << 5) | ((mcr & UART_16550_MCR_RTS) << 3) |
+			((mcr & (UART_16550_MCR_OUT1 | UART_16550_MCR_OUT2)) << 4);
 	}
-	uint8 changed = (inputs ^ u->msr) >> 4;
-	if (u->mcr & AUTO_FLOW) {
+	uint8 changed = (inputs ^ u->regs.msr) >> 4;
+	if (uart_16550_automatic_flow(mcr)) {
 		changed &= ~1U;
 	}
-	if (inputs & 0x40) {
+	if (inputs & UART_16550_MSR_RI) {
 		changed &= ~4U;
 	}
-	u->msr = inputs | (u->msr & 15) | changed;
+	u->regs.msr = inputs | uart_16550_modem_changes(u->regs.msr) | changed;
 }
 
-static void restart_timeout(Uart16550 *u, uint64 clock)
+static void uart_16550_update_baud(Uart16550 *u)
 {
-	u->timeout = FALSE;
-	u->rx_due = 0;
-	if (u->rx.count && (u->fcr & FIFO) && u->divisor) {
-		/* The timeout includes a parity slot even with parity disabled. */
-		u->rx_due = clock + character_clocks(u, 4 * (8 + (u->lcr & 3U)));
-	}
-	reschedule(u);
+	u->line.flow.baud = u->divisor ? (uint32)(u->hz / bit_divisor(u)) : 0;
 }
 
-static sint32 receive_byte(Uart16550 *u, uint8 data, uint64 clock)
+static void uart_16550_divisor_low(Uart16550 *u, uint32 word)
 {
-	if (!u->rx_enabled) {
-		return -1;
-	}
-	if (u->rx.count == depth(u)) {
-		u->overrun = TRUE;
-		uart_16550_update_irq(u);
-		return -1;
-	}
-	push(u, &u->rx, data & (0xffU >> (3 - (u->lcr & 3U))));
-	restart_timeout(u, clock);
-	update_rts(u);
-	uart_16550_update_irq(u);
-	if (u->rx.count == trigger(u)) {
-		dma_event(u, FALSE);
-	}
-	return 0;
+	u->divisor = (u->divisor & 0xff00U) | (word & UART_16550_DLL_MASK);
 }
 
-static sint32 receive(void *instance, uint8 data)
+static void uart_16550_divisor_high(Uart16550 *u, uint32 word)
 {
-	Uart16550 *u = instance;
-	return (u->mcr & LOOP) ? -1 : receive_byte(u, data, now(u));
+	u->divisor = (u->divisor & 0xffU) | ((word & UART_16550_DLH_MASK) << 8);
 }
 
-static void start_tx(Uart16550 *u, uint64 clock)
-{
-	if (u->tx_due || !u->tx.count || !u->tx_enabled ||
-	    ((u->mcr & AUTO_FLOW) && !(u->msr & 0x10))) {
-		return;
-	}
-	std_bool timed = (u->child && !u->console) || (u->mcr & LOOP);
-	if (timed && !u->divisor) {
-		return;
-	}
-	u->shift = pop(u, &u->tx) & (0xffU >> (3 - (u->lcr & 3U)));
-	if (timed) {
-		u->tx_due = clock + character_clocks(u, frame_bits(u));
-		reschedule(u);
-	} else if (u->console) {
-		u->target_ops->console_write(u->target, 0, u->shift);
-		/* The console transmits immediately. The peer checks the line baud. */
-		if (u->child_ops) {
-			u->child_ops->receive_byte(u->child, u->shift);
-		}
-	}
-	if (!u->tx.count) {
-		u->empty_interrupt = TRUE;
-		uart_16550_update_irq(u);
-		dma_event(u, TRUE);
-	}
-}
+#include "gen/uart_16550_events.h"
 
-static void set_cts(void *instance, std_bool ready)
+void uart_16550_update_irq(Uart16550 *u)
 {
-	Uart16550 *u = instance;
-	u->cts = ready;
-	update_modem(u);
-	start_tx(u, now(u));
-	uart_16550_update_irq(u);
+	uart_16550_event_interrupt(u);
 }
 
 void uart_16550_advance(Uart16550 *u, uint64 clock)
 {
-	while (u->tx_due && clock >= u->tx_due) {
-		uint64 finished = u->tx_due;
-		u->tx_due = 0;
-		if (u->mcr & LOOP) {
-			receive_byte(u, u->shift, finished);
-		} else if (u->child_ops) {
-			u->child_ops->receive_byte(u->child, u->shift);
-		}
-		start_tx(u, finished);
+	uint64 finished;
+
+	while (uart_model_due(&u->tx, clock, &finished)) {
+		uart_16550_event_finish(u, finished);
 	}
-	if (u->rx_due && clock >= u->rx_due) {
-		u->rx_due = 0;
-		u->timeout = TRUE;
-		uart_16550_update_irq(u);
-		dma_event(u, FALSE);
+	if (uart_model_timeout(&u->rx, clock)) {
+		uart_16550_event_timeout(u);
 	}
+}
+
+static uint32 line_status(const Uart16550 *u)
+{
+	uint32 empty = u->tx.tx_due ? UART_16550_LSR_THRE : UART_16550_LSR_THRE | UART_16550_LSR_TEMT;
+
+	return (u->rx.count ? UART_16550_LSR_DR : 0U) | (u->rx.overrun ? UART_16550_LSR_OE : 0U) |
+		(u->tx.tx_count ? 0U : empty);
 }
 
 uint8 uart_16550_read(Uart16550 *u, unsigned reg)
 {
-	if ((u->lcr & 0x80) && reg < 2) {
-		return u->divisor >> (reg * 8);
-	}
-	switch (reg) {
-	case 0: {
-		if (!u->rx.count) {
-			return 0;
-		}
-		uint8 data = pop(u, &u->rx);
-		restart_timeout(u, now(u));
-		update_rts(u);
-		return data;
-	}
-	case 1:
-		return u->ier;
-	case 2: {
-		unsigned id = interrupt(u);
-		if (id == EMPTY) {
-			u->empty_interrupt = FALSE;
-		}
-		return id | ((u->fcr & FIFO) ? 0xc0 : 0);
-	}
-	case 3:
-		return u->lcr;
-	case 4:
-		return u->mcr;
-	case 5: {
-		unsigned status = (u->rx.count != 0) | (u->overrun ? 2U : 0U);
-		u->overrun = FALSE;
-		if (!u->tx.count) {
-			status |= u->tx_due ? 0x20 : 0x60;
-		}
-		return status;
-	}
-	case 6: {
-		uint8 status = u->msr;
-		u->msr &= 0xf0;
-		return status;
-	}
-	case 7:
-		return u->scratch;
-	default:
-		return 0;
-	}
-}
+	uint32 offset = reg * 4U;
+	Uart16550Values values = { .dll_divisor = u->divisor, .dlh_divisor = u->divisor >> 8 };
 
-static void clear_rx(Uart16550 *u)
-{
-	u->rx.count = 0;
-	u->overrun = FALSE;
-	u->timeout = FALSE;
-	u->rx_due = 0;
-}
-
-static void write_fifo(Uart16550 *u, uint8 value)
-{
-	std_bool changed = (value ^ u->fcr) & FIFO;
-	u->fcr = (value & FIFO) ? value & 0xc9 : 0;
-	if (changed || (value & 2)) {
-		clear_rx(u);
+	if (offset == UART_16550_LSR) {
+		values.lsr = line_status(u);
+	} else if (offset == UART_16550_IIR) {
+		values.iir = interrupt(u) | (uart_16550_fifo_enabled(u->regs.fcr) ? UART_16550_IIR_FIFO : 0);
 	}
-	if ((changed || (value & 4)) && u->tx.count) {
-		u->tx.count = 0;
-		u->empty_interrupt = TRUE;
-	}
+	return uart_16550_event_read(u, &values, offset);
 }
 
 void uart_16550_enable(Uart16550 *u, std_bool rx, std_bool tx)
 {
-	std_bool was_rx = u->rx_enabled;
-	std_bool was_tx = u->tx_enabled;
-	u->rx_enabled = rx;
-	u->tx_enabled = tx;
-	if (!rx) {
-		clear_rx(u);
-	} else if (!was_rx) {
-		u->since = now(u);
-		u->next_input = u->since;
-	}
-	if (!tx) {
-		u->tx.count = 0;
-		u->tx_due = 0;
-		u->empty_interrupt = FALSE;
-	} else if (!was_tx) {
-		u->empty_interrupt = TRUE;
-		dma_event(u, TRUE);
-	}
-}
-
-static void update_baud(Uart16550 *u)
-{
-	u->flow.baud = u->divisor ? (uint32)(u->hz / bit_divisor(u)) : 0;
+	uart_16550_event_enable(u, rx, tx);
 }
 
 void uart_16550_set_oversampling(Uart16550 *u, unsigned factor)
 {
 	u->oversampling = factor;
-	update_baud(u);
-	restart_timeout(u, now(u));
+	uart_16550_event_set_divisor(u);
 }
 
 void uart_16550_write_divisor(Uart16550 *u, unsigned byte, uint8 value)
 {
-	unsigned shift = byte * 8;
-	u->divisor = (u->divisor & ~(255U << shift)) | (value << shift);
-	update_baud(u);
-	restart_timeout(u, now(u));
+	if (byte) {
+		uart_16550_divisor_high(u, value);
+	} else {
+		uart_16550_divisor_low(u, value);
+	}
+	uart_16550_event_set_divisor(u);
 }
 
 void uart_16550_write(Uart16550 *u, unsigned reg, uint8 value)
 {
-	if ((u->lcr & 0x80) && reg < 2) {
-		uart_16550_write_divisor(u, reg, value);
+	uint32 offset = reg * 4U;
+
+	if (reg >= UART_16550_SIZE / 4U) {
 		return;
 	}
-	switch (reg) {
-	case 0:
-		if (u->tx_enabled && u->tx.count < depth(u)) {
-			u->empty_interrupt = FALSE;
-			push(u, &u->tx, value);
-		}
-		break;
-	case 1:
-		if ((value & 2) && !(u->ier & 2) && !u->tx.count) {
-			u->empty_interrupt = TRUE;
-		}
-		u->ier = value & 15;
-		break;
-	case 2:
-		write_fifo(u, value);
-		break;
-	case 3:
-		u->lcr = value;
-		break;
-	case 4:
-		u->mcr = value & (u->auto_flow ? 0x3f : 0x1f);
-		update_modem(u);
-		break;
-	case 7:
-		u->scratch = value;
-		break;
-	default:
-		break;
+	if (offset == UART_16550_MCR && !u->auto_flow) {
+		value &= ~UART_16550_MCR_AFE;
 	}
+	uart_16550_event_write(u, offset, value);
 }
 
 void uart_16550_finish_write(Uart16550 *u)
 {
-	update_rts(u);
-	start_tx(u, now(u));
-	uart_16550_update_irq(u);
-	/* A register change can admit a queued console byte. */
-	reschedule(u);
+	uart_16550_event_written(u);
+}
+
+static void read_console(Uart16550 *u, uint64 clock)
+{
+	uint8 data;
+
+	if (uart_line_key_due(&u->line, clock) && u->rx_enabled && !uart_16550_loop(u->regs.mcr) &&
+	    u->rx.count < depth(u) && uart_line_take_key(&u->line, 0, clock, &data)) {
+		uart_16550_event_accept(u, data, clock);
+		u->line.terminal.next_terminal = clock + uart_16550_frame_clocks(u);
+	}
 }
 
 void uart_16550_tick(Uart16550 *u, uint64 clock, AthrillDeviceTickResult *result)
 {
 	uart_16550_advance(u, clock);
-	const AthrillDeviceTargetOps *ops = u->target_ops;
-	uint8 data;
-	if (u->console && ops->abi_minor >= 25 && ops->struct_size >= offsetof(AthrillDeviceTargetOps, console_read)
-	    + sizeof(ops->console_read) && ops->console_read && u->rx_enabled && !(u->mcr & LOOP) &&
-	    u->rx.count < depth(u) && clock >= u->next_input &&
-	    ops->console_read(u->target, 0, u->since, &data)) {
-		receive_byte(u, data, clock);
-		u->next_input = clock + character_clocks(u, frame_bits(u));
+	if (u->console) {
+		read_console(u, clock);
 	}
 	result->contract = ATHRILL_DEVICE_TICK_DEADLINE;
 	result->can_skip = TRUE;
-	result->next_event_interval = ATHRILL_DEVICE_NO_EVENT;
-	uint64 due[] = { u->tx_due, u->rx_due, u->next_input };
-	for (unsigned i = 0; i < 3; i++) {
-		if (due[i] > clock && due[i] - clock < result->next_event_interval) {
-			result->next_event_interval = due[i] - clock;
+	uint64 interval = ATHRILL_DEVICE_NO_EVENT;
+	if (u->tx.tx_due) {
+		interval = uart_model_earliest(clock, interval, u->tx.tx_due);
+	}
+	if (u->rx.timeout_armed) {
+		interval = uart_model_earliest(clock, interval, u->rx.timeout_clock);
+	}
+	result->next_event_interval = uart_line_earliest(&u->line, TRUE, clock, interval);
+}
+
+static std_bool bind_child(Uart16550 *u, const AthrillDeviceConnectArgs *args)
+{
+	UartLine *line = &u->line;
+
+	if (!uart_line_find_child(args, 0, &line->child_ops, &line->child)) {
+		return TRUE;
+	}
+	if (u->console) {
+		const AthrillDeviceUartLineOps *ops = athrill_device_uart_line_ops(line->child_ops);
+
+		if (!ops || !ops->flow.bind) {
+			return FALSE;
 		}
 	}
+	return uart_line_bind(line, args, line->child_ops, uart_16550_event_receive, u, uart_16550_event_cts);
 }
 
 sint32 uart_16550_connect(Uart16550 *u, const AthrillDeviceConnectArgs *args)
 {
 	static const Uart16550FifoConfig standard = {16U, {1U, 4U, 8U, 14U}};
+	UartLine *line = &u->line;
+
 	if (!u->fifo) {
 		u->fifo = &standard;
 	}
-	u->resources = args->resources;
-	u->context = args->context;
-	if (!u->hz || (u->console && !u->target_ops->console_write) ||
+	line->resources = args->resources;
+	line->context = args->context;
+	if (!u->hz || (u->console && !line->target_ops->console_write) ||
 	    args->resources->get_interrupt(args->context, NULL, 0, &u->irq) != 0) {
 		return -1;
 	}
-	if (args->resources->get_uart_peripheral &&
-	    args->resources->get_uart_peripheral(args->context, 0, &u->child_ops, &u->child) == 0) {
-		const AthrillDeviceUartLineOps *line = athrill_device_uart_line_ops(u->child_ops);
-		if ((u->console && (!line || !line->flow.bind)) || !args->resources->uart_listen ||
-		    args->resources->uart_listen(args->context, receive, u) != 0) {
-			return -1;
-		}
-		if (u->child_ops->struct_size >= sizeof(UartFlowOps)) {
-			u->flow_ops = (const UartFlowOps *)u->child_ops;
-			u->flow.controller = u;
-			u->flow.set_cts = set_cts;
-			if (u->flow_ops->bind) {
-				u->flow_ops->bind(u->child, &u->flow);
-			}
-		}
+	if (!bind_child(u, args)) {
+		return -1;
 	}
-	if (u->console && (!args->resources->console_listen ||
-	    args->resources->console_listen(args->context, 0, receive, u) != 0)) {
+	if (u->console && !uart_line_listen(line, args, 0, uart_16550_event_receive, u)) {
 		return -1;
 	}
 	return 0;
@@ -442,63 +335,85 @@ sint32 uart_16550_connect(Uart16550 *u, const AthrillDeviceConnectArgs *args)
 
 sint32 uart_16550_reset(Uart16550 *u)
 {
-	u->rate.hz = u->target_ops->time_frequency_hz(u->target);
-	u->ier = 0;
-	u->fcr = 0;
-	u->lcr = 0;
-	u->mcr = 0;
-	u->msr = 0;
-	u->scratch = 0;
-	update_baud(u);
+	UartLine *line = &u->line;
+
+	u->rate.hz = line->target_ops->time_frequency_hz(line->target);
+	uart_16550_regs_reset(&u->regs);
+	uart_16550_update_baud(u);
 	u->empty_interrupt = FALSE;
-	u->cts = FALSE;
-	u->tx.count = 0;
-	u->tx_due = 0;
-	u->next_input = 0;
-	clear_rx(u);
-	update_rts(u);
+	line->cts = FALSE;
+	uart_model_clear_transmit(&u->tx);
+	line->terminal.next_terminal = 0;
+	uart_16550_event_clear_receive(u);
+	uart_16550_event_rts(u);
 	u->irq_level = FALSE;
-	u->target_ops->irq_set(u->target, u->irq, FALSE);
+	line->target_ops->irq_set(line->target, u->irq, FALSE);
 	return u->rate.hz ? 0 : -1;
 }
 
+/* What a snapshot holds in another form than the shared parts */
+typedef struct {
+	uint64 rx_due, next_input;	/* rx_due 0: no timeout waits */
+	struct {
+		uint32 count;
+		uint8 bytes;		/* one at a time */
+	} rx, tx;
+} Uart16550State;
+
 void uart_16550_state(Uart16550 *u, const AthrillStateIo *io)
 {
-	ATHRILL_STATE_U64(io, u, tx_due);
-	ATHRILL_STATE_U64(io, u, rx_due);
-	ATHRILL_STATE_U64(io, u, since);
-	ATHRILL_STATE_U64(io, u, next_input);
-	ATHRILL_STATE_BOOL(io, u, cts);
+	UartReceive *rx = &u->rx;
+	UartTransmit *tx = &u->tx;
+	UartLine *line = &u->line;
+	UartTerminal *terminal = &line->terminal;
+
+	if (!rx->timeout_armed) {
+		rx->timeout_clock = 0;	/* It is over and has no meaning. */
+	}
+	Uart16550State saved = {rx->timeout_clock, terminal->next_terminal, {rx->count, 0U}, {tx->tx_count, 0U}};
+
+	ATHRILL_STATE_U64(io, tx, tx_due);
+	ATHRILL_STATE_U64(io, &saved, rx_due);
+	ATHRILL_STATE_U64(io, terminal, since);
+	ATHRILL_STATE_U64(io, &saved, next_input);
+	ATHRILL_STATE_BOOL(io, line, cts);
 	ATHRILL_STATE_BOOL(io, u, irq_level);
 	ATHRILL_STATE_BOOL(io, u, empty_interrupt);
 	ATHRILL_STATE_BOOL(io, u, timeout);
-	ATHRILL_STATE_BOOL(io, u, overrun);
-	ATHRILL_STATE_U8(io, u, ier, 15);
-	uint8 fcr = ATHRILL_STATE_U8(io, u, fcr, UINT8_MAX);
-	ATHRILL_STATE_U8(io, u, lcr, UINT8_MAX);
-	ATHRILL_STATE_U8(io, u, mcr, UINT8_MAX);
-	ATHRILL_STATE_U8(io, u, msr, UINT8_MAX);
-	ATHRILL_STATE_U8(io, u, scratch, UINT8_MAX);
+	ATHRILL_STATE_BOOL(io, rx, overrun);
+	uint8 fcr = uart_16550_regs_state(&u->regs, io);
 	ATHRILL_STATE_U8(io, u, shift, UINT8_MAX);
 	ATHRILL_STATE_U16(io, u, divisor, UINT16_MAX);
-	uart_flow_state(&u->flow, io);
+	uart_flow_state(&line->flow, io);
 
-	unsigned limit = (fcr & FIFO) ? u->fifo->depth : 1U;
-	unsigned rx = ATHRILL_STATE_U32(io, u, rx.count, limit);
-	unsigned tx = ATHRILL_STATE_U32(io, u, tx.count, limit);
-	unsigned rx_head = u->rx.head, tx_head = u->tx.head;
+	unsigned most = uart_16550_fifo_enabled(fcr) ? u->fifo->depth : 1U;
+	unsigned received = ATHRILL_STATE_U32(io, &saved, rx.count, most);
+	unsigned waiting = ATHRILL_STATE_U32(io, &saved, tx.count, most);
 	if (io->mode == ATHRILL_STATE_LOAD) {
-		u->rx.head = u->tx.head = rx_head = tx_head = 0;
+		rx->timeout_clock = saved.rx_due;
+		rx->timeout_armed = saved.rx_due != 0U;
+		rx->head = 0;
+		rx->count = received;
+		terminal->next_terminal = saved.next_input;
+		tx->tx_head = 0;
+		tx->tx_count = waiting;
 	}
-	for (unsigned i = 0; i < rx; i++) {
-		ATHRILL_STATE_U8(io, u, rx.bytes[(rx_head + i) % u->fifo->depth], UINT8_MAX);
+	/* Only loading changes a character. */
+	for (unsigned i = 0; i < received; i++) {
+		uint16 *character = &rx->fifo[(rx->head + i) % UART_MODEL_CAPACITY];
+		saved.rx.bytes = (uint8)*character;
+		ATHRILL_STATE_U8(io, &saved, rx.bytes, UINT8_MAX);
+		*character = saved.rx.bytes;
 	}
-	for (unsigned i = 0; i < tx; i++) {
-		ATHRILL_STATE_U8(io, u, tx.bytes[(tx_head + i) % u->fifo->depth], UINT8_MAX);
+	for (unsigned i = 0; i < waiting; i++) {
+		uint8 *character = &tx->tx[(tx->tx_head + i) % UART_MODEL_CAPACITY];
+		saved.tx.bytes = *character;
+		ATHRILL_STATE_U8(io, &saved, tx.bytes, UINT8_MAX);
+		*character = saved.tx.bytes;
 	}
 }
 
 void uart_16550_loaded(Uart16550 *u)
 {
-	update_baud(u);
+	uart_16550_update_baud(u);
 }

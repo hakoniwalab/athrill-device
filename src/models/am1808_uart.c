@@ -36,7 +36,7 @@ static sint32 uart_read(void *instance, uint64 address, uint32 size, uint64 *val
 		return 0;
 	}
 	uint32 word = 0;
-	if (reg < 0x20) {
+	if (reg < UART_16550_SIZE) {
 		word = uart_16550_read(&u->uart, reg / 4);
 	} else if (reg == 0x20 || reg == 0x24) {
 		/* Direct divisor access works with either DLAB setting. */
@@ -67,10 +67,10 @@ static sint32 uart_write(void *instance, uint64 address, uint32 size, uint64 val
 	} else if (offset & 3U) {
 		am1808_reschedule(&u->device);
 		return 0;
-	} else if (offset < 0x20) {
+	} else if (offset < UART_16550_SIZE) {
 		/* MCR bit 0 is reserved. */
-		if (offset == 0x10) {
-			value &= ~1U;
+		if (offset == UART_16550_MCR) {
+			value &= ~UART_16550_MCR_DTR;
 		}
 		uart_16550_write(&u->uart, offset / 4, (uint8)value);
 	} else if (offset == 0x20 || offset == 0x24) {
@@ -90,8 +90,8 @@ static sint32 uart_create(const AthrillDeviceCreateArgs *args, void **instance)
 		free(u);
 		return -1;
 	}
-	u->uart.target_ops = args->target_ops;
-	u->uart.target = args->target;
+	u->uart.line.target_ops = args->target_ops;
+	u->uart.line.target = args->target;
 	u->uart.auto_flow = TRUE;
 	const AthrillDeviceNode *node = args->node;
 	const void *property;
