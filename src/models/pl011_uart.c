@@ -37,6 +37,7 @@
  * SPDX-License-Identifier: MIT
  */
 #include "models.h"
+#include "gen/pl011_regs.h"
 #include "athrill_clock_rate.h"
 #include "input_file.h"
 #include "serial_line.h"
@@ -46,58 +47,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define PL011_SIZE 0x1000U
-#define PL011_DR 0x000U
-#define PL011_RSR 0x004U
-#define PL011_FR 0x018U
-#define PL011_ILPR 0x020U
-#define PL011_IBRD 0x024U
-#define PL011_FBRD 0x028U
-#define PL011_LCR_H 0x02CU
-#define PL011_CR 0x030U
-#define PL011_IFLS 0x034U
-#define PL011_IMSC 0x038U
-#define PL011_RIS 0x03CU
-#define PL011_MIS 0x040U
-#define PL011_ICR 0x044U
-#define PL011_DMACR 0x048U
-#define PL011_PERIPH_ID 0xFE0U
-#define PL011_CELL_ID 0xFF0U
-
-#define DR_OE (1U << 11)
-#define RSR_OE (1U << 3)
-#define FR_RXFE (1U << 4)
-#define FR_CTS (1U << 0)
-#define FR_BUSY (1U << 3)
-#define FR_TXFF (1U << 5)
-#define FR_RXFF (1U << 6)
-#define FR_TXFE (1U << 7)
-#define LCR_H_PEN (1U << 1)
-#define LCR_H_EPS (1U << 2)
-#define LCR_H_STP2 (1U << 3)
-#define LCR_H_FEN (1U << 4)
-#define LCR_H_WLEN_SHIFT 5U
-#define CR_UARTEN (1U << 0)
-#define CR_TXE (1U << 8)
-#define CR_RXE (1U << 9)
-#define CR_RTS (1U << 11)
-#define CR_RTSEN (1U << 14)
-#define CR_CTSEN (1U << 15)
-#define INT_CTS (1U << 1)
-#define INT_RX (1U << 4)
-#define INT_TX (1U << 5)
-#define INT_RT (1U << 6)
-#define INT_OE (1U << 10)
-#define INT_ALL 0x7FFU
-
-#define CR_RESET (CR_RXE | CR_TXE)
-#define IFLS_RESET 0x12U
-#define PERIPH_ID_RESET 0x00341011U
-#define CELL_ID 0xB105F00DU
-#define FIFO_MAX 32U
-#define BAUD 115200U
-#define BITS_PER_CHARACTER 10U
-#define TIMEOUT_BITS 32U
 #define PROMPT_MAX 64U
 
 typedef struct {
@@ -109,8 +58,8 @@ typedef struct {
 	std_bool irq_level;
 	uint32 periph_id;
 	uint32 fifo_size;
-	uint32 ilpr, ibrd, fbrd, lcr_h, cr, ifls, imsc, ris, dmacr, rsr;
-	uint16 fifo[FIFO_MAX];		/* as DR gives them, with the error bits */
+	Pl011Regs regs;
+	uint16 fifo[PL011_FIFO_MAX];		/* as DR gives them, with the error bits */
 	uint32 head, count;
 	std_bool overrun;		/* a character was lost: the next one says so */
 	std_bool timeout_armed;
@@ -136,7 +85,7 @@ typedef struct {
 	void *child;
 	UartFlow flow;
 	std_bool cts;
-	uint8 tx[FIFO_MAX];
+	uint8 tx[PL011_FIFO_MAX];
 	uint32 tx_head, tx_count;
 	uint64 tx_due;
 	std_bool bus_receiving;		/* as last told to the bus */
@@ -149,60 +98,58 @@ static uint64 now(const Pl011 *u)
 	return u->target_ops->time_now(u->target);
 }
 
+static uint64 pl011_divisor(const Pl011 *u)
+{
+	return (uint64)pl011_integer_divisor(u->regs.ibrd) * PL011_DIVISOR_SCALE + pl011_fractional_divisor(u->regs.fbrd);
+}
+
 /* The clocks of a number of bits on the line */
 static uint64 bit_clocks(const Pl011 *u, uint32 bits)
 {
 	AthrillClockRate rate = { u->target_ops->time_frequency_hz(u->target) };
 
-	if (u->child && u->ibrd) {
-		uint64 divisor = (uint64)u->ibrd * 64U + u->fbrd;
-
-		return athrill_clocks_of_counts_up(rate, bits * divisor, 4U * u->uart_clock_hz);
+	if (u->child && pl011_integer_divisor(u->regs.ibrd)) {
+		return athrill_clocks_of_counts_up(rate, bits * pl011_divisor(u), PL011_CLOCK_SCALE * u->uart_clock_hz);
 	}
-	return athrill_clocks_of_counts(rate, bits, BAUD);
+	return athrill_clocks_of_counts(rate, bits, PL011_BAUD);
 }
 
 /* The place the FIFO has: one character while it is off */
 static uint32 fifo_depth(const Pl011 *u)
 {
-	return ((u->lcr_h & LCR_H_FEN) != 0U) ? u->fifo_size : 1U;
+	return pl011_fifo_enabled(u->regs.lcr_h) ? u->fifo_size : 1U;
 }
 
 /* The number of characters that raises the receive interrupt */
-static uint32 trigger(const Pl011 *u, uint32 select)
+static uint32 trigger(const Pl011 *u, uint32 eighths)
 {
-	static const uint32 eighths[8] = { 1U, 2U, 4U, 6U, 7U, 7U, 7U, 7U };	/* the last three are reserved */
-
-	if ((u->lcr_h & LCR_H_FEN) == 0U) {
-		return 1U;
-	}
-	return (u->fifo_size * eighths[select & 7U]) / 8U;
+	return pl011_fifo_enabled(u->regs.lcr_h) ? (u->fifo_size * eighths) / 8U : 1U;
 }
 
 static uint32 receive_trigger(const Pl011 *u)
 {
-	return trigger(u, u->ifls >> 3U);
+	return trigger(u, pl011_receive_eighths(u->regs.ifls));
 }
 
 static std_bool receiver_is_on(const Pl011 *u)
 {
-	return (u->cr & (CR_UARTEN | CR_RXE)) == (CR_UARTEN | CR_RXE);
+	return pl011_enabled(u->regs.cr) && pl011_receiver_enabled(u->regs.cr);
 }
 
 static std_bool transmitter_is_on(const Pl011 *u)
 {
-	return (u->cr & (CR_UARTEN | CR_TXE)) == (CR_UARTEN | CR_TXE);
+	return pl011_enabled(u->regs.cr) && pl011_transmitter_enabled(u->regs.cr);
 }
 
 /* The transmit interrupt stays while no more characters than these wait */
 static uint32 transmit_trigger(const Pl011 *u)
 {
-	return ((u->lcr_h & LCR_H_FEN) != 0U) ? trigger(u, u->ifls) : 0U;
+	return pl011_fifo_enabled(u->regs.lcr_h) ? trigger(u, pl011_transmit_eighths(u->regs.ifls)) : 0U;
 }
 
 static void update_irq(Pl011 *u)
 {
-	std_bool level = ((u->ris & u->imsc) != 0U) ? TRUE : FALSE;
+	std_bool level = ((u->regs.ris & u->regs.imsc) != 0U) ? TRUE : FALSE;
 
 	if (level != u->irq_level) {
 		u->irq_level = level;
@@ -217,7 +164,8 @@ static void update_rts(Pl011 *u)
 	if (!u->child) {
 		return;
 	}
-	ready = receiver_is_on(u) && ((u->cr & CR_RTSEN) ? u->count < receive_trigger(u) : (u->cr & CR_RTS) != 0U);
+	ready = receiver_is_on(u) && (pl011_automatic_rts(u->regs.cr) ?
+		u->count < receive_trigger(u) : pl011_rts(u->regs.cr));
 	if (ready != u->flow.rts) {
 		u->flow.rts = ready;
 		if (u->child_ops->rts_changed != NULL) {
@@ -228,11 +176,12 @@ static void update_rts(Pl011 *u)
 
 static void start_tx(Pl011 *u)
 {
-	if (!u->tx_due && u->tx_count && transmitter_is_on(u) && u->ibrd && (!(u->cr & CR_CTSEN) || u->cts)) {
-		uint32 bits = 7U + ((u->lcr_h >> LCR_H_WLEN_SHIFT) & 3U);
+	if (!u->tx_due && u->tx_count && transmitter_is_on(u) && pl011_integer_divisor(u->regs.ibrd) &&
+	    (!pl011_automatic_cts(u->regs.cr) || u->cts)) {
+		uint32 bits = 1U + pl011_data_bits(u->regs.lcr_h) + 1U;
 
-		bits += (u->lcr_h & LCR_H_PEN) != 0U;
-		bits += (u->lcr_h & LCR_H_STP2) != 0U;
+		bits += pl011_parity_enabled(u->regs.lcr_h);
+		bits += pl011_two_stop_bits(u->regs.lcr_h);
 		u->tx_due = now(u) + bit_clocks(u, bits);
 		u->resources->request_tick(u->context);
 	}
@@ -244,7 +193,7 @@ static void set_cts(void *instance, std_bool ready)
 
 	if (u->cts != ready) {
 		u->cts = ready;
-		u->ris |= INT_CTS;
+		u->regs.ris |= PL011_RIS_CTS;
 		update_irq(u);
 		start_tx(u);
 	}
@@ -254,11 +203,11 @@ static void finish_tx(Pl011 *u)
 {
 	uint8 data = u->tx[u->tx_head];
 
-	u->tx_head = (u->tx_head + 1U) % FIFO_MAX;
+	u->tx_head = (u->tx_head + 1U) % PL011_FIFO_MAX;
 	u->tx_count--;
 	u->tx_due = 0U;
 	if (u->tx_count == transmit_trigger(u) || !u->tx_count) {
-		u->ris |= INT_TX;
+		u->regs.ris |= PL011_RIS_TX;
 	}
 	(void)u->child_ops->uart.receive_byte(u->child, data);
 	update_irq(u);
@@ -276,23 +225,23 @@ static sint32 receive(void *instance, uint8 data)
 	}
 	if (u->count >= fifo_depth(u)) {
 		u->overrun = TRUE;
-		u->ris |= INT_OE;
-		u->rsr |= RSR_OE;
+		u->regs.ris |= PL011_RIS_OE;
+		u->regs.rsr |= PL011_RSR_OE;
 		update_irq(u);
 		return -1;
 	}
 	if (u->overrun) {
-		value |= DR_OE;
+		value |= PL011_DR_OE;
 		u->overrun = FALSE;
 	}
-	u->fifo[(u->head + u->count) % FIFO_MAX] = (uint16)value;
+	u->fifo[(u->head + u->count) % PL011_FIFO_MAX] = (uint16)value;
 	u->count++;
 	/* The interrupt comes with the change to the trigger level, not with the level. */
 	if (u->count == receive_trigger(u)) {
-		u->ris |= INT_RX;
+		u->regs.ris |= PL011_RIS_RX;
 	}
 	u->timeout_armed = TRUE;
-	u->timeout_clock = now(u) + bit_clocks(u, TIMEOUT_BITS);
+	u->timeout_clock = now(u) + bit_clocks(u, PL011_TIMEOUT_BITS);
 	if (u->child) {
 		u->resources->request_tick(u->context);
 		update_rts(u);
@@ -309,15 +258,15 @@ static uint32 read_character(Pl011 *u)
 		return 0U;
 	}
 	value = u->fifo[u->head];
-	u->head = (u->head + 1U) % FIFO_MAX;
+	u->head = (u->head + 1U) % PL011_FIFO_MAX;
 	u->count--;
 	update_rts(u);
-	u->rsr = (value >> 8U) & 0xFU;
+	u->regs.rsr = pl011_receive_overrun(value) ? PL011_RSR_OE : 0U;
 	if (u->count < receive_trigger(u)) {
-		u->ris &= ~INT_RX;
+		u->regs.ris &= ~PL011_RIS_RX;
 	}
 	if (u->count == 0U) {
-		u->ris &= ~INT_RT;
+		u->regs.ris &= ~PL011_RIS_RT;
 		u->timeout_armed = FALSE;
 	}
 	update_irq(u);
@@ -328,14 +277,13 @@ static uint32 read_character(Pl011 *u)
 static AthrillDeviceBusSerial line_settings(const Pl011 *u)
 {
 	AthrillDeviceBusSerial line = {0};
-	uint64 divisor = ((uint64)u->ibrd * 64U) + u->fbrd;
 
-	if (u->ibrd != 0U) {
-		line.baud = (uint32)((u->uart_clock_hz * 4U) / divisor);
+	if (pl011_integer_divisor(u->regs.ibrd) != 0U) {
+		line.baud = (uint32)((u->uart_clock_hz * PL011_CLOCK_SCALE) / pl011_divisor(u));
 	}
-	line.data_bits = (uint8)(5U + ((u->lcr_h >> LCR_H_WLEN_SHIFT) & 3U));
-	line.parity = ((u->lcr_h & LCR_H_PEN) == 0U) ? 0U : (((u->lcr_h & LCR_H_EPS) == 0U) ? 1U : 2U);
-	line.stop_half_bits = ((u->lcr_h & LCR_H_STP2) != 0U) ? 4U : 2U;
+	line.data_bits = (uint8)pl011_data_bits(u->regs.lcr_h);
+	line.parity = (uint8)pl011_parity(u->regs.lcr_h);
+	line.stop_half_bits = (uint8)pl011_stop_half_bits(u->regs.lcr_h);
 	return line;
 }
 
@@ -350,14 +298,14 @@ static void bus_submit(Pl011 *u, uint8 data)
 	if (frame.as.serial.baud == 0U) {
 		return;		/* without a divisor the transmitter has no clock */
 	}
-	data &= (uint8)((1U << frame.as.serial.data_bits) - 1U);
+	data &= (uint8)pl011_data_mask(u->regs.lcr_h);
 	frame.data = &data;
 	frame.size = 1U;
 	bits = 1U + frame.as.serial.data_bits + ((frame.as.serial.parity != 0U) ? 1U : 0U) +
 		(frame.as.serial.stop_half_bits / 2U);
 	/* a bit takes 16 * (ibrd + fbrd / 64) clocks of the UART */
 	rate.hz = u->target_ops->time_frequency_hz(u->target);
-	clocks = athrill_clocks_of_counts(rate, bits * (((uint64)u->ibrd * 64U) + u->fbrd), 4U * u->uart_clock_hz);
+	clocks = athrill_clocks_of_counts(rate, bits * pl011_divisor(u), PL011_CLOCK_SCALE * u->uart_clock_hz);
 	(void)u->resources->bus_submit(u->context, now(u), clocks, &frame);
 }
 
@@ -402,7 +350,7 @@ static void look_for_prompt(Pl011 *u, uint8 data)
 	u->sent[u->prompt_length - 1U] = (char)data;
 	if (!u->typing && (memcmp(u->sent, u->prompt, u->prompt_length) == 0)) {
 		u->typing = TRUE;
-		u->next_character = now(u) + bit_clocks(u, BITS_PER_CHARACTER);
+		u->next_character = now(u) + bit_clocks(u, PL011_BITS_PER_CHARACTER);
 	}
 }
 
@@ -413,10 +361,10 @@ static void transmit(Pl011 *u, uint8 data)
 	}
 	if (u->child) {
 		if (u->tx_count < fifo_depth(u)) {
-			u->tx[(u->tx_head + u->tx_count) % FIFO_MAX] = data;
+			u->tx[(u->tx_head + u->tx_count) % PL011_FIFO_MAX] = data;
 			u->tx_count++;
 			if (u->tx_count > transmit_trigger(u)) {
-				u->ris &= ~INT_TX;
+				u->regs.ris &= ~PL011_RIS_TX;
 			}
 			start_tx(u);
 			update_irq(u);
@@ -429,7 +377,7 @@ static void transmit(Pl011 *u, uint8 data)
 	else if (!u->private_uart) {
 		(void)u->target_ops->console_write(u->target, 0U, data);
 	}
-	u->ris |= INT_TX;
+	u->regs.ris |= PL011_RIS_TX;
 	update_irq(u);
 	look_for_prompt(u, data);
 }
@@ -438,153 +386,35 @@ static void empty_fifo(Pl011 *u)
 {
 	u->head = 0U;
 	u->count = 0U;
-	u->ris &= ~(INT_RX | INT_RT);
+	u->regs.ris &= ~(PL011_RIS_RX | PL011_RIS_RT);
 	u->timeout_armed = FALSE;
-}
-
-static uint32 flags(const Pl011 *u)
-{
-	uint32 value = FR_TXFE;
-
-	if (u->cts) {
-		value |= FR_CTS;
-	}
-	if (u->tx_count) {
-		value = (value & ~FR_TXFE) | FR_BUSY;
-		if (u->tx_count >= fifo_depth(u)) {
-			value |= FR_TXFF;
-		}
-	}
-	if (u->count == 0U) {
-		value |= FR_RXFE;
-	}
-	if (u->count == fifo_depth(u)) {
-		value |= FR_RXFF;
-	}
-	return value;
-}
-
-static uint32 read_register(Pl011 *u, uint32 offset)
-{
-	if (offset >= PL011_CELL_ID) {
-		return (CELL_ID >> ((offset - PL011_CELL_ID) * 2U)) & 0xFFU;
-	}
-	if (offset >= PL011_PERIPH_ID) {
-		return (u->periph_id >> ((offset - PL011_PERIPH_ID) * 2U)) & 0xFFU;
-	}
-	switch (offset) {
-	case PL011_DR:
-		return read_character(u);
-	case PL011_RSR:
-		return u->rsr;
-	case PL011_FR:
-		return flags(u);
-	case PL011_ILPR:
-		return u->ilpr;
-	case PL011_IBRD:
-		return u->ibrd;
-	case PL011_FBRD:
-		return u->fbrd;
-	case PL011_LCR_H:
-		return u->lcr_h;
-	case PL011_CR:
-		return u->cr;
-	case PL011_IFLS:
-		return u->ifls;
-	case PL011_IMSC:
-		return u->imsc;
-	case PL011_RIS:
-		return u->ris;
-	case PL011_MIS:
-		return u->ris & u->imsc;
-	case PL011_DMACR:
-		return u->dmacr;
-	default:
-		return 0U;
-	}
-}
-
-static void write_register(Pl011 *u, uint32 offset, uint32 value)
-{
-	switch (offset) {
-	case PL011_DR:
-		transmit(u, (uint8)value);
-		break;
-	case PL011_RSR:
-		u->rsr = 0U;
-		break;
-	case PL011_ILPR:
-		u->ilpr = value & 0xFFU;
-		break;
-	case PL011_IBRD:
-		u->ibrd = value & 0xFFFFU;
-		break;
-	case PL011_FBRD:
-		u->fbrd = value & 0x3FU;
-		break;
-	case PL011_LCR_H:
-		if (((u->lcr_h ^ value) & LCR_H_FEN) != 0U) {
-			empty_fifo(u);
-			u->tx_count = 0U;
-			u->tx_due = 0U;
-		}
-		u->lcr_h = value & 0xFFU;
-		if (u->child) {
-			u->flow.baud = line_settings(u).baud;
-			start_tx(u);
-		}
-		break;
-	case PL011_CR:
-		u->cr = value & 0xFF87U;
-		/* Linux turns reception off to change the line settings. */
-		if (!u->receiver_started && receiver_is_on(u)) {
-			u->receiver_started = TRUE;
-			u->since = now(u);
-		}
-		tell_bus_state(u);
-		start_tx(u);
-		break;
-	case PL011_IFLS:
-		u->ifls = value & 0x3FU;
-		break;
-	case PL011_IMSC:
-		if (u->child && (value & INT_TX) && !(u->imsc & INT_TX) && !u->tx_count) {
-			u->ris |= INT_TX;
-		}
-		u->imsc = value & INT_ALL;
-		break;
-	case PL011_ICR:
-		u->ris &= ~value;
-		break;
-	case PL011_DMACR:
-		u->dmacr = value & 7U;
-		break;
-	default:
-		break;
-	}
-	update_rts(u);
-	update_irq(u);
-}
-
-/* An access is within one register of 32 bits. */
-static std_bool access_is_valid(const Pl011 *u, uint64 address, uint32 size)
-{
-	return ((size == 1U) || (size == 2U) || (size == 4U)) && (address >= u->base) &&
-	       ((address - u->base + size) <= PL011_SIZE) && (((address & 3U) + size) <= 4U);
 }
 
 static sint32 pl011_read(void *instance, uint64 address, uint32 size, uint64 *result)
 {
 	Pl011 *u = instance;
-	uint32 offset = (uint32)(address - u->base);
-	uint64 mask;
+	Pl011Access access;
+	Pl011Values values;
+	Pl011Register action;
+	uint32 word;
 
-	if ((result == NULL) || !access_is_valid(u, address, size)) {
+	if (result == NULL || !pl011_regs_access(u->base, address, size, &access)) {
 		return -1;
 	}
-	mask = (1ULL << (size * 8U)) - 1U;
-	*result = ((uint64)read_register(u, offset & ~3U) >> ((offset & 3U) * 8U)) & mask;
-	if ((offset & ~3U) == PL011_DR) {
+	values.fr_cts = u->cts;
+	values.fr_busy = u->tx_count != 0U;
+	values.fr_rxfe = u->count == 0U;
+	values.fr_txff = u->tx_count >= fifo_depth(u);
+	values.fr_rxff = u->count == fifo_depth(u);
+	values.fr_txfe = u->tx_count == 0U;
+	values.mis = u->regs.ris & u->regs.imsc;
+	values.periph_id = u->periph_id;
+	action = pl011_regs_read(&u->regs, &values, access.offset, &word);
+	if (action == PL011_DR) {
+		word = read_character(u);
+	}
+	*result = pl011_regs_extract(&access, word);
+	if (action == PL011_DR) {
 		u->target_ops->end_batch(u->target);	/* there is room for the next character */
 	}
 	return 0;
@@ -593,14 +423,49 @@ static sint32 pl011_read(void *instance, uint64 address, uint32 size, uint64 *re
 static sint32 pl011_write(void *instance, uint64 address, uint32 size, uint64 data)
 {
 	Pl011 *u = instance;
-	uint32 offset = (uint32)(address - u->base);
-	uint64 mask;
+	Pl011Access access;
+	uint32 word, fifo_was_on, tx_irq_was_on;
 
-	if (!access_is_valid(u, address, size)) {
+	if (!pl011_regs_access(u->base, address, size, &access)) {
 		return -1;
 	}
-	mask = (1ULL << (size * 8U)) - 1U;
-	write_register(u, offset & ~3U, (uint32)((data & mask) << ((offset & 3U) * 8U)));
+	word = pl011_regs_place(&access, data);
+	fifo_was_on = pl011_fifo_enabled(u->regs.lcr_h);
+	tx_irq_was_on = pl011_transmit_irq_enabled(u->regs.imsc);
+	switch (pl011_regs_write(&u->regs, access.offset, word)) {
+	case PL011_DR:
+		transmit(u, (uint8)pl011_tx_data(word));
+		break;
+	case PL011_LCR_H:
+		if (pl011_fifo_enabled(u->regs.lcr_h) != fifo_was_on) {
+			empty_fifo(u);
+			u->tx_count = 0U;
+			u->tx_due = 0U;
+		}
+		if (u->child) {
+			u->flow.baud = line_settings(u).baud;
+			start_tx(u);
+		}
+		break;
+	case PL011_IMSC:
+		if (u->child && pl011_transmit_irq_enabled(u->regs.imsc) && !tx_irq_was_on && !u->tx_count) {
+			u->regs.ris |= PL011_RIS_TX;
+		}
+		break;
+	case PL011_CR:
+		/* Linux turns reception off to change the line settings. */
+		if (!u->receiver_started && receiver_is_on(u)) {
+			u->receiver_started = TRUE;
+			u->since = now(u);
+		}
+		tell_bus_state(u);
+		start_tx(u);
+		break;
+	default:
+		break;
+	}
+	update_rts(u);
+	update_irq(u);
 	u->target_ops->end_batch(u->target);	/* the next event may be another one now */
 	return 0;
 }
@@ -626,7 +491,7 @@ static void type_from_file(Pl011 *u, uint64 clock)
 		return;
 	}
 	(void)receive(u, (uint8)c);
-	u->next_character = clock + bit_clocks(u, BITS_PER_CHARACTER);
+	u->next_character = clock + bit_clocks(u, PL011_BITS_PER_CHARACTER);
 	if ((c == '\n') && (u->prompt_length != 0U)) {
 		u->typing = FALSE;
 	}
@@ -655,7 +520,7 @@ static void read_terminal(Pl011 *u, uint64 clock)
 	}
 	u->terminal_pending = FALSE;
 	(void)receive(u, u->terminal_byte);
-	u->next_terminal = clock + bit_clocks(u, BITS_PER_CHARACTER);
+	u->next_terminal = clock + bit_clocks(u, PL011_BITS_PER_CHARACTER);
 }
 
 static sint32 pl011_tick(void *instance, uint64 clock, AthrillDeviceTickResult *result)
@@ -673,7 +538,7 @@ static sint32 pl011_tick(void *instance, uint64 clock, AthrillDeviceTickResult *
 	read_terminal(u, clock);
 	if (u->timeout_armed && (clock >= u->timeout_clock)) {
 		u->timeout_armed = FALSE;
-		u->ris |= INT_RT;
+		u->regs.ris |= PL011_RIS_RT;
 		update_irq(u);
 	}
 	if (u->timeout_armed) {
@@ -717,16 +582,16 @@ static sint32 pl011_create(const AthrillDeviceCreateArgs *args, void **instance)
 	u->node = node;
 	u->private_uart = node->ops->get_property != NULL &&
 		node->ops->get_property(node->context, "athrill,private-uart", &property, &length) == 0;
-	if ((node->ops->get_reg(node->context, 0U, &u->base, &size) != 0) || (size < 0x200U)) {
-		fprintf(stderr, "PL011 %s: needs a reg of at least 0x200 bytes\n", node->path);
+	if ((node->ops->get_reg(node->context, 0U, &u->base, &size) != 0) || (size < PL011_MINIMUM_REGION)) {
+		fprintf(stderr, "PL011 %s: needs a reg of at least 0x%x bytes\n", node->path, (unsigned)PL011_MINIMUM_REGION);
 		free(u);
 		return -1;
 	}
 	if ((node->ops->get_u32 == NULL) ||
-	    (node->ops->get_u32(node->context, "arm,primecell-periphid", 0U, &u->periph_id) != 0)) {
-		u->periph_id = PERIPH_ID_RESET;
+	    (node->ops->get_u32(node->context, PL011_PERIPH_ID_PROPERTY, 0U, &u->periph_id) != 0)) {
+		u->periph_id = PL011_PERIPH_ID_RESET;
 	}
-	u->fifo_size = (((u->periph_id >> 20U) & 0xFU) < 3U) ? 16U : 32U;
+	u->fifo_size = pl011_fifo_size(u->periph_id);
 	*instance = u;
 	return 0;
 }
@@ -893,16 +758,7 @@ static sint32 pl011_reset(void *instance)
 {
 	Pl011 *u = instance;
 
-	u->ilpr = 0U;
-	u->ibrd = 0U;
-	u->fbrd = 0U;
-	u->lcr_h = 0U;
-	u->cr = CR_RESET;
-	u->ifls = IFLS_RESET;
-	u->imsc = 0U;
-	u->ris = 0U;
-	u->dmacr = 0U;
-	u->rsr = 0U;
+	pl011_regs_reset(&u->regs);
 	u->overrun = FALSE;
 	u->receiver_started = FALSE;
 	u->since = 0U;
@@ -965,24 +821,12 @@ static void pl011_fields(void *instance, const AthrillStateIo *io)
 	Pl011 *u = instance;
 
 	ATHRILL_STATE_BOOL(io, u, irq_level);
-	ATHRILL_STATE_U32(io, u, ilpr, 0xFFU);
-	ATHRILL_STATE_U32(io, u, ibrd, 0xFFFFU);
-	ATHRILL_STATE_U32(io, u, fbrd, 0x3FU);
-	ATHRILL_STATE_U32(io, u, lcr_h, 0xFFU);
-	uint32 cr = ATHRILL_STATE_U32(io, u, cr, 0xFF87U);
-	if (cr & ~0xFF87U) {
-		io->refuse(io->context, "invalid control register");
-	}
-	ATHRILL_STATE_U32(io, u, ifls, 0x3FU);
-	ATHRILL_STATE_U32(io, u, imsc, INT_ALL);
-	ATHRILL_STATE_U32(io, u, ris, INT_ALL);
-	ATHRILL_STATE_U32(io, u, dmacr, 7U);
-	ATHRILL_STATE_U32(io, u, rsr, RSR_OE);
-	uint32 head = ATHRILL_STATE_U32(io, u, head, FIFO_MAX - 1U);
+	pl011_regs_state(&u->regs, io);
+	uint32 head = ATHRILL_STATE_U32(io, u, head, PL011_FIFO_MAX - 1U);
 	uint32 count = ATHRILL_STATE_U32(io, u, count, u->fifo_size);
 	for (uint32 i = 0U; i < count; i++) {
-		uint16 data = ATHRILL_STATE_U16(io, u, fifo[(head + i) % FIFO_MAX], DR_OE | 0xFFU);
-		if (data & ~(DR_OE | 0xFFU)) {
+		uint16 data = ATHRILL_STATE_U16(io, u, fifo[(head + i) % PL011_FIFO_MAX], PL011_DR_MASK);
+		if (data & ~PL011_DR_MASK) {
 			io->refuse(io->context, "invalid receive character");
 		}
 	}
@@ -1003,10 +847,10 @@ static void pl011_fields(void *instance, const AthrillStateIo *io)
 	ATHRILL_STATE_U32(io, u, flow.baud, UINT32_MAX);
 	ATHRILL_STATE_BOOL(io, u, flow.rts);
 	ATHRILL_STATE_BOOL(io, u, cts);
-	head = ATHRILL_STATE_U32(io, u, tx_head, FIFO_MAX - 1U);
+	head = ATHRILL_STATE_U32(io, u, tx_head, PL011_FIFO_MAX - 1U);
 	count = ATHRILL_STATE_U32(io, u, tx_count, u->fifo_size);
 	for (uint32 i = 0U; i < count; i++) {
-		ATHRILL_STATE_U8(io, u, tx[(head + i) % FIFO_MAX], UINT8_MAX);
+		ATHRILL_STATE_U8(io, u, tx[(head + i) % PL011_FIFO_MAX], UINT8_MAX);
 	}
 	uint64 due = ATHRILL_STATE_U64(io, u, tx_due);
 	if ((due && !count) || (count && !u->child)) {
