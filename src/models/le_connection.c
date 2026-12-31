@@ -20,6 +20,7 @@ enum {
 	FEATURE_RSP = 0x09,
 	VERSION_IND = 0x0c,
 	REJECT_IND = 0x0d,
+	PERIPHERAL_FEATURE_REQ = 0x0e,
 	REJECT_EXT_IND = 0x11,
 
 	TIMED_OUT = 0x08,
@@ -170,6 +171,11 @@ static void send_version(LeConnection *connection)
 	connection->version.sent = put(connection, CONTROL, packet, sizeof(packet));
 }
 
+static uint8 feature_request(const LeConnection *connection)
+{
+	return connection->role ? PERIPHERAL_FEATURE_REQ : FEATURE_REQ;
+}
+
 void le_connection_ask(LeConnection *connection, const LePort *port, LeExchange *what)
 {
 	what->asked = TRUE;
@@ -177,13 +183,8 @@ void le_connection_ask(LeConnection *connection, const LePort *port, LeExchange 
 		if (what == &connection->version) {
 			send_version(connection);
 		}
-		else if (connection->role) {
-			/* That needs a feature of the peer that this controller does not have either. */
-			what->known = TRUE;
-			what->status = UNSUPPORTED_REMOTE_FEATURE;
-		}
 		else {
-			what->sent = put(connection, CONTROL, (uint8[9]){FEATURE_REQ}, 9U);
+			what->sent = put(connection, CONTROL, (uint8[9]){feature_request(connection), LE_LOCAL_FEATURES}, 9U);
 		}
 	}
 	port->ops->wake(port->context);
@@ -213,9 +214,9 @@ static void tell_answers(LeConnection *connection, const LePort *port)
 
 static void refused(LeConnection *connection, uint8 opcode)
 {
-	LeExchange *exchange = opcode == FEATURE_REQ ? &connection->features : &connection->version;
+	LeExchange *exchange = opcode == VERSION_IND ? &connection->version : &connection->features;
 
-	if ((opcode == FEATURE_REQ || opcode == VERSION_IND) && exchange->sent && !exchange->known) {
+	if ((opcode == feature_request(connection) || opcode == VERSION_IND) && exchange->sent && !exchange->known) {
 		exchange->known = TRUE;
 		exchange->status = UNSUPPORTED_REMOTE_FEATURE;
 	}
@@ -259,8 +260,9 @@ static void control(LeConnection *connection, const uint8 *data, uint32 length)
 		refused(connection, data[1]);
 		return;
 	case 9U << 8U | FEATURE_REQ:
-		if (connection->role) {
-			(void)put(connection, CONTROL, (uint8[9]){FEATURE_RSP}, 9U);
+	case 9U << 8U | PERIPHERAL_FEATURE_REQ:
+		if (data[0] != feature_request(connection)) {
+			(void)put(connection, CONTROL, (uint8[9]){FEATURE_RSP, LE_LOCAL_FEATURES & data[1]}, 9U);
 			return;
 		}
 		break;

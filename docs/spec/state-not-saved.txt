@@ -2169,12 +2169,12 @@ sdio_card.c Sdpcm.head derived set to 0 on load, only the order matters
 bcm_bt.c BcmPatch.launched dead nobody reads it
 bcm_bt.c BcmPatch.ram dead nobody reads it
 bcm_bt.c BcmPatch.rom_fixes set by athrill,chip at create
-bcm_bt.c Chip.context link made by create or connect
+bcm_bt.c Chip.radio.context link made by create or connect
 bcm_bt.c Chip.flow link made by bind
-bcm_bt.c Chip.on_bus set up by connect
-bcm_bt.c Chip.ops link made by create
-bcm_bt.c Chip.resources link made by create or connect
-bcm_bt.c Chip.target link made by create or connect
+bcm_bt.c Chip.radio.on_bus set up by connect
+bcm_bt.c Chip.radio.ops link made by create
+bcm_bt.c Chip.radio.resources link made by create or connect
+bcm_bt.c Chip.radio.target link made by create or connect
 bcm_bt.c Chip.wrong_baud dead only which notes were made
 bcm_bt.c H4.head derived set to 0 on load, only the order matters
 bcm_bt.c Hci.address set up from the device tree by create
@@ -2195,6 +2195,31 @@ bcm_bt.c LeLink.public_address set up from the device tree by create
 bcm_bt.c LeLink.scanner.seen[].address.type saved by le_scanner_state
 bcm_bt.c LeLink.scanner.seen[].address.value saved by le_scanner_state
 bcm_bt.c LeLink.scanner.seen[].event saved by le_scanner_state
+esp32_vhci.c Vhci.base set up from reg
+esp32_vhci.c Vhci.radio.context link made by create or connect
+esp32_vhci.c Vhci.radio.on_bus set up by connect
+esp32_vhci.c Vhci.radio.ops link made by create
+esp32_vhci.c Vhci.radio.resources link made by create or connect
+esp32_vhci.c Vhci.radio.target link made by create or connect
+esp32_vhci.c H4.head derived set to 0 on load, only the order matters
+esp32_vhci.c Hci.address set up from the device tree by create
+esp32_vhci.c Hci.identity the default identity
+esp32_vhci.c LeConnection.peer.type dead nobody reads it after the beginning
+esp32_vhci.c LeConnection.peer.value dead nobody reads it after the beginning
+esp32_vhci.c LeConnection.queue[].bytes saved by le_queue_state
+esp32_vhci.c LeConnection.queue[].kind saved by le_queue_state
+esp32_vhci.c LeConnection.queue[].length saved by le_queue_state
+esp32_vhci.c LeConnection.timing.latency dead nobody reads it after the beginning
+esp32_vhci.c LeLink.bad_frames dead only for a person
+esp32_vhci.c LeLink.lost_reports dead only for a person
+esp32_vhci.c LeLink.port.context link made by create or connect
+esp32_vhci.c LeLink.port.event_mask link to the mask beside it
+esp32_vhci.c LeLink.port.ops link made by create
+esp32_vhci.c LeLink.port.rate.hz set up from the clock by create
+esp32_vhci.c LeLink.public_address set up from the device tree by create
+esp32_vhci.c LeLink.scanner.seen[].address.type saved by le_scanner_state
+esp32_vhci.c LeLink.scanner.seen[].address.value saved by le_scanner_state
+esp32_vhci.c LeLink.scanner.seen[].event saved by le_scanner_state
 bcm2711_emmc2.c Host.base set up from the device tree
 bcm2711_emmc2.c Host.card link made by reset
 bcm2711_emmc2.c Host.config_base set up from the device tree

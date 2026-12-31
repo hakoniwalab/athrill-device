@@ -26,7 +26,10 @@ typedef struct {
 /* A packet for the host: 4 an event, 2 data. It leaves room for the replies to two commands, and one that may be lost
  * leaves more. FALSE: there is no room. */
 std_bool h4_to_host(H4 *h4, uint8 type, const uint8 *bytes, uint32 size, std_bool may_be_lost);
-void h4_receive(H4 *h4, uint8 data, const H4Host *host, void *context);
+/* There is room for the largest reply. */
+std_bool h4_ready(const H4 *h4);
+/* TRUE on the last byte of a packet. */
+std_bool h4_receive(H4 *h4, uint8 data, const H4Host *host, void *context);
 /* Returns how many bytes wait for the host. */
 uint32 h4_state(H4 *h4, const AthrillStateIo *io);
 

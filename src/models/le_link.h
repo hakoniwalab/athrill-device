@@ -61,6 +61,7 @@ typedef struct {
 	LePort port;
 	uint8 public_address[6];
 	uint8 random_address[6];
+	uint32 rand_state;
 	uint8 event_mask[8];
 	LeAdvertiser advertiser;
 	LeScanner scanner;
@@ -72,6 +73,7 @@ typedef struct {
 
 /* Everything but the port and the public address */
 void le_link_reset(LeLink *link);
+uint32 le_random(uint32 *state);
 void le_link_advertise(LeLink *link, std_bool enable);
 void le_link_scan(LeLink *link, std_bool enable, std_bool filter);
 /* Connects to the initiator's peer when it advertises. */

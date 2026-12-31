@@ -287,6 +287,7 @@ static void test_commands(void)
 	TEST_CHECK(command(0x0c03, NULL, 0) == HCI_OK && !hci.le.advertiser.enabled && !hci.le.scanner.enabled);
 	TEST_CHECK(le_link_tick(&hci.le, clock_now) == ATHRILL_DEVICE_NO_EVENT && hci.le.public_address[0] == 1U);
 	TEST_CHECK(!hci_event_enabled(&hci, 0x3e) && hci_event_enabled(&hci, 0x05));
+	TEST_CHECK(hci_event_enabled(&hci, 0x0e) && hci_event_enabled(&hci, 0x0f) && hci_event_enabled(&hci, 0x13));
 	TEST_CHECK(command(0x0c01, (uint8[8]){0, 0, 0, 0, 0, 0, 0, 0x20}, 8) == HCI_OK);
 	TEST_CHECK(hci_event_enabled(&hci, 0x3e) && !hci_event_enabled(&hci, 0x05) && !hci_event_enabled(&hci, 0));
 }

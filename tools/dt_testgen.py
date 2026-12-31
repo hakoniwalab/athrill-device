@@ -191,6 +191,7 @@ MMIO_MODEL_COMPATIBLES = {
     "espressif,esp32c3-saradc", "espressif,esp32s3-sens-adc",
     "espressif,esp32c3-ledc", "espressif,esp32s3-ledc",
     "espressif,esp32c3-wifi", "espressif,esp32s3-wifi",
+    "athrill,esp32-vhci",
     "espressif,esp32c3-i2c", "espressif,esp32s3-i2c",
     "espressif,esp32s3-uart", "espressif,esp32s3-systimer", "espressif,esp32s3-timg",
     "espressif,esp32s3-flash", "espressif,esp32s3-sha", "espressif,esp32s3-rtc-cntl", "espressif,esp32s3-system",

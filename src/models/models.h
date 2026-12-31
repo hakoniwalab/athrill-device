@@ -101,6 +101,7 @@ extern const AthrillDeviceModelOps athrill_device_esp32s3_sens_adc_model;
 extern const AthrillDeviceModelOps athrill_device_esp32c3_ledc_model;
 extern const AthrillDeviceModelOps athrill_device_esp32s3_ledc_model;
 extern const AthrillDeviceModelOps athrill_device_esp32_i2c_model;
+extern const AthrillDeviceModelOps athrill_device_esp32_vhci_model;
 extern const AthrillDeviceModelOps athrill_device_esp32_wifi_model;
 extern const AthrillDeviceModelOps athrill_device_esp32s3_uart_model;
 extern const AthrillDeviceModelOps athrill_device_esp32s3_systimer_model;
