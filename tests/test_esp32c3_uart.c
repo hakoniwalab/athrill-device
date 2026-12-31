@@ -6,6 +6,7 @@
 #include "state_check.h"
 #include "test_check.h"
 
+#include <stddef.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -22,7 +23,7 @@ static const AthrillDeviceMmioOps *mmio;
 static void *uart;
 static uint64 now;
 static std_bool irq;
-static uint32 edges, count;
+static uint32 edges, count, stable;
 static uint8 output[8];
 static uint64 sent[8];
 static struct {
@@ -115,11 +116,18 @@ static void end_batch(void *target)
 	(void)target;
 }
 
+static void stable_read(void *target)
+{
+	(void)target;
+	stable++;
+}
+
 static AthrillDeviceTargetOps ops = {
 	.abi_major = ATHRILL_DEVICE_ABI_MAJOR, .abi_minor = ATHRILL_DEVICE_ABI_MINOR,
 	.struct_size = sizeof(ops), .mmio_register = register_window, .mmio_unregister = unregister_window,
 	.irq_resolve = resolve, .irq_set = set_irq, .time_now = clock_now, .time_frequency_hz = rate,
-	.console_write = transmit, .end_batch = end_batch, .console_read = console_read
+	.console_write = transmit, .end_batch = end_batch, .console_read = console_read,
+	.stable_read = stable_read
 };
 
 static sint32 build(const char *path)
@@ -442,6 +450,39 @@ static void legacy_targets(void)
 	}
 }
 
+/* The state registers say that they are stable. The receive FIFO, whose read takes a character, does not. */
+static void stable_reads(void)
+{
+	static const uint32 state[] = {0x04U, 0x08U, 0x1cU, 0x6cU};
+	uint64 value;
+
+	stable = 0;
+	for (uint32 i = 0; i < sizeof(state) / sizeof(state[0]); i++) {
+		read_reg(state[i]);
+		TEST_CHECK(stable == i + 1U);
+	}
+	for (uint32 offset = 0; offset <= 0x80U; offset += 4U) {
+		if (offset != 0x04U && offset != 0x08U && offset != 0x1cU && offset != 0x6cU) {
+			read_reg(offset);
+		}
+	}
+	TEST_CHECK(mmio->read(uart, BASE + 0x1cU, 1U, &value) == -1);
+	TEST_CHECK(stable == 4U);
+}
+
+/* A host of the ABI before stable_read has a shorter structure. */
+static void older_host(void)
+{
+	stable = 0;
+	ops.abi_minor = 34U;
+	ops.struct_size = offsetof(AthrillDeviceTargetOps, stable_read);
+	TEST_CHECK(build(TEST_DTB_DIR "/esp32c3-uart.dtb") == 0);
+	TEST_CHECK(athrill_device_reset(runtime) == 0 && mmio);
+	read_reg(0x1cU);
+	TEST_CHECK(stable == 0U);
+	athrill_device_destroy(runtime);
+}
+
 int main(void)
 {
 	construction();
@@ -462,7 +503,9 @@ int main(void)
 	typed_full();
 	typed_interrupts();
 	typed_restore();
+	stable_reads();
 	athrill_device_destroy(runtime);
 	legacy_targets();
+	older_host();
 	return 0;
 }

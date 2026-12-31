@@ -122,6 +122,12 @@ static void end_batch(void *context)
 	part_output('e', 0);
 }
 
+static void stable_read(void *context)
+{
+	(void)context;
+	part_output('e', 1);
+}
+
 static void wake(void *context)
 {
 	(void)context;
@@ -201,12 +207,12 @@ static void *open_world(unsigned config, std_bool restoring)
 	static const AthrillDeviceTargetOps target = {
 		.abi_major = ATHRILL_DEVICE_ABI_MAJOR, .abi_minor = ATHRILL_DEVICE_ABI_MINOR,
 		.struct_size = sizeof(target), .time_now = now, .time_frequency_hz = rate, .irq_set = irq_set,
-		.console_write = send_byte, .end_batch = end_batch
+		.console_write = send_byte, .end_batch = end_batch, .stable_read = stable_read
 	};
 	static const AthrillDeviceTargetOps typed = {
 		.abi_major = ATHRILL_DEVICE_ABI_MAJOR, .abi_minor = ATHRILL_DEVICE_ABI_MINOR,
 		.struct_size = sizeof(typed), .time_now = now, .time_frequency_hz = rate, .irq_set = irq_set,
-		.console_write = send_byte, .end_batch = end_batch, .console_read = console_read
+		.console_write = send_byte, .end_batch = end_batch, .console_read = console_read, .stable_read = stable_read
 	};
 	static const AthrillDeviceResourceOps resources = {
 		.struct_size = sizeof(resources), .get_interrupt = interrupt, .console_listen = listen, .request_tick = wake
@@ -271,7 +277,8 @@ static uint64 call(void *world, const PartEvent *event, uint64 clock)
 	}
 }
 
-#define LINES(X) X(Z01) X(A01) X(Q01) X(Q02) X(Q03) X(Q04) X(Q05) X(Q06) \
+#define STABLE(offset) ((offset) == RAW || (offset) == ST || (offset) == STATUS || (offset) == FSM)
+#define LINES(X) X(Z01) X(A01) X(Q01) X(Q02) X(Q03) X(Q04) X(Q05) X(Q06) X(Q07) \
 	X(W01) X(W02) X(W03) X(W04) X(W05) X(W06) X(W07) X(W08) \
 	X(R01) X(R02) X(R03) X(R04) X(R05) X(T01) X(T02) X(T03) X(T04) X(T05) X(I01) X(I02)
 PART_LINES(LINES);
@@ -659,6 +666,10 @@ static uint64 formula(void *context, const PartEvent *event, uint64 t, unsigned 
 		return UINT64_MAX;
 	}
 	if (event->op == READ) {
+		if (STABLE(offset)) {
+			L(Q07);
+			part_output('e', 1);
+		}
 		return read_word(f, offset);
 	}
 	write_word(f, offset, (uint32)event->b, t);
@@ -783,7 +794,7 @@ static PartEvent event(PartRandom *random, const void *context)
 
 #define W(offset, value) {0, {WRITE, ACCESS(offset, 4), value}, 0, "e0"}
 #define WI(offset, value, outputs) {0, {WRITE, ACCESS(offset, 4), value}, 0, outputs}
-#define R(offset, value) {0, {READ, ACCESS(offset, 4), 0}, value, ""}
+#define R(offset, value) {0, {READ, ACCESS(offset, 4), 0}, value, STABLE(offset) ? "e1" : ""}
 #define GET(value) {0, {READ, ACCESS(FIFO, 4), 0}, value, ENDS}
 #define IN(value) {0, {INPUT, value, 0}, 0, ENDS}
 #define LOST(value, outputs) {0, {INPUT, value, 0}, -1, outputs}
