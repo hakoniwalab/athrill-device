@@ -40,7 +40,7 @@ PROPERTY_NAMES = [
     "athrill,full-scale-microvolt", "io-channels", "#io-channel-cells", "led-gpios",
     "athrill,ambient-microvolt", "athrill,reflection-microvolt",
     "athrill,alternate-gpios", "athrill,alternate-pins",
-    "athrill,usb2-ports", "athrill,usb3-ports",
+    "athrill,usb2-ports", "athrill,usb3-ports", "athrill,bus",
 ]
 STRING_BLOCK = strings(*PROPERTY_NAMES)
 STRING_OFFSETS: dict[str, int] = {}
@@ -1206,6 +1206,12 @@ def main() -> None:
         blobs[f"esp32c3-{name}.dtb"] = board([
             device("crypto@6003b000", 0x6003b000, size, compatible="espressif,esp32c3-sha"),
         ])
+    def serial(name: str, reg: bytes, disabled: bool = False) -> bytes:
+        props = [("compatible", strings("athrill,usb-serial")), ("reg", reg), ("athrill,bus", strings("robot"))]
+        if disabled:
+            props.append(("status", strings("disabled")))
+        return node(name, props, [])
+
     for host, compatible, window in [("xhci", "generic-xhci", 0x1000), ("dwc3", "snps,dwc3", 0xd000)]:
         usb2, usb3 = "athrill,usb2-ports", "athrill,usb3-ports"
         for name, size, irq, extra in [
@@ -1227,6 +1233,29 @@ def main() -> None:
                 provider("intc", 2, "#interrupt-cells", 1),
                 device("usb@100000", 0x100000, size, compatible=compatible, extra=extra),
             ])
+        props = [("compatible", strings(compatible)), ("reg", be32(0x100000, window)),
+                 ("interrupt-parent", be32(2)), ("interrupts", be32(9)),
+                 ("#address-cells", be32(1)), ("#size-cells", be32(0)),
+                 (usb2, be32(2)), (usb3, be32(1)), ("athrill,usb-input", b"")]
+        child = serial("serial@2", be32(2))
+        for name, children in [
+            ("serial", [child, serial("disabled@2", be32(2), True)]),
+            ("serial-zero", [serial("serial@0", be32(0))]),
+            ("serial-two-cells", [serial("serial@2", be32(2, 0))]),
+            ("serial-duplicate", [child, serial("other@2", be32(2))]),
+            ("serial-taken", [serial("serial@1", be32(1))]),
+            ("serial-usb3", [serial("serial@3", be32(3))]),
+            ("serial-outside", [serial("serial@9", be32(9))]),
+        ]:
+            blobs[f"{host}-{name}.dtb"] = board([
+                provider("intc", 2, "#interrupt-cells", 1),
+                node("usb@100000", props, children),
+            ])
+    blobs["xhci-serial-parent.dtb"] = board([
+        node("uart@100000", [("compatible", strings("athrill,test-uart-controller")),
+                             ("reg", be32(0x100000, 0x1000)),
+                             ("#address-cells", be32(1)), ("#size-cells", be32(0))], [child]),
+    ])
     (output / "flash-short.bin").write_bytes(b"\x12\x34\x56")
     (output / "flash-full.bin").write_bytes(b"\x5a" * 0x40000)
     (output / "flash-long.bin").write_bytes(bytes(0x40001))

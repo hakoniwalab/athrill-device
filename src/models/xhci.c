@@ -21,7 +21,7 @@ enum { NONE, RUNNING, HALTED, STOPPED, ERROR };
 enum { NO_DIRECTION, OUT_DATA, IN_DATA };
 enum { CONTROL = 4, INTERRUPT_OUT = 3, INTERRUPT_IN = 7 };
 enum {
-	NORMAL = 1, SETUP, DATA, STATUS, LINK, EVENT_DATA, NOOP,
+	NORMAL = 1, SETUP, DATA, STATUS, LINK = 6, EVENT_DATA, NOOP,
 	ENABLE_SLOT = 9, DISABLE_SLOT, ADDRESS_DEVICE, CONFIGURE_ENDPOINT, EVALUATE_CONTEXT,
 	RESET_ENDPOINT, STOP_ENDPOINT, SET_DEQUEUE, RESET_DEVICE, NOOP_COMMAND = 23,
 	TRANSFER_EVENT = 32, COMMAND_EVENT, PORT_EVENT
@@ -246,14 +246,19 @@ static uint32 port_count(const Xhci *h)
 	return h->n2 + h->n3;
 }
 
+static UsbDevice *device_at(const Xhci *h, uint32 port)
+{
+	return port && port <= h->n2 ? h->devices[port - 1] : NULL;
+}
+
 static std_bool present(const Xhci *h, uint32 port)
 {
-	return port == 1 && h->device != NULL;
+	return device_at(h, port) != NULL;
 }
 
 static std_bool carries(const Xhci *h, uint32 port)
 {
-	return present(h, port) && h->x.ports[0].on && h->x.ports[0].link != 3;
+	return present(h, port) && h->x.ports[port - 1].on && h->x.ports[port - 1].link != 3;
 }
 
 static void reset_controller(Xhci *h)
@@ -292,8 +297,10 @@ static void change_port(Xhci *h, uint32 p, uint32 v)
 		port->link = 7;
 	}
 	if ((v & 16) || warm) {
-		if (present(h, p)) {
-			h->device->reset(h->device);
+		UsbDevice *device = device_at(h, p);
+
+		if (device) {
+			device->reset(device);
 			port->on = TRUE;
 			port->link = 0;
 		}
@@ -434,7 +441,7 @@ static uint32 disable_slot(const Command *c)
 static uint32 assign_address(const Command *c, uint32 port)
 {
 	Xhci *h = c->host;
-	UsbDevice *device = h->device;
+	UsbDevice *device = device_at(h, port);
 	uint8 request[8] = {0, 5, (uint8)c->s};
 	uint8 status;
 
@@ -1060,10 +1067,9 @@ static void complete_packet(Transfer *t, Trb trb, uint8 *data, uint32 count, std
 	}
 }
 
-static void data_packet(Transfer *t, const Trb *trb)
+static void data_packet(Transfer *t, const Trb *trb, UsbDevice *device)
 {
 	XhciEndpoint *ep = t->ep;
-	UsbDevice *device = t->host->device;
 	uint8 data[MAX_PACKET];
 	std_bool in = is_in(ep, trb);
 	uint32 size = packet_size(t, *trb, data, in);
@@ -1080,9 +1086,8 @@ static void data_packet(Transfer *t, const Trb *trb)
 	}
 }
 
-static void control_packet(Transfer *t, const Trb *trb)
+static void control_packet(Transfer *t, const Trb *trb, UsbDevice *device)
 {
-	UsbDevice *device = t->host->device;
 	uint8 data[8];
 	sint32 count;
 
@@ -1103,6 +1108,7 @@ static void transfer_step(Transfer *t)
 {
 	Xhci *h = t->host;
 	XhciSlot *slot = &h->x.slots[t->s - 1];
+	UsbDevice *device = device_at(h, slot->port);
 	XhciEndpoint *ep = t->ep;
 	Trb trb;
 
@@ -1128,15 +1134,15 @@ static void transfer_step(Transfer *t)
 		pass_trb(t, &trb);
 	} else if (!fits) {
 		halt_endpoint(t, &trb, TRB_ERROR);
-	} else if (!carries(h, slot->port) || h->device->address(h->device) != slot->address) {
+	} else if (!carries(h, slot->port) || device->address(device) != slot->address) {
 		halt_endpoint(t, &trb, TRANSACTION_ERROR);
 	} else if (type == SETUP || type == STATUS) {
-		control_packet(t, &trb);
+		control_packet(t, &trb, device);
 	} else {
 		if (type == DATA) {
 			ep->dir = trb.flags & IN ? IN_DATA : OUT_DATA;
 		}
-		data_packet(t, &trb);
+		data_packet(t, &trb, device);
 	}
 }
 
@@ -1570,11 +1576,12 @@ sint32 xhci_create(const AthrillDeviceCreateArgs *args, Xhci **host, uint64 mini
 	h->n3 = n3;
 	h->rate.hz = hz;
 	if (input) {
-		h->device = usb_input_create();
-		if (!h->device) {
+		h->input = usb_input_create();
+		if (!h->input) {
 			free(h);
 			return -1;
 		}
+		h->devices[0] = h->input;
 	}
 	*host = h;
 	return 0;
@@ -1584,7 +1591,7 @@ void xhci_destroy(void *instance)
 {
 	Xhci *h = instance;
 
-	usb_input_destroy(h->device);
+	usb_input_destroy(h->input);
 	free(h);
 }
 
@@ -1600,14 +1607,30 @@ sint32 xhci_connect(void *instance, const AthrillDeviceConnectArgs *args)
 	}
 	h->resources = ops;
 	h->context = args->context;
-	if (!h->device) {
+	if (ops->struct_size >= offsetof(AthrillDeviceResourceOps, get_usb_child) + sizeof(ops->get_usb_child) &&
+	    ops->get_usb_child) {
+		for (uint32 p = 1; p <= XHCI_PORTS; p++) {
+			UsbDevice *device;
+
+			if (ops->get_usb_child(args->context, p, &device) != 0) {
+				continue;
+			}
+			if (p > h->n2 || h->devices[p - 1]) {
+				fprintf(stderr, "ERROR: %s: port %u %s\n", h->node->path, (unsigned)p,
+					p > h->n2 ? "is not a USB 2 port" : "is taken by athrill,usb-input");
+				return -1;
+			}
+			h->devices[p - 1] = device;
+		}
+	}
+	if (!h->input) {
 		return 0;
 	}
 	if (ops->struct_size < offsetof(AthrillDeviceResourceOps, input_provide) + sizeof(ops->input_provide) ||
 	    !ops->input_provide) {
 		return -1;
 	}
-	return ops->input_provide(args->context, &usb_input_ops, h->device);
+	return ops->input_provide(args->context, &usb_input_ops, h->input);
 }
 
 sint32 xhci_reset(void *instance)
@@ -1615,8 +1638,12 @@ sint32 xhci_reset(void *instance)
 	Xhci *h = instance;
 
 	reset_controller(h);
-	if (h->device) {
-		h->device->reset(h->device);
+	for (uint32 p = 1; p <= h->n2; p++) {
+		UsbDevice *device = device_at(h, p);
+
+		if (device) {
+			device->reset(device);
+		}
 	}
 	update_irq(h);
 	return 0;
@@ -1695,8 +1722,8 @@ void xhci_fields(void *instance, const AthrillStateIo *io)
 	}
 	xhci_port_fields(h, io);
 	xhci_slot_fields(h, io);
-	if (h->device) {
-		usb_input_state(h->device, io);
+	if (h->input) {
+		usb_input_state(h->input, io);
 	}
 }
 

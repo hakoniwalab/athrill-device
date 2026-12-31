@@ -1243,6 +1243,10 @@ def render_case(case: dict[str, object]) -> str:
             lines.append(
                 f"\tCHECK(count_model_path(captured_stderr, {c_string(node.path)}) == 1U);"
             )
+            if "athrill,usb-serial" in compatible(node) and node.parent:
+                port, = cells(node.properties["reg"])
+                binding = f"DEVICE_USB_CHILD controller={node.parent.path} child={node.path} port={port}\n"
+                lines.append(f"\tCHECK(count_lines(captured_stderr, {c_string(binding)}) == 1U);")
     elif case["kind"] == "dt-mmio":
         all_windows = case["all_windows"]
         assert isinstance(all_windows, list)

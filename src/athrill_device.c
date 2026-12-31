@@ -7,6 +7,7 @@
 #include "bus_ports.h"
 #include "libfdt.h"
 #include "models/models.h"
+#include "models/xhci.h"
 #include "models/am1808_serial.h"
 #include "athrill_protocol_uart.h"
 #if defined(ATHRILL_DEVICE_NET_TESTING) && !defined(_WIN32)
@@ -86,6 +87,8 @@ struct NodeRecord {
 	AthrillDeviceSpiEndpoint spi_endpoint;
 	AthrillDeviceI2cEndpoint i2c_endpoint;
 	AthrillDeviceUartEndpoint uart_endpoint;
+	AthrillDeviceUsbDevice *usb_device;
+	uint32 usb_port;
 	AthrillDeviceDmaChannel *dma_channels;
 	uint32 dma_channel_count;
 	std_bool enabled;
@@ -599,6 +602,7 @@ static const char *const sdio_card_compatibles[] = { "athrill,sdio-card" };
 static const char *const bcm2835_usb_compatibles[] = { "brcm,bcm2835-usb" };
 static const char *const xhci_compatibles[] = { "generic-xhci" };
 static const char *const dwc3_compatibles[] = { "snps,dwc3" };
+static const char *const usb_acm_compatibles[] = { "athrill,usb-serial" };
 static const char *const raspimouse_pulse_counter_compatibles[] = { "athrill,raspimouse-pulse-counter" };
 static const char *const virtio_net_compatibles[] = { "virtio,mmio" };
 static const char *const cadence_gem_compatibles[] = { "cdns,macb", "cdns,gem" };
@@ -746,6 +750,7 @@ static const AthrillDeviceModelRegistration builtin_models[] = {
 	{ bcm2835_usb_compatibles, 1U, &athrill_device_bcm2835_usb_model },
 	{ xhci_compatibles, 1U, &athrill_device_xhci_model },
 	{ dwc3_compatibles, 1U, &athrill_device_dwc3_model },
+	{ usb_acm_compatibles, 1U, &athrill_device_usb_acm_model },
 	{ raspimouse_pulse_counter_compatibles, 1U, &athrill_device_raspimouse_pulse_counter_model },
 	{ bcm2835_pm_compatibles, 1U, &athrill_device_bcm2835_pm_model },
 	{ stm32_bxcan_compatibles, 1U, &athrill_device_stm32_bxcan_model },
@@ -2747,7 +2752,7 @@ static sint32 resource_get_range_scan(void *context, const char *property,
 /* [ADV-UART-002] expose only enabled children bound to this controller */
 /* SPI children have a chip select instead of a memory window. Use the
  * controller's address and the select in a separate address space. The
- * only child of a UART has another one. */
+ * only child of a UART and the ports of a USB host have their own spaces. */
 static int port_address(NodeRecord *node, uint64 *address)
 {
 	if (node->window_count != 0U) {
@@ -2764,11 +2769,35 @@ static int port_address(NodeRecord *node, uint64 *address)
 			return 0;
 		}
 	}
+	if (node->usb_device != NULL) {
+		const NodeRecord *parent = &node->runtime->nodes[node->parent_index];
+
+		if (parent->window_count != 0U && parent->windows[0].address < (1ULL << 58)) {
+			*address = (1ULL << 61) | (parent->windows[0].address << 3) | (node->usb_port - 1U);
+			return 0;
+		}
+	}
 	if (node->uart_bound) {
 		const NodeRecord *parent = &node->runtime->nodes[node->parent_index];
 
 		if (parent->window_count != 0U && parent->windows[0].address < (1ULL << 62)) {
 			*address = (1ULL << 62) | parent->windows[0].address;
+			return 0;
+		}
+	}
+	return -1;
+}
+
+static sint32 resource_get_usb_child(void *context, uint32 port, AthrillDeviceUsbDevice **device)
+{
+	NodeRecord *node = context;
+
+	for (uint32 i = 0U; i < node->runtime->node_count; i++) {
+		NodeRecord *child = &node->runtime->nodes[i];
+
+		if (child->enabled && child->parent_index == (int)node->preorder &&
+		    child->usb_device != NULL && child->usb_port == port) {
+			*device = child->usb_device;
 			return 0;
 		}
 	}
@@ -2971,7 +3000,7 @@ static const AthrillDeviceResourceOps resource_ops = {
 	resource_ev3_input_provide, resource_get_ev3_input,
 	resource_watch_gpio_drive, resource_pci_function_provide,
 	resource_get_pci_function, resource_resolve_interrupt, resource_get_reset_controller,
-	resource_dma_stream
+	resource_dma_stream, resource_get_usb_child
 };
 
 static int add_spec_dependencies(AthrillDeviceRuntime *runtime, NodeRecord *node,
@@ -3837,6 +3866,42 @@ static int i2c_address_taken(const AthrillDeviceRuntime *runtime,
 	return 0;
 }
 
+static int bind_usb_child(NodeRecord *node)
+{
+	NodeRecord *parent = node->parent_index < 0 ? NULL : &node->runtime->nodes[node->parent_index];
+	const fdt32_t *reg;
+	int length;
+	AthrillDeviceUsbDevice *other;
+
+	if (parent == NULL || (parent->model != &athrill_device_xhci_model &&
+	    parent->model != &athrill_device_dwc3_model)) {
+		error_line("usb-bind", node->path, "compatible", "expected generic-xhci or snps,dwc3 parent");
+		return -1;
+	}
+	reg = fdt_getprop(node->runtime->dtb, node->offset, "reg", &length);
+	if (reg == NULL || length != 4 || !fdt32_to_cpu(*reg) || fdt32_to_cpu(*reg) > XHCI_PORTS) {
+		error_line("usb-bind", node->path, "reg", "expected one USB port number from 1 to 8");
+		return -1;
+	}
+	node->usb_port = fdt32_to_cpu(*reg);
+	if (resource_get_usb_child(parent, node->usb_port, &other) == 0) {
+		error_line("usb-bind", node->path, "reg", "duplicate USB port");
+		return -1;
+	}
+	node->usb_device = node->model->usb_device(node->instance);
+	if (node->usb_device == NULL || !node->usb_device->reset || !node->usb_device->address ||
+	    !node->usb_device->setup || !node->usb_device->in || !node->usb_device->out) {
+		error_line("usb-bind", node->path, "-", "invalid-child");
+		return -1;
+	}
+	fprintf(stderr, "DEVICE_USB_CHILD controller=");
+	fprint_escaped(stderr, parent->path);
+	fprintf(stderr, " child=");
+	fprint_escaped(stderr, node->path);
+	fprintf(stderr, " port=%u\n", (unsigned)node->usb_port);
+	return 0;
+}
+
 static int bind_bus_children(AthrillDeviceRuntime *runtime)
 {
 	uint32 oi;
@@ -3845,6 +3910,14 @@ static int bind_bus_children(AthrillDeviceRuntime *runtime)
 		NodeRecord *parent;
 		const fdt32_t *reg;
 		int length;
+		if (node->model->abi_minor >= 42U &&
+		    node->model->struct_size >= offsetof(AthrillDeviceModelOps, usb_device) + sizeof(node->model->usb_device) &&
+		    node->model->usb_device != NULL) {
+			if (bind_usb_child(node) != 0) {
+				return -1;
+			}
+			continue;
+		}
 		if (node->parent_index < 0) {
 			continue;
 		}

@@ -183,6 +183,7 @@ What it has beside the parts of the Zero 2 W. Its interrupt controller and its t
 | [SD host of the BCM2712](bcm2711-emmc2.md) | `bcm2711_emmc2.c`, `protocol_sd.c` | transfers that wait halfway and 128 configuration words |
 | [Ethernet MAC Cadence GEM, with a PHY](cadence-gem.md) | `cadence_gem.c`, `ethernet_phy.c` | rings in the guest's memory, and a frame that waits for room in them |
 | [USB host controller xHCI, also inside a DWC3](xhci.md) | `xhci.c`, `dwc3.c`, `usb_input.c` | command and transfer rings, events waiting for room, and interrupt endpoints with separate deadlines |
+| [USB serial adapter](usb-acm.md) | `usb_acm.c` | a control transfer, characters booked on a bus and an empty packet that may still be due |
 
 ## Four levels
 

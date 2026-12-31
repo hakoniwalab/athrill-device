@@ -480,6 +480,28 @@ The boolean `athrill,usb-input` attaches a full-speed keyboard and absolute poin
 to port 1. See the [xHCI state specification](design/state/xhci.md) for the supported
 commands and transfers.
 
+A child of either host can be a full-speed USB serial adapter (CDC ACM). Give each
+child a different USB 2 port number in one cell of `reg`, starting at 1. The adapter
+listens on the [serial bus](device-bus.md) while configured and DTR is on.
+
+```dts
+usb@100000 {
+	compatible = "generic-xhci";
+	reg = <0x100000 0x1000>;
+	interrupts = <9>;
+	#address-cells = <1>;
+	#size-cells = <0>;
+	athrill,usb2-ports = <2>;
+	athrill,usb-input;
+
+	serial@2 {
+		compatible = "athrill,usb-serial";
+		reg = <2>;
+		athrill,bus = "robot";
+	};
+};
+```
+
 ### Raspberry Pi USB
 
 Use `brcm,bcm2835-usb` for the DWC2 host. On the Zero 2 W the register

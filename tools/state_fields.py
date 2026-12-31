@@ -37,6 +37,7 @@ DEVICE_HELPERS = {
     "virtio_mmio_state": ("models/virtio_mmio.c", ("VirtioMmio",)),
     "virtio_queue_state": ("models/virtio_mmio.c", ("VirtioQueue",)),
     "ethernet_phy_state": ("models/ethernet_phy.c", ("EthernetPhy",)),
+    "usb_acm_fields": ("models/usb_acm.c", ("UsbAcm",)),
     "usb_input_state": ("models/usb_input.c", ("UsbInput",)),
     "xhci_fields": ("models/xhci.c", ("Xhci",)),
     "xhci_port_fields": ("models/xhci.c", ("Xhci",)),

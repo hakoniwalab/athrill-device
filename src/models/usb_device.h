@@ -5,19 +5,10 @@
 #include "athrill_device_if.h"
 #include "athrill_state.h"
 
-/* A transaction returns the number of bytes acknowledged (including zero),
- * or one of these handshakes. The host has already checked the address. */
-#define USB_NAK (-1)
-#define USB_STALL (-2)
+#define USB_NAK ATHRILL_DEVICE_USB_NAK
+#define USB_STALL ATHRILL_DEVICE_USB_STALL
 
-typedef struct UsbDevice UsbDevice;
-struct UsbDevice {
-	void (*reset)(UsbDevice *device);
-	uint8 (*address)(const UsbDevice *device);
-	sint32 (*setup)(UsbDevice *device, const uint8 data[8]);
-	sint32 (*in)(UsbDevice *device, uint8 endpoint, uint8 *data, uint32 size, uint64 ms);
-	sint32 (*out)(UsbDevice *device, uint8 endpoint, const uint8 *data, uint32 size, uint64 ms);
-};
+typedef AthrillDeviceUsbDevice UsbDevice;
 
 UsbDevice *usb_input_create(void);
 void usb_input_destroy(UsbDevice *device);
