@@ -876,13 +876,11 @@ static void address_failure(void)
 	issue(ENABLE, 0, 0, 0, 0, 1);
 	address_context();
 	Xhci *host = instance;
-	UsbDevice *device = host->device;
-	UsbDevice reject = *device;
+	sint32 (*setup)(UsbDevice *device, const uint8 data[8]) = host->device->setup;
 
-	reject.setup = refuse_setup;
-	host->device = &reject;
+	host->device->setup = refuse_setup;
 	issue(ADDRESS, 1, 0, INPUT, 0, 4);
-	host->device = device;
+	host->device->setup = setup;
 	TEST_CHECK(!get(OUTPUT) && !get(OUTPUT + 64));
 	issue(ADDRESS, 1, 0, INPUT, 0, 1);
 	TEST_CHECK(get(OUTPUT + 12) == 0x10000001);
