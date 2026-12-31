@@ -138,6 +138,8 @@ extern const AthrillDeviceModelOps athrill_device_bcm2712_sdhci_model;
 extern const AthrillDeviceModelOps athrill_device_sdio_card_model;
 extern const AthrillDeviceModelOps athrill_device_bcm2835_pm_model;
 extern const AthrillDeviceModelOps athrill_device_bcm2835_usb_model;
+extern const AthrillDeviceModelOps athrill_device_xhci_model;
+extern const AthrillDeviceModelOps athrill_device_dwc3_model;
 extern const AthrillDeviceModelOps athrill_device_mcp2515_model;
 extern const AthrillDeviceModelOps athrill_device_w5500_model;
 extern const AthrillDeviceModelOps athrill_device_raspimouse_pulse_counter_model;

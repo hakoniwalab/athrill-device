@@ -18,6 +18,7 @@ typedef struct {
 /* One saved value. Its name is without the index: values of one name follow in their order. */
 typedef struct {
 	char name[48];
+	const char *literal;		/* the name as the state function gave it, or NULL */
 	unsigned index;			/* among those of the same name */
 	AthrillStateType type;
 	uint64 bits, most;
@@ -197,7 +198,7 @@ static void member(const char *name, char *text, size_t size)
 	text[length] = '\0';
 }
 
-static Entry *add(PartX *x, const char *name)
+static Entry *next_entry(PartX *x)
 {
 	if (x->count == x->room) {
 		x->room = x->room * 2U + 16U;
@@ -205,7 +206,11 @@ static Entry *add(PartX *x, const char *name)
 	}
 	Entry *e = &x->entries[x->count++];
 	memset(e, 0, sizeof(*e));
-	member(name, e->name, sizeof(e->name));
+	return e;
+}
+
+static Entry *numbered(PartX *x, Entry *e)
+{
 	for (size_t k = 0, i = x->found; k < x->names; k++, i = i + 1U < x->names ? i + 1U : 0U) {
 		const Entry *before = &x->entries[x->latest[i]];
 		if (strcmp(before->name, e->name) == 0) {
@@ -222,6 +227,32 @@ static Entry *add(PartX *x, const char *name)
 	x->found = x->names;
 	x->latest[x->names++] = x->count - 1U;
 	return e;
+}
+
+static Entry *add(PartX *x, const char *name)
+{
+	Entry *e = next_entry(x);
+	member(name, e->name, sizeof(e->name));
+	return numbered(x, e);
+}
+
+/* The names of a state function are literals: the same pointer is the same name. */
+static Entry *add_literal(PartX *x, const char *name)
+{
+	Entry *e = next_entry(x);
+	e->literal = name;
+	for (size_t k = 0, i = x->found; k < x->names; k++, i = i + 1U < x->names ? i + 1U : 0U) {
+		const Entry *before = &x->entries[x->latest[i]];
+		if (before->literal == name) {
+			memcpy(e->name, before->name, sizeof(e->name));
+			e->index = before->index + 1U;
+			x->latest[i] = x->count - 1U;
+			x->found = i;
+			return e;
+		}
+	}
+	member(name, e->name, sizeof(e->name));
+	return numbered(x, e);
 }
 
 static std_bool listed(const char *const *list, const char *name)
@@ -251,6 +282,14 @@ uint64 part_value(const PartX *saved, const char *name)
 	}
 	broken("no such member", name);
 	return 0;
+}
+
+uint64 part_next_value(const PartX *saved, size_t *at, const char *name)
+{
+	if (*at >= saved->count || strcmp(saved->entries[*at].name, name) != 0) {
+		broken("no such member here", name);
+	}
+	return saved->entries[(*at)++].bits;
 }
 
 static void clear(PartX *x)
@@ -322,6 +361,9 @@ static void put(AthrillStateType type, void *field, uint64 bits)
 static Entry *saved(Pass *p, const char *name)
 {
 	char key[sizeof(p->x->entries->name)];
+	if (p->at < p->x->count && p->x->entries[p->at].literal == name) {
+		return &p->x->entries[p->at++];
+	}
 	member(name, key, sizeof(key));
 	for (size_t i = p->at; i < p->x->count; i++) {
 		if (strcmp(p->x->entries[i].name, key) == 0) {
@@ -362,7 +404,7 @@ static uint64_t pass_value(void *context, const char *name, AthrillStateType typ
 				p->value = bits;
 			}
 		} else if (p->mode == ATHRILL_STATE_SAVE) {
-			Entry *e = add(p->x, name);
+			Entry *e = add_literal(p->x, name);
 			e->type = type;
 			e->bits = bits;
 			e->most = most;
