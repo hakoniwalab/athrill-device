@@ -126,26 +126,26 @@ athrill_device.c AthrillDeviceRuntime.nodes[].range_scan_ops link made by provid
 athrill_device.c AthrillDeviceRuntime.nodes[].range_scan_instance link made by provider registration
 athrill_device.c AthrillDeviceRuntime.nodes[].bus_connected link made by bus_connect
 athrill_device.c AthrillDeviceRuntime.nodes[].bus_port link made by bus_connect
-pl011_uart.c Pl011.target_ops link made by create or connect
-pl011_uart.c Pl011.target link made by create or connect
+pl011_uart.c UartLine.target_ops link made by create or connect
+pl011_uart.c UartLine.target link made by create or connect
 pl011_uart.c Pl011.node link made by create or connect
 pl011_uart.c Pl011.irq.value link made by create or connect
-pl011_uart.c Pl011.console_read link made by create or connect
-pl011_uart.c Pl011.resources link made by create or connect
-pl011_uart.c Pl011.context link made by create or connect
-pl011_uart.c Pl011.child_ops link made by create or connect
-pl011_uart.c Pl011.child link made by create or connect
-pl011_uart.c Pl011.flow.controller link made by create or connect
-pl011_uart.c Pl011.flow.set_cts link made by create or connect
+pl011_uart.c UartLine.console_read link made by create or connect
+pl011_uart.c UartLine.resources link made by create or connect
+pl011_uart.c UartLine.context link made by create or connect
+pl011_uart.c UartLine.child_ops link made by create or connect
+pl011_uart.c UartLine.child link made by create or connect
+pl011_uart.c UartLine.flow.controller link made by create or connect
+pl011_uart.c UartLine.flow.set_cts link made by create or connect
 pl011_uart.c Pl011.base set up from the device tree and connections
 pl011_uart.c Pl011.periph_id set up from the device tree and connections
 pl011_uart.c Pl011.fifo_size set up from the device tree and connections
-pl011_uart.c Pl011.private_uart set up from the device tree and connections
-pl011_uart.c Pl011.on_bus set up from the device tree and connections
+pl011_uart.c UartLine.private_uart set up from the device tree and connections
+pl011_uart.c UartLine.on_bus set up from the device tree and connections
 pl011_uart.c Pl011.uart_clock_hz set up from the device tree and connections
-pl011_uart.c Pl011.file outside opened at reset, Pl011Input has how far it was read
-pl011_uart.c Pl011.prompt set up from the configuration
-pl011_uart.c Pl011.prompt_length set up from the configuration
+pl011_uart.c UartLine.file outside opened at reset, UartInput has how far it was read
+pl011_uart.c UartLine.prompt set up from the configuration
+pl011_uart.c UartLine.prompt_length set up from the configuration
 gpio_high.c GpioHigh.node link made by create or connect
 gpio_high.c GpioHigh.resources link made by create or connect
 gpio_high.c GpioHigh.context link made by create or connect
