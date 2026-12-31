@@ -209,6 +209,7 @@ static void read_command(LeLink *link, uint16 opcode, HciReply *reply)
 		break;
 	case 0x2003:
 		reply->length = 8U;
+		reply->data[0] = LE_LOCAL_FEATURES;
 		break;
 	case 0x200e:
 		reply->status = le_link_cancel(link) ? HCI_OK : HCI_DISALLOWED;

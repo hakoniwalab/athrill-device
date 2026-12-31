@@ -8,6 +8,7 @@
 
 enum {
 	LE_HANDLE = 0x40,
+	LE_LOCAL_FEATURES = 1U << 3,	/* Peripheral-initiated Features Exchange */
 	LE_PACKET_MAX = 27,		/* without the data length extension */
 	LE_ACL_PACKETS = 8,		/* the host may have that many here */
 	LE_QUEUE = 16			/* they, and LL Control. A power of two */

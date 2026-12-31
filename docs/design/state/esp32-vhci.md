@@ -44,7 +44,7 @@ V03  TX_READY : 1 in state 2 with at least 258 bytes free in the 4096 byte outpu
 V04  SENT : set on the last byte of a host packet, cleared by a write with bit 0 set
 V05  RX_LENGTH : remaining, or the first packet's size from its H4 header, or 0 when empty
 V06  RX : take the first byte and set remaining to RX_LENGTH before the read minus one. Empty gives 0
-V07  WORD0 to WORD3 : keep what was written until reset
+V07  WORD0 to WORD3 : keep what was written until reset or the transition from 1 to 0, which clears all four
 ```
 
 ## 4. Tests

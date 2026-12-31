@@ -50,7 +50,7 @@ static void initialize(uint8 mask)
 	command(0x2002, NULL, 0, 3);
 	TEST_CHECK(reply.data[0] == 27 && reply.data[2] == 8);
 	command(0x2003, NULL, 0, 8);
-	TEST_CHECK(!memcmp(reply.data, (uint8[8]){0}, 8));
+	TEST_CHECK(!memcmp(reply.data, (uint8[8]){8}, 8));
 	command(0x200f, NULL, 0, 1);
 	TEST_CHECK(!reply.data[0]);
 	command(0x201c, NULL, 0, 8);

@@ -35,6 +35,9 @@ and get notifications.
 Both controllers support LE Rand (0x2018). It returns eight deterministic bytes. HCI_Reset starts the sequence again
 from the public address. Advertising has its own sequence.
 
+LE Read Local Supported Features (0x2003) returns `08 00 00 00 00 00 00 00`. Bit 3 enables Peripheral-initiated
+Features Exchange (Bluetooth 4.1). Both sides can ask for the peer's features at the same time.
+
 The models have these limits.
 
 - It reports "BR/EDR not supported". The real chip has Classic Bluetooth too. The model only reports what works.
@@ -123,8 +126,12 @@ A receiver drops and counts a frame of another version, kind or length, or with 
 |---|---|
 | `LL_TERMINATE_IND` | sent and obeyed. The side that asked for the end reports it after the acknowledgement. |
 | `LL_VERSION_IND` | sent once, by either side |
-| `LL_FEATURE_REQ`, `LL_FEATURE_RSP` | the central asks. No feature is set. |
+| `LL_FEATURE_REQ` (0x08) | the central asks and sends its eight feature bytes |
+| `LL_PERIPHERAL_FEATURE_REQ` (0x0e) | the peripheral asks and sends its eight feature bytes |
+| `LL_FEATURE_RSP` | the first byte contains the bits shared with the request. The other seven are zero. |
+| `LL_UNKNOWN_RSP`, `LL_REJECT_EXT_IND` | the host gets status 0x1a if the opcode matches its pending request |
+| `LL_REJECT_IND` | ignored |
 | `LL_CONNECTION_UPDATE_IND` | only from the central |
-| all others, and wrong lengths | answered with `LL_UNKNOWN_RSP` |
+| other requests, wrong roles or lengths | answered with `LL_UNKNOWN_RSP` |
 
 The rules are from the Bluetooth Core Specification, Vol 4 Part E (commands and events) and Vol 6 Part B (link layer).

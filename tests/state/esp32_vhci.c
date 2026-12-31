@@ -131,6 +131,9 @@ static void write_f(F *f, uint64 offset, uint32 value)
 		L(V02);
 		if (value <= 2U && (value + 1U == f->status || f->status + 1U == value)) {
 			f->status = value;
+			if (!value) {
+				memset(f->words, 0, sizeof(f->words));
+			}
 			if (f->on != (value == 2U)) {
 				clear(f, value == 2U);
 			}
@@ -197,7 +200,8 @@ static const PartStep registers[] = {
 	W(24, 0x12345678), W(28, 0xffffffff), W(32, 10), W(36, 33), R(24, 0x12345678), R(28, 0xffffffff), R(32, 10), R(36, 33),
 	SAY(RESET_), R(20, 1), W(20, 0), R(20, 1), W(20, 1), R(20, 0), SAY(ADDRESS), R(12, 7), R(16, 4), R(12, 6), R(16, 14),
 	SOME(DATA, 8, 8), R(20, 1), R(16, 4), R(12, 4), R(16, 1), R(16, 3), R(16, 12), R(16, 0), R(12, 13), R(16, 4),
-	W(0, 1), R(12, 0), R(16, 0), R(20, 0), W(0, 0), R(36, 33), {0, {RESET, 0, 0}, 0, "b0"}, R(36, 0),
+	W(0, 1), R(12, 0), R(16, 0), R(20, 0), R(36, 33), W(0, 0), R(24, 0), R(28, 0), R(32, 0), R(36, 0),
+	W(36, 33), {0, {RESET, 0, 0}, 0, "b0"}, R(36, 0),
 	ENABLE, SAY(ADVERTISE), ANY(0), W(0, 1), T(0, -1, ""), W(0, 2), T(0, -1, ""), SAY(RAND), R(16, 4), R(16, 14), R(12, 13), DRAINS(0, 0)
 };
 

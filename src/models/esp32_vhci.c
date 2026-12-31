@@ -50,6 +50,9 @@ static void change_status(Vhci *v, uint32 status)
 		bt_radio_reset(&v->radio, status == ENABLED);
 		v->radio.resources->request_tick(v->radio.context);
 	}
+	if (status == IDLE) {
+		memset(v->words, 0, sizeof(v->words));
+	}
 	v->status = status;
 }
 

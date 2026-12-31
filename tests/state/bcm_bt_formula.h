@@ -94,7 +94,7 @@ static uint64 usec(const F *f, uint64 n) { return (n * f->hz + 999999U) / 100000
 
 static std_bool packet(F *f, uint32 type, const uint8 *b, uint32 n, std_bool may_be_lost)
 {
-	if (type == 4U && !(b[0] <= 64U && (f->mask[(b[0] - 1U) / 8U] >> (b[0] - 1U) % 8U & 1U))) {
+	if (type == 4U && b[0] != 0x13U && !(b[0] <= 64U && (f->mask[(b[0] - 1U) / 8U] >> (b[0] - 1U) % 8U & 1U))) {
 		L(H10);
 		return TRUE;
 	}
@@ -225,14 +225,14 @@ static void control(F *f, const uint8 *b, uint32 n)
 		L(L21);
 		f->c.ended = b[1] ? b[1] : 0x13U;
 	} else if (what == 0x207U || what == 0x311U) {
-		if (b[1] == 8U) {
+		if (b[1] == (f->c.role ? 14U : 8U)) {
 			not_there(&f->c.features);
 		} else if (b[1] == 12U) {
 			not_there(&f->c.version);
 		}
-	} else if (what == 0x908U && f->c.role) {
+	} else if (what == (f->c.role ? 0x908U : 0x90eU)) {
 		L(L18);
-		add(f, 3, (const uint8 *)"\11\0\0\0\0\0\0\0", 9);
+		add(f, 3, (uint8[9]){9, b[1] & 8U}, 9);
 	} else if (what == 0x909U) {
 		if (f->c.features.sent) {
 			memcpy(f->c.features.value, b + 1, 8);
@@ -598,13 +598,9 @@ static uint32 about_connection(F *f, uint32 command, const uint8 *b)
 	if (command == 0x41dU) {
 		L(E13);
 		send_version(f);
-	} else if (f->c.role) {
-		L(E14);
-		a->known = TRUE;
-		a->status = 0x1a;
 	} else {
 		L(E14);
-		a->sent = add(f, 3, (const uint8 *)"\10\0\0\0\0\0\0\0", 9);
+		a->sent = add(f, 3, (uint8[9]){f->c.role ? 14 : 8, 8}, 9);
 	}
 	return OK;
 }
@@ -730,7 +726,11 @@ static uint32 le_command(F *f, uint32 command, const uint8 *b, Reply *r)
 	}
 	L(E08);
 	r->n = command == 0x2002U ? 3 : command == 0x2003U || command == 0x201cU ? 8 : 1;
-	memcpy(r->b, command == 0x2002U ? "\33\0\10" : command == 0x201cU ? "\367\167\377\17\0\0\0" : "\0\0\0\0\0\0\0", r->n);
+	if (command == 0x2003U) {
+		r->b[0] = 8;
+	} else {
+		memcpy(r->b, command == 0x2002U ? "\33\0\10" : command == 0x201cU ? "\367\167\377\17\0\0\0" : "", r->n);
+	}
 	return OK;
 }
 

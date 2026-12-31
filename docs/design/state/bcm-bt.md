@@ -107,7 +107,7 @@ H06  a command without room for a reply is lost
 H07  data : L03
 H08  other packets, and data of more than 259 bytes, are read and lost
 H09  an event or data for the host : added to out if there is room. Two replies fit after it, and 1024 bytes more if it may be lost
-H10  not an event that mask forbids
+H10  not an event that mask forbids. It cannot forbid 0E, 0F and 13
 C01  the speed : 9600 to 3000000, after this reply
 C02  a patch begins
 C03  bytes of a patch, inside of 0x200000-0x23ffff, or of 0xd0000-0xdffff with chip 43455. They are not kept
@@ -125,13 +125,13 @@ E04  the data of the advertising, and of its scan response
 E05  scan parameters : not while it is on
 E06  connect : wish on, since T. Not with a connection, or with advertising that may become one
 E07  cancel : wish off, cancelled
-E08  constants : buffers, features, states
+E08  constants : buffers, LE features 08 followed by seven zeros, states
 E09  advertising on or off. On : the next event is now, and the random number begins with the address
 E10  scan on or off. On : since T, unless it was on, and nothing was told
 E11  the commands for a connection : status 2 without it
 E12  its end : ending. What was not sent is given up, then LL_TERMINATE_IND
 E13  the version of the peer : L02 unless it is known or was sent
-E14  the features of the peer : the same. A peripheral knows the answer : 1A
+E14  the features of the peer : L02 unless known or sent. The central sends LL_FEATURE_REQ, the peripheral LL_PERIPHERAL_FEATURE_REQ, both with E08 features
 E15  another timing : only the central. It begins 20 events later
 E16  LE Rand : advance rand_state twice and give the two words, low byte first
 A01  tick, an advertising event is due : a frame for each channel
@@ -162,12 +162,12 @@ L14  first goes to the number that the peer expects. Say how many packets of dat
 L15  if one was LL_TERMINATE_IND : the end, 16
 L16  data with the number expected : to the host, if there is room, else the peer sends it again
 L17  LL Control with this number : L18 to L23, if q has room
-L18  the features are asked for : the answer
+L18  a feature request from the right role : LL_FEATURE_RSP with the first byte AND 08 and seven zeros. A reply to our request makes the features known
 L19  the version of the peer : known, and the answer unless it was sent
 L20  a new timing, for a peripheral : changing, or the end with 28 if instant is over
 L21  LL_TERMINATE_IND : ended
-L22  the peer does not know what was asked : known, with status 1A
-L23  all others : LL_UNKNOWN_RSP
+L22  LL_UNKNOWN_RSP or LL_REJECT_EXT_IND for the pending version or this role's feature request : known, with status 1A
+L23  other requests, including a feature request from the wrong role : LL_UNKNOWN_RSP
 L24  what the host asked for is known : say it
 T01  the next tick : the earliest of byte_at (or ready), advertising, anchor
 ```
@@ -188,7 +188,7 @@ T01  the next tick : the earliest of byte_at (or ready), advertising, anchor
 | F08 | nobody there, a peer that goes away, packets again |
 | F09 | no room in the connection, an instant that is over |
 | F10 | the host does not read |
-| F11 | a peer that knows neither its version nor its features |
+| F11 | unknown version and features for a central, rejected feature request for a peripheral |
 | BCM4345C0 | reset, then read the local version, 0xfc79 and the local name, and a patch in both ranges. Restore during each answer |
 
 ### Goes on the same

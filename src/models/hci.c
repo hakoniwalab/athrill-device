@@ -48,10 +48,14 @@ void hci_reset(Hci *hci)
 	memcpy(hci->page_scan, (uint8[]){0, 8, 0x12, 0}, 4);
 }
 
+/* The mask has no bit for Command Complete, Command Status and Number Of Completed Packets (Vol 4 Part E, 7.3.1). */
 std_bool hci_event_enabled(const Hci *hci, uint8 code)
 {
 	const uint32 bit = code - 1U;
 
+	if (code == 0x0eU || code == 0x0fU || code == 0x13U) {
+		return TRUE;
+	}
 	return bit < 64U && (hci->event_mask[bit / 8U] & (1U << (bit % 8U))) != 0U;
 }
 

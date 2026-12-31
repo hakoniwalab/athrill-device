@@ -152,11 +152,15 @@ static void run(const uint8 *address, uint8 random[16])
 	command(0x0c03);
 	reply(0x0c03, NULL, 0);
 	write_word(STATUS, 1);
-	write_word(STATUS, 0);
-	TEST_CHECK(!read_word(STATUS));
 	for (uint32 reg = WORD0; reg <= WORD3; reg++) {
 		TEST_CHECK(read_word(reg) == 0x80000000U + reg);
 	}
+	write_word(STATUS, 0);
+	TEST_CHECK(!read_word(STATUS));
+	for (uint32 reg = WORD0; reg <= WORD3; reg++) {
+		TEST_CHECK(!read_word(reg));
+	}
+	write_word(WORD3, 33);
 	TEST_CHECK(model->reset(chip) == 0 && !read_word(WORD3));
 	model->destroy(chip);
 }

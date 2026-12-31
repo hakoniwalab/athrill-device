@@ -52,10 +52,11 @@ static uint32 write_packet(uint32 id, uint8 *b)
 /* What a peer sends */
 enum { AD, ASKS, SENDS, JUNK };
 enum { NOTHING, PEER_SAYS, PEER_SAYS_MORE, PEER_SAYS_27, PEER_VERSION_IND, FEATURE_REQ, FEATURE_RSP, PEER_ENDS, PEER_ENDS_0, NOT_VERSION, NOT_FEATURES, REJECT, REJECT_FEATURES, TIMING_IND, STRANGE, KIND_4, LONG_28,
-	EMPTY_CONTROL, CONTENTS };
+	EMPTY_CONTROL, PERIPHERAL_FEATURE_REQ, REJECT_PERIPHERAL_FEATURES, CONTENTS };
 static const struct { uint32 kind, size; const char *b; } contents[CONTENTS] = {
-	{0, 0, ""}, {2, 5, "\1\0\4\0x"}, {1, 2, "yz"}, {2, 27, "seven and twenty of a peer."}, {3, 6, "\14\11\1\0\2\0"}, {3, 9, "\10\1\2\3\4\5\6\7\10"}, {3, 9, "\11\1\0\0\0\0\0\0\2"}, {3, 2, "\2\23"}, {3, 2, "\2\0"},
-	{3, 2, "\7\14"}, {3, 2, "\7\10"}, {3, 2, "\15\1"}, {3, 3, "\21\10\32"}, {3, 12, "\0\1\0\0\20\0\0\0\50\0\0\0"}, {3, 4, "\42\1\2\3"}, {4, 1, "a"}, {1, 28, "twenty-eight bytes are too man"}, {3, 0, ""}
+	{0, 0, ""}, {2, 5, "\1\0\4\0x"}, {1, 2, "yz"}, {2, 27, "seven and twenty of a peer."}, {3, 6, "\14\11\1\0\2\0"}, {3, 9, "\10\11\2\3\4\5\6\7\10"}, {3, 9, "\11\10\0\0\0\0\0\0\0"}, {3, 2, "\2\23"}, {3, 2, "\2\0"},
+	{3, 2, "\7\14"}, {3, 2, "\7\10"}, {3, 2, "\15\1"}, {3, 3, "\21\10\32"}, {3, 12, "\0\1\0\0\20\0\0\0\50\0\0\0"}, {3, 4, "\42\1\2\3"}, {4, 1, "a"}, {1, 28, "twenty-eight bytes are too man"}, {3, 0, ""},
+	{3, 9, "\16\1\2\3\4\5\6\7\10"}, {3, 3, "\21\16\32"}
 };
 #define AD_FROM(who, channel, type, size, more) AD, (channel) | (type) << 2 | (who) << 4 | (size) << 10 | (uint64)(more) << 15
 /* taken: what the peer has. number: of its own packet */
