@@ -125,6 +125,54 @@ static sint32 memory_write(void *target, uint64 address, const void *data, uint3
 	return 0;
 }
 
+static uint32 serial_bytes, serial_state;
+
+static AthrillDeviceBusPort *serial_port(AthrillDeviceBus *bus, uint32 machine, const char *name,
+	uint64 address, AthrillDeviceBusKind kind)
+{
+	(void)bus;
+	TEST_CHECK(!machine && !strcmp(name, "robot") && kind == ATHRILL_DEVICE_BUS_SERIAL);
+	TEST_CHECK(address != BASE);
+	serial_bytes = 0;
+	serial_state = 0;
+	return (AthrillDeviceBusPort *)&serial_bytes;
+}
+
+static uint64 book_byte(AthrillDeviceBusPort *port, AthrillSimTime time, AthrillSimTime from,
+	uint64 length, const AthrillDeviceBusFrame *frame)
+{
+	(void)port;
+	TEST_CHECK(from.ns >= time.ns && length && frame->size == 1);
+	TEST_CHECK(frame->data[0] == 0x41 + serial_bytes);
+	return ++serial_bytes;
+}
+
+static void serial_listen(AthrillDeviceBusPort *port, AthrillSimTime time, uint32 state)
+{
+	(void)port;
+	(void)time;
+	serial_state = state;
+}
+
+static void serial_reset(AthrillDeviceBusPort *port, AthrillSimTime time)
+{
+	(void)port;
+	(void)time;
+	serial_bytes = 0;
+	serial_state = 0;
+}
+
+static void serial_close(AthrillDeviceBusPort *port, AthrillSimTime time)
+{
+	(void)port;
+	(void)time;
+}
+
+static const AthrillDeviceBusOps serial_bus = {
+	.open = serial_port, .submit = book_byte, .set_state = serial_listen,
+	.reset = serial_reset, .close = serial_close
+};
+
 static sint32 build(const char *host, const char *name)
 {
 	static const AthrillDeviceTargetOps ops = {
@@ -137,6 +185,9 @@ static sint32 build(const char *host, const char *name)
 	char path[sizeof(TEST_DTB_DIR) + 48];
 	AthrillDeviceBuildOptions options = { .dtb_path = path, .host_values = &skip, .host_value_count = 1 };
 
+	if (!strcmp(name, "serial")) {
+		options.bus.ops = &serial_bus;
+	}
 	snprintf(path, sizeof(path), TEST_DTB_DIR "/%s-%s.dtb", host, name);
 	now = 0;
 	irq = FALSE;
@@ -407,21 +458,31 @@ static uint32 setup(uint32 type, uint32 request, uint32 value, uint32 length)
 	return control_at;
 }
 
-static void status_stage(uint32 direction)
+static void slot_status(uint32 slot, uint32 direction)
 {
 	trb(control_at, 0, 0, STATUS, CYCLE | IOC | direction);
-	wr(DB + 4, 1);
-	expect(control_at, 1, 0, TRANSFER, 1, 1, 0);
+	wr(DB + 4 * slot, 1);
+	expect(control_at, 1, 0, TRANSFER, slot, 1, 0);
 	control_at += 16;
 	acknowledge();
 }
 
-static void read_request(uint32 type, uint32 request, uint32 value, uint32 size)
+static void status_stage(uint32 direction)
+{
+	slot_status(1, direction);
+}
+
+static void slot_read(uint32 slot, uint32 type, uint32 request, uint32 value, uint32 size)
 {
 	setup(type, request, value, size);
 	trb(control_at, BUFFER, size, DATA, CYCLE | IN | SHORT);
 	control_at += 16;
-	status_stage(0);
+	slot_status(slot, 0);
+}
+
+static void read_request(uint32 type, uint32 request, uint32 value, uint32 size)
+{
+	slot_read(1, type, request, value, size);
 }
 
 static void enumerate(void)
@@ -995,11 +1056,69 @@ static void address_second(void)
 	endpoint(1, 4, 8, 0, CONTROL_2);
 	issue(ADDRESS, 2, 0, INPUT, 0, 1);
 	TEST_CHECK(get(OUTPUT + 0x800 + 12) == 0x10000002);
+}
 
+static void configure_second(void)
+{
 	word(INPUT + 4, 1 | (1 << 3));
 	word(INPUT + 64, 3U << 27);
 	endpoint(3, 6, 8, 0, POINTER);
 	issue(CONFIGURE, 2, 0, INPUT, 0, 1);
+}
+
+static void serial_child(const char *host)
+{
+	static const char *const bad[] = {
+		"serial-zero", "serial-two-cells", "serial-duplicate", "serial-taken", "serial-usb3", "serial-outside"
+	};
+	static const uint8 descriptor[] = { 18, 1, 0, 2, 2, 0, 0, 8, 0, 0, 2, 0, 0, 1, 0, 0, 0, 1 };
+
+	for (uint32 i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+		TEST_CHECK(build(host, bad[i]) == -1 && !runtime && !mmio);
+	}
+	start(host, "serial");
+	TEST_CHECK(reg(PORTSC) == 0x202e1 && reg(PORTSC + 16) == 0x202e1 && reg(PORTSC + 32) == 0x2a0);
+	rings(2);
+	wr(USBCMD, 5);
+	expect(1U << 24, 1, 0, PORT, 0, 0, 0);
+	expect(2U << 24, 1, 0, PORT, 0, 0, 0);
+	acknowledge();
+	reset_port(1);
+	enumerate();
+	configure();
+	reset_port(2);
+	address_second();
+	uint32 first_control = control_at;
+
+	control_at = CONTROL_2;
+	slot_read(2, 0x80, 6, 0x100, 8);
+	TEST_CHECK(!memcmp(memory + BUFFER, descriptor, 8));
+	slot_read(2, 0x80, 6, 0x100, sizeof(descriptor));
+	TEST_CHECK(!memcmp(memory + BUFFER, descriptor, sizeof(descriptor)));
+	slot_read(2, 0x80, 6, 0x200, 67);
+	TEST_CHECK(memory[BUFFER + 2] == 67 && memory[BUFFER + 60] == 7 && memory[BUFFER + 62] == 0x82);
+	setup(0, 9, 1, 0);
+	slot_status(2, IN);
+	slot_read(2, 0xa1, 0x21, 0, 7);
+	TEST_CHECK(!memcmp(memory + BUFFER, "\0\xc2\1\0\0\0\10", 7));
+	setup(0x21, 0x22, 1, 0);
+	slot_status(2, IN);
+	TEST_CHECK(serial_state == ATHRILL_DEVICE_BUS_CAN_RECEIVE);
+	control_at = first_control;
+	read_request(0x80, 8, 0, 1);
+	TEST_CHECK(memory[BUFFER] == 1);
+
+	word(INPUT + 4, 1 | (1 << 4));
+	word(INPUT + 64, 4U << 27);
+	endpoint(4, 2, 64, 0, POINTER);
+	issue(CONFIGURE, 2, 0, INPUT, 0, 1);
+	trb(POINTER, 0x4241, 2, NORMAL, CYCLE | IOC | IDT);
+	wr(DB + 8, 4);
+	expect(POINTER, 1, 0, TRANSFER, 2, 4, 0);
+	acknowledge();
+	TEST_CHECK(serial_bytes == 2);
+	TEST_CHECK(!athrill_device_reset(runtime) && !serial_state && !serial_bytes);
+	stop();
 }
 
 static void second_transfers(void)
@@ -1051,6 +1170,7 @@ static void two_devices(void)
 	reset_port(2);
 	TEST_CHECK(fake.resets == 2 && input->address(input) == 1);
 	address_second();
+	configure_second();
 	TEST_CHECK(input->address(input) == 1 && fake.address == 2);
 	second_transfers();
 	TEST_CHECK(fake.setups == 2 && fake.inputs == 3 && fake.outputs == 1);
@@ -1245,6 +1365,9 @@ int main(void)
 	stop_idle();
 	partial_transfer();
 	two_devices();
+	TEST_CHECK(build("xhci", "serial-parent") == -1 && !runtime && !mmio);
+	serial_child("xhci");
+	serial_child("dwc3");
 	memory_errors();
 	endless_rings();
 	puts("test_xhci: PASS");

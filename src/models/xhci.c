@@ -1607,6 +1607,22 @@ sint32 xhci_connect(void *instance, const AthrillDeviceConnectArgs *args)
 	}
 	h->resources = ops;
 	h->context = args->context;
+	if (ops->struct_size >= offsetof(AthrillDeviceResourceOps, get_usb_child) + sizeof(ops->get_usb_child) &&
+	    ops->get_usb_child) {
+		for (uint32 p = 1; p <= XHCI_PORTS; p++) {
+			UsbDevice *device;
+
+			if (ops->get_usb_child(args->context, p, &device) != 0) {
+				continue;
+			}
+			if (p > h->n2 || h->devices[p - 1]) {
+				fprintf(stderr, "ERROR: %s: port %u %s\n", h->node->path, (unsigned)p,
+					p > h->n2 ? "is not a USB 2 port" : "is taken by athrill,usb-input");
+				return -1;
+			}
+			h->devices[p - 1] = device;
+		}
+	}
 	if (!h->input) {
 		return 0;
 	}

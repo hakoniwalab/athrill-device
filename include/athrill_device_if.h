@@ -34,7 +34,7 @@ typedef int std_bool; /* same size as Athrill std_types.h */
 #include "athrill_state.h"
 
 #define ATHRILL_DEVICE_ABI_MAJOR       1U
-#define ATHRILL_DEVICE_ABI_MINOR       41U
+#define ATHRILL_DEVICE_ABI_MINOR       42U
 #define ATHRILL_DEVICE_NO_EVENT        ((uint64)-1)
 #define ATHRILL_DEVICE_MAX_SPEC_CELLS  8U
 #define ATHRILL_DEVICE_PLUGIN_MAGIC    0x41544450U /* "ATDP" */
@@ -697,6 +697,20 @@ typedef struct {
 	void (*send_event)(void *instance, uint64 now, uint64 request, AthrillDeviceBusEventKind kind);
 } AthrillDeviceBusListenerOps;
 
+/* A transaction returns the number of bytes acknowledged (including zero),
+ * or one of these handshakes. The host has already checked the address. */
+#define ATHRILL_DEVICE_USB_NAK (-1)
+#define ATHRILL_DEVICE_USB_STALL (-2)
+
+typedef struct AthrillDeviceUsbDevice AthrillDeviceUsbDevice;
+struct AthrillDeviceUsbDevice {
+	void (*reset)(AthrillDeviceUsbDevice *device);
+	uint8 (*address)(const AthrillDeviceUsbDevice *device);
+	sint32 (*setup)(AthrillDeviceUsbDevice *device, const uint8 data[8]);
+	sint32 (*in)(AthrillDeviceUsbDevice *device, uint8 endpoint, uint8 *data, uint32 size, uint64 ms);
+	sint32 (*out)(AthrillDeviceUsbDevice *device, uint8 endpoint, const uint8 *data, uint32 size, uint64 ms);
+};
+
 typedef struct AthrillDeviceResourceOps {
 	uint32 abi_major;
 	uint32 abi_minor;
@@ -927,6 +941,8 @@ typedef struct AthrillDeviceResourceOps {
 	 * -1 unless exactly one tuple matches and its model provides stream. */
 	sint32 (*dma_stream)(void *context, const char *name, void *data,
 	                     uint32 length, std_bool to_memory, std_bool last);
+	/* ABI 1.42. From connect: the enabled USB child at this port, or -1 if absent. */
+	sint32 (*get_usb_child)(void *context, uint32 port, AthrillDeviceUsbDevice **device);
 } AthrillDeviceResourceOps;
 
 typedef struct {
@@ -1010,6 +1026,8 @@ typedef struct AthrillDeviceModelOps {
 	sint32 (*child_target)(void *instance, const AthrillDeviceTargetOps **ops, void **target);
 	/* ABI 1.38. Optional provider for athrill,reset-controller. */
 	const AthrillDeviceResetControllerOps *reset_controller;
+	/* ABI 1.42. Optional, for a model that is a USB device. */
+	AthrillDeviceUsbDevice *(*usb_device)(void *instance);
 } AthrillDeviceModelOps;
 
 typedef struct {

@@ -83,6 +83,8 @@ athrill_device.c AthrillDeviceRuntime.nodes[].windows[].registered link made by 
 athrill_device.c AthrillDeviceRuntime.nodes[].spi_endpoint.value link made by resource binding
 athrill_device.c AthrillDeviceRuntime.nodes[].i2c_endpoint.value link made by resource binding
 athrill_device.c AthrillDeviceRuntime.nodes[].uart_endpoint.value link made by resource binding
+athrill_device.c AthrillDeviceRuntime.nodes[].usb_device link made by resource binding
+athrill_device.c AthrillDeviceRuntime.nodes[].usb_port set up by resource binding
 athrill_device.c AthrillDeviceRuntime.nodes[].dma_channels link made by resource binding
 athrill_device.c AthrillDeviceRuntime.nodes[].dma_channel_count link made by resource binding
 athrill_device.c AthrillDeviceRuntime.nodes[].created set up by creation and connection
@@ -2135,8 +2137,23 @@ xhci.c Xhci.context link made by connect
 xhci.c Xhci.resources link made by connect
 xhci.c Xhci.irq.value link made by connect
 xhci.c Xhci.rate.hz derived from the rate by create
-xhci.c Xhci.devices links by port, set up by create
+xhci.c Xhci.devices links by port, set up by create and connect
 xhci.c Xhci.input link made by create
+usb_acm.c UsbAcm.device.address link made by create
+usb_acm.c UsbAcm.device.in link made by create
+usb_acm.c UsbAcm.device.out link made by create
+usb_acm.c UsbAcm.device.reset link made by create
+usb_acm.c UsbAcm.device.setup link made by create
+usb_acm.c UsbAcm.node link made by create
+usb_acm.c UsbAcm.target_ops link made by create
+usb_acm.c UsbAcm.target link made by create
+usb_acm.c UsbAcm.rate.hz derived from the rate by create
+usb_acm.c UsbAcm.resources link made by connect
+usb_acm.c UsbAcm.context link made by connect
+usb_acm.c UsbAcm.on_bus set up by connect
+usb_acm.c UsbAcm.line.is_break always 0
+usb_acm.c UsbAcm.head derived set to 0 on load, only the order matters
+usb_acm.c UsbAcm.reply derived from the request on load
 dwc3.c Dwc3.host link made by create
 dwc3.c Xhci.base set up from the device tree
 dwc3.c Xhci.size set up from the device tree
@@ -2149,7 +2166,7 @@ dwc3.c Xhci.context link made by connect
 dwc3.c Xhci.resources link made by connect
 dwc3.c Xhci.irq.value link made by connect
 dwc3.c Xhci.rate.hz derived from the rate by create
-dwc3.c Xhci.devices links by port, set up by create
+dwc3.c Xhci.devices links by port, set up by create and connect
 dwc3.c Xhci.input link made by create
 dwc3.c Hid.head derived set to 0 on load, only the order matters
 dwc3.c UsbInput.device.address link made by create or connect

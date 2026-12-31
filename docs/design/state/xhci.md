@@ -15,7 +15,7 @@ another ring. Only a packet that the device has nothing for, and the interval of
 | `generic` | `generic-xhci` | the xHCI registers from offset 0, a window of at least 0x1000 bytes |
 | `dwc3` | `snps,dwc3` | the same below 0x8000, and the registers of G01 at 0xC100 to 0xCFFF. A window of at least 0xD000 bytes |
 | `n2`, `n3` | `athrill,usb2-ports`, `athrill,usb3-ports` | ports for USB 2, then for USB 3. Without the property 1 and 0. `ports` = n2 + n3, 1 to 8, n2 not 0 |
-| `there[p]` | the devices at the ports | at most one per USB 2 port, at full speed. `athrill,usb-input` puts a keyboard and pointer at port 1 |
+| `there[p]` | the devices at the ports | at most one per USB 2 port, at full speed. `athrill,usb-input` puts a keyboard and pointer at port 1. A USB child gives its port in `reg` |
 | `irq` | `interrupts` | one line, a level |
 | `rate` | the target | clocks in a second. `mf(T)` = the units of 125 us in T, rounded down |
 | events | CPU, input, runtime | read, write, key, pointer, tick, reset |
@@ -269,6 +269,7 @@ Without any one of the values of X but `told`, some run goes on differently. 200
 ## 5. Comparison with the code
 
 `Xhci` holds the controller's X and links to the devices in `devices[p - 1]`. It makes and saves only `input`, also `devices[0]` when present.
+The runtime makes and saves each child separately.
 `dwc3.c` has the window and the registers of G01, and passes the rest on.
 
 ## 6. Decisions and what is open

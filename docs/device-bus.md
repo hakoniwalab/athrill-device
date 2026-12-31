@@ -266,6 +266,7 @@ device books its frame with the length:
 |---|---|
 | `stm32_uart` | Built. Books a character at the start of its frame in the shift register. No child in the Devicetree, no TCP or UDP link |
 | `pl011_uart` | Built. Books a character when it is written. Neither console nor input file. Needs the `clock-frequency` of its clock |
+| `athrill,usb-serial` | Built. Books a frame for each byte of a USB packet. Listens while configured and DTR is on. After a USB reset it does not listen; what is booked still goes. Without a bus it drops the bytes |
 | `shakti_uart` | Later |
 | `mcp2515` | Built. Normal mode receives and acknowledges. Listen-only receives, sleep monitors for wake-up, and loopback stays inside the chip. |
 | `bcm_bt`, `esp32_vhci` | Built. Bluetooth LE: advertising, scanning and one connection. Without a bus nobody is there |

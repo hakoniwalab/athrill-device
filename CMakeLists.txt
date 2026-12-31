@@ -155,6 +155,7 @@ add_library(athrill_device STATIC
   src/models/bcm2835_usb.c
   src/models/xhci.c
   src/models/dwc3.c
+  src/models/usb_acm.c
   src/models/usb_input.c
   src/can_frame.c
   src/models/mcp2515.c
@@ -1238,6 +1239,11 @@ if(BUILD_TESTING)
   add_dependencies(test_bcm2835_usb generate-test-dtbs)
   add_test(NAME bcm2835-usb COMMAND test_bcm2835_usb)
   set_tests_properties(bcm2835-usb PROPERTIES TIMEOUT 30)
+  add_executable(test_usb_acm tests/test_usb_acm.c tests/state_check.c)
+  target_compile_definitions(test_usb_acm PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_include_directories(test_usb_acm PRIVATE src/models)
+  target_link_libraries(test_usb_acm PRIVATE athrill_device)
+  add_test(NAME usb-acm COMMAND test_usb_acm)
   add_executable(test_xhci tests/test_xhci.c)
   target_compile_definitions(test_xhci PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES TEST_DTB_DIR="${TEST_DTB_DIR}")
   target_include_directories(test_xhci PRIVATE src/models)

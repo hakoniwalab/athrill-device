@@ -10,6 +10,7 @@ mavlink_scenario
 riscv_mtimer
 shakti_uart
 stm32_bxcan
+usb_acm  # saved, specification and its test in the next stage
 
 # Boards on which every model has all three. The CPU and a whole run are tested in the target's repository.
 board boards/lego-ev3/ev3.dtb
