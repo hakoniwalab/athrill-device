@@ -55,4 +55,46 @@ static inline UartTransmitState uart_model_transmit_state(UartTransmit *queue, c
 	return (UartTransmitState){ tx_count, tx_due };
 }
 
+typedef struct UartTerminal {
+	std_bool receiver_started;
+	uint64 since;
+	uint64 next_terminal;
+	std_bool terminal_pending;
+	uint8 terminal_byte;
+} UartTerminal;
+
+static inline void uart_line_terminal_state(UartTerminal *state, const AthrillStateIo *io)
+{
+	ATHRILL_STATE_BOOL(io, state, receiver_started);
+	ATHRILL_STATE_U64(io, state, since);
+	ATHRILL_STATE_U64(io, state, next_terminal);
+	ATHRILL_STATE_BOOL(io, state, terminal_pending);
+	ATHRILL_STATE_U8(io, state, terminal_byte, UINT8_MAX);
+}
+
+typedef struct UartTyping {
+	std_bool typing;
+	uint64 next_character;
+	char sent[64];
+} UartTyping;
+
+static inline std_bool uart_line_typing_state(UartTyping *state, const AthrillStateIo *io)
+{
+	std_bool typing = ATHRILL_STATE_BOOL(io, state, typing);
+	ATHRILL_STATE_U64(io, state, next_character);
+	ATHRILL_STATE_BYTES(io, state, sent);
+	return typing;
+}
+
+typedef struct UartBus {
+	std_bool bus_receiving;
+	std_bool bus_warned;
+} UartBus;
+
+static inline void uart_line_bus_state(UartBus *state, const AthrillStateIo *io)
+{
+	ATHRILL_STATE_BOOL(io, state, bus_receiving);
+	ATHRILL_STATE_BOOL(io, state, bus_warned);
+}
+
 #endif
