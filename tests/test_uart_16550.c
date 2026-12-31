@@ -82,8 +82,8 @@ static void init(Chip *chip)
 	};
 	AthrillDeviceConnectArgs args = { &resources, chip };
 	*chip = (Chip){0};
-	chip->uart.target_ops = &target;
-	chip->uart.target = chip;
+	chip->uart.line.target_ops = &target;
+	chip->uart.line.target = chip;
 	chip->uart.hz = 1843200;
 	chip->uart.oversampling = 16;
 	chip->uart.rx_enabled = TRUE;

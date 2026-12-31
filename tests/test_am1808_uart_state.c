@@ -215,18 +215,18 @@ static void compare(const Wire *a, const Wire *b)
 {
 	compare_calls(&a->target, &b->target);
 	const Uart16550 *u = a->flow->controller, *v = b->flow->controller;
-	TEST_CHECK(u->flow.baud == v->flow.baud && u->flow.rts == v->flow.rts);
+	TEST_CHECK(u->line.flow.baud == v->line.flow.baud && u->line.flow.rts == v->line.flow.rts);
 	TEST_CHECK(u->rx_enabled == v->rx_enabled && u->tx_enabled == v->tx_enabled);
 	TEST_CHECK(u->oversampling == v->oversampling && u->divisor == v->divisor);
 	TEST_CHECK(u->irq_level == v->irq_level && u->empty_interrupt == v->empty_interrupt);
-	TEST_CHECK(u->shift == v->shift && u->tx_due == v->tx_due && u->rx_due == v->rx_due);
-	TEST_CHECK(u->since == v->since && u->next_input == v->next_input && a->pending == b->pending);
-	TEST_CHECK(u->rx.count == v->rx.count && u->tx.count == v->tx.count);
+	TEST_CHECK(u->shift == v->shift && u->tx.tx_due == v->tx.tx_due && u->rx.timeout_clock == v->rx.timeout_clock);
+	TEST_CHECK(u->line.terminal.since == v->line.terminal.since && u->line.terminal.next_terminal == v->line.terminal.next_terminal && a->pending == b->pending);
+	TEST_CHECK(u->rx.count == v->rx.count && u->tx.tx_count == v->tx.tx_count);
 	for (unsigned i = 0; i < u->rx.count; i++) {
-		TEST_CHECK(u->rx.bytes[(u->rx.head + i) % 16] == v->rx.bytes[(v->rx.head + i) % 16]);
+		TEST_CHECK(u->rx.fifo[(u->rx.head + i) % 16] == v->rx.fifo[(v->rx.head + i) % 16]);
 	}
-	for (unsigned i = 0; i < u->tx.count; i++) {
-		TEST_CHECK(u->tx.bytes[(u->tx.head + i) % 16] == v->tx.bytes[(v->tx.head + i) % 16]);
+	for (unsigned i = 0; i < u->tx.tx_count; i++) {
+		TEST_CHECK(u->tx.tx[(u->tx.tx_head + i) % 16] == v->tx.tx[(v->tx.tx_head + i) % 16]);
 	}
 }
 
