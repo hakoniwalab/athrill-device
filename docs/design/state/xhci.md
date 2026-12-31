@@ -1,6 +1,6 @@
 # USB host controller xHCI, also inside a DWC3
 
-Code: `src/models/xhci.c`, `src/models/dwc3.c`, and `usb_input.c` for the device, whose values are in [the USB of the BCM2835](bcm2835-usb.md).
+Code: `src/models/xhci.c`, `src/models/dwc3.c`, and `usb_input.c` for the keyboard and pointer, whose values are in [the USB of the BCM2835](bcm2835-usb.md).
 Tests: `tests/state/xhci.c`, `tests/test_xhci.c`.
 Sources: FreeBSD `xhcireg.h`, `xhci.h` and `dwc3.h`, OpenBSD `xhcireg.h` (BSD-2-Clause), OpenBSD `xhci_fdt.c` (ISC), USB 2.0 chapter 9,
 Intel's xHCI specification 1.2: "x4.6.9" is its section 4.6.9.
@@ -15,7 +15,7 @@ another ring. Only a packet that the device has nothing for, and the interval of
 | `generic` | `generic-xhci` | the xHCI registers from offset 0, a window of at least 0x1000 bytes |
 | `dwc3` | `snps,dwc3` | the same below 0x8000, and the registers of G01 at 0xC100 to 0xCFFF. A window of at least 0xD000 bytes |
 | `n2`, `n3` | `athrill,usb2-ports`, `athrill,usb3-ports` | ports for USB 2, then for USB 3. Without the property 1 and 0. `ports` = n2 + n3, 1 to 8, n2 not 0 |
-| `there` | `athrill,usb-input` | a keyboard and pointer at port 1, at full speed |
+| `there[p]` | the devices at the ports | at most one per USB 2 port, at full speed. `athrill,usb-input` puts a keyboard and pointer at port 1 |
 | `irq` | `interrupts` | one line, a level |
 | `rate` | the target | clocks in a second. `mf(T)` = the units of 125 us in T, rounded down |
 | events | CPU, input, runtime | read, write, key, pointer, tick, reset |
@@ -48,6 +48,8 @@ Constants: 8 slots, 1 interrupter, contexts of 64 bytes, at most 16 segments of 
 
 ### Each port p = 1 to `ports`
 
+For each device at a port, its own X. For the keyboard and pointer see [the USB of the BCM2835](bcm2835-usb.md).
+
 | Name | Type | Meaning |
 |---|---|---|
 | `on` | bit | enabled |
@@ -62,7 +64,7 @@ Constants: 8 slots, 1 interrupter, contexts of 64 bytes, at most 16 segments of 
 | Name | Type | Meaning |
 |---|---|---|
 | `s.state` | 0 to 4 | free, enabled, default, addressed, configured |
-| `s.port`, `s.address` | u8 each | from the slot context, and the address given to the device |
+| `s.port`, `s.address` | u8 each | from the slot context, and the address given to the device at that port |
 | `d.state` | 0 to 4 | none, running, halted, stopped, error, as in the endpoint context |
 | `d.type`, `d.mps`, `d.interval` | 2 to 7, u16, 0 to 15 | from the endpoint context |
 | `d.trb`, `d.cycle` | u64, bit | the TRB under way or next |
@@ -103,13 +105,13 @@ The guest's memory: rings, contexts and buffers. The registers of `dwc3` in G01.
 ### Registers
 
 ```text
-Z01  reset, or USBCMD bit 1 : all of X is 0 but told, line and G01. pcs, all cr_cycle as 0. imod := 4000. link := 7 with bit 17 of changes for a port with a device, else 5. I03
-Z02  reset : also the device is reset, G01 as after a start
+Z01  reset, or USBCMD bit 1 : all of the controller's X is 0 but told, line and G01. pcs, all cr_cycle as 0. imod := 4000. link := 7 with bit 17 of changes for a port with a device, else 5. I03
+Z02  reset : also each device is reset, G01 as after a start
 A01  a read of 1, 2, 4 or 8 bytes, a write of 4 or 8, at a multiple of its size, else -1. 8 bytes : the lower half first
 A02  outside of what is named : reads 0, a write does nothing
 R01  000 : 0x01100020. 004 : ports << 24 | 1 << 8 | 8. 008 : 4 << 4. 00C : 0. 010 : 0x02400605 (64-bit addresses, contexts of 64 bytes, code 28, more capabilities at 900). 014 : 0x600. 018 : 0x500. 01C : 0
 R02  020 : cmd. 024 : sts, bit 0 while it does not run. 028 : 1. 034 : notify. 038 : cr_runs << 3, 03C : 0. 050, 054 : dcbaa. 058 : config
-R03  420 + 16 (p - 1) : bit 0 device there, 1 on, 8:5 link, 9 always 1, 13:10 the speed 1 if on, changes, wake. + 4 : pm. + 8 : 0. + C : hlpm
+R03  420 + 16 (p - 1) : bit 0 there[p], 1 on, 8:5 link, 9 always 1, 13:10 the speed 1 if on, changes, wake. + 4 : pm. + 8 : 0. + C : hlpm
 R04  900 : 0x02000402, "USB ", n2 << 8 | 1, 0. 910 : 0x03000002, "USB ", n3 << 8 | (n2 + 1), 0. Without USB 3 ports 900 is 0x02000002 and 910 reads 0
 R05  500 : MFINDEX 13:0. 520 : ie << 1 | ip. 524 : imod. 528 : ersz. 530, 534 : erst. 538, 53C : erdp | ehb << 3
 W01  020 : bit 1 : Z01. Else cmd := v and 0xC0D. Bit 8 does nothing, bit 9 while it does not run sets sts bit 10
@@ -131,7 +133,7 @@ P01  PORTSC : changes := 0 where v has 1. If v has no bit 16, link stays. wake :
 P02  bit 1 while on : on := 0, link := 7
 P03  bit 4, or 31 for USB 3 : P05
 P04  bit 16 while on : 8:5 is 3 : link := 3. 15 for USB 2, while link is 3 : link := 15. 0 : link := 0, and if it was 3 or 15 change bit 22
-P05  the reset ends at once. A device : it is reset, on := 1, link := 0, and change bit 21. The slots of this port stay as they are. Nothing there : change bit 21, with bit 31 also 19
+P05  the reset ends at once. A device at this port : it is reset, on := 1, link := 0, and change bit 21. The slots of this port stay as they are. Nothing there : change bit 21, with bit 31 also 19
 P06  a change bit gets 1 : sts bit 4 := 1. If changes was 0 : owed := 1, work. So one event until all of them are cleared (x4.19.2)
 P07  a port that is not enabled or suspended does not carry packets
 ```
@@ -266,7 +268,8 @@ Without any one of the values of X but `told`, some run goes on differently. 200
 
 ## 5. Comparison with the code
 
-`Xhci` is X without the device. `dwc3.c` has the window and the registers of G01, and passes the rest on.
+`Xhci` holds the controller's X and links to the devices in `devices[p - 1]`. It makes and saves only `input`, also `devices[0]` when present.
+`dwc3.c` has the window and the registers of G01, and passes the rest on.
 
 ## 6. Decisions and what is open
 

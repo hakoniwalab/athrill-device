@@ -5,7 +5,7 @@
  */
 #include "athrill_device_if.h"
 #include "test_check.h"
-#include "xhci.h"	/* Only to connect the test keyboard and pointer. */
+#include "xhci.h"	/* To connect devices for the tests. */
 
 #include <string.h>
 
@@ -14,7 +14,7 @@ enum {
 	USBCMD = 0x20, USBSTS = 0x24, CRCR = 0x38, DCBAAP = 0x50, CONFIG = 0x58, PORTSC = 0x420,
 	MFINDEX = 0x500, IMAN = 0x520, ERSTSZ = 0x528, ERSTBA = 0x530, ERDP = 0x538, DB = 0x600,
 	DCBAA = 0x1000, INPUT = 0x2000, OUTPUT = 0x3000, TABLE = 0x4000, EVENTS = 0x5000, SECOND = 0x6000,
-	COMMANDS = 0x7000, CONTROL = 0x8000, KEYBOARD = 0x9000, POINTER = 0xa000, BUFFER = 0xb000,
+	COMMANDS = 0x7000, CONTROL = 0x8000, CONTROL_2 = 0x8400, KEYBOARD = 0x9000, POINTER = 0xa000, BUFFER = 0xb000,
 	ENABLE = 9, DISABLE = 10, ADDRESS = 11, CONFIGURE = 12, EVALUATE = 13, RESET_EP = 14, STOP_EP = 15,
 	DEQUEUE = 16, RESET_DEVICE = 17, NOOP = 23,
 	NORMAL = 1, SETUP = 2, DATA = 3, STATUS = 4, LINK = 5, EVENT_DATA = 6, NOOP_TRANSFER = 7,
@@ -326,12 +326,14 @@ static void rings(uint32 count)
 	wr(IMAN, 2);
 }
 
-static void reset_port(void)
+static void reset_port(uint32 p)
 {
-	wr(PORTSC, (1 << 17) | (3 << 14) | 16);
-	TEST_CHECK(reg(PORTSC) == 0x200603 && reg(USBSTS) == 24);
-	expect(1U << 24, 1, 0, PORT, 0, 0, 0);
-	wr(PORTSC, 1 << 21);
+	uint32 offset = PORTSC + 16 * (p - 1);
+
+	wr(offset, (1 << 17) | (3 << 14) | 16);
+	TEST_CHECK(reg(offset) == 0x200603 && reg(USBSTS) == 24);
+	expect(p << 24, 1, 0, PORT, 0, 0, 0);
+	wr(offset, 1 << 21);
 	wr(USBSTS, 16);
 	acknowledge();
 }
@@ -350,7 +352,7 @@ static void begin(uint32 count)
 	TEST_CHECK(irq && reg(USBSTS) == 8 && reg(IMAN) == 3);
 	expect(1U << 24, 1, 0, PORT, 0, 0, 0);
 	acknowledge();
-	reset_port();
+	reset_port(1);
 	TEST_CHECK(!reg(USBSTS) && !irq && tick(now) == ATHRILL_DEVICE_NO_EVENT);
 }
 
@@ -461,7 +463,7 @@ static void hid(void)
 	/* The runtime has no public input lookup. Use the same input source
 	 * as a screen, separately from the register driver. */
 	Xhci *host = instance;
-	UsbDevice *input = host->device;
+	UsbDevice *input = host->input;
 
 	TEST_CHECK(input);
 	trb(KEYBOARD, BUFFER, 8, NORMAL, CYCLE | IOC);
@@ -529,7 +531,7 @@ static void stop_waiting(void)
 	TEST_CHECK(tick(now) == clock_at(192) - now);
 	stop_transfer(3, at, 26, 8);
 	TEST_CHECK((get(OUTPUT + 192) & 7) == 3 && get(OUTPUT + 200) == (at | 1));
-	usb_input_ops.key(host->device, 4, FALSE);
+	usb_input_ops.key(host->input, 4, FALSE);
 	TEST_CHECK(tick(clock_at(192)) == clock_at(256) - now && !irq);
 	wr(DB + 4, 3);
 	expect(at, 1, 0, TRANSFER, 1, 3, 0);
@@ -817,7 +819,7 @@ static void command_states(void)
 	/* The command tells the host of a reset. It does not reset the device. */
 	address_context();
 	issue(ADDRESS, 1, 0, INPUT, 0, 4);
-	reset_port();
+	reset_port(1);
 	issue(ADDRESS, 1, 0, INPUT, 0, 1);
 	control_at = CONTROL;
 	memset(memory + CONTROL, 0, 256);
@@ -876,11 +878,11 @@ static void address_failure(void)
 	issue(ENABLE, 0, 0, 0, 0, 1);
 	address_context();
 	Xhci *host = instance;
-	sint32 (*setup)(UsbDevice *device, const uint8 data[8]) = host->device->setup;
+	sint32 (*setup)(UsbDevice *device, const uint8 data[8]) = host->input->setup;
 
-	host->device->setup = refuse_setup;
+	host->input->setup = refuse_setup;
 	issue(ADDRESS, 1, 0, INPUT, 0, 4);
-	host->device->setup = setup;
+	host->input->setup = setup;
 	TEST_CHECK(!get(OUTPUT) && !get(OUTPUT + 64));
 	issue(ADDRESS, 1, 0, INPUT, 0, 1);
 	TEST_CHECK(get(OUTPUT + 12) == 0x10000001);
@@ -916,16 +918,171 @@ static sint32 partial_in(UsbDevice *device, uint8 endpoint, uint8 *data, uint32 
 	return 8;
 }
 
+typedef struct {
+	UsbDevice device;
+	uint8 address, pending;
+	uint32 resets, setups, inputs, outputs;
+} FakeDevice;
+
+static void fake_reset(UsbDevice *device)
+{
+	FakeDevice *fake = (FakeDevice *)device;
+
+	fake->resets++;
+	fake->address = 0;
+	fake->pending = 0;
+}
+
+static uint8 fake_address(const UsbDevice *device)
+{
+	return ((const FakeDevice *)device)->address;
+}
+
+static sint32 fake_setup(UsbDevice *device, const uint8 data[8])
+{
+	FakeDevice *fake = (FakeDevice *)device;
+
+	fake->setups++;
+	if (data[0] == 0 && data[1] == 5) {
+		fake->pending = data[2];
+		return 8;
+	}
+	if (data[0] == 0x80 && data[1] == 8 && data[6] == 1) {
+		return 8;
+	}
+	return USB_STALL;
+}
+
+static sint32 fake_in(UsbDevice *device, uint8 endpoint, uint8 *data, uint32 size, uint64 ms)
+{
+	FakeDevice *fake = (FakeDevice *)device;
+
+	(void)ms;
+	fake->inputs++;
+	if (!endpoint && !size && fake->pending) {
+		fake->address = fake->pending;
+		fake->pending = 0;
+		return 0;
+	}
+	if (size == 1 && endpoint <= 1) {
+		data[0] = endpoint ? 0x5a : 0;
+		return 1;
+	}
+	return USB_STALL;
+}
+
+static sint32 fake_out(UsbDevice *device, uint8 endpoint, const uint8 *data, uint32 size, uint64 ms)
+{
+	FakeDevice *fake = (FakeDevice *)device;
+
+	(void)data;
+	(void)ms;
+	fake->outputs++;
+	return !endpoint && !size ? 0 : USB_STALL;
+}
+
+static void address_second(void)
+{
+	trb(command_at, 0, 0, ENABLE, CYCLE);
+	wr(DB, 0);
+	expect(command_at, 1, 0, COMPLETION, 2, 0, 0);
+	command_at += 16;
+	acknowledge();
+
+	word(DCBAA + 16, OUTPUT + 0x800);
+	address_context();
+	word(INPUT + 68, 2 << 16);
+	endpoint(1, 4, 8, 0, CONTROL_2);
+	issue(ADDRESS, 2, 0, INPUT, 0, 1);
+	TEST_CHECK(get(OUTPUT + 0x800 + 12) == 0x10000002);
+
+	word(INPUT + 4, 1 | (1 << 3));
+	word(INPUT + 64, 3U << 27);
+	endpoint(3, 6, 8, 0, POINTER);
+	issue(CONFIGURE, 2, 0, INPUT, 0, 1);
+}
+
+static void second_transfers(void)
+{
+	uint32 first_control = control_at;
+
+	control_at = CONTROL_2;
+	setup(0x80, 8, 0, 1);
+	trb(control_at, BUFFER, 1, DATA, CYCLE | IN);
+	control_at += 16;
+	trb(control_at, 0, 0, STATUS, CYCLE | IOC);
+	wr(DB + 8, 1);
+	expect(control_at, 1, 0, TRANSFER, 2, 1, 0);
+	TEST_CHECK(memory[BUFFER] == 0);
+	acknowledge();
+	control_at = first_control;
+
+	trb(POINTER, BUFFER, 1, NORMAL, CYCLE | IOC);
+	wr(DB + 8, 3);
+	expect(POINTER, 1, 0, TRANSFER, 2, 3, 0);
+	TEST_CHECK(memory[BUFFER] == 0x5a);
+	acknowledge();
+}
+
+static void two_devices(void)
+{
+	FakeDevice fake = { .device = { fake_reset, fake_address, fake_setup, fake_in, fake_out } };
+
+	start("xhci", "input");
+	Xhci *host = instance;
+	UsbDevice *input = host->input;
+
+	/* Use the input fixture with two USB 2 ports and one USB 3 port. */
+	host->n2 = 2;
+	host->n3 = 1;
+	host->devices[1] = &fake.device;
+	TEST_CHECK(input && host->devices[0] == input);
+	TEST_CHECK(!athrill_device_reset(runtime) && fake.resets == 1);
+	TEST_CHECK(reg(PORTSC) == 0x202e1 && reg(PORTSC + 16) == 0x202e1 && reg(PORTSC + 32) == 0x2a0);
+	rings(2);
+	wr(USBCMD, 5);
+	expect(1U << 24, 1, 0, PORT, 0, 0, 0);
+	expect(2U << 24, 1, 0, PORT, 0, 0, 0);
+	acknowledge();
+	reset_port(1);
+	enumerate();
+	configure();
+	TEST_CHECK(fake.resets == 1 && !fake.setups && !fake.inputs && !fake.outputs);
+	reset_port(2);
+	TEST_CHECK(fake.resets == 2 && input->address(input) == 1);
+	address_second();
+	TEST_CHECK(input->address(input) == 1 && fake.address == 2);
+	second_transfers();
+	TEST_CHECK(fake.setups == 2 && fake.inputs == 3 && fake.outputs == 1);
+
+	wr(PORTSC + 16, 2);
+	trb(POINTER + 16, BUFFER, 1, NORMAL, CYCLE | IOC);
+	wr(DB + 8, 3);
+	expect(POINTER + 16, 4, 1, TRANSFER, 2, 3, 0);
+	acknowledge();
+	read_request(0x80, 8, 0, 1);
+	TEST_CHECK(memory[BUFFER] == 1);
+	usb_input_ops.key(input, 4, TRUE);
+	trb(KEYBOARD, BUFFER, 8, NORMAL, CYCLE | IOC);
+	wr(DB + 4, 3);
+	expect(KEYBOARD, 1, 0, TRANSFER, 1, 3, 0);
+	TEST_CHECK(!memcmp(memory + BUFFER, "\0\0\4\0\0\0\0\0", 8));
+	TEST_CHECK(fake.setups == 2 && fake.inputs == 3 && fake.outputs == 1);
+	TEST_CHECK(!athrill_device_reset(runtime) && fake.resets == 3);
+	TEST_CHECK(!input->address(input) && !fake.address);
+	TEST_CHECK(reg(PORTSC) == 0x202e1 && reg(PORTSC + 16) == 0x202e1 && reg(PORTSC + 32) == 0x2a0);
+	stop();
+}
+
 static void partial_transfer(void)
 {
 	start("xhci", "input");
 	begin(1);
 	address_device();
 	Xhci *host = instance;
-	UsbDevice *input = host->device;
 	UsbDevice device = { .address = packet_address, .out = split_out, .in = partial_in };
 
-	host->device = &device;
+	host->devices[0] = &device;
 	memcpy(memory + BUFFER, "abcdefgh", 8);
 	trb(CONTROL, BUFFER, 3, DATA, CYCLE | CHAIN);
 	trb(CONTROL + 16, BUFFER + 3, 5, NORMAL, CYCLE | IN | IOC);
@@ -945,7 +1102,7 @@ static void partial_transfer(void)
 	wr(DB + 4, 1);
 	expect(0x1234, 1, 16, TRANSFER, 1, 1, 4);
 	TEST_CHECK(memory[BUFFER] == 1 && memory[BUFFER + 7] == 1 && memory[BUFFER + 8] == 2);
-	host->device = input;
+	host->devices[0] = host->input;
 	stop();
 }
 
@@ -1087,6 +1244,7 @@ int main(void)
 	address_failure();
 	stop_idle();
 	partial_transfer();
+	two_devices();
 	memory_errors();
 	endless_rings();
 	puts("test_xhci: PASS");

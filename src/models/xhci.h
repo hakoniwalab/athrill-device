@@ -64,7 +64,8 @@ typedef struct {
 	AthrillClockRate rate;
 	uint64 base, size;
 	uint8 n2, n3;
-	UsbDevice *device;
+	UsbDevice *devices[XHCI_PORTS];
+	UsbDevice *input;
 	std_bool line;
 	uint8 told;
 	XhciState x;

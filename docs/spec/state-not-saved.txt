@@ -2135,7 +2135,8 @@ xhci.c Xhci.context link made by connect
 xhci.c Xhci.resources link made by connect
 xhci.c Xhci.irq.value link made by connect
 xhci.c Xhci.rate.hz derived from the rate by create
-xhci.c Xhci.device link made by create
+xhci.c Xhci.devices links by port, set up by create
+xhci.c Xhci.input link made by create
 dwc3.c Dwc3.host link made by create
 dwc3.c Xhci.base set up from the device tree
 dwc3.c Xhci.size set up from the device tree
@@ -2148,7 +2149,8 @@ dwc3.c Xhci.context link made by connect
 dwc3.c Xhci.resources link made by connect
 dwc3.c Xhci.irq.value link made by connect
 dwc3.c Xhci.rate.hz derived from the rate by create
-dwc3.c Xhci.device link made by create
+dwc3.c Xhci.devices links by port, set up by create
+dwc3.c Xhci.input link made by create
 dwc3.c Hid.head derived set to 0 on load, only the order matters
 dwc3.c UsbInput.device.address link made by create or connect
 dwc3.c UsbInput.device.in link made by create or connect
