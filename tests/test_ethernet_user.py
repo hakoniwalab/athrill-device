@@ -4,12 +4,15 @@
 SPDX-License-Identifier: MIT
 """
 import ipaddress
+import io
 import os
 import socket
 import struct
+import subprocess
 import sys
 import threading
 import unittest
+from unittest.mock import patch
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
@@ -32,7 +35,8 @@ def free_port():
 class Machine:
     """The end of the cable that is Athrill's, with just enough of a network stack"""
 
-    def __init__(self, listener):
+    def __init__(self, listener, address=MACHINE, mac=MAC):
+        self.address, self.mac = address, mac
         self.cable = listener.accept()[0]
         self.cable.settimeout(TIMEOUT)
 
@@ -40,8 +44,9 @@ class Machine:
         self.cable.close()
 
     def send(self, payload, kind=0x0800, mac=tool.ROUTER_MAC):
-        frame = mac + MAC + struct.pack(">H", kind) + payload
+        frame = mac + self.mac + struct.pack(">H", kind) + payload
         self.cable.sendall(struct.pack(">I", len(frame)) + frame)
+        return frame
 
     def exactly(self, size):
         data = b""
@@ -52,10 +57,13 @@ class Machine:
             data += more
         return data
 
+    def receive_frame(self):
+        return self.exactly(struct.unpack(">I", self.exactly(4))[0])
+
     def receive(self, kind=0x0800):
         """The payload of the next frame of this kind; its sizes and sums are checked."""
         while True:
-            frame = self.exactly(struct.unpack(">I", self.exactly(4))[0])
+            frame = self.receive_frame()
             assert 60 <= len(frame) <= 1514
             if frame[12:14] != struct.pack(">H", kind):
                 continue
@@ -67,12 +75,13 @@ class Machine:
                 assert checksum(packet[12:20] + struct.pack(">BBH", 0, packet[9], len(packet) - 20) + packet[20:]) == 0
             return packet
 
-    def send_ip(self, target, protocol, payload, source=MACHINE, mac=tool.ROUTER_MAC):
+    def send_ip(self, target, protocol, payload, source=None, mac=tool.ROUTER_MAC):
+        source = source or self.address
         head = struct.pack(">BBHHHBBH4s4s", 0x45, 0, 20 + len(payload), 0, 0, 64, protocol, 0, source, target)
-        self.send(head[:10] + struct.pack(">H", checksum(head)) + head[12:] + payload, mac=mac)
+        return self.send(head[:10] + struct.pack(">H", checksum(head)) + head[12:] + payload, mac=mac)
 
     def send_udp(self, target, port, data, source_port=5000, **others):
-        self.send_ip(target, 17, struct.pack(">HHHH", source_port, port, 8 + len(data), 0) + data, **others)
+        return self.send_ip(target, 17, struct.pack(">HHHH", source_port, port, 8 + len(data), 0) + data, **others)
 
     def send_tcp(self, target, port, target_port, sequence, number, flags, data=b"", window=8000, options=b""):
         size = (20 + len(options)) << 2
@@ -86,9 +95,9 @@ class Machine:
         port, target_port, sequence, number, size, flags, window = struct.unpack(">HHIIBBH", packet[20:36])
         return port, target_port, sequence, number, flags, window, packet[40:20 + (size >> 2)], packet[20 + (size >> 2):]
 
-    def say_hello(self):
+    def say_hello(self, mac=tool.BROADCAST_MAC):
         """An ARP request, after which the router knows the machine"""
-        self.send(b"\0\1\x08\0\6\4\0\1" + MAC + MACHINE + b"\0" * 6 + ROUTER, 0x0806, tool.BROADCAST_MAC)
+        self.send(b"\0\1\x08\0\6\4\0\1" + self.mac + self.address + b"\0" * 6 + ROUTER, 0x0806, mac)
         return self.receive(0x0806)[:28]
 
 
@@ -249,6 +258,106 @@ class NetworkTest(unittest.TestCase):
         self.machine = Machine(self.listener)
         self.machine.say_hello()
         self.open_from_host()
+
+
+class TwoCablesTest(unittest.TestCase):
+    def setUp(self):
+        self.listeners = [socket.socket(), socket.socket()]
+        for listener in self.listeners:
+            self.addCleanup(listener.close)
+            listener.bind(("127.0.0.1", 0))
+            listener.settimeout(TIMEOUT)
+        self.listeners[1].listen()
+        subnet = ipaddress.IPv4Network("192.168.77.0/24")
+        first = self.first = tool.Network(self.listeners[0].getsockname(), [], subnet, True)
+        self.second = tool.Network(self.listeners[1].getsockname(), [], subnet, True, first)
+        self.addCleanup(first.selector.close)
+        for cable in first.cables:
+            self.addCleanup(cable.waker.close)
+            self.addCleanup(cable.woken.close)
+            self.addCleanup(lambda c=cable: c.cable and c.disconnect_cable())
+        first.selector.modify(first.woken, tool.selectors.EVENT_READ, lambda _: sys.exit())
+        thread = threading.Thread(target=first.run, daemon=True)
+        thread.start()
+        self.addCleanup(thread.join, TIMEOUT)
+        self.addCleanup(first.wake)
+        self.b = Machine(self.listeners[1], bytes((192, 168, 77, 3)), bytes.fromhex("02000000000b"))
+        self.addCleanup(self.b.close)
+
+    def join(self):
+        self.listeners[0].listen()
+        self.a = Machine(self.listeners[0])
+        self.addCleanup(self.a.close)
+
+    def test_dhcp(self):
+        def ask(machine, options):
+            message = b"\1\1\6\0" + b"abcd" + b"\0" * 20 + machine.mac + b"\0" * 202 + b"\x63\x82\x53\x63"
+            machine.send_udp(b"\xff" * 4, 67, message + options + b"\xff", 68, source=b"\0" * 4, mac=tool.BROADCAST_MAC)
+            reply = machine.receive()[28:]
+            return reply[16:20], reply[242]
+
+        self.assertEqual(ask(self.b, b"\x35\1\1"), (self.b.address, 2))
+        self.join()
+        self.assertEqual(ask(self.a, b"\x35\1\1"), (MACHINE, 2))
+        self.assertEqual(ask(self.a, b"\x35\1\3\x32\4" + self.b.address), (b"\0" * 4, 6))
+
+    def test_arp(self):
+        self.join()
+        head = b"\0\1\x08\0\6\4"
+        a, b = self.a.mac + self.a.address, self.b.mac + self.b.address
+        question = self.a.send(head + b"\0\1" + a + b"\0" * 6 + self.b.address, 0x0806, tool.BROADCAST_MAC)
+        self.assertEqual(self.b.receive_frame(), question)
+        with patch.object(self.second, "arp") as router:
+            answer = self.b.send(head + b"\0\2" + b + a, 0x0806, self.a.mac)
+            self.assertEqual(self.a.receive_frame(), answer)
+            router.assert_not_called()
+
+    def test_udp(self):
+        self.b.say_hello()
+        self.join()
+        frames = [self.a.send_udp(self.b.address, 7000, bytes([i]) * 18, mac=self.b.mac) for i in range(20)]
+        self.assertEqual([self.b.receive_frame() for _ in frames], frames)
+        answer = self.b.send_udp(self.a.address, 5000, b"answer", 7000, mac=self.a.mac)
+        self.assertEqual(self.a.receive_frame(), answer)
+
+    def test_again(self):
+        self.b.say_hello()
+        self.join()
+        self.a.say_hello(tool.ROUTER_MAC)
+        self.a.close()
+        self.assertEqual(self.b.say_hello(tool.ROUTER_MAC)[8:18], tool.ROUTER_MAC + ROUTER)
+        self.join()
+        question = self.a.send_udp(self.b.address, 7000, b"again", mac=self.b.mac)
+        self.assertEqual(self.b.receive_frame(), question)
+        answer = self.b.send_udp(self.a.address, 5000, b"yes", mac=self.a.mac)
+        self.assertEqual(self.a.receive_frame(), answer)
+
+    def test_same_mac(self):
+        self.b.say_hello()
+        self.join()
+        log = io.StringIO()
+        with patch.object(sys, "stderr", log):
+            self.a.mac = self.b.mac
+            request = b"\0\1\x08\0\6\4\0\1" + self.a.mac + self.a.address + b"\0" * 6 + ROUTER
+            for _ in range(2):
+                self.a.send(request, 0x0806, tool.BROADCAST_MAC)
+            self.a.mac = MAC
+            self.assertEqual(self.a.say_hello()[18:24], MAC)
+            self.assertEqual(self.b.receive_frame()[6:12], MAC)
+        self.assertEqual(len(log.getvalue().splitlines()), 1)
+        for listener in self.listeners:
+            self.assertIn(":%d" % listener.getsockname()[1], log.getvalue())
+        self.assertIn(self.b.mac.hex(":"), log.getvalue())
+        self.assertIn("MAC address", log.getvalue())
+
+
+class CommandTest(unittest.TestCase):
+    def test_bad_cables(self):
+        a, b = "127.0.0.1:7700", "127.0.0.1:7701"
+        for args, message in (([a, a], "same cable"), ([a, b, "--subnet", "192.168.77.0/30"], "too small")):
+            result = subprocess.run([sys.executable, tool.__file__] + args, capture_output=True, text=True, timeout=TIMEOUT)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(message, result.stderr)
 
 
 class ClosedTest(unittest.TestCase):

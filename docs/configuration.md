@@ -170,6 +170,15 @@ the host's programs reach the machine by forwarded ports, here ssh by 2222:
 python3 tools/ethernet_user.py 127.0.0.1:7700 --forward 2222:22
 ```
 
+With two cables the machines are in one network and also talk to each other directly. They get
+192.168.77.2 and 192.168.77.3 in the order of the command line, and `--forward` leads to the
+first. Give each its own MAC address. Set `DEBUG_FUNC_REAL_TIME 1` in both, as the network runs in the
+time of the host. `DEVICE_CONFIG_WIFI_TCP_PORT` of a Wi-Fi chip is such a cable too:
+
+```text
+python3 tools/ethernet_user.py 127.0.0.1:7700 127.0.0.1:7701
+```
+
 With `--closed` the machine reaches nothing outside. `tools/ethernet_tap.py` connects a Linux machine, such as a
 container, to it: it makes a network interface there, and the two are in one network,
 with multicast. In Docker Desktop, with a program in the container:
