@@ -403,6 +403,7 @@ static void conditions(const PartX *saved, const void *context, uint64 clock)
 	PART_CHECK(((limit - mine) & 255U) <= FRAMES, "C05");
 	PART_CHECK(!part_value(saved, "joined") || part_value(saved, "up"), "C06");
 	PART_CHECK(f->cable || part_value(saved, "next_check") == 0U, "C07");
+	PART_CHECK(part_value(saved, "multicast_size") <= 196U, "C08");
 }
 
 /* The driver's work until it can send frames, in short: function 1, an image of 4 bytes with 8 bytes of variables, function 2 */
@@ -505,6 +506,10 @@ static const PartStep f09[] = {	/* the cable: frames that come and go */
 static const PartStep f10[] = {	/* a restore cuts it: the driver hears of it, and connects again */
 	OPEN, CAME(BROADCAST), CAME(MINE), T(100, 100, NULL), GETS(20), T(1, 99, NULL), GETS(512), GETS(512), GETS(512), M(JOIN, 4), GETS(512), T(1, 98, NULL), GETS(512)
 };
+static const PartStep f16[] = {	/* the list of groups is written without a connection, and used in the next one */
+	OPEN, M(LEAVE, 4), GETS(512), T(1, 100, NULL), GETS(512), GETS(512), M(GROUPS, 5), GETS(512), M(JOIN, 6), GETS(512), T(1, -1, NULL), GETS(512), GETS(512), GETS(512), T(1, 100, NULL), GETS(512),
+	CAME(ANY_GROUP), CAME(GROUP), T(100, 100, NULL), GOT(512, "=390777")
+};
 static const PartStep f11[] = {	/* bytes of functions while a transfer is under way, and what ends it */
 	BOOTS, M(GET_1, 0), C(53, 2U << 28 | 10, 0x100000000), {0, {GET, 10, 0}, 0, NULL}, RB(1, 0x1001b, 22), C(53, 0x04000004, 0x100000000), DO_RESET, {0, {DONE, 0, 0}, -1, ""}
 };
@@ -547,7 +552,7 @@ static const PartScript scripts[] = {
 	PART_SCRIPT("F01", ALONE, f01), PART_SCRIPT("F02", ALONE, f02), PART_SCRIPT("F03", ALONE, f03), PART_SCRIPT("F04", ALONE, f04), PART_SCRIPT("F05", ALONE, f05),
 	PART_SCRIPT("F06", ALONE, f06), PART_SCRIPT("F07", ALONE, f07), PART_SCRIPT("F08", ALONE, f08), PART_APART_SCRIPT("F09", CABLE, f09), PART_APART_SCRIPT("F10", CABLE, f10),
 	PART_SCRIPT("F11", ALONE, f11), PART_SCRIPT("F12", ALONE, f12), PART_SCRIPT("F13", ALONE, f13),
-	{"F14", ALONE, f14, PART_COUNT(f14), TRUE, TRUE}, PART_SCRIPT("F15", CR4, f15)
+	{"F14", ALONE, f14, PART_COUNT(f14), TRUE, TRUE}, PART_SCRIPT("F15", CR4, f15), PART_APART_SCRIPT("F16", CABLE, f16)
 };
 
 static PartEvent any_event(PartRandom *random, const void *context)
@@ -616,10 +621,16 @@ static std_bool off(const void *context) { return !(((const F *)context)->enable
 static std_bool half(const void *context) { return ((const F *)context)->vars != 0U; }
 static std_bool stopped(const void *context) { return halted(context); }
 static std_bool down(const void *context) { return ((const F *)context)->joined; }
+/* In F16: a frame for another group comes later, and is compared with the whole list */
+static std_bool grouped(const void *context)
+{
+	const F *f = context;
+	return f->cable && !f->joined && f->multi_size != 0U && f->set[ALLMULTI] == 0U;
+}
 static std_bool alone(const void *context) { return !((const F *)context)->cable; }
 static const PartBad bad[] = {
 	{"C01", "position", 1, empty}, {"C02", "cccr[1]", 4, off}, {"C03", "boot.image_size", UINT32_MAX, half}, {"C04", "boot.ready", 1, stopped}, {"C05", "tx_limit", 200, off},
-	{"C06", "up", 0, down}, {"C07", "next_check", 1, alone}
+	{"C06", "up", 0, down}, {"C07", "next_check", 1, alone}, {"C08", "multicast_size", UINT32_MAX, grouped}
 };
 
 static const PartNeedless needless[] = {

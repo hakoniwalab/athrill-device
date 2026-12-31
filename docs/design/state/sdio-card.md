@@ -99,6 +99,7 @@ The access point has channel 6, the address 02:00:00:00:00:06, no encryption, an
 | C05 | the driver may send at most 4 frames |
 | C06 | a connection needs the interface |
 | C07 | `look` is 0 without a cable |
+| C08 | the list of groups fits into its place |
 
 ### Worked out
 
@@ -247,10 +248,11 @@ of eight words at 0x654. All start at zero, including bit 2 of word 3 for save a
 | F11 | a frame that was read in part |
 | F14 | a table of more than a megabyte |
 | F15 | CYW43455 identification, banks, chip control, download, vector, start, revision and stop |
+| F16 | the list of groups, written without a connection and used in the next one. The harm of a list that is too long shows here |
 
 ### Goes on the same
 
-Each script and the random runs, restored after each step and at these moments. F09, F10 and F14 only at the moments.
+Each script and the random runs, restored after each step and at these moments. F09, F10, F14 and F16 only at the moments.
 
 | | |
 |---|---|
