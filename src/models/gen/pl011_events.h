@@ -135,7 +135,7 @@ static void pl011_event_cts(void *instance, std_bool ready)
 
 static void pl011_event_interrupt(Pl011 *u)
 {
-	pl011_set_interrupt(u, pl011_interrupt_level(u)); /* I01, C01 */
+	pl011_set_interrupt(u, (u->regs.ris & u->regs.imsc) != 0U); /* I01, C01 */
 }
 
 static void pl011_event_rts(Pl011 *u)
@@ -143,6 +143,36 @@ static void pl011_event_rts(Pl011 *u)
 	if (u->line.child) {
 		uart_line_rts(&u->line, pl011_rts_level(u)); /* S01 */
 	}
+}
+
+static uint32 pl011_event_read(Pl011 *u, uint32 offset)
+{
+	Pl011Values values;
+	uint32 word;
+
+	if (offset == PL011_FR) {
+		word = (u->line.cts ? PL011_FR_CTS : 0U) |
+			(u->tx.tx_count ? PL011_FR_BUSY : 0U) |
+			(!u->rx.count ? PL011_FR_RXFE : 0U) |
+			((u->tx.tx_count >= fifo_depth(u)) ? PL011_FR_TXFF : 0U) |
+			((u->rx.count == fifo_depth(u)) ? PL011_FR_RXFF : 0U) |
+			(!u->tx.tx_count ? PL011_FR_TXFE : 0U);
+		return word;
+	}
+
+	if (offset == PL011_MIS) {
+		word = (u->regs.ris & u->regs.imsc) & 0x7FFU;
+		return word;
+	}
+
+	values.periph_id = u->periph_id;
+	switch (pl011_regs_read(&u->regs, &values, offset, &word)) {
+	case PL011_DR:
+		return pl011_event_take(u); /* R06 */
+	default:
+		break;
+	}
+	return word;
 }
 
 static void pl011_event_write(Pl011 *u, uint32 offset, uint32 word)

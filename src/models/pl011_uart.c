@@ -124,11 +124,6 @@ static uint32 transmit_trigger(const Pl011 *u)
 	return pl011_fifo_enabled(u->regs.lcr_h) ? trigger(u, pl011_transmit_eighths(u->regs.ifls)) : 0U;
 }
 
-static std_bool pl011_interrupt_level(const Pl011 *u)
-{
-	return ((u->regs.ris & u->regs.imsc) != 0U) ? TRUE : FALSE;
-}
-
 static void pl011_set_interrupt(Pl011 *u, std_bool level)
 {
 	if (level != u->irq_level) {
@@ -253,27 +248,14 @@ static sint32 pl011_read(void *instance, uint64 address, uint32 size, uint64 *re
 {
 	Pl011 *u = instance;
 	Pl011Access access;
-	Pl011Values values;
-	Pl011Register action;
 	uint32 word;
 
 	if (result == NULL || !pl011_regs_access(u->base, address, size, &access)) {
 		return -1;
 	}
-	values.fr_cts = u->line.cts;
-	values.fr_busy = u->tx.tx_count != 0U;
-	values.fr_rxfe = u->rx.count == 0U;
-	values.fr_txff = u->tx.tx_count >= fifo_depth(u);
-	values.fr_rxff = u->rx.count == fifo_depth(u);
-	values.fr_txfe = u->tx.tx_count == 0U;
-	values.mis = u->regs.ris & u->regs.imsc;
-	values.periph_id = u->periph_id;
-	action = pl011_regs_read(&u->regs, &values, access.offset, &word);
-	if (action == PL011_DR) {
-		word = pl011_event_take(u);
-	}
+	word = pl011_event_read(u, access.offset);
 	*result = pl011_regs_extract(&access, word);
-	if (action == PL011_DR) {
+	if (access.offset == PL011_DR) {
 		pl011_end_batch(u);	/* there is room for the next character */
 	}
 	return 0;

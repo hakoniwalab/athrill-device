@@ -52,48 +52,9 @@ static std_bool uart_16550_tx_is_waiting(const Uart16550 *u)
 	return uart_model_can_start(&u->tx);
 }
 
-static std_bool uart_16550_has_room(const Uart16550 *u)
-{
-	return u->tx.tx_count < depth(u);
-}
-
 static std_bool uart_16550_is_timed(const Uart16550 *u)
 {
 	return (u->line.child && !u->console) || uart_16550_loop(u->regs.mcr);
-}
-
-static unsigned interrupt(const Uart16550 *u)
-{
-	uint8 ier = u->regs.ier;
-
-	if (uart_16550_error_irq_enabled(ier) && u->rx.overrun) {
-		return UART_16550_ID_ERROR;
-	}
-	if (uart_16550_data_irq_enabled(ier)) {
-		if (u->rx.count >= trigger(u)) {
-			return UART_16550_ID_DATA;
-		}
-		if (u->timeout) {
-			return UART_16550_ID_TIMEOUT;
-		}
-	}
-	if (uart_16550_empty_irq_enabled(ier) && u->empty_interrupt) {
-		return UART_16550_ID_EMPTY;
-	}
-	if (uart_16550_modem_irq_enabled(ier) && uart_16550_modem_changes(u->regs.msr)) {
-		return UART_16550_ID_MODEM;
-	}
-	return UART_16550_ID_NONE;
-}
-
-static std_bool uart_16550_shows_empty(const Uart16550 *u)
-{
-	return interrupt(u) == UART_16550_ID_EMPTY;
-}
-
-static std_bool uart_16550_interrupt_level(const Uart16550 *u)
-{
-	return interrupt(u) != UART_16550_ID_NONE;
 }
 
 static void uart_16550_set_interrupt(Uart16550 *u, std_bool active)
@@ -175,6 +136,11 @@ static void uart_16550_update_baud(Uart16550 *u)
 	u->line.flow.baud = u->divisor ? (uint32)(u->hz / bit_divisor(u)) : 0;
 }
 
+static uint32 uart_16550_read_divisor_high(const Uart16550 *u)
+{
+	return u->divisor >> 8;
+}
+
 static void uart_16550_divisor_low(Uart16550 *u, uint32 word)
 {
 	u->divisor = (u->divisor & 0xff00U) | (word & UART_16550_DLL_MASK);
@@ -204,25 +170,9 @@ void uart_16550_advance(Uart16550 *u, uint64 clock)
 	}
 }
 
-static uint32 line_status(const Uart16550 *u)
-{
-	uint32 empty = u->tx.tx_due ? UART_16550_LSR_THRE : UART_16550_LSR_THRE | UART_16550_LSR_TEMT;
-
-	return (u->rx.count ? UART_16550_LSR_DR : 0U) | (u->rx.overrun ? UART_16550_LSR_OE : 0U) |
-		(u->tx.tx_count ? 0U : empty);
-}
-
 uint8 uart_16550_read(Uart16550 *u, unsigned reg)
 {
-	uint32 offset = reg * 4U;
-	Uart16550Values values = { .dll_divisor = u->divisor, .dlh_divisor = u->divisor >> 8 };
-
-	if (offset == UART_16550_LSR) {
-		values.lsr = line_status(u);
-	} else if (offset == UART_16550_IIR) {
-		values.iir = interrupt(u) | (uart_16550_fifo_enabled(u->regs.fcr) ? UART_16550_IIR_FIFO : 0);
-	}
-	return uart_16550_event_read(u, &values, offset);
+	return uart_16550_event_read(u, reg * 4U);
 }
 
 void uart_16550_enable(Uart16550 *u, std_bool rx, std_bool tx)

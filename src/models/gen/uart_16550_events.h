@@ -1,6 +1,26 @@
 /* SPDX-License-Identifier: MIT */
 /* Generated. Please report a mistake as an issue or a pull request instead of editing this file. */
 
+static uint32 uart_16550_interrupt_id(const Uart16550 *u)
+{
+	if (uart_16550_error_irq_enabled(u->regs.ier) && u->rx.overrun) {
+		return UART_16550_ID_ERROR; /* A02 */
+	}
+	if (uart_16550_data_irq_enabled(u->regs.ier) && (u->rx.count >= trigger(u))) {
+		return UART_16550_ID_DATA; /* A03 */
+	}
+	if (uart_16550_data_irq_enabled(u->regs.ier) && u->timeout) {
+		return UART_16550_ID_TIMEOUT; /* D06 */
+	}
+	if (uart_16550_empty_irq_enabled(u->regs.ier) && u->empty_interrupt) {
+		return UART_16550_ID_EMPTY; /* V03 */
+	}
+	if (uart_16550_modem_irq_enabled(u->regs.ier) && uart_16550_modem_changes(u->regs.msr)) {
+		return UART_16550_ID_MODEM; /* M02 */
+	}
+	return UART_16550_ID_NONE;
+}
+
 static sint32 uart_16550_event_receive(void *instance, uint8 data);
 static sint32 uart_16550_event_accept(Uart16550 *u, uint8 data, uint64 clock);
 static void uart_16550_event_restart(Uart16550 *u, uint64 clock);
@@ -129,7 +149,7 @@ static void uart_16550_event_cts(void *instance, std_bool ready)
 
 static void uart_16550_event_interrupt(Uart16550 *u)
 {
-	uart_16550_set_interrupt(u, uart_16550_interrupt_level(u)); /* D06 */
+	uart_16550_set_interrupt(u, uart_16550_interrupt_id(u) != UART_16550_ID_NONE); /* D06 */
 }
 
 static void uart_16550_event_rts(Uart16550 *u)
@@ -189,21 +209,34 @@ static void uart_16550_event_written(Uart16550 *u)
 	uart_16550_request_tick(u); /* D08 */
 }
 
-static uint32 uart_16550_event_read(Uart16550 *u, const Uart16550Values *values, uint32 offset)
+static uint32 uart_16550_event_read(Uart16550 *u, uint32 offset)
 {
+	Uart16550Values values;
 	uint32 word;
 
-	switch (uart_16550_regs_read(&u->regs, values, offset, &word)) {
-	case UART_16550_RBR:
-		return uart_16550_event_take(u); /* R01 */
-	case UART_16550_IIR:
-		if (uart_16550_shows_empty(u)) {
+	if (offset == UART_16550_LSR) {
+		word = (u->rx.count ? UART_16550_LSR_DR : 0U) |
+			(u->rx.overrun ? UART_16550_LSR_OE : 0U) |
+			(!u->tx.tx_count ? UART_16550_LSR_THRE : 0U) |
+			(!u->tx.tx_count && !u->tx.tx_due ? UART_16550_LSR_TEMT : 0U);
+		u->rx.overrun = FALSE; /* R04 */
+		return word;
+	}
+
+	if (offset == UART_16550_IIR) {
+		word = (uart_16550_interrupt_id(u) & UART_16550_IIR_ID) |
+			(uart_16550_fifo_enabled(u->regs.fcr) ? UART_16550_IIR_FIFO : 0U);
+		if (uart_16550_interrupt_id(u) == UART_16550_ID_EMPTY) {
 			u->empty_interrupt = FALSE; /* R03 */
 		}
-		break;
-	case UART_16550_LSR:
-		u->rx.overrun = FALSE; /* R04 */
-		break;
+		return word;
+	}
+
+	values.dll_divisor = (u->divisor & 0xFFU);
+	values.dlh_divisor = (uart_16550_read_divisor_high(u) & 0xFFU);
+	switch (uart_16550_regs_read(&u->regs, &values, offset, &word)) {
+	case UART_16550_RBR:
+		return uart_16550_event_take(u); /* R01 */
 	default:
 		break;
 	}
@@ -217,7 +250,7 @@ static void uart_16550_event_write(Uart16550 *u, uint32 offset, uint32 word)
 
 	switch (uart_16550_regs_write(&u->regs, offset, word)) {
 	case UART_16550_THR:
-		if (u->tx_enabled && uart_16550_has_room(u)) {
+		if (u->tx_enabled && (u->tx.tx_count < depth(u))) {
 			u->empty_interrupt = FALSE;
 			(void)uart_model_put(&u->tx, (uint8)uart_16550_data(word), depth(u), 0); /* V01 */
 		}
