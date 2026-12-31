@@ -42,12 +42,15 @@
 #include "input_file.h"
 #include "serial_line.h"
 #include "uart_flow.h"
+#include "uart_model.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #define PROMPT_MAX 64U
+
+_Static_assert((uint32)PL011_FIFO_MAX == (uint32)UART_MODEL_CAPACITY, "FIFO capacity");
 
 typedef struct {
 	const AthrillDeviceTargetOps *target_ops;
@@ -59,11 +62,7 @@ typedef struct {
 	uint32 periph_id;
 	uint32 fifo_size;
 	Pl011Regs regs;
-	uint16 fifo[PL011_FIFO_MAX];		/* as DR gives them, with the error bits */
-	uint32 head, count;
-	std_bool overrun;		/* a character was lost: the next one says so */
-	std_bool timeout_armed;
-	uint64 timeout_clock;
+	UartReceive rx;
 	std_bool (*console_read)(void *target, uint32 channel, uint64 since, uint8 *data);
 	std_bool receiver_started;
 	uint64 since;
@@ -85,9 +84,7 @@ typedef struct {
 	void *child;
 	UartFlow flow;
 	std_bool cts;
-	uint8 tx[PL011_FIFO_MAX];
-	uint32 tx_head, tx_count;
-	uint64 tx_due;
+	UartTransmit tx;
 	std_bool bus_receiving;		/* as last told to the bus */
 	std_bool bus_warned;
 	uint64 uart_clock_hz;
@@ -165,7 +162,7 @@ static void update_rts(Pl011 *u)
 		return;
 	}
 	ready = receiver_is_on(u) && (pl011_automatic_rts(u->regs.cr) ?
-		u->count < receive_trigger(u) : pl011_rts(u->regs.cr));
+		u->rx.count < receive_trigger(u) : pl011_rts(u->regs.cr));
 	if (ready != u->flow.rts) {
 		u->flow.rts = ready;
 		if (u->child_ops->rts_changed != NULL) {
@@ -176,15 +173,16 @@ static void update_rts(Pl011 *u)
 
 static void start_tx(Pl011 *u)
 {
-	if (!u->tx_due && u->tx_count && transmitter_is_on(u) && pl011_integer_divisor(u->regs.ibrd) &&
-	    (!pl011_automatic_cts(u->regs.cr) || u->cts)) {
-		uint32 bits = 1U + pl011_data_bits(u->regs.lcr_h) + 1U;
-
-		bits += pl011_parity_enabled(u->regs.lcr_h);
-		bits += pl011_two_stop_bits(u->regs.lcr_h);
-		u->tx_due = now(u) + bit_clocks(u, bits);
-		u->resources->request_tick(u->context);
+	if (!uart_model_can_start(&u->tx) || !transmitter_is_on(u) || !pl011_integer_divisor(u->regs.ibrd) ||
+	    (pl011_automatic_cts(u->regs.cr) && !u->cts)) {
+		return;
 	}
+	uint32 bits = 1U + pl011_data_bits(u->regs.lcr_h) + 1U;
+	bits += pl011_parity_enabled(u->regs.lcr_h);
+	bits += pl011_two_stop_bits(u->regs.lcr_h);
+	uint64 clock = now(u);
+	uart_model_start(&u->tx, clock, bit_clocks(u, bits));
+	u->resources->request_tick(u->context);
 }
 
 static void set_cts(void *instance, std_bool ready)
@@ -201,15 +199,12 @@ static void set_cts(void *instance, std_bool ready)
 
 static void finish_tx(Pl011 *u)
 {
-	uint8 data = u->tx[u->tx_head];
+	UartFinishResult result = uart_model_finish(&u->tx, transmit_trigger(u));
 
-	u->tx_head = (u->tx_head + 1U) % PL011_FIFO_MAX;
-	u->tx_count--;
-	u->tx_due = 0U;
-	if (u->tx_count == transmit_trigger(u) || !u->tx_count) {
+	if (result.at_level_or_empty) {
 		u->regs.ris |= PL011_RIS_TX;
 	}
-	(void)u->child_ops->uart.receive_byte(u->child, data);
+	(void)u->child_ops->uart.receive_byte(u->child, result.data);
 	update_irq(u);
 	start_tx(u);
 }
@@ -218,30 +213,27 @@ static void finish_tx(Pl011 *u)
 static sint32 receive(void *instance, uint8 data)
 {
 	Pl011 *u = instance;
-	uint32 value = data;
+	uint64 clock = 0U;
+	uint64 clocks = 0U;
 
 	if (!receiver_is_on(u)) {
 		return -1;
 	}
-	if (u->count >= fifo_depth(u)) {
-		u->overrun = TRUE;
+	uint32 room = fifo_depth(u);
+	if (u->rx.count < room) {
+		clock = now(u);
+		clocks = bit_clocks(u, PL011_TIMEOUT_BITS);
+	}
+	UartReceiveResult result = uart_model_receive(&u->rx, data, room, receive_trigger(u), PL011_DR_OE, clock, clocks);
+	if (result.lost) {
 		u->regs.ris |= PL011_RIS_OE;
 		u->regs.rsr |= PL011_RSR_OE;
 		update_irq(u);
 		return -1;
 	}
-	if (u->overrun) {
-		value |= PL011_DR_OE;
-		u->overrun = FALSE;
-	}
-	u->fifo[(u->head + u->count) % PL011_FIFO_MAX] = (uint16)value;
-	u->count++;
-	/* The interrupt comes with the change to the trigger level, not with the level. */
-	if (u->count == receive_trigger(u)) {
+	if (result.reached) {
 		u->regs.ris |= PL011_RIS_RX;
 	}
-	u->timeout_armed = TRUE;
-	u->timeout_clock = now(u) + bit_clocks(u, PL011_TIMEOUT_BITS);
 	if (u->child) {
 		u->resources->request_tick(u->context);
 		update_rts(u);
@@ -252,25 +244,21 @@ static sint32 receive(void *instance, uint8 data)
 
 static uint32 read_character(Pl011 *u)
 {
-	uint32 value;
+	UartTakeResult result = uart_model_take(&u->rx, receive_trigger(u));
 
-	if (u->count == 0U) {
+	if (result.was_empty) {
 		return 0U;
 	}
-	value = u->fifo[u->head];
-	u->head = (u->head + 1U) % PL011_FIFO_MAX;
-	u->count--;
 	update_rts(u);
-	u->regs.rsr = pl011_receive_overrun(value) ? PL011_RSR_OE : 0U;
-	if (u->count < receive_trigger(u)) {
+	u->regs.rsr = pl011_receive_overrun(result.word) ? PL011_RSR_OE : 0U;
+	if (result.below) {
 		u->regs.ris &= ~PL011_RIS_RX;
 	}
-	if (u->count == 0U) {
+	if (result.empty) {
 		u->regs.ris &= ~PL011_RIS_RT;
-		u->timeout_armed = FALSE;
 	}
 	update_irq(u);
-	return value;
+	return result.word;
 }
 
 /* The line as the registers set it, for a bus between machines; baud 0: no divisor yet */
@@ -360,10 +348,10 @@ static void transmit(Pl011 *u, uint8 data)
 		return;
 	}
 	if (u->child) {
-		if (u->tx_count < fifo_depth(u)) {
-			u->tx[(u->tx_head + u->tx_count) % PL011_FIFO_MAX] = data;
-			u->tx_count++;
-			if (u->tx_count > transmit_trigger(u)) {
+		UartPutResult result = uart_model_put(&u->tx, data, fifo_depth(u), transmit_trigger(u));
+
+		if (!result.lost) {
+			if (result.above) {
 				u->regs.ris &= ~PL011_RIS_TX;
 			}
 			start_tx(u);
@@ -384,10 +372,8 @@ static void transmit(Pl011 *u, uint8 data)
 
 static void empty_fifo(Pl011 *u)
 {
-	u->head = 0U;
-	u->count = 0U;
+	uart_model_clear_receive(&u->rx);
 	u->regs.ris &= ~(PL011_RIS_RX | PL011_RIS_RT);
-	u->timeout_armed = FALSE;
 }
 
 static sint32 pl011_read(void *instance, uint64 address, uint32 size, uint64 *result)
@@ -402,11 +388,11 @@ static sint32 pl011_read(void *instance, uint64 address, uint32 size, uint64 *re
 		return -1;
 	}
 	values.fr_cts = u->cts;
-	values.fr_busy = u->tx_count != 0U;
-	values.fr_rxfe = u->count == 0U;
-	values.fr_txff = u->tx_count >= fifo_depth(u);
-	values.fr_rxff = u->count == fifo_depth(u);
-	values.fr_txfe = u->tx_count == 0U;
+	values.fr_busy = u->tx.tx_count != 0U;
+	values.fr_rxfe = u->rx.count == 0U;
+	values.fr_txff = u->tx.tx_count >= fifo_depth(u);
+	values.fr_rxff = u->rx.count == fifo_depth(u);
+	values.fr_txfe = u->tx.tx_count == 0U;
 	values.mis = u->regs.ris & u->regs.imsc;
 	values.periph_id = u->periph_id;
 	action = pl011_regs_read(&u->regs, &values, access.offset, &word);
@@ -439,8 +425,7 @@ static sint32 pl011_write(void *instance, uint64 address, uint32 size, uint64 da
 	case PL011_LCR_H:
 		if (pl011_fifo_enabled(u->regs.lcr_h) != fifo_was_on) {
 			empty_fifo(u);
-			u->tx_count = 0U;
-			u->tx_due = 0U;
+			uart_model_clear_transmit(&u->tx);
 		}
 		if (u->child) {
 			u->flow.baud = line_settings(u).baud;
@@ -448,7 +433,7 @@ static sint32 pl011_write(void *instance, uint64 address, uint32 size, uint64 da
 		}
 		break;
 	case PL011_IMSC:
-		if (u->child && pl011_transmit_irq_enabled(u->regs.imsc) && !tx_irq_was_on && !u->tx_count) {
+		if (u->child && pl011_transmit_irq_enabled(u->regs.imsc) && !tx_irq_was_on && !u->tx.tx_count) {
 			u->regs.ris |= PL011_RIS_TX;
 		}
 		break;
@@ -480,7 +465,7 @@ static void type_from_file(Pl011 *u, uint64 clock)
 {
 	int c;
 
-	if (!u->typing || !receiver_is_on(u) || (u->count == fifo_depth(u)) || (clock < u->next_character)) {
+	if (!u->typing || !receiver_is_on(u) || (u->rx.count == fifo_depth(u)) || (clock < u->next_character)) {
 		return;
 	}
 	c = fgetc(u->file);
@@ -497,15 +482,10 @@ static void type_from_file(Pl011 *u, uint64 clock)
 	}
 }
 
-static uint64 until(uint64 clock, uint64 event)
-{
-	return (event > clock) ? (event - clock) : 1U;
-}
-
 /* Leave the byte with the host until the FIFO has room. */
 static void read_terminal(Pl011 *u, uint64 clock)
 {
-	if ((u->console_read == NULL) || u->typing || !receiver_is_on(u) || (u->count >= fifo_depth(u)) ||
+	if ((u->console_read == NULL) || u->typing || !receiver_is_on(u) || (u->rx.count >= fifo_depth(u)) ||
 	    (clock < u->next_terminal)) {
 		return;
 	}
@@ -530,30 +510,28 @@ static sint32 pl011_tick(void *instance, uint64 clock, AthrillDeviceTickResult *
 
 	if (u->child) {
 		result->contract = ATHRILL_DEVICE_TICK_DEADLINE;
-		if (u->tx_due && clock >= u->tx_due) {
+		if (u->tx.tx_due && clock >= u->tx.tx_due) {
 			finish_tx(u);
 		}
 	}
 	type_from_file(u, clock);
 	read_terminal(u, clock);
-	if (u->timeout_armed && (clock >= u->timeout_clock)) {
-		u->timeout_armed = FALSE;
+	if (uart_model_timeout(&u->rx, clock)) {
 		u->regs.ris |= PL011_RIS_RT;
 		update_irq(u);
 	}
-	if (u->timeout_armed) {
-		interval = until(clock, u->timeout_clock);
+	if (u->rx.timeout_armed) {
+		interval = uart_model_earliest(clock, interval, u->rx.timeout_clock);
 	}
-	if (u->tx_due && until(clock, u->tx_due) < interval) {
-		interval = until(clock, u->tx_due);
+	if (u->tx.tx_due) {
+		interval = uart_model_earliest(clock, interval, u->tx.tx_due);
 	}
-	if (u->typing && receiver_is_on(u) && (u->count < fifo_depth(u)) && (until(clock, u->next_character) < interval)) {
-		interval = until(clock, u->next_character);
+	if (u->typing && receiver_is_on(u) && (u->rx.count < fifo_depth(u))) {
+		interval = uart_model_earliest(clock, interval, u->next_character);
 	}
 	/* An empty terminal needs no new deadline. The next arrival asks for a tick. */
-	if (!u->typing && receiver_is_on(u) && (u->count < fifo_depth(u)) && (clock < u->next_terminal) &&
-	    (u->next_terminal - clock < interval)) {
-		interval = u->next_terminal - clock;
+	if (!u->typing && receiver_is_on(u) && (u->rx.count < fifo_depth(u)) && (clock < u->next_terminal)) {
+		interval = uart_model_earliest(clock, interval, u->next_terminal);
 	}
 	result->next_event_interval = interval;
 	return 0;
@@ -759,16 +737,15 @@ static sint32 pl011_reset(void *instance)
 	Pl011 *u = instance;
 
 	pl011_regs_reset(&u->regs);
-	u->overrun = FALSE;
+	u->rx.overrun = FALSE;
 	u->receiver_started = FALSE;
 	u->since = 0U;
 	u->next_terminal = 0U;
 	u->terminal_pending = FALSE;
 	u->bus_receiving = FALSE;	/* the runtime has reset the port */
 	u->bus_warned = FALSE;
-	u->tx_count = 0U;
-	u->tx_head = 0U;
-	u->tx_due = 0U;
+	u->tx.tx_head = 0U;
+	uart_model_clear_transmit(&u->tx);
 	u->cts = FALSE;
 	u->flow.rts = FALSE;
 	u->flow.baud = 0U;
@@ -822,17 +799,7 @@ static void pl011_fields(void *instance, const AthrillStateIo *io)
 
 	ATHRILL_STATE_BOOL(io, u, irq_level);
 	pl011_regs_state(&u->regs, io);
-	uint32 head = ATHRILL_STATE_U32(io, u, head, PL011_FIFO_MAX - 1U);
-	uint32 count = ATHRILL_STATE_U32(io, u, count, u->fifo_size);
-	for (uint32 i = 0U; i < count; i++) {
-		uint16 data = ATHRILL_STATE_U16(io, u, fifo[(head + i) % PL011_FIFO_MAX], PL011_DR_MASK);
-		if (data & ~PL011_DR_MASK) {
-			io->refuse(io->context, "invalid receive character");
-		}
-	}
-	ATHRILL_STATE_BOOL(io, u, overrun);
-	ATHRILL_STATE_BOOL(io, u, timeout_armed);
-	ATHRILL_STATE_U64(io, u, timeout_clock);
+	uart_model_receive_state(&u->rx, io, u->fifo_size, PL011_DR_MASK);
 	ATHRILL_STATE_BOOL(io, u, receiver_started);
 	ATHRILL_STATE_U64(io, u, since);
 	ATHRILL_STATE_U64(io, u, next_terminal);
@@ -847,13 +814,8 @@ static void pl011_fields(void *instance, const AthrillStateIo *io)
 	ATHRILL_STATE_U32(io, u, flow.baud, UINT32_MAX);
 	ATHRILL_STATE_BOOL(io, u, flow.rts);
 	ATHRILL_STATE_BOOL(io, u, cts);
-	head = ATHRILL_STATE_U32(io, u, tx_head, PL011_FIFO_MAX - 1U);
-	count = ATHRILL_STATE_U32(io, u, tx_count, u->fifo_size);
-	for (uint32 i = 0U; i < count; i++) {
-		ATHRILL_STATE_U8(io, u, tx[(head + i) % PL011_FIFO_MAX], UINT8_MAX);
-	}
-	uint64 due = ATHRILL_STATE_U64(io, u, tx_due);
-	if ((due && !count) || (count && !u->child)) {
+	UartTransmitState tx = uart_model_transmit_state(&u->tx, io, u->fifo_size);
+	if ((tx.tx_due && !tx.tx_count) || (tx.tx_count && !u->child)) {
 		io->refuse(io->context, "invalid transmit queue");
 	}
 	ATHRILL_STATE_BOOL(io, u, bus_receiving);
