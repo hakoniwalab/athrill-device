@@ -4,11 +4,12 @@
 #include "part_check.h"
 #include "models.h"
 #include "athrill_protocol_sd.h"
+#include "sdio_card.h"
 
 #include <stdlib.h>
 #include <string.h>
 
-enum { TICK, READ, WRITE, RESET, POKE, FAIL12 };
+enum { TICK, READ, WRITE, RESET, POKE, FAIL12, DAT1 };
 enum { SDMA = 0, BLOCK = 4, ARG = 8, CMD = 12, RSP = 16, DATA = 0x20, PRESENT = 0x24, CONTROL = 0x28, CLOCK = 0x2c, STATUS = 0x30, ENABLE = 0x34, SIGNAL = 0x38,
 	AUTO = 0x3c, FORCE = 0x50, ADMA_ERROR = 0x54, ADMA = 0x58 };
 /* CMD: the transfer mode, the kind of the answer, and what else the command has */
@@ -20,7 +21,8 @@ enum { RESET_ALL = 1 << 24, RESET_CMD = 1 << 25, RESET_DATA = 1 << 26 };
 enum { USE_ADMA2 = 0x10 };
 /* Attributes of a descriptor */
 enum { VALID = 1, END = 2, INT = 4, MOVE = 0x20, LINK = 0x30 };
-enum { WITH_CARD, EMPTY, BCM2712, CONFIG_COUNT };
+enum { WITH_CARD, EMPTY, BCM2712, SDIO, CONFIG_COUNT };
+enum { CARD_IRQ = 0x100 };
 enum { K12 = 1 };
 enum { MOST_BLOCKS = 300 };	/* The card breaks down after so many in one event, or the test takes too long. */
 enum { MEMORY = 0x3000, BROKEN_CARD = 0xbad, LINE = 7 };
@@ -36,6 +38,7 @@ typedef struct {
 	uint32 argument;
 	uint8 next;
 	std_bool fail12;
+	std_bool sdio, dat1;
 	uint32 blocks;
 	uint8 memory[MEMORY];
 } Around;
@@ -52,9 +55,11 @@ static int card_does(Around *a, uint32 index, uint32 argument, AthrillSdResponse
 		reply.has_index = FALSE;
 	} else if (index == 9U) {
 		reply = (AthrillSdResponse){ .kind = ATHRILL_SD_RESPONSE_LONG, .has_index = TRUE, .words = {0x01020304, 0x05060708, 0x090a0b0c, 0x0d0e0f10} };
-	} else if (index == 17U || index == 18U) {
+	} else if (a->sdio && index == 53U) {
+		reply.data = argument >> 31 ? ATHRILL_SD_DATA_WRITE : ATHRILL_SD_DATA_READ;
+	} else if (!a->sdio && (index == 17U || index == 18U)) {
 		reply.data = ATHRILL_SD_DATA_READ;
-	} else if (index == 24U || index == 25U) {
+	} else if (!a->sdio && (index == 24U || index == 25U)) {
 		reply.data = ATHRILL_SD_DATA_WRITE;
 	}
 	*to = reply;
@@ -125,6 +130,8 @@ typedef struct {
 	const AthrillDeviceModelOps *model;
 	uint64 base;
 	void *host;
+	SdioIrq tells;
+	void *whom;
 	Around around;
 	AthrillDeviceNode node;
 } World;
@@ -180,10 +187,21 @@ static sint32 card_done(void *context)
 	return 0;
 }
 
+/* In the place of sdio_card.c */
+const AthrillSdCardOps sdio_card_ops = {card_command, card_read, card_write, card_done};
+
+void sdio_card_irq(SdioCard *card, SdioIrq tells, void *whom)
+{
+	World *w = (World *)(void *)card;
+	w->tells = tells;
+	w->whom = whom;
+	tells(whom, w->around.dat1);
+}
+
 static sint32 get_card(void *context, const void **ops, void **card)
 {
 	static const AthrillSdCardOps card_ops = {card_command, card_read, card_write, card_done};
-	*ops = &card_ops;
+	*ops = ((World *)context)->config == SDIO ? &sdio_card_ops : &card_ops;
 	*card = context;
 	return ((World *)context)->config == EMPTY ? -1 : 0;
 }
@@ -199,6 +217,7 @@ static void *open_world(unsigned config, std_bool restoring)
 		part_fail("no memory");
 	}
 	w->config = config;
+	w->around.sdio = config == SDIO;
 	w->model = config == BCM2712 ? &athrill_device_bcm2712_sdhci_model : &athrill_device_bcm2711_emmc2_model;
 	w->base = config == BCM2712 ? BASE_2712 : BASE;
 	w->around.memory_base = config == BCM2712 ? DMA_BASE : 0U;
@@ -257,6 +276,10 @@ static uint64 call(void *world, const PartEvent *e, uint64 clock)
 	case FAIL12:
 		w->around.fail12 = e->a != 0U;
 		return 0;
+	case DAT1:
+		w->around.dat1 = e->a != 0U;
+		w->tells(w->whom, w->around.dat1);
+		return 0;
 	default:
 		return (uint64)(int64_t)model->reset(w->host);
 	}
@@ -267,7 +290,7 @@ static uint64 call(void *world, const PartEvent *e, uint64 clock)
 #define LINES(X) X(K01) X(K02) X(K03) X(K12) X(K04) X(K05) X(K06) X(K07) X(K08) X(K09) X(K10) X(K11) X(T01) X(T02) X(T03) X(T04) X(T05) X(T06) X(B01) X(B02) X(B03) \
 	X(B04) X(B05) X(B06) X(B07) X(B08) X(P01) X(P02) X(P03) X(P04) X(P05) X(M01) X(M02) X(M03) X(S01) X(S02) X(S03) X(S04) X(A01) X(A02) X(A03) X(A04) \
 	X(A05) X(A06) X(W01) X(W02) X(W03) X(W04) X(W05) X(W06) X(W07) X(W08) X(R01) X(R02) X(Z01) \
-	X(M04) X(R03) X(R04) X(W09) X(Z02)
+	X(M04) X(R03) X(R04) X(W09) X(Z02) X(I01) X(I02) X(D01) X(D02) X(D03) X(D04)
 PART_LINES(LINES);
 
 typedef struct {
@@ -278,7 +301,7 @@ typedef struct {
 	std_bool irq;
 	struct {
 		std_bool active, paused, asked;		/* asked: within one event, the card was asked for this block by the command */
-		uint32 mode, index, argument, size, remaining, position;
+		uint32 mode, index, argument, size, remaining, position, length;
 		uint8 buffer[2048];
 	} t;
 } F;
@@ -290,6 +313,13 @@ static uint32 status_of(const F *f) { return f->status | (f->status & ERRORS ? A
 
 static void line(F *f)
 {
+	if (f->config == SDIO) {
+		L(I02);
+		f->status &= ~(uint32)CARD_IRQ;
+		if (f->around.dat1 && (f->enable & CARD_IRQ)) {
+			f->status |= CARD_IRQ;
+		}
+	}
 	std_bool on = (status_of(f) & f->signal) != 0U;
 	if (on != f->irq) {
 		f->irq = on;
@@ -336,6 +366,9 @@ static std_bool automatic(F *f, uint32 index, uint32 argument)
 
 static std_bool open_block(F *f)
 {
+	if (f->config == SDIO) {
+		return TRUE;
+	}
 	if (!f->t.asked) {
 		AthrillSdResponse r;
 		L(B01);
@@ -357,7 +390,16 @@ static std_bool open_block(F *f)
 
 static std_bool close_block(F *f)
 {
-	if (!reading(f)) {
+	if (f->config == SDIO) {
+		if (!reading(f) && f->t.remaining == 1U) {
+			L(D04);
+			if (to_card(&f->around, f->t.buffer, f->t.length) != 0) {
+				fail(f, NO_DATA);
+				return FALSE;
+			}
+			part_output('e', 0);
+		}
+	} else if (!reading(f)) {
 		L(B04);
 		if (to_card(&f->around, f->t.buffer, f->t.size) != 0) {
 			L(B05);
@@ -365,9 +407,11 @@ static std_bool close_block(F *f)
 			return FALSE;
 		}
 	}
-	part_output('e', 0);
+	if (f->config != SDIO) {
+		part_output('e', 0);
+		f->t.argument++;
+	}
 	f->t.position = 0;
-	f->t.argument++;
 	if (!is_open(f)) {
 		L(B06);
 		f->t.remaining--;
@@ -402,19 +446,25 @@ static void port(F *f)
 	}
 }
 
+static uint8 *block_bytes(F *f)
+{
+	return f->config == SDIO ? f->t.buffer + (f->t.length - f->t.remaining * f->t.size) : f->t.buffer;
+}
+
 static uint32 data_port(F *f, std_bool in, uint32 size, uint32 value)
 {
 	uint32 result = 0;
 	if (!f->t.active || by_dma(f) || reading(f) != in) {
 		return 0;
 	}
+	uint8 *buffer = block_bytes(f);
 	for (uint32 i = 0; i < size && f->t.position < f->t.size; i++, f->t.position++) {
 		if (in) {
 			L(P03);
-			result |= (uint32)f->t.buffer[f->t.position] << (8U * i);
+			result |= (uint32)buffer[f->t.position] << (8U * i);
 		} else {
 			L(P04);
-			f->t.buffer[f->t.position] = (uint8)(value >> (8U * i));
+			buffer[f->t.position] = (uint8)(value >> (8U * i));
 		}
 	}
 	if (f->t.position == f->t.size) {
@@ -447,7 +497,7 @@ static std_bool move(F *f, uint32 address, uint32 length)
 	}
 	for (; length != 0U; length -= n, at += n) {
 		L(M02);
-		uint8 *bytes = f->t.buffer + f->t.position;
+		uint8 *bytes = block_bytes(f) + f->t.position;
 		n = f->t.size - f->t.position < length ? f->t.size - f->t.position : length;
 		if (f->t.position == 0U && !open_block(f)) {
 			return FALSE;
@@ -534,6 +584,26 @@ static void adma(F *f)
 	fail_adma(f, 1);
 }
 
+static std_bool begin_sdio(F *f)
+{
+	L(D01);
+	if (is_open(f) || !f->t.remaining || f->t.size * f->t.remaining > 511U * 512U) {
+		fail(f, NO_DATA);
+		return FALSE;
+	}
+	L(D02);
+	f->t.length = f->t.size * f->t.remaining;
+	if (reading(f)) {
+		L(D03);
+		if (from_card(&f->around, f->t.buffer, f->t.length) != 0) {
+			fail(f, NO_DATA);
+			return FALSE;
+		}
+		part_output('e', 0);
+	}
+	return TRUE;
+}
+
 static void begin_transfer(F *f, uint32 index, uint32 direction)
 {
 	L(T01);
@@ -547,7 +617,7 @@ static void begin_transfer(F *f, uint32 index, uint32 direction)
 	L(T02);
 	f->t.remaining = f->t.mode & COUNT ? f->block >> 16 : 1U;
 	f->adma_error = 0;
-	if (f->t.remaining == 0U) {
+	if (f->config != SDIO && f->t.remaining == 0U) {
 		L(T03);
 		drop(f);
 		tell(f, ENDED);
@@ -555,6 +625,9 @@ static void begin_transfer(F *f, uint32 index, uint32 direction)
 		L(T04);
 		fail(f, NO_DATA);
 	} else {
+		if (f->config == SDIO && !begin_sdio(f)) {
+			return;
+		}
 		L(T05);
 		if (!by_dma(f)) {
 			port(f);
@@ -658,6 +731,7 @@ static void start(void *context, unsigned config)
 {
 	F *f = context;
 	f->config = config;
+	f->around.sdio = config == SDIO;
 	f->around.memory_base = config == BCM2712 ? DMA_BASE : 0U;
 	reset(f);
 }
@@ -750,6 +824,11 @@ static uint64 formula(void *context, const PartEvent *e, uint64 clock, unsigned 
 	case RESET: reset(f); return 0;
 	case POKE: poke(&f->around, (uint32)e->a, e->b); return 0;
 	case FAIL12: f->around.fail12 = e->a != 0U; return 0;
+	case DAT1:
+		L(I01);
+		f->around.dat1 = e->a != 0U;
+		line(f);
+		return 0;
 	default: break;
 	}
 	if (f->config == BCM2712 && offset >= CONFIG && offset < CONFIG + sizeof(f->words)) {
@@ -794,6 +873,9 @@ static void host_x(const F *f, PartX *to)
 	for (size_t i = 0; i < PART_COUNT(regs); i++) {
 		part_x(to, "reg", regs[i]);
 	}
+	if (f->config == SDIO) {
+		part_x(to, "dat1", f->around.dat1);
+	}
 	part_x(to, "active", f->t.active);
 	if (!f->t.active) {
 		return;
@@ -805,7 +887,11 @@ static void host_x(const F *f, PartX *to)
 	part_x(to, "data.remaining", f->t.remaining);
 	part_x(to, "data.sdma_paused", f->t.paused);
 	part_x(to, "data.position", f->t.position);
-	if (!reading(f)) {
+	if (f->config == SDIO) {
+		uint32 offset = f->t.length - left(f);
+		part_x(to, "data.length", f->t.length);
+		part_x_bytes(to, "sdio_buffer", f->t.buffer + (reading(f) ? offset : 0U), reading(f) ? left(f) : offset);
+	} else if (!reading(f)) {
 		part_x_bytes(to, "buffer", f->t.buffer, f->t.position);
 	} else if (!by_dma(f) || f->t.position != 0U) {
 		part_x_bytes(to, "buffer", f->t.buffer + f->t.position, f->t.size - f->t.position);
@@ -835,7 +921,14 @@ static void conditions(const PartX *saved, const void *context, uint64 clock)
 		PART_CHECK(!part_value(saved, "data.sdma_paused") || by_dma(f), "C03");
 		PART_CHECK(part_value(saved, "data.position") < part_value(saved, "data.size"), "C05");
 	}
-	PART_CHECK((part_value(saved, "reg[10]") & ~(uint64)(0x037f003b | ANY)) == 0U && (part_value(saved, "reg[9]") >> 24) == 0U, "C04");
+	uint32 allowed = 0x037f003bU | ANY | (f->config == SDIO ? CARD_IRQ : 0U);
+	PART_CHECK((part_value(saved, "reg[10]") & ~(uint64)allowed) == 0U && (part_value(saved, "reg[9]") >> 24) == 0U, "C04");
+	if (f->config == SDIO) {
+		PART_CHECK(!(part_value(saved, "reg[10]") & CARD_IRQ) == !(part_value(saved, "dat1") && (f->enable & CARD_IRQ)), "C06");
+		if (f->t.active) {
+			PART_CHECK(part_value(saved, "data.length") == f->t.length, "C07");
+		}
+	}
 }
 
 /* An entry of the table at 0. Links go forward only: F07 has the circle. */
@@ -876,6 +969,14 @@ static PartEvent event(PartRandom *random, const void *context)
 		std_bool in = part_random(random, 2) != 0U;
 		uint32 v = PART_PICK(random, modes) | (in ? IN : 0U);
 		v |= part_random(random, 5) < 3U ? BY_DMA : 0U;
+		if (f->config == SDIO) {
+			uint32 count = v & COUNT ? f->block >> 16 : 1U;
+			if (count * (f->block & 0xfffU) > sizeof(f->t.buffer)) {
+				return (PartEvent){WRITE, AT_SIZE(BLOCK, 4), 3U << 16 | 8U};
+			}
+			return (PartEvent){WRITE, AT_SIZE(CMD, 4), DO(53) | SHORT | INDEX | WITH_DATA | (v & ~(uint32)IN) |
+				(f->argument >> 31 ? 0U : IN)};
+		}
 		return (PartEvent){WRITE, AT_SIZE(CMD, 4), DO((in ? 17U : 24U) + (v & MULTI ? 1U : 0U)) | SHORT | INDEX | WITH_DATA | (part_random(random, 25) ? v : v ^ IN)};
 	}
 	if (what < 60U) {
@@ -920,6 +1021,9 @@ static PartEvent event(PartRandom *random, const void *context)
 		return (PartEvent){WRITE, AT_SIZE(at / 4U == DATA / 4U || at / 4U == CMD / 4U ? AUTO : at, size), value};
 	}
 	if (what < 176U) {
+		if (f->config == SDIO) {
+			return (PartEvent){DAT1, part_random(random, 2), 0};
+		}
 		return (PartEvent){FAIL12, part_random(random, 2), 0};
 	}
 	if (what < 197U) {
@@ -1035,13 +1139,39 @@ static const PartStep s04[] = {	/* SDMA waits between two blocks */
 	ON, W(ARG, 40, ""), W(SDMA, 0xffc, ""), W(BLOCK, 2 << 16 | 4, ""), W(CMD, DO(18) | GET | COUNT | MULTI | BY_DMA, "c18 a40 r4 m4092 =1026 e0"),
 	W(ARG, 0, ""), W(SDMA, 0x100, "c18 a41 r4 m256 =124162 e0"), R(STATUS, ENDED | DMA_IRQ | 1)
 };
+static const PartStep s11[] = {
+	ON, W(BLOCK, 3U << 16 | 4U, ""), W(ARG, 0x08000003U, ""),
+	W(CMD, DO(53) | GET | COUNT | MULTI, "c53 a134217731 r12 e0"),
+	TAKE(2, 0x0100, ""), TAKE(2, 0x0302, ""), R(BLOCK, 2U << 16 | 4U),
+	TAKE(4, 0x07060504, ""), TAKE(4, 0x0b0a0908, ""), R(STATUS, COMPLETE | CAN_READ | ENDED)
+};
+static const PartStep s12[] = {
+	ON, W(BLOCK, 3U << 16 | 4U, ""), W(ARG, 0x88000003U, ""),
+	W(CMD, DO(53) | PUT | COUNT | MULTI, "c53 a2281701379"),
+	W(DATA, 0x04030201, ""), WN(2, DATA, 0x0605, ""), WN(2, DATA, 0x0807, ""),
+	W(DATA, 0x0c0b0a09, "w12 =584343 e0"), R(STATUS, COMPLETE | CAN_WRITE | ENDED)
+};
+static const PartStep s13[] = {
+	ON, W(SIGNAL, CARD_IRQ, ""), {0, {DAT1, 1, 0}, 0, "i1"},
+	W(STATUS, CARD_IRQ, ""), R(STATUS, CARD_IRQ), W(CLOCK, RESET_ALL, "i0"),
+	W(ENABLE, CARD_IRQ, ""), R(STATUS, CARD_IRQ), {0, {DAT1, 0, 0}, 0, ""}, R(STATUS, 0)
+};
+static const PartStep f15[] = {
+	ON, W(BLOCK, 3U << 16 | 4U, ""), W(ARG, 0x08000003U, ""),
+	W(CMD, DO(53) | GET | MULTI, "c53 a134217731"), R(STATUS, COMPLETE | ANY | NO_DATA),
+	W(STATUS, NO_DATA, ""), W(SDMA, 0xffc, ""),
+	W(CMD, DO(53) | GET | MULTI | COUNT | BY_DMA, "c53 a134217731 r12 e0 m4092 =1026"),
+	W(SDMA, 0x100, "m256 =124162 m260 =247298"), R(STATUS, COMPLETE | DMA_IRQ | ENDED)
+};
 static const PartScript scripts[] = {
 	PART_SCRIPT("F01", WITH_CARD, f01), PART_SCRIPT("F01 empty", EMPTY, f01_empty), PART_SCRIPT("F02", WITH_CARD, f02), PART_SCRIPT("F03", WITH_CARD, f03),
 	PART_SCRIPT("F04", WITH_CARD, f04), PART_SCRIPT("F05", WITH_CARD, f05), PART_SCRIPT("F06", WITH_CARD, f06), PART_SCRIPT("F07", WITH_CARD, f07),
 	PART_SCRIPT("F07 errors", WITH_CARD, f07_errors), PART_SCRIPT("F08", WITH_CARD, f08), PART_SCRIPT("F09", WITH_CARD, f09), PART_SCRIPT("F10", WITH_CARD, f10),
 	PART_SCRIPT("F11", WITH_CARD, f11), PART_SCRIPT("F12", WITH_CARD, f12),
 	PART_SCRIPT("F13", BCM2712, f13), PART_SCRIPT("F14", BCM2712, f14),
-	PART_SCRIPT("S03", WITH_CARD, s03), PART_SCRIPT("S04", WITH_CARD, s04)
+	PART_SCRIPT("S03", WITH_CARD, s03), PART_SCRIPT("S04", WITH_CARD, s04),
+	PART_SCRIPT("F15", SDIO, f15), PART_SCRIPT("S11", SDIO, s11), PART_SCRIPT("S12", SDIO, s12),
+	PART_SCRIPT("S13", SDIO, s13)
 };
 
 #define AT(name, condition) static std_bool name(const void *context, const PartEvent *last, uint64 t) \
@@ -1056,8 +1186,13 @@ AT(at06, (f->status & COMPLETE) && !(f->signal & COMPLETE))
 AT(at08, f->t.active && f->t.size != (f->block & 0xfffU) && f->t.position)
 AT(at09, f->t.active && !reading(f) && (f->t.mode & (AUTO12 | AUTO23)) == AUTO12 && f->t.remaining == 1U)
 AT(at10, f->t.active && reading(f) && is_open(f) && !by_dma(f) && f->t.argument != f->argument)
+AT(at11, f->config == SDIO && f->t.active && reading(f) && f->t.position)
+AT(at12, f->config == SDIO && f->t.active && !reading(f) && f->t.position && f->t.remaining < 3U)
+AT(at13, f->config == SDIO && f->irq && f->around.dat1)
+AT(at14, f->config == SDIO && f->t.active && !f->t.position && f->t.remaining == 2U)
 static const PartMoment moments[] = {
-	{"S01", at01}, {"S02", at02}, {"S03 read", at03r}, {"S03 write", at03w}, {"S04", at04}, {"S05", at05}, {"S06", at06}, {"S08", at08}, {"S09", at09}, {"S10", at10}
+	{"S01", at01}, {"S02", at02}, {"S03 read", at03r}, {"S03 write", at03w}, {"S04", at04}, {"S05", at05}, {"S06", at06}, {"S08", at08}, {"S09", at09}, {"S10", at10},
+	{"S11", at11}, {"S12", at12}, {"S13", at13}, {"S14", at14}
 };
 
 static const PartKnown known[] = {{"K12", "#275"}};
@@ -1067,9 +1202,11 @@ static std_bool by_port(const void *context) { return ((const F *)context)->t.ac
 static std_bool moves(const void *context) { return ((const F *)context)->t.active; }
 static std_bool empty(const void *context) { return ((const F *)context)->config == EMPTY; }
 static std_bool always(const void *context) { (void)context; return TRUE; }
+static std_bool card_high(const void *context) { return (((const F *)context)->status & CARD_IRQ) != 0U; }
+static std_bool sdio_moves(const void *context) { return ((const F *)context)->config == SDIO && moves(context); }
 static const PartBad bad[] = {
 	{"C01", "active", 1, empty}, {"C02", "data.remaining", 2, open_moves}, {"C03", "data.sdma_paused", 1, by_port}, {"C04", "reg[10]", 1 << 30, always},
-	{"C05", "data.position", 4096, moves}
+	{"C05", "data.position", 4096, moves}, {"C06", "dat1", 0, card_high}, {"C07", "data.length", 0, sdio_moves}
 };
 
 int main(int argc, char **argv)

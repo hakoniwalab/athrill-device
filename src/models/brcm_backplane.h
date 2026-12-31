@@ -10,6 +10,27 @@
 #define BRCM_RAM_SIZE (BRCM_BANKS * BRCM_BANK_SIZE)
 
 typedef struct {
+	uint32 number;
+	uint32 chip_id;
+	uint32 card_id;
+	uint32 revision;
+	uint32 part;
+	const char *version;
+	uint32 core_count;
+	struct {
+		uint32 id;
+		uint32 revision;
+	} cores[5];
+	uint32 ram_base;
+	uint32 ram_size;
+	uint32 banks;
+	uint32 halt_mask;
+} BrcmChip;
+
+const BrcmChip *brcm_chip(uint32 number);
+
+typedef struct {
+	const BrcmChip *model;
 	BrcmBoot boot;
 	uint32 status;
 	uint32 mask;
@@ -28,7 +49,10 @@ typedef struct {
 	uint8 bank;
 	uint32 io[5];
 	uint32 reset[5];
-	uint8 ram[BRCM_RAM_SIZE];
+	uint32 vector;
+	uint8 control_index;
+	uint32 control[8];
+	uint8 ram[0xc8000U];
 } BrcmBackplane;
 
 void brcm_backplane_reset(BrcmBackplane *chip);

@@ -8,9 +8,10 @@
 #include <stdlib.h>
 
 enum { TICK, RESET, POWER, DRAIN, SAYS, BYTE, FILL, BAUD, RTS, HEARS };
-enum { ON_AIR, ALONE, SLOW, CONFIG_COUNT };
+enum { ON_AIR, ALONE, SLOW, BCM43455, CONFIG_COUNT };
 static const struct { uint64 hz; std_bool bus; const char *own; } configs[CONFIG_COUNT] = {
-	{1000000, TRUE, NULL}, {11520000, FALSE, "\6\5\4\3\2\1"}, {32768, TRUE, "\6\5\4\3\2\1"}
+	{1000000, TRUE, NULL}, {11520000, FALSE, "\6\5\4\3\2\1"}, {32768, TRUE, "\6\5\4\3\2\1"},
+	{1000000, TRUE, NULL}
 };
 
 /* What the host says. Bytes that are not here are 0. */
@@ -20,7 +21,7 @@ static const struct { uint64 hz; std_bool bus; const char *own; } configs[CONFIG
 #define TO_PEER(own) "\20\0\20\0\0\1\1\2\3\4\5\300" own
 enum { RESET_, RESET_1, MASK, MASK_NONE, FILTER, FILTER_1, NAME, GET_NAME, ACCEPT, GET_ACCEPT, PAGE, GET_PAGE, SCAN_ON, SCAN_ON_4, GET_SCAN_ON, CLASS, GET_CLASS, ACTIVITY, GET_ACTIVITY,
 	IAC, IAC_2, GET_IAC, PAGE_TYPE, PAGE_TYPE_2, GET_PAGE_TYPE, LE_HOST, LE_HOST_2, GET_LE_HOST, VOICE, IAC_COUNT, VERSION, COMMANDS, FEATURES, BUFFERS, ADDRESS, VENDOR_1, VENDOR_2,
-	VERSION_1, NOBODY, BAUD_3M, BAUD_SLOW, BAUD_SHORT, LOAD, LOAD_1, WRITE_A, WRITE_B, WRITE_LOW, WRITE_HIGH, WRITE_NONE, LAUNCH, LAUNCH_AT, LAUNCH_AWAY, LAUNCH_SHORT,
+	VERSION_1, NOBODY, BAUD_3M, BAUD_SLOW, BAUD_SHORT, LOAD, LOAD_1, WRITE_A, WRITE_B, WRITE_LOW, WRITE_HIGH, WRITE_NONE, WRITE_FIX, LAUNCH, LAUNCH_AT, LAUNCH_AWAY, LAUNCH_SHORT,
 	LE_MASK, LE_MASK_NONE, LE_BUFFERS, LE_FEATURES, RANDOM, PARAMETERS, PARAMETERS_SCAN, PARAMETERS_NON, PARAMETERS_BAD, PARAMETERS_RANDOM, POWER_LEVEL, DATA, DATA_LONG, RESPONSE, ADVERTISE,
 	ADVERTISE_NOT, ADVERTISE_2, SCANNING, SCANNING_PASSIVE, SCANNING_BAD, SCAN, SCAN_ONCE, SCAN_NOT, SCAN_2, FIND, FIND_RANDOM, FIND_BAD, FIND_NOT, LIST_SIZE, STATES, UPDATE_, UPDATE_BAD, PEER_FEATURES,
 	PEER_VERSION, END, END_BAD, END_OTHER, END_SHORT, SHORT_LE, LE_UNKNOWN, SAY_FIRST, SAY_MORE, SAY_FULL, SAY_LONG, SAY_OTHER, SAY_EMPTY, SCO, EVENT_, ISO, ISO_LONG, BIG, PACKETS_ };
@@ -35,7 +36,7 @@ static const struct { uint32 size; const char *b; } packets[PACKETS_] = {
 	HCI(FEATURES, "\3\20", "\0", ""), HCI(BUFFERS, "\5\20", "\0", ""), HCI(ADDRESS, "\11\20", "\0", ""), HCI(VENDOR_1, "\171\374", "\0", ""), HCI(VENDOR_2, "\156\374", "\0", ""),
 	HCI(VERSION_1, "\1\20", "\1", "\7"), HCI(NOBODY, "\1\1", "\3", "abc"), HCI(BAUD_3M, "\30\374", "\6", "\0\0\300\306\55"), HCI(BAUD_SLOW, "\30\374", "\6", "\0\0\1"),
 	HCI(BAUD_SHORT, "\30\374", "\4", ""), HCI(LOAD, "\56\374", "\0", ""), HCI(LOAD_1, "\56\374", "\1", ""), HCI(WRITE_A, "\114\374", "\10", "\0\1\41\0abcd"),
-	HCI(WRITE_B, "\114\374", "\6", "\0\0\41\0ab"), HCI(WRITE_LOW, "\114\374", "\6", "\377\377\37"), HCI(WRITE_HIGH, "\114\374", "\6", "\377\377\43"), HCI(WRITE_NONE, "\114\374", "\4", "\0\0\41"),
+	HCI(WRITE_B, "\114\374", "\6", "\0\0\41\0ab"), HCI(WRITE_LOW, "\114\374", "\6", "\377\377\37"), HCI(WRITE_HIGH, "\114\374", "\6", "\377\377\43"), HCI(WRITE_NONE, "\114\374", "\4", "\0\0\41"), HCI(WRITE_FIX, "\114\374", "\6", "\0\2\15\0ab"),
 	HCI(LAUNCH, "\116\374", "\4", "\377\377\377\377"), HCI(LAUNCH_AT, "\116\374", "\4", "\3\1\41"), HCI(LAUNCH_AWAY, "\116\374", "\4", "\4\1\41"), HCI(LAUNCH_SHORT, "\116\374", "\3", ""),
 	HCI(LE_MASK, "\1\40", "\10", "\377"), HCI(LE_MASK_NONE, "\1\40", "\10", ""), HCI(LE_BUFFERS, "\2\40", "\0", ""), HCI(LE_FEATURES, "\3\40", "\0", ""),
 	HCI(RANDOM, "\5\40", "\6", "\11\10\7\6\5\304"), HCI(PARAMETERS, "\6\40", "\17", "\40\0\100\0\0\0\0\0\0\0\0\0\0\7"), HCI(PARAMETERS_SCAN, "\6\40", "\17", "\40\0\100\0\2\0\0\0\0\0\0\0\0\5"),
@@ -194,6 +195,15 @@ typedef struct {
 	const AthrillDeviceBusListenerOps *listener;
 } World;
 
+static sint32 get_u32(void *context, const char *name, uint32 index, uint32 *value)
+{
+	if (index || strcmp(name, "athrill,chip") || ((World *)context)->config != BCM43455) {
+		return -1;
+	}
+	*value = 43455U;
+	return 0;
+}
+
 static sint32 get_property(void *context, const char *name, const void **data, uint32 *size)
 {
 	(void)name;
@@ -248,7 +258,9 @@ static sint32 watch(void *context, AthrillDeviceGpioLine line, AthrillDeviceGpio
 
 static void *open_world(unsigned config, std_bool restoring)
 {
-	static const AthrillDeviceNodeOps node = { .struct_size = sizeof(node), .get_property = get_property };
+	static const AthrillDeviceNodeOps node = {
+		.struct_size = sizeof(node), .get_property = get_property, .get_u32 = get_u32
+	};
 	static const AthrillDeviceTargetOps target = { .struct_size = sizeof(target), .time_frequency_hz = frequency, .time_now = now };
 	static const AthrillDeviceResourceOps resources = { .struct_size = sizeof(resources), .get_gpio = get_gpio, .watch_gpio = watch, .request_tick = request_tick, .uart_send = uart_send,
 		.bus_connect = bus_connect, .bus_submit = bus_submit, .bus_set_state = bus_state, .bus_frame_start = frame_start };
@@ -336,6 +348,7 @@ static void start(void *context, unsigned config)
 	F *f = context;
 	f->hz = configs[config].hz;
 	f->bus = configs[config].bus;
+	f->bcm43455 = config == BCM43455;
 	f->rate = 115200;
 	f->rts = TRUE;
 	memcpy(f->own, own_of(config), 6);
@@ -399,6 +412,8 @@ static void conditions(const PartX *saved, const void *context, uint64 clock)
 	PART_CHECK(on || (part_value(saved, "ready") == 0U && count == 0U && used == 0U), "C02");
 	PART_CHECK(part_value(saved, "next_byte") == 0U || count != 0U, "C03");
 	PART_CHECK(part_value(saved, "scanner.listening.window") <= part_value(saved, "scanner.listening.interval"), "C04");
+	PART_CHECK(part_value(saved, "scanner.listening.interval") != 0U, "C04");
+	PART_CHECK(!wish || part_value(saved, "initiator.listening.interval") != 0U, "C04");
 	PART_CHECK(!wish || (!part_value(saved, "open") && (!f->adv.on || f->adv.type)), "C05");
 	PART_CHECK(!part_value(saved, "open") || !part_value(saved, "advertiser.enabled") || part_value(saved, "advertiser.type"), "C06");
 	PART_CHECK(!f->c.open || !f->c.ending || part_value(saved, "ending"), "C07");
@@ -440,7 +455,7 @@ static const PartStep f01[] = {	/* power, bytes, their speed, the reset */
 };
 static const PartStep f02[] = {	/* a patch, and the speed after it */
 	READY, SAID(LAUNCH, 78, 252, 12), SAID(LOAD_1, 46, 252, 18), SAID(LOAD, 46, 252, 0), SAID(LAUNCH, 78, 252, 18), SAID(WRITE_A, 76, 252, 0), SAID(LAUNCH_AT, 78, 252, 0),
-	BITS(115200), SLOWLY(LOAD), SLOWLY(BAUD_3M), BITS(3000000), DOES(WRITE_A), SAID(WRITE_B, 76, 252, 0), SAID(WRITE_LOW, 76, 252, 18), SAID(WRITE_HIGH, 76, 252, 18), SAID(WRITE_NONE, 76, 252, 18),
+	BITS(115200), SLOWLY(LOAD), SLOWLY(BAUD_3M), BITS(3000000), DOES(WRITE_A), SAID(WRITE_B, 76, 252, 0), SAID(WRITE_LOW, 76, 252, 18), SAID(WRITE_HIGH, 76, 252, 18), SAID(WRITE_NONE, 76, 252, 18), SAID(WRITE_FIX, 76, 252, 18),
 	SAID(LAUNCH_SHORT, 78, 252, 18), SAID(LAUNCH_AWAY, 78, 252, 18), DOES(LAUNCH), BITS(115200), SLOWLY(WRITE_A)
 };
 static const PartStep f03[] = {	/* the settings, and what does not change */
@@ -506,7 +521,13 @@ static const PartStep f11[] = {	/* a peer that has neither the version nor the f
 	ANY(0), DRAINS(128, 4), DOES(MASK_NONE), DOES(END), ANY(7500), HEAR(PEER(1, NOTHING, 3, 3)), T(0, -1, "")
 };
 
+static const PartStep identity[] = {
+	READY, DOES(RESET_), LONG(VERSION), LONG(VENDOR_1), LONG(GET_NAME), DRAINS(1024, 4),
+	DOES(LOAD), SAID(WRITE_FIX, 76, 252, 0), DOES(WRITE_A), DOES(LAUNCH)
+};
+
 static const PartScript scripts[] = {
+	PART_SCRIPT("BCM4345C0", BCM43455, identity),
 	PART_SCRIPT("F01", ON_AIR, f01), PART_SCRIPT("F02", ON_AIR, f02), PART_SCRIPT("F03", ON_AIR, f03), PART_SCRIPT("F04", ON_AIR, f04), PART_SCRIPT("F05", ON_AIR, f05), PART_SCRIPT("F06", ON_AIR, f06),
 	PART_SCRIPT("F07", ON_AIR, f07), PART_SCRIPT("F08", ON_AIR, f08), PART_SCRIPT("F09", ON_AIR, f09), PART_SCRIPT("F10", ON_AIR, f10), PART_SCRIPT("F11", ON_AIR, f11)
 };
@@ -580,11 +601,14 @@ static std_bool empty(const void *context) { return ((const F *)context)->count 
 static std_bool off(const void *context) { return !((const F *)context)->on; }
 static std_bool any(const void *context) { return context != NULL; }
 static std_bool looks(const void *context) { return ((const F *)context)->wish.on; }
+static std_bool scans(const void *context) { return ((const F *)context)->scan.on; }
 static std_bool joined(const void *context) { return ((const F *)context)->c.open && ((const F *)context)->adv.type == 0U; }
 static std_bool ends(const void *context) { return ((const F *)context)->c.open && ((const F *)context)->c.ending; }
 static const PartBad bad[] = {
 	{"C01", "needed", 1, half}, {"C02", "ready", 5, off}, {"C03", "next_byte", 5, empty}, {"C04", "scanner.listening.window", 0xffff, any}, {"C05", "open", 1, looks}, {"C06", "advertiser.enabled", 1, joined},
-	{"C07", "ending", 0, ends}
+	{"C07", "ending", 0, ends},
+	{"C04", "scanner.listening.interval", 0, scans},
+	{"C04", "initiator.listening.interval", 0, looks}
 };
 
 static const PartNeedless needless[] = {{"limit count", "a file can have that many bytes too, and the place for them has an end"}};

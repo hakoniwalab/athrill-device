@@ -105,6 +105,84 @@ static void packet(void)
 	TEST_CHECK(!memcmp(reply + 64, (uint8[64]){0}, 64));
 }
 
+static void halt(uint8 first)
+{
+	window(0x18100000U);
+	byte(0xa408U, TRUE, first);
+	byte(0xa800U, TRUE, 1U);
+	byte(0xa408U, TRUE, 0x23U);
+	byte(0xa800U, TRUE, 0U);
+	byte(0xa408U, TRUE, 0x21U);
+	TEST_CHECK(!card.chip.boot.ready && !card.chip.boot.image_size && !card.chip.status);
+	byte(0xb408U, TRUE, 0x0fU);
+	byte(0xb800U, TRUE, 1U);
+	byte(0xb800U, TRUE, 0U);
+	byte(0xb408U, TRUE, 0x0dU);
+	TEST_CHECK(byte(0xb408U, FALSE, 0) == 0x0dU);
+}
+
+static void cr4_download(uint8 first, uint8 inverse, uint8 vector)
+{
+	uint8 image[] = {first, 0x23U, 0x45U, 0x67U, 0x89U};
+	uint8 vars[] = {'x', '=', '1', 0, 0, 0, 0, 0, 2, 0, inverse, 0xffU};
+	window(0x198000U);
+	for (uint32 i = 0; i < sizeof(image); i++) {
+		byte(i, TRUE, image[i]);
+	}
+	window(0x25ffffU);
+	for (uint32 i = 0; i < sizeof(vars); i++) {
+		byte(0x8000U - sizeof(vars) + i, TRUE, vars[i]);
+	}
+	window(0x198000U);
+	for (uint32 i = 0; i < sizeof(image); i++) {
+		TEST_CHECK(byte(i, FALSE, 0) == image[i]);
+	}
+	window(0x25ffffU);
+	for (uint32 i = 0; i < sizeof(vars); i++) {
+		TEST_CHECK(byte(0x8000U - sizeof(vars) + i, FALSE, 0) == vars[i]);
+	}
+	window(0);
+	for (uint32 i = 0; i < 4U; i++) {
+		byte(i, TRUE, i ? image[i] : vector);
+	}
+	window(0x18100000U);
+	byte(0xa408U, TRUE, 0x23U);
+	byte(0xa800U, TRUE, 1U);
+	byte(0xa408U, TRUE, 0x03U);
+	TEST_CHECK(!card.chip.boot.ready && card.chip.boot.image_size == sizeof(image));
+	TEST_CHECK(card.chip.boot.end == 0xc8000U);
+	byte(0xa800U, TRUE, 0U);
+	byte(0xa408U, TRUE, 1U);
+	cccr(2U, 6U);
+}
+
+static void cr4_boot(void)
+{
+	card.chip.model = brcm_chip(43455U);
+	sdio_card_reset(&card);
+	AthrillSdResponse response;
+	TEST_CHECK(sdio_card_ops.command(&card, 7U, 0x10000U, &response) == 0);
+	halt(0x23U);
+	cr4_download(1U, 0xfdU, 2U);
+	TEST_CHECK(!card.chip.boot.ready && card.cccr[3] == 2U);
+	halt(0x03U);
+	cr4_download(1U, 0xfcU, 1U);
+	TEST_CHECK(!card.chip.boot.ready && card.cccr[3] == 2U);
+	halt(0x23U);
+	cr4_download(1U, 0xfdU, 1U);
+	TEST_CHECK(card.chip.boot.ready && card.cccr[3] == 6U && card.chip.status == 0x80U);
+	window(0x25ffffU);
+	TEST_CHECK(byte(0x7ffcU, FALSE, 0) == 8U && byte(0x7ffdU, FALSE, 0) == 0x80U);
+	TEST_CHECK(byte(0x7ffeU, FALSE, 0) == 0x19U && byte(0x7fffU, FALSE, 0) == 0U);
+	window(0x198000U);
+	TEST_CHECK(byte(8U, FALSE, 0) == 3U);
+	halt(0x23U);
+	cccr(2U, 6U);
+	TEST_CHECK(card.cccr[3] == 2U);
+	cr4_download(2U, 0xfdU, 2U);
+	TEST_CHECK(card.chip.boot.ready && card.cccr[3] == 6U && card.chip.status == 0x80U);
+}
+
 int main(void)
 {
 	download(1, 0, 0xfd);
@@ -139,5 +217,6 @@ int main(void)
 	TEST_CHECK(card.cccr[3] == 2 && !irq && !card.port.synchronized);
 	cccr(2, 6);
 	TEST_CHECK(card.cccr[3] == 6 && irq);
+	cr4_boot();
 	return 0;
 }

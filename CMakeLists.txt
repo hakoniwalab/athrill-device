@@ -30,6 +30,7 @@ add_library(athrill_device STATIC
   src/esp32s3_core1.c
   src/models/am1808_timer.c
   src/models/am1808_uart.c
+  src/models/bcm7271_uart.c
   src/models/uart_16550.c
   src/models/am1808_gpio.c
   src/models/am1808_control.c
@@ -378,7 +379,7 @@ if(BUILD_TESTING)
     target_link_libraries(test_device_bus_uart PRIVATE athrill_device ${CMAKE_DL_LIBS})
     add_dependencies(test_device_bus_uart athrill_device_bus)
     foreach(_case IN ITEMS one stream settings receiver overrun overrun-interrupt
-        fifo console reset end without-time alone refused)
+        fifo console reset end without-time alone refused child-above-4g)
       add_test(NAME device-bus-uart-${_case}
         COMMAND test_device_bus_uart $<TARGET_FILE:athrill_device_bus> ${_case})
       # Every frame has to be told before the boundary (DB-27), and every rule of the bus holds for the models too.
@@ -460,6 +461,7 @@ if(BUILD_TESTING)
   # The state specifications, docs/design/state. One tool, a table for each part.
   # The sources of each part's model, for the test with broken values. It needs the sanitizers in the model too.
   set(state_model_uart_16550 am1808_uart uart_16550)
+  set(state_model_bcm7271_uart bcm7271_uart uart_16550)
   set(state_model_sd_card sdcard sdcard_card disk_changes)
   set(state_model_am1808_timer am1808_timer)
   set(state_model_ads7957 ads7957 spi_bus)
@@ -577,7 +579,7 @@ if(BUILD_TESTING)
     check_c_source_compiles("int main(void) { return 0; }" ATHRILL_DEVICE_SANITIZERS)
     unset(CMAKE_REQUIRED_FLAGS)
   endif()
-  foreach(part IN ITEMS uart_16550 sd_card am1808_timer ads7957 am1808_edma am1808_mmc am1808_ehrpwm am1808_ecap aintc
+  foreach(part IN ITEMS uart_16550 bcm7271_uart sd_card am1808_timer ads7957 am1808_edma am1808_mmc am1808_ehrpwm am1808_ecap aintc
       channel st7586s spi_bus am1808_spi am1808_pruss
       am1808_gpio gpio_keys am1808_control register_block pwm_beeper am1808_mcasp ev3_ports ev3_uart_sensor
       stm32_iwdg stm32_gpio stm32_exti stm32_syscfg stm32_adc stm32_i2c stm32_spi stm32h7_spi stm32_tim stm32_uart stm32_dma
@@ -588,14 +590,18 @@ if(BUILD_TESTING)
       rp1_gpio esp32c3_flash esp32c3_sha esp32c3_systimer esp32c3_rtc_cntl esp32c3_system esp32c3_timg esp32c3_intmtx esp32_gpio esp32_spi esp32_gdma esp32_adc esp32_ledc esp32_i2c
       esp32s3_uart esp32s3_systimer esp32s3_timg esp32s3_flash esp32s3_sha esp32s3_rtc_cntl esp32s3_system esp32s3_intmtx esp32s3_core1
       rp1_pwm dw_i2c dw_ssi dw_axi_dmac esp32_wifi echo_host)
-    add_executable(test_state_${part} tests/state/${part}.c tests/state/part_check.c)
+    set(state_test tests/state/${part}.c)
+    if(part STREQUAL "bcm7271_uart")
+      set(state_test tests/state/uart_16550.c)
+    endif()
+    add_executable(test_state_${part} ${state_test} tests/state/part_check.c)
     target_compile_definitions(test_state_${part} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
     target_include_directories(test_state_${part} PRIVATE tests tests/state src/models src/net)
     target_link_libraries(test_state_${part} PRIVATE athrill_device)
     add_test(NAME state-spec-${part} COMMAND test_state_${part})
     if(ATHRILL_DEVICE_SANITIZERS)
       list(TRANSFORM state_model_${part} REPLACE "(.+)" "src/models/\\1.c" OUTPUT_VARIABLE sources)
-      add_executable(test_state_${part}_broken tests/state/${part}.c tests/state/part_check.c ${sources}
+      add_executable(test_state_${part}_broken ${state_test} tests/state/part_check.c ${sources}
         src/protocol_spi.c src/protocol_uart.c src/channel.c)
       target_compile_definitions(test_state_${part}_broken PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
       target_include_directories(test_state_${part}_broken PRIVATE include src src/models src/net tests tests/state
@@ -608,6 +614,10 @@ if(BUILD_TESTING)
       set_tests_properties(state-broken-${part} PROPERTIES SKIP_RETURN_CODE 77)
     endif()
   endforeach()
+  target_compile_definitions(test_state_bcm7271_uart PRIVATE BCM7271_UART)
+  if(ATHRILL_DEVICE_SANITIZERS)
+    target_compile_definitions(test_state_bcm7271_uart_broken PRIVATE BCM7271_UART)
+  endif()
   if(NOT WIN32)
     # The bus between machines, without its configuration file
     set(bus_state_tests device_bus)
@@ -1063,7 +1073,7 @@ if(BUILD_TESTING)
   target_include_directories(test_uart_16550 PRIVATE src/models)
   target_link_libraries(test_uart_16550 PRIVATE athrill_device)
   add_test(NAME uart-16550 COMMAND test_uart_16550)
-  foreach(model bcm2835_aux esp32c3_uart esp32c3_flash esp32c3_sha esp32c3_systimer esp32c3_rtc_cntl esp32c3_system esp32c3_timg esp32s3_parts uart_flow bcm_bt bcm_bt_patch hci hci_init le_link le_connection)
+  foreach(model bcm7271_uart bcm2835_aux esp32c3_uart esp32c3_flash esp32c3_sha esp32c3_systimer esp32c3_rtc_cntl esp32c3_system esp32c3_timg esp32s3_parts uart_flow bcm_bt bcm_bt_patch hci hci_init le_link le_connection)
     add_executable(test_${model} tests/test_${model}.c)
     target_compile_definitions(test_${model} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
     target_include_directories(test_${model} PRIVATE src/models)

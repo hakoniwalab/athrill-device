@@ -15,25 +15,24 @@ static uint64 now(const Uart16550 *u)
 
 static unsigned depth(const Uart16550 *u)
 {
-	return (u->fcr & FIFO) ? 16 : 1;
+	return (u->fcr & FIFO) ? u->fifo->depth : 1U;
 }
 
 static unsigned trigger(const Uart16550 *u)
 {
-	static const unsigned levels[] = { 1, 4, 8, 14 };
-	return levels[u->fcr >> 6];
+	return u->fifo->levels[u->fcr >> 6];
 }
 
-static void push(Uart16550Fifo *fifo, uint8 value)
+static void push(const Uart16550 *u, Uart16550Fifo *fifo, uint8 value)
 {
-	fifo->bytes[(fifo->head + fifo->count) % 16] = value;
+	fifo->bytes[(fifo->head + fifo->count) % u->fifo->depth] = value;
 	fifo->count++;
 }
 
-static uint8 pop(Uart16550Fifo *fifo)
+static uint8 pop(const Uart16550 *u, Uart16550Fifo *fifo)
 {
 	uint8 value = fifo->bytes[fifo->head];
-	fifo->head = (fifo->head + 1) % 16;
+	fifo->head = (fifo->head + 1U) % u->fifo->depth;
 	fifo->count--;
 	return value;
 }
@@ -106,7 +105,7 @@ static void update_rts(Uart16550 *u)
 		ready = FALSE;
 	} else if (ready && (u->mcr & AUTO_FLOW)) {
 		unsigned level = trigger(u);
-		ready = u->rx.count < level && (u->flow.rts || level == 14 || !u->rx.count);
+		ready = u->rx.count < level && (u->flow.rts || level == u->fifo->levels[3] || !u->rx.count);
 	}
 	if (ready != u->flow.rts) {
 		u->flow.rts = ready;
@@ -153,7 +152,7 @@ static sint32 receive_byte(Uart16550 *u, uint8 data, uint64 clock)
 		uart_16550_update_irq(u);
 		return -1;
 	}
-	push(&u->rx, data & (0xffU >> (3 - (u->lcr & 3U))));
+	push(u, &u->rx, data & (0xffU >> (3 - (u->lcr & 3U))));
 	restart_timeout(u, clock);
 	update_rts(u);
 	uart_16550_update_irq(u);
@@ -179,7 +178,7 @@ static void start_tx(Uart16550 *u, uint64 clock)
 	if (timed && !u->divisor) {
 		return;
 	}
-	u->shift = pop(&u->tx) & (0xffU >> (3 - (u->lcr & 3U)));
+	u->shift = pop(u, &u->tx) & (0xffU >> (3 - (u->lcr & 3U)));
 	if (timed) {
 		u->tx_due = clock + character_clocks(u, frame_bits(u));
 		reschedule(u);
@@ -236,7 +235,7 @@ uint8 uart_16550_read(Uart16550 *u, unsigned reg)
 		if (!u->rx.count) {
 			return 0;
 		}
-		uint8 data = pop(&u->rx);
+		uint8 data = pop(u, &u->rx);
 		restart_timeout(u, now(u));
 		update_rts(u);
 		return data;
@@ -347,7 +346,7 @@ void uart_16550_write(Uart16550 *u, unsigned reg, uint8 value)
 	case 0:
 		if (u->tx_enabled && u->tx.count < depth(u)) {
 			u->empty_interrupt = FALSE;
-			push(&u->tx, value);
+			push(u, &u->tx, value);
 		}
 		break;
 	case 1:
@@ -408,6 +407,10 @@ void uart_16550_tick(Uart16550 *u, uint64 clock, AthrillDeviceTickResult *result
 
 sint32 uart_16550_connect(Uart16550 *u, const AthrillDeviceConnectArgs *args)
 {
+	static const Uart16550FifoConfig standard = {16U, {1U, 4U, 8U, 14U}};
+	if (!u->fifo) {
+		u->fifo = &standard;
+	}
 	u->resources = args->resources;
 	u->context = args->context;
 	if (!u->hz || (u->console && !u->target_ops->console_write) ||
@@ -480,7 +483,7 @@ void uart_16550_state(Uart16550 *u, const AthrillStateIo *io)
 	ATHRILL_STATE_U16(io, u, divisor, UINT16_MAX);
 	uart_flow_state(&u->flow, io);
 
-	unsigned limit = (fcr & FIFO) ? 16 : 1;
+	unsigned limit = (fcr & FIFO) ? u->fifo->depth : 1U;
 	unsigned rx = ATHRILL_STATE_U32(io, u, rx.count, limit);
 	unsigned tx = ATHRILL_STATE_U32(io, u, tx.count, limit);
 	unsigned rx_head = u->rx.head, tx_head = u->tx.head;
@@ -488,10 +491,10 @@ void uart_16550_state(Uart16550 *u, const AthrillStateIo *io)
 		u->rx.head = u->tx.head = rx_head = tx_head = 0;
 	}
 	for (unsigned i = 0; i < rx; i++) {
-		ATHRILL_STATE_U8(io, u, rx.bytes[(rx_head + i) % 16], UINT8_MAX);
+		ATHRILL_STATE_U8(io, u, rx.bytes[(rx_head + i) % u->fifo->depth], UINT8_MAX);
 	}
 	for (unsigned i = 0; i < tx; i++) {
-		ATHRILL_STATE_U8(io, u, tx.bytes[(tx_head + i) % 16], UINT8_MAX);
+		ATHRILL_STATE_U8(io, u, tx.bytes[(tx_head + i) % u->fifo->depth], UINT8_MAX);
 	}
 }
 

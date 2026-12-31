@@ -126,7 +126,7 @@ static void power(void *instance, std_bool level)
 	chip->next_baud = 0U;
 	chip->next_byte = 0U;
 	memset(&chip->h4, 0, sizeof(chip->h4));
-	memset(&chip->patch, 0, sizeof(chip->patch));
+	bcm_patch_reset(&chip->patch);
 	hci_reset(&chip->hci);
 	chip->air_end = 0U;
 	if (chip->on_bus) {
@@ -249,13 +249,24 @@ static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 	Chip *chip = calloc(1U, sizeof(*chip));
 	const void *address;
 	uint32 size;
+	uint32 number;
 
 	if (!chip) {
 		return -1;
 	}
+	const AthrillDeviceNode *node = args->node;
+	if (!node->ops->get_u32 || node->ops->get_u32(node->context, "athrill,chip", 0U, &number) != 0) {
+		number = 43430U;
+	}
+	if (!hci_select_chip(&chip->hci, number)) {
+		fprintf(stderr, "ERROR: Bluetooth: unsupported athrill,chip %u\n", number);
+		free(chip);
+		return -1;
+	}
+	chip->patch.rom_fixes = number == 43455U;
 	chip->ops = args->target_ops;
 	chip->target = args->target;
-	if (args->node->ops->get_property(args->node->context, "local-bd-address", &address, &size) == 0 &&
+	if (node->ops->get_property(node->context, "local-bd-address", &address, &size) == 0 &&
 	    size == 6U) {
 		for (uint32 i = 0; i < 6U; i++) {
 			chip->hci.address[i] = ((const uint8 *)address)[5U - i];

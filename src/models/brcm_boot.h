@@ -1,4 +1,7 @@
-/* SPDX-License-Identifier: MIT */
+/* Driver behaviour from OpenBSD sys/dev/ic/bwfm.c, sys/dev/ic/bwfmreg.h
+ * and sys/dev/sdmmc/if_bwfm_sdio.c (ISC).
+ * SPDX-License-Identifier: MIT
+ */
 #ifndef BRCM_BOOT_H
 #define BRCM_BOOT_H
 
@@ -13,6 +16,6 @@ typedef struct {
 } BrcmBoot;
 
 void brcm_boot_write(BrcmBoot *boot, uint32 address);
-void brcm_boot_release(BrcmBoot *boot, uint8 *ram, uint32 size);
+void brcm_boot_release(BrcmBoot *boot, uint8 *ram, uint32 size, uint32 base, const uint32 *vector);
 
 #endif

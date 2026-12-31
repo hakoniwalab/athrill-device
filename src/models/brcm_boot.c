@@ -1,10 +1,13 @@
-/* SPDX-License-Identifier: MIT */
+/* Driver behaviour from OpenBSD sys/dev/ic/bwfm.c, sys/dev/ic/bwfmreg.h
+ * and sys/dev/sdmmc/if_bwfm_sdio.c (ISC).
+ * SPDX-License-Identifier: MIT
+ */
 #include "brcm_boot.h"
 
 #include <stdio.h>
 #include <string.h>
 
-/* The host writes the image from zero, then the packed variables at
+/* The host writes the image from the start of RAM, then the packed variables at
  * the top of RAM. Reads to verify either range do not advance it. */
 void brcm_boot_write(BrcmBoot *boot, uint32 address)
 {
@@ -36,8 +39,14 @@ static std_bool valid(const BrcmBoot *boot, const uint8 *ram, uint32 size)
 	       token[-1] == 0;
 }
 
-void brcm_boot_release(BrcmBoot *boot, uint8 *ram, uint32 size)
+void brcm_boot_release(BrcmBoot *boot, uint8 *ram, uint32 size, uint32 base, const uint32 *vector)
 {
+	uint32 first = ram[0] | (ram[1] << 8) | (ram[2] << 16) | ((uint32)ram[3] << 24);
+	if (vector && *vector != first) {
+		boot->ready = FALSE;
+		fprintf(stderr, "INFO: Wi-Fi reset vector differs from the image\n");
+		return;
+	}
 	boot->ready = valid(boot, ram, size);
 	if (!boot->ready) {
 		fprintf(stderr, "INFO: Wi-Fi download has invalid coverage or NVRAM length\n");
@@ -50,7 +59,7 @@ void brcm_boot_release(BrcmBoot *boot, uint8 *ram, uint32 size)
 		memset(ram + shared, 0, 64);
 		ram[shared] = 3;
 		for (uint32 i = 0; i < 4; i++) {
-			ram[size - 4 + i] = (uint8)(shared >> (8 * i));
+			ram[size - 4 + i] = (uint8)((base + shared) >> (8 * i));
 		}
 	}
 }

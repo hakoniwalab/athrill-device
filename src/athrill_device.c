@@ -570,6 +570,7 @@ static const char *const esp32s3_systimer_compatibles[] = { "espressif,esp32s3-s
 static const char *const esp32s3_timg_compatibles[] = { "espressif,esp32s3-timg" };
 /* Armv8-A (Raspberry Pi 4) */
 static const char *const pl011_uart_compatibles[] = { "arm,pl011" };
+static const char *const bcm7271_uart_compatibles[] = { "brcm,bcm7271-uart" };
 static const char *const aux_compatibles[] = { "brcm,bcm2835-aux" };
 static const char *const bt_compatibles[] = { "brcm,bcm43438-bt" };
 static const char *const bcm2835_gpio_compatibles[] = { "brcm,bcm2711-gpio", "brcm,bcm2835-gpio" };
@@ -710,6 +711,7 @@ static const AthrillDeviceModelRegistration builtin_models[] = {
 	{ esp32s3_systimer_compatibles, 1U, &athrill_device_esp32s3_systimer_model },
 	{ esp32s3_timg_compatibles, 1U, &athrill_device_esp32s3_timg_model },
 	{ pl011_uart_compatibles, 1U, &athrill_device_pl011_uart_model },
+	{ bcm7271_uart_compatibles, 1U, &athrill_device_bcm7271_uart_model },
 	{ aux_compatibles, 1U, &athrill_device_bcm2835_aux_model },
 	{ bt_compatibles, 1U, &athrill_device_bcm_bt_model },
 	{ virtio_net_compatibles, 1U, &athrill_device_virtio_net_model },
@@ -2750,7 +2752,7 @@ static int port_address(NodeRecord *node, uint64 *address)
 		const NodeRecord *parent = &node->runtime->nodes[node->parent_index];
 		uint32 select;
 
-		if (parent->window_count != 0U && parent->windows[0].address <= UINT32_MAX &&
+		if (parent->window_count != 0U && parent->windows[0].address < (1ULL << 46) &&
 		    node_get_u32(node, "reg", 0U, &select) == 0 && select <= UINT16_MAX) {
 			*address = (1ULL << 63) | (parent->windows[0].address << 16) | select;
 			return 0;
@@ -2759,7 +2761,7 @@ static int port_address(NodeRecord *node, uint64 *address)
 	if (node->uart_bound) {
 		const NodeRecord *parent = &node->runtime->nodes[node->parent_index];
 
-		if (parent->window_count != 0U && parent->windows[0].address <= UINT32_MAX) {
+		if (parent->window_count != 0U && parent->windows[0].address < (1ULL << 62)) {
 			*address = (1ULL << 62) | parent->windows[0].address;
 			return 0;
 		}
@@ -3078,6 +3080,7 @@ static int is_uart_controller(const NodeRecord *node)
 	return node_has_compatible(node, "st,stm32-usart") ||
 		node_has_compatible(node, "st,stm32-uart") ||
 		node_has_compatible(node, "arm,pl011") ||
+		node_has_compatible(node, "brcm,bcm7271-uart") ||
 		node_has_compatible(node, "ti,da830-uart") ||
 		node_has_compatible(node, "ti,am1808-mcasp") ||
 		node_has_compatible(node, "athrill,test-uart-controller");

@@ -21,6 +21,7 @@ meet a transfer that waits: for the processor to read or write the data port, or
 | events | processor | register reads and writes of 1, 2 or 4 bytes |
 | answers | card | `card.command`, `card.read`, `card.write`, `card.done`, at once |
 | `memory` | machine | what DMA reads |
+| SDIO | `card` uses `sdio_card_ops` | `athrill,sdio-card` gives the level of DAT1 and answers CMD53 for the whole transfer |
 
 ## 2. Hidden state X
 
@@ -42,6 +43,9 @@ Registers, each u32:
 On the BCM2712 only, `config[128]` holds the 128 configuration words, each u32. They follow the host registers and
 any waiting transfer in the saved state.
 
+With SDIO only, `dat1` (bool) follows the registers. It keeps the card's level even with ENABLE clear.
+Both host types use version 1. The memory card keeps its original sequence of fields and bytes.
+
 The transfer that waits, `t`:
 
 | Name | Type | Range | Meaning |
@@ -55,6 +59,11 @@ The transfer that waits, `t`:
 | `t.paused` | bool | | SDMA waits for a new address |
 | `t.position` | u32 | 0..`t.size` - 1 | bytes of this block that have passed the port or the DMA |
 | `t.buffer` | bytes | `t.size` | read: the bytes from `position` on. Write: those before it. The others are saved as 0 |
+| `t.length` | u32 | 1..261632 | SDIO only. The original block count times the block size |
+| `t.sdio_buffer` | bytes | up to `t.length` | SDIO only, in place of `t.buffer`. Read: the unread tail. Write: the prefix received so far |
+
+`t.argument` holds the original CMD53 argument for SDIO. The offset into the transfer is
+`t.length - t.remaining * t.size + t.position`. Only the card keeps its own state.
 
 `t` does not repeat the registers: the program may write `command`, `argument` and `block` while a transfer waits.
 
@@ -67,6 +76,8 @@ The transfer that waits, `t`:
 | C03 | `t.paused` only if `t.active` and DMA |
 | C04 | `status` has bits only where a source exists (0x037F003B), `clock` only in 0x00FFFFFD |
 | C05 | `t.active`: `t.position` is less than `t.size` |
+| C06 | SDIO adds bit 8 to C04. It is set exactly when `dat1` and ENABLE bit 8 are both set |
+| C07 | SDIO: CMD53, matching direction, a finite count and a whole number of blocks in `t.length`, at least `t.remaining`. A waiting DMA transfer is paused |
 
 ### Worked out, never saved
 
@@ -80,12 +91,15 @@ present    = 0x01F80000 | (card : 0x00070000)
            | (t.active : 0x006 | (t.read : 0x200, else 0x100) | (not DMA : (t.read : 0x800, else 0x400)))
 ```
 
-What `protocol_sd.c` has for this controller:
+What `protocol_sd.c` has for this controller with a memory card:
 
 ```text
 pending    = t.active and (not DMA or t.position != 0) ? the direction of t : none
 data_moved = pending and t.read
 ```
+
+For SDIO, `pending` is write during a waiting write and none otherwise. `data_moved` is false.
+Loading restores these values and the line level without a card call or an interrupt edge.
 
 `-> irq(level)` is given when `irq` changes.
 
@@ -93,7 +107,15 @@ data_moved = pending and t.read
 
 `raise(b)` is `status := status | (b & enable)`. So an event that is not enabled is lost.
 
+For SDIO, D01 to D04 take the place of T03 and B01 to B05. T04 still checks size and direction.
+The same port and DMA rules apply. Dropping or finishing a transfer frees the buffer.
+
 ```text
+SDIO interrupt
+I01  the card tells its level : dat1 := level
+I02  on I01 and whenever status or enable changes : status bit 8 := dat1 and enable bit 8
+     W03 to W05 leave dat1 alone. SIGNAL bit 8 gates the line. W06 cannot clear a live level.
+
 Write of the upper byte of COMMAND: index, type, DATA, CHECK, ABORT from command
 K01  index = 12 and ABORT  : t.active := 0
 K02  t.active              : raise(COMMAND INDEX ERROR), stop
@@ -120,6 +142,14 @@ T05  not DMA : port;  control bits 4:3 = 2 : adma;  else sdma
 
 fail(b)
 T06  t.active := 0;  raise(b)
+
+CMD53 on SDIO
+D01  MULTI without COUNT, zero blocks or more than 511 * 512 bytes : fail(DATA TIMEOUT), stop
+D02  t.length := t.remaining * t.size;  allocate t.sdio_buffer;  no memory : fail(DATA TIMEOUT), stop
+D03  read : take t.length bytes with one card.read, then card.done before moving the first block
+D04  write : after the last block, one card.write of t.length bytes, then card.done before B06
+     a wrong length or a card error in D03 or D04 : fail(DATA TIMEOUT), stop
+     B06 counts each block. The port and DMA use the next bytes of t.sdio_buffer.
 
 open_block, at position 0
 B01  for all blocks but the first : the card is asked for block t.argument with t.index
@@ -188,13 +218,13 @@ Accesses outside the windows or with another size or alignment fail.
 
 ## 4. Difference only
 
-This part holds at most one block of 2048 bytes, so it is saved whole. The contents are the card's: `written` in
+For a memory card this part holds at most one block of 2048 bytes. The contents are the card's: `written` in
 [sd-card.md](sd-card.md). One case touches both: a block that is written half has reached `t.buffer` but not the
 card. It is in X here, and not in `written`.
 
 ## 5. Test specifications
 
-The card of tests F is a stand-in that notes its calls. Tests S use the real one with an image of 1 MiB.
+The state tests use stand-ins that note their calls. The register tests also use a real memory card and a real SDIO card.
 
 ### 1. As F says
 
@@ -214,6 +244,11 @@ The card of tests F is a stand-in that notes its calls. Tests S use the real one
 | F11 | Z01 | reset while a read waits | as after power-on |
 | F13 | R02-R04, W03, W09, Z02 | BCM2712 capabilities, extra host offsets, configuration writes and both resets | zeros in the extra host space, configuration retained over W03 and cleared by Z02 |
 | F14 | M04, A01, S01-S04 | BCM2712 ADMA2 table and data above 1 GiB, a transfer crossing 4 GiB, SDMA paused with configuration set | physical addresses, ADMA error 3 at the limit, the rest of the block at the new address |
+| F15 | D01-D03, S01-S04 | SDIO read without a count, then three blocks with SDMA paused after the first | DATA TIMEOUT, then one CMD53 and one read before DMA, with no further card calls |
+
+The real SDIO card tests cover CMD52, the interrupt and the three resets, and CMD53 in byte mode and with
+three blocks in both directions. SDMA pauses after three bytes. The first ADMA2 descriptor also ends there.
+They check a length error, a transfer without a count and a reset partway through a transfer.
 
 The register test also checks all 128 words and a BCM2712 transfer to 0xC0000000. Memory sees that address directly.
 
@@ -231,6 +266,10 @@ The register test also checks all 128 words and a BCM2712 transfer to 0xC0000000
 | S08 | a transfer waits, and the program has written new values to `block`, `argument`, `command` | the transfer goes on with its old ones (writing `command` gives K02); the registers read the new ones, `block` with the count of B06 after the next block |
 | S09 | port write with auto CMD12, before the last four bytes | block, CMD12, `response[3]`, one TRANSFER COMPLETE |
 | S10 | open read by the port, after three blocks | goes on until 12, whose R1 tells DATA |
+| S11 | SDIO read partway through a block | the remaining bytes in order, no further card call |
+| S12 | SDIO write partway through the second block | one write with the bytes from all three blocks, then done |
+| S13 | DAT1 high with the line on | no new edge on load, W06 leaves the line high, W03 clears it until ENABLE is set again |
+| S14 | SDIO at the end of a block, by port or SDMA | the next block begins at its first byte, with two blocks to go |
 
 The list of `snapshot.md` also names a card whose clock is stopped. That is a state of the AM1808's controller. This one has none.
 
@@ -251,6 +290,13 @@ The list of `snapshot.md` also names a card whose clock is stopped. That is a st
 | `t.paused` | S03 | the write to SDMA moves no data |
 | `t.position` | S01 | the port begins at byte 0 of the buffer, which is saved as 0 |
 | `t.buffer` | S01, S02, bytes that are not 0 | the bytes |
+| `dat1` | S13 | a high level with ENABLE set fails the status check. After W03, enabling the interrupt again leaves bit 8 clear |
+| `t.length` | S11, S12 | the transfer cannot be restored with length zero |
+| `t.sdio_buffer` | S11, S12 | wrong port data or a different sum of the bytes given to the card |
+
+T1 and T2 compare F, the controller and the restored controller. T3 leaves out one value at a time.
+T4 tries broken states, including a zero SDIO length and a level that disagrees with STATUS.
+The host checks the span before allocating it.
 
 ## 6. Comparison with the code
 
@@ -268,6 +314,9 @@ The list of `snapshot.md` also names a card whose clock is stopped. That is a st
 | `pending`, `data_moved` | worked out | for this controller. In others, such as the AM1808's, it has to be shown again |
 | `ops`, `target`, `resources`, `context`, `base`, `irq`, `card` | P | |
 | `variant`, `config_base`, `configuration` | P | compatible, second window and link to the words |
+| `sdio` | P | set by reset from the card operations |
+| `dat1` | X | SDIO only |
+| `data.length`, `data.sdio_buffer` | X | SDIO only, while `t.active` |
 
 `pending` and `data_moved` can hold something else than worked out here after a transfer was given up, and after an ADMA2
 table that ends without data in an open transfer. Nobody can see it: the next command that reaches the card sets both
@@ -288,8 +337,6 @@ reading and writing. One of them was saved and put into a new model now and then
 The state test checks F against both models, including the BCM2712 configuration words with and without a waiting transfer.
 
 ### Existing bugs: the code differs from F
-
-Nothing was changed in the code.
 
 | | Code | F and its source | Seen by the program |
 |---|---|---|---|
