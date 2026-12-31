@@ -10,7 +10,8 @@ How to start: [README of athrill-target-xtensa](https://github.com/hakoniwalab/a
 | `esp32s3.dtsi` | the chip: addresses from the ESP32-S3 Technical Reference Manual 1.8 |
 | `esp32s3-registers.dtsi` | register blocks that only keep what is written |
 | `esp32s3.dts` | the board |
-| `esp32s3.dtb` | the same for Athrill |
+| `esp32s3-wifi.dtsi`, `esp32s3-wifi.dts` | Wi-Fi, and a board with an access point |
+| `esp32s3.dtb`, `esp32s3-wifi.dtb` | the boards for Athrill |
 
 `device_config.txt`:
 
@@ -40,6 +41,7 @@ Without `DEVICE_CONFIG_FLASH_main` the flash is empty. The CPU, its memory with 
 | [I2C0, I2C1](../../docs/design/state/esp32-i2c.md) | the masters, for chips that are children of the nodes `i2c0` and `i2c1`. Their signals are not on the pins |
 | [Flash](../../docs/design/state/esp32c3-flash.md#6-the-esp32-s3) | 8 MiB behind SPI1, and a window of 32 MiB through the address table. There is no cache |
 | [RTC controller](../../docs/design/state/esp32c3-rtc-cntl.md#6-the-esp32-s3) | reset causes, stall and reset of each core, the slow timer with its alarm, the RTC watchdog, registers that keep their value over a core reset |
+| [Wi-Fi](../../docs/design/state/esp32-wifi.md) | only with `esp32s3-wifi.dtb`: an access point without a password, see below |
 | [SHA](../../docs/design/state/esp32c3-sha.md#6-the-esp32-s3) | SHA-1, SHA-224 and SHA-256, without DMA |
 | [System registers](../../docs/design/state/esp32c3-system.md#6-the-esp32-s3) | CPU clock selection and divider. Clocks, resets and power of the peripherals keep what is written and change nothing |
 
@@ -70,6 +72,21 @@ The converter here is linear, while ESP-IDF corrects the curve of a chip: that i
 The file says which bits of the eFuses these are. Your own board can give others, such as those of a chip that you have, in
 `athrill,reset-values` of the node `efuse` and `athrill,full-scale-microvolt` of the node `adc`.
 
+## Wi-Fi
+
+**This Wi-Fi has no password, by design. Take the password out of the Wi-Fi settings of your program**, and it joins. With AtomVM:
+
+```erlang
+network:start([{sta, [{ssid, <<"myssid">>}, {psk, <<>>}]}])
+```
+
+Keep the empty `psk`: AtomVM v0.6.6 crashes at the start of Wi-Fi if it is missing. If a program still has a password, it does not join, and the simulator says so.
+
+Use `esp32s3-wifi.dtb` instead of `esp32s3.dtb`. The access point, the computer behind it and a cable to the host are those of the
+[ESP32-C3](../esp32c3/README.md#wi-fi).
+
+The MAC address is in the eFuses. For a calibrated ADC on the same board write one list with the values of both files: the last `athrill,reset-values` wins.
+
 ## Making the DTB
 
 From the top directory, with GNU `cpp` and `dtc` 1.7.x:
@@ -79,3 +96,5 @@ mkdir -p build
 cpp -nostdinc -undef -x assembler-with-cpp boards/esp32s3/esp32s3.dts > build/esp32s3.pre.dts
 dtc -I dts -O dtb -o boards/esp32s3/esp32s3.dtb build/esp32s3.pre.dts
 ```
+
+The same with `esp32s3-wifi`.

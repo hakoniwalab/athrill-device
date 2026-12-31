@@ -26,7 +26,7 @@ static void initialize(uint8 mask)
 	TEST_CHECK(reply.data[4] == 15);
 	command(0x1002, NULL, 0, 64);
 	TEST_CHECK(reply.data[14] == 0xb8 && reply.data[15] == 2);
-	TEST_CHECK(reply.data[25] == 0xf7 && reply.data[26] == 0x7f && reply.data[27] == 0x24);
+	TEST_CHECK(reply.data[25] == 0xf7 && reply.data[26] == 0x7f && reply.data[27] == 0xa4);
 	command(0x1009, NULL, 0, 6);
 	TEST_CHECK(!memcmp(reply.data, (uint8[]){5, 4, 3, 2, 1, 2}, 6));
 	command(0x1005, NULL, 0, 7);
@@ -50,7 +50,7 @@ static void initialize(uint8 mask)
 	command(0x2002, NULL, 0, 3);
 	TEST_CHECK(reply.data[0] == 27 && reply.data[2] == 8);
 	command(0x2003, NULL, 0, 8);
-	TEST_CHECK(!memcmp(reply.data, (uint8[8]){0}, 8));
+	TEST_CHECK(!memcmp(reply.data, (uint8[8]){8}, 8));
 	command(0x200f, NULL, 0, 1);
 	TEST_CHECK(!reply.data[0]);
 	command(0x201c, NULL, 0, 8);

@@ -11,6 +11,13 @@
 
 enum { TICK, READ, WRITE, READ_BYTE, WRITE_BYTE, RX, CTS, TYPE, RESET };
 enum { N1 = 1, N2 = 2, N3 = 4, N5 = 8 };
+#ifdef BCM7271_UART
+static const AthrillDeviceModelOps *const model = &athrill_device_bcm7271_uart_model;
+static const std_bool bcm = TRUE;
+#else
+static const AthrillDeviceModelOps *const model = &athrill_device_am1808_uart_model;
+static const std_bool bcm = FALSE;
+#endif
 enum { RBR = 0, IER = 4, IIR = 8, FCR = 8, LCR = 12, MCR = 16, LSR = 20, MSR = 24, SCR = 28, DLL = 0x20, DLH = 0x24,
 	REVID1 = 0x28, POWER = 0x30, MDR = 0x34 };
 
@@ -23,6 +30,9 @@ typedef struct {
 
 static P parameters(unsigned config)
 {
+	if (bcm) {
+		return (P){config != 1U, FALSE, FALSE, 96000000U, config == 2U ? 1000000U : 96000000U};
+	}
 	static const std_bool lines[5][3] = {{1, 0, 1}, {0, 1, 1}, {1, 1, 1}, {0, 0, 1}, {1, 0, 0}};
 	static const uint32 clocks[3][2] = {{1843200, 1843200}, {150000000, 300000000}, {132000000, 456000000}};
 	const std_bool *l = lines[config % 5U];
@@ -73,8 +83,6 @@ typedef struct {
 	UartFlow *flow;
 } World;
 
-static const AthrillDeviceModelOps *const model = &athrill_device_am1808_uart_model;
-
 static World *world_of(void *context)
 {
 	part_touch();
@@ -111,7 +119,7 @@ static sint32 get_reg(void *context, uint32 index, uint64 *address, uint64 *size
 {
 	(void)context;
 	*address = 0x1000;
-	*size = 0x1000;
+	*size = bcm ? 0x20U : 0x1000U;
 	return index == 0U ? 0 : -1;
 }
 
@@ -275,22 +283,23 @@ static uint64 apply(void *world, const PartEvent *e, uint64 clock)
 
 /* F, line by line */
 
-#define LINES(X) X(A01) X(A02) X(A03) X(A04) X(A05) X(W01) X(W02) X(G01) X(G02) \
-	X(B01) X(B02) X(B03) X(B04) X(B05) X(B06) X(B07) X(D01) X(D02) X(D03) X(D04) X(D05) X(D06) X(D07) X(D08) \
-	X(P01) X(P02) X(R01) X(R02) X(R03) X(R04) X(R05) X(R06) X(R07) \
-	X(V01) X(V02) X(V03) X(V04) X(V05) X(V06) X(V07) X(V08) X(V09) X(V10) X(V11) X(V12) X(V13) X(V14) X(V15) X(V16) \
-	X(M01) X(M02) X(Z01) X(Z02)
+#define LINES(X) X(A02) X(A03) X(A04) X(W01) X(W02) X(G01) X(G02) \
+	X(B01) X(B02) X(B03) X(B05) X(B06) X(B07) X(D01) X(D02) X(D03) X(D04) X(D05) X(D06) X(D08) \
+	X(P01) X(P02) X(R01) X(R02) X(R03) X(R04) X(R05) X(R06) \
+	X(V01) X(V02) X(V03) X(V04) X(V05) X(V06) X(V07) X(V08) X(V09) X(V10) X(M01) X(M02) X(Z01) X(Z02) \
+	X(A01) X(A05) X(B04) X(D07) X(R07) X(V11) X(V12) X(V13) X(V14) X(V15) X(V16)
 PART_LINES(LINES);
 
 typedef struct {
 	uint8 ier, fcr, lcr, mcr, scr, mdr, shift, delta;
 	uint16 divisor, power;
-	uint8 rx[16], tx[16];
+	uint8 rx[32], tx[32];
 	unsigned nrx, ntx;
 	uint64 tx_due, rx_due, since, next_input;
 	std_bool timeout, overrun, thre, cts, rts;
 	/* not X */
 	P p;
+	uint64 clock;
 	Typed typed;
 	std_bool irq;		/* the level given last. It is worked out from X at the end of each event. */
 	unsigned known;
@@ -300,20 +309,20 @@ typedef struct {
 #define LOOP(f) (((f)->mcr & 0x10U) != 0U)
 #define AFE(f) (((f)->mcr & 0x20U) != 0U)
 #define RTS(f) (((f)->mcr & 2U) != 0U)
-#define RX_ON(f) (((f)->power & 0x2000U) != 0U)
-#define TX_ON(f) (((f)->power & 0x4000U) != 0U)
+#define RX_ON(f) (bcm || ((f)->power & 0x2000U) != 0U)
+#define TX_ON(f) (bcm || ((f)->power & 0x4000U) != 0U)
 #define WLS(f) ((f)->lcr & 3U)
 #define DLAB(f) (((f)->lcr & 0x80U) != 0U)
 
-static unsigned depth(const F *f) { return FIFO(f) ? 16U : 1U; }
+static unsigned depth(const F *f) { return FIFO(f) ? (bcm ? 32U : 16U) : 1U; }
 static uint8 mask(const F *f) { return (uint8)(0xffU >> (3U - WLS(f))); }
 static std_bool timed(const F *f) { return LOOP(f) || (f->p.peer && !f->p.console); }
 static std_bool dma_on(const F *f) { return f->p.dma && (f->fcr & 9U) == 9U; }
 
 static unsigned level(const F *f)
 {
-	static const unsigned levels[] = {1, 4, 8, 14};
-	return levels[f->fcr >> 6];
+	static const unsigned levels[][4] = {{1U, 4U, 8U, 14U}, {1U, 8U, 16U, 30U}};
+	return levels[bcm][f->fcr >> 6];
 }
 
 static uint64 clocks(const F *f, unsigned half_bits)
@@ -331,7 +340,7 @@ static unsigned frame_half_bits(const F *f)
 static uint8 modem(const F *f)
 {
 	if (LOOP(f)) {
-		return (uint8)((f->mcr & 2U) << 3 | (f->mcr & 4U) << 4 | (f->mcr & 8U) << 4);
+		return (uint8)((f->mcr & 1U) << 5 | (f->mcr & 2U) << 3 | (f->mcr & 4U) << 4 | (f->mcr & 8U) << 4);
 	}
 	return f->cts ? 0x10 : 0;
 }
@@ -367,7 +376,7 @@ static void G(F *f)
 {
 	L(G01);
 	std_bool ready = RX_ON(f) && !LOOP(f) &&
-		(!AFE(f) || (RTS(f) && f->nrx < level(f) && (f->rts || level(f) == 14U || f->nrx == 0U)));
+		(!AFE(f) || (RTS(f) && f->nrx < level(f) && (f->rts || f->fcr >> 6 == 3U || f->nrx == 0U)));
 	if (ready != f->rts) {
 		L(G02);
 		f->rts = ready;
@@ -604,7 +613,7 @@ static void write_register(F *f, unsigned r, uint32 v, uint32 bytes, uint64 T)
 	} else if (r == MCR) {
 		L(V09);
 		uint8 old = modem(f);
-		f->mcr = b & 0x3eU;
+		f->mcr = b & (bcm ? 0x3fU : 0x3eU);
 		M(f, old);
 	} else if (r == SCR) {
 		L(V10); f->scr = b;
@@ -645,6 +654,7 @@ static uint64 formula(void *context, const PartEvent *e, uint64 T, unsigned know
 	F *f = context;
 	unsigned r = (unsigned)e->a & ~3U, shift = ((unsigned)e->a & 3U) * 8U;
 	std_bool wide = r == REVID1 || r == POWER;
+	f->clock = T;
 	f->known = known;
 	switch (e->op) {
 	case TICK:
@@ -693,7 +703,7 @@ static uint64 formula(void *context, const PartEvent *e, uint64 T, unsigned know
 
 static void start(void *context, unsigned config)
 {
-	*(F *)context = (F){ .p = parameters(config) };
+	*(F *)context = (F){ .p = parameters(config), .rts = bcm };
 }
 
 /* The registers of what was saved, as F has them */
@@ -703,7 +713,9 @@ static void conditions(const PartX *saved, const void *context, uint64 T)
 	F s = *(const F *)context;
 	s.fcr = (uint8)V("fcr");
 	s.mcr = (uint8)V("mcr");
-	s.power = (uint32)V("power");
+	if (!bcm) {
+		s.power = (uint32)V("power");
+	}
 	s.nrx = (unsigned)V("rx.count");
 	s.ntx = (unsigned)V("tx.count");
 	s.divisor = (uint16)V("divisor");
@@ -714,7 +726,7 @@ static void conditions(const PartX *saved, const void *context, uint64 T)
 	s.rts = V("rts") != 0U;
 	uint64 tx_due = V("tx_due"), rx_due = V("rx_due");
 	const F *f = &s;
-	PART_CHECK(!(s.fcr & 0x36U) && !(s.mcr & ~0x3eU), "range");
+	PART_CHECK(!(s.fcr & 0x36U) && !(s.mcr & ~(bcm ? 0x3fU : 0x3eU)), "range");
 	PART_CHECK(f->nrx <= depth(f) && f->ntx <= depth(f), "C01");
 	PART_CHECK(tx_due == 0U || TX_ON(f), "C02");
 	PART_CHECK(rx_due == 0U || (FIFO(f) && f->nrx != 0U && f->divisor != 0U && !f->timeout), "C03");
@@ -722,7 +734,7 @@ static void conditions(const PartX *saved, const void *context, uint64 T)
 	PART_CHECK(RX_ON(f) || (f->nrx == 0U && !f->overrun), "C05");
 	PART_CHECK(TX_ON(f) || f->ntx == 0U, "C05");
 	std_bool ready = RX_ON(f) && !LOOP(f) &&
-		(!AFE(f) || (RTS(f) && f->nrx < level(f) && (f->rts || level(f) == 14U || f->nrx == 0U)));
+		(!AFE(f) || (RTS(f) && f->nrx < level(f) && (f->rts || f->fcr >> 6 == 3U || f->nrx == 0U)));
 	PART_CHECK(ready == f->rts, "C06");
 	PART_CHECK((tx_due == 0U || tx_due >= T) && (rx_due == 0U || rx_due >= T), "C07");
 	PART_CHECK(!RX_ON(f) || V("since") <= T, "C08");
@@ -734,17 +746,19 @@ static void conditions(const PartX *saved, const void *context, uint64 T)
 static void x(const void *context, PartX *to)
 {
 	const F *f = context;
-	part_x(to, "power", f->power);
-	part_x(to, "mdr", f->mdr);
+	if (!bcm) {
+		part_x(to, "power", f->power);
+		part_x(to, "mdr", f->mdr);
+	}
 	part_x(to, "tx_due", f->tx_due);
 	part_x(to, "rx_due", f->rx_due);
 	/* C08. Without a console nobody looks at the two. */
-	if (f->p.console && RX_ON(f)) {
+	if (bcm || (f->p.console && RX_ON(f))) {
 		part_x(to, "since", f->since);
 	} else {
 		part_x_any(to, "since");
 	}
-	if (f->p.console) {
+	if (bcm || f->p.console) {
 		part_x(to, "next_input", f->next_input);
 	} else {
 		part_x_any(to, "next_input");
@@ -789,7 +803,8 @@ static PartEvent event(PartRandom *random, const void *context)
 	if (kind < 300U) {
 		return (PartEvent){TICK, 0, 0};
 	} else if (kind < 500U) {
-		return (PartEvent){READ, PART_PICK(random, reads), 0};
+		unsigned count = bcm ? 11U : PART_COUNT(reads);
+		return (PartEvent){READ, reads[part_random(random, count)], 0};
 	} else if (kind < 600U) {
 		return f->p.peer || f->p.console ? (PartEvent){RX, any, 0} : (PartEvent){TICK, 0, 0};
 	} else if (kind < 650U) {
@@ -799,13 +814,14 @@ static PartEvent event(PartRandom *random, const void *context)
 	} else if (kind < 702U) {
 		return (PartEvent){RESET, 0, 0};
 	} else if (kind < 712U) {
-		return (PartEvent){READ_BYTE, part_random(random, 0x38), 0};
+		return (PartEvent){READ_BYTE, part_random(random, bcm ? 0x20U : 0x38U), 0};
 	} else if (kind < 722U) {
 		/* Not the divisor's high half, or nothing ends in a run */
-		unsigned a = part_random(random, 0x38);
+		unsigned a = part_random(random, bcm ? 0x20U : 0x38U);
 		return a / 4U == DLH / 4U || (a < 8U && DLAB(f)) ? (PartEvent){TICK, 0, 0} : (PartEvent){WRITE_BYTE, a, any};
 	}
-	unsigned r = PART_PICK(random, writes);
+	unsigned count = bcm ? 15U : PART_COUNT(writes);
+	unsigned r = writes[part_random(random, count)];
 	std_bool random_value = part_random(random, 4) == 0U;
 	uint32 v = any;
 	if (r == FCR && !random_value) {
@@ -830,7 +846,12 @@ static PartEvent event(PartRandom *random, const void *context)
 #define R_(wait, r, v) {wait, {READ, r, 0}, v, NULL}
 #define T_(wait, out) {wait, {TICK, 0, 0}, PART_ANY, out}
 #define X_(wait, b, v, out) {wait, {RX, b, 0}, v, out}
+#define FORMAT W_(0, LCR, 0x83, ""), W_(0, RBR, 2, ""), W_(0, IER, 0, ""), W_(0, LCR, 3, "")
+#ifdef BCM7271_UART
+#define PEER FORMAT
+#else
 #define PEER W_(0, POWER, 0x6001, "r1"), W_(0, DLL, 2, ""), W_(0, LCR, 3, "")
+#endif
 #define NO_PEER W_(0, POWER, 0x6001, ""), W_(0, DLL, 2, ""), W_(0, LCR, 3, "")
 
 static const PartStep f01[] = {PEER, W_(0, RBR, 'A', ""), W_(0, RBR, 'B', ""), R_(0, LSR, 0), T_(320, "p65"),
@@ -893,6 +914,50 @@ static const PartScript scripts[] = {
 	PART_SCRIPT("F15", 0, f15), PART_SCRIPT("F16", 0, f16), PART_SCRIPT("F17", 0, f17), PART_SCRIPT("D01", 0, late)
 };
 
+/* Fill both FIFOs after moving their heads. The shifter holds one more byte. */
+#define PAIR(n) X_(0, n, 0, ""), W_(0, RBR, n, "")
+#define EIGHT(n) PAIR(n), PAIR(n+1), PAIR(n+2), PAIR(n+3), PAIR(n+4), PAIR(n+5), PAIR(n+6), PAIR(n+7)
+static const PartStep full[] = {
+	FORMAT, W_(0, FCR, 0xc1, ""), W_(0, IER, 5, ""), W_(0, RBR, 'A', ""), X_(0, 1, 0, ""),
+	R_(0, RBR, 1), T_(320, "p65"), W_(0, RBR, 'B', ""), EIGHT(1), EIGHT(9), EIGHT(17),
+	PAIR(25), PAIR(26), PAIR(27), PAIR(28), PAIR(29), X_(0, 30, 0, "i1"), W_(0, RBR, 30, ""),
+	PAIR(31), PAIR(32), X_(0, 33, -1, ""), W_(0, RBR, 33, ""), R_(0, IIR, 0xc6), R_(0, LSR, 3),
+	T_(319, ""), T_(1, "p66"), T_(320, "p1"), R_(0, RBR, 1), R_(0, RBR, 2),
+	{0, {READ, RBR, 0}, 3, "i0"}, T_(1408, NULL), R_(0, IIR, 0xcc)
+};
+static const PartStep flow[] = {
+	FORMAT, W_(0, MCR, 0x22, ""), W_(0, FCR, 0x41, ""), PAIR(1), PAIR(2), PAIR(3), PAIR(4),
+	PAIR(5), PAIR(6), PAIR(7), X_(0, 8, 0, "r0"), W_(0, RBR, 8, ""),
+	R_(0, RBR, 1), R_(0, RBR, 2), R_(0, RBR, 3), R_(0, RBR, 4), R_(0, RBR, 5), R_(0, RBR, 6),
+	R_(0, RBR, 7), {0, {READ, RBR, 0}, 8, "r1"}, {0, {CTS, 1, 0}, 0, ""}, T_(160, ""),
+	{0, {CTS, 0, 0}, 0, ""}, T_(160, "p1"), T_(320, ""), {0, {CTS, 1, 0}, 0, ""}, T_(320, "p2")
+};
+static const PartStep registers[] = {
+	FORMAT, W_(0, MCR, 0x1f, "r0"), R_(0, MSR, 0xfb), R_(0, MCR, 0x1f), W_(0, SCR, 0xff, ""),
+	R_(0, SCR, 0xff), W_(0, MCR, 0, "r1"), X_(0, 1, 0, ""), X_(0, 2, 0, ""), R_(0, RBR, 2),
+	W_(0, FCR, 1, ""), W_(0, RBR, 'A', ""), W_(0, RBR, 'B', ""), W_(0, FCR, 0, ""),
+	X_(0, 1, 0, ""), W_(0, FCR, 6, ""), R_(0, RBR, 1), T_(320, "p65"),
+	W_(0, LCR, 4, ""), W_(0, RBR, 1, ""), T_(239, ""), T_(1, "p1"), T_(16, ""),
+	W_(0, FCR, 1, ""), X_(0, 1, 0, ""), W_(0, LCR, 0x83, ""), W_(0, RBR, 1, ""), W_(0, IER, 0, ""),
+	R_(0, RBR, 1), R_(0, IER, 0),
+	{0, {RESET, 0, 0}, 0, "i0"}
+};
+static const PartStep alone[] = {
+	FORMAT, W_(0, MCR, 0x10, ""), W_(0, FCR, 1, ""), W_(0, RBR, 'A', ""), W_(0, RBR, 'B', ""),
+	W_(0, RBR, 'C', ""), W_(0, MCR, 0, ""), T_(320, ""), R_(0, LSR, 0x60)
+};
+static const PartStep loop[] = {
+	FORMAT, W_(0, FCR, 0x41, ""), W_(0, MCR, 0x10, "r0"), W_(0, RBR, 'A', ""), W_(0, RBR, 'B', ""),
+	W_(0, RBR, 'C', ""), T_(320, ""), W_(160, LCR, 3, ""), T_(159, ""), T_(1, ""), T_(320, ""),
+	T_(1407, ""), T_(1, "")
+};
+static const PartScript bcm_scripts[] = {
+	PART_SCRIPT("F01", 0, f01), PART_SCRIPT("F02", 0, f02), PART_SCRIPT("F08", 0, f08),
+	PART_SCRIPT("F09", 0, f09), PART_SCRIPT("F11", 0, f11), PART_SCRIPT("F17", 0, f17),
+	PART_SCRIPT("D01", 0, late), PART_SCRIPT("full", 0, full), PART_SCRIPT("flow", 0, flow),
+	PART_SCRIPT("registers", 0, registers), PART_SCRIPT("alone", 1, alone), PART_SCRIPT("loop", 0, loop)
+};
+
 /* S01 to S11 */
 #define AT(name, condition) static std_bool name(const void *context, const PartEvent *last, uint64 T) \
 	{ const F *f = context; (void)last; (void)T; return (condition); }
@@ -902,19 +967,25 @@ AT(s02_rx, f->rx_due == T + 1U)
 AT(s03, f->timeout && id(f) == 12U)
 AT(s04_waits, (f->ier & 2U) && f->thre)
 AT(s04_read, (f->ier & 2U) && !f->thre && f->ntx == 0U && TX_ON(f))
-AT(s05_off, AFE(f) && RTS(f) && RX_ON(f) && !LOOP(f) && level(f) == 4U && f->nrx == 2U && !f->rts)
-AT(s05_on, AFE(f) && RTS(f) && level(f) == 4U && f->nrx == 2U && f->rts)
-AT(s06, last->op == WRITE && last->a == DLL && f->rx_due)
+AT(s05_off, AFE(f) && RTS(f) && RX_ON(f) && !LOOP(f) && f->fcr >> 6 == 1U && f->nrx == 2U && !f->rts)
+AT(s05_on, AFE(f) && RTS(f) && f->fcr >> 6 == 1U && f->nrx == 2U && f->rts)
+AT(s06, last->op == WRITE && last->a == (bcm ? RBR : DLL) && f->rx_due && (!bcm || DLAB(f)))
 AT(s07, f->p.console && RX_ON(f) && f->next_input > T && f->typed.count)
 AT(s08, f->overrun && f->delta)
 AT(s09, AFE(f) && !(modem(f) & 0x10U) && f->ntx == 3U)
 AT(s10, dma_on(f) && f->nrx == level(f) && f->rx_due)
 AT(s11, last->op == WRITE && (last->a == LCR || last->a == MCR) && f->tx_due > T)
+AT(full_fifos, f->nrx == 32U && f->ntx == 32U && f->tx_due > T && f->rx_due > T)
 
 static const PartMoment moments[] = {
 	{"S01", s01}, {"S02, transmitter", s02_tx}, {"S02, timeout", s02_rx}, {"S03", s03}, {"S04, waiting", s04_waits},
-	{"S04, read", s04_read}, {"S05, off", s05_off}, {"S05, on", s05_on}, {"S06", s06}, {"S07", s07}, {"S08", s08},
-	{"S09", s09}, {"S10", s10}, {"S11", s11}
+	{"S04, read", s04_read}, {"S05, off", s05_off}, {"S05, on", s05_on}, {"S06", s06}, {"S08", s08},
+	{"S09", s09}, {"S11", s11}, {"S07", s07}, {"S10", s10}
+};
+static const PartMoment bcm_moments[] = {
+	{"S01", s01}, {"S02, transmitter", s02_tx}, {"S02, timeout", s02_rx}, {"S03", s03}, {"S04, waiting", s04_waits},
+	{"S04, read", s04_read}, {"S05, off", s05_off}, {"S05, on", s05_on}, {"S06", s06}, {"S08", s08},
+	{"S09", s09}, {"S11", s11}, {"full FIFOs", full_fifos}
 };
 
 static const PartKnown known[] = {
@@ -927,7 +998,8 @@ static const PartKnown known[] = {
 WHEN(no_transmitter, !TX_ON(f))
 WHEN(nothing_received, f->nrx == 0U)
 WHEN(no_receiver, !RX_ON(f))
-WHEN(sending_late, f->tx_due > 1U && RX_ON(f) && f->since > 1U)
+WHEN(sending_late, f->tx_due > 1U && RX_ON(f) && f->clock > 1U)
+WHEN(flow_off, LOOP(f))
 WHEN(no_interrupt, id(f) == 1U)
 WHEN(no_loop, !LOOP(f))
 WHEN(always, f != NULL)
@@ -945,6 +1017,17 @@ static const PartBad bad[] = {
 	{"worked out", "irq_level", 1, no_interrupt},
 	{"worked out", "msr", 0x80, no_loop}
 };
+static const PartBad bcm_bad[] = {
+	{"C01", "rx.count", 33, always},
+	{"C03", "rx_due", UINT64_MAX, nothing_received},
+	{"C04", "timeout", 1, nothing_received},
+	{"C06", "rts", 1, flow_off},
+	{"C07", "tx_due", 1, sending_late},
+	{"range", "fcr", 2, always},
+	{"range", "mcr", 0x40, always},
+	{"worked out", "irq_level", 1, no_interrupt},
+	{"worked out", "msr", 0x80, no_loop}
+};
 
 #define NO_HARM "no harm: only the known bits are used. It could go"
 static const PartNeedless needless[] = {
@@ -955,7 +1038,10 @@ int main(int argc, char **argv)
 {
 	static const uint32 waits[] = {0, 0, 1, 5, 16, 160, 320, 700};
 	static const PartStep begin[] = {W_(0, POWER, 0x6001, NULL), W_(0, DLL, 1, NULL), W_(0, LCR, 3, NULL)};
-	static const PartCheck check = {
+	static const PartStep bcm_begin[] = {FORMAT};
+	/* The shared state includes the two console clocks, both zero on BCM7271. */
+	static const char *const bcm_checks[] = {"since", "next_input", NULL};
+	PartCheck check = {
 		.name = "uart-16550", .configs = 15, .open = open_world, .close = close_world, .instance = instance,
 		.model = apply, .carry = carry, .formula_size = sizeof(F), .start = start, .formula = formula, .x = x, .due = due,
 		.conditions = conditions, .lines = line_names, .line_count = LINE_COUNT, .event = event, .tick = {TICK, 0, 0},
@@ -964,7 +1050,21 @@ int main(int argc, char **argv)
 		.known = known, .known_count = PART_COUNT(known), .bad = bad, .bad_count = PART_COUNT(bad),
 		.needless = needless, .needless_count = PART_COUNT(needless)
 	};
-	PartCheck with_state = check;
-	with_state.state = model->state;
-	return part_check_main(&with_state, argc, argv);
+	if (bcm) {
+		check.configs = 3U;
+		check.line_count = LINE_A01;
+		check.begin = bcm_begin;
+		check.begin_count = PART_COUNT(bcm_begin);
+		check.scripts = bcm_scripts;
+		check.script_count = PART_COUNT(bcm_scripts);
+		check.moments = bcm_moments;
+		check.moment_count = PART_COUNT(bcm_moments);
+		check.bad = bcm_bad;
+		check.bad_count = PART_COUNT(bcm_bad);
+		check.checks = bcm_checks;
+		check.needless = &needless[2];
+		check.needless_count = 1U;
+	}
+	check.state = model->state;
+	return part_check_main(&check, argc, argv);
 }

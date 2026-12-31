@@ -35,6 +35,7 @@ typedef struct {
 
 static Side side[SIDES];
 static uint64 clock_now;
+static const uint8 feature_requests[SIDES] = {0x08, 0x0e};
 
 static uint64 now(void *context)
 {
@@ -366,18 +367,43 @@ static void test_control(void)
 	TEST_CHECK(command(CENTRAL, 0x2016, (uint8[]){0x40, 0}, 2) == HCI_OK);
 	TEST_CHECK(command(CENTRAL, 0x041d, (uint8[]){0x40, 0}, 2) == HCI_OK);
 	run(clock_now + 80000U);
-	EXPECT(CENTRAL, 4, 0x3e, 12, 4, 0, 0x40, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+	EXPECT(CENTRAL, 4, 0x3e, 12, 4, 0, 0x40, 0, 8, 0, 0, 0, 0, 0, 0, 0);
 	EXPECT(CENTRAL, 4, 0x0c, 8, 0, 0x40, 0, 6, 15, 0, 9, 0x22);
 	nothing_more();
 	/* one packet each for the features and the version, in both directions */
 	TEST_CHECK(side[0].hci.le.connection.end == 2U && side[1].hci.le.connection.end == 2U);
 	TEST_CHECK(command(CENTRAL, 0x041d, (uint8[]){0x40, 0}, 1) == HCI_INVALID);
-	/* known already */
+	/* The version is known already. The peripheral still has to ask for the features. */
 	TEST_CHECK(command(PERIPHERAL, 0x041d, (uint8[]){0x40, 0}, 2) == HCI_OK);
 	TEST_CHECK(command(PERIPHERAL, 0x2016, (uint8[]){0x40, 0}, 2) == HCI_OK);
 	run(clock_now + 1U);
 	EXPECT(PERIPHERAL, 4, 0x0c, 8, 0, 0x40, 0, 6, 15, 0, 9, 0x22);
-	EXPECT(PERIPHERAL, 4, 0x3e, 12, 4, 0x1a, 0x40, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+	nothing_more();
+	run(clock_now + 30000U);
+	EXPECT(PERIPHERAL, 4, 0x3e, 12, 4, 0, 0x40, 0, 8, 0, 0, 0, 0, 0, 0, 0);
+	nothing_more();
+}
+
+static void test_feature_exchange(void)
+{
+	uint32 first[SIDES];
+
+	connect();
+	for (int n = 0; n < SIDES; n++) {
+		first[n] = side[n].sent_count;
+		TEST_CHECK(command(n, 0x2016, (uint8[]){0x40, 0}, 2) == HCI_OK);
+	}
+	run(clock_now + 30000U);
+	for (int n = 0; n < SIDES; n++) {
+		const Frame *request = &side[n].sent[first[n]];
+		const Frame *answer = request + 1;
+
+		TEST_CHECK(request->size == 22U && request->bytes[11] == 3U && request->bytes[12] == 9U);
+		TEST_CHECK(!memcmp(request->bytes + 13, (uint8[9]){feature_requests[n], 8}, 9));
+		TEST_CHECK(answer->size == 22U && answer->bytes[11] == 3U && answer->bytes[12] == 9U);
+		TEST_CHECK(!memcmp(answer->bytes + 13, (uint8[9]){9, 8}, 9));
+		EXPECT(n, 4, 0x3e, 12, 4, 0, 0x40, 0, 8, 0, 0, 0, 0, 0, 0, 0);
+	}
 	nothing_more();
 }
 
@@ -514,6 +540,33 @@ static const LePacket *last_packet(int n)
 	return &side[n].hci.le.connection.queue[(uint8)(side[n].hci.le.connection.end - 1U) % LE_QUEUE];
 }
 
+static void test_feature_peer(void)
+{
+	for (int n = 0; n < SIDES; n++) {
+		connect();
+		inject(n, 3, (uint8[9]){feature_requests[!n], 0xff, 0xff}, 9);
+		TEST_CHECK(last_packet(n)->length == 9 && !memcmp(last_packet(n)->bytes, (uint8[9]){9, 8}, 9));
+		inject(n, 3, (uint8[9]){feature_requests[!n], 0xf7, 0xff}, 9);
+		TEST_CHECK(last_packet(n)->length == 9 && !memcmp(last_packet(n)->bytes, (uint8[9]){9}, 9));
+		for (int reject = 0; reject < 2; reject++) {
+			connect();
+			TEST_CHECK(command(n, 0x2016, (uint8[]){0x40, 0}, 2) == HCI_OK);
+			run(clock_now + 10000U);
+			inject(n, 3, (uint8[]){7, feature_requests[!n]}, 2);
+			inject(n, 3, (uint8[]){0x11, feature_requests[!n], 0x1a}, 3);
+			nothing_more();
+			if (reject) {
+				inject(n, 3, (uint8[]){0x11, feature_requests[n], 0x1a}, 3);
+			}
+			else {
+				inject(n, 3, (uint8[]){7, feature_requests[n]}, 2);
+			}
+			EXPECT(n, 4, 0x3e, 12, 4, 0x1a, 0x40, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+			nothing_more();
+		}
+	}
+}
+
 static void test_other_control(void)
 {
 	const uint8 unknown[][13] = {{1, 0x55}, {23, 3}, {9, 0x14}, {1, 2}, {3, 2, 0x13}, {5, 12}, {8, 8}, {1, 0x12}, {9, 0x0e}};
@@ -549,12 +602,6 @@ static void test_other_control(void)
 	inject(PERIPHERAL, 3, update, 12);
 	run(clock_now + 20000U);
 	EXPECT(PERIPHERAL, 4, 5, 4, 0, 0x40, 0, 0x28);
-	/* the peer does not know what it was asked */
-	connect();
-	TEST_CHECK(command(CENTRAL, 0x2016, (uint8[]){0x40, 0}, 2) == HCI_OK);
-	inject(CENTRAL, 3, (uint8[]){7, 8}, 2);
-	run(clock_now + 1U);
-	EXPECT(CENTRAL, 4, 0x3e, 12, 4, 0x1a, 0x40, 0, 0, 0, 0, 0, 0, 0, 0, 0);
 	/* more requests than there is room for: the peer has to send them again */
 	connect();
 	for (uint32 i = 0; i < 40U; i++) {
@@ -678,6 +725,8 @@ int main(void)
 	test_again();
 	test_timeout();
 	test_control();
+	test_feature_exchange();
+	test_feature_peer();
 	test_update();
 	test_cancel();
 	test_limits();

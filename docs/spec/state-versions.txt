@@ -37,6 +37,7 @@ ti,edma3-tpcc 1 Edma.state.sets[].word Edma.state.mapping Edma.state.queue_numbe
 ti,da830-mmc 1 Mmc.stopped Mmc.registers Mmc.command.phase Mmc.command.due Mmc.command.rest Mmc.data.phase Mmc.data.due Mmc.data.rest Mmc.response.kind Mmc.response.has_index Mmc.response.words Mmc.response.data Mmc.argument Mmc.used Mmc.fifo Mmc.block_length Mmc.remaining Mmc.chunk Mmc.requested Mmc.writing Mmc.streaming Mmc.dma Mmc.waiting
 zephyr,sdmmc-disk 1 SdcardType.size SdcardType.state SdcardType.app_cmd SdcardType.high_speed SdcardType.rca SdcardType.offset SdcardType.reg SdcardType.reg_len SdcardType.reg_pos SdcardType.multi @count @unit @data
 ti,da830-uart 1 Uart.power Uart.mdr Uart16550.tx_due Uart16550.rx_due Uart16550.since Uart16550.next_input Uart16550.cts Uart16550.irq_level Uart16550.empty_interrupt Uart16550.timeout Uart16550.overrun Uart16550.ier Uart16550.fcr Uart16550.lcr Uart16550.mcr Uart16550.msr Uart16550.scratch Uart16550.shift Uart16550.divisor UartFlow.rts Uart16550.rx.count Uart16550.tx.count Uart16550.rx.bytes Uart16550.tx.bytes
+brcm,bcm7271-uart 1 Uart16550.tx_due Uart16550.rx_due Uart16550.since Uart16550.next_input Uart16550.cts Uart16550.irq_level Uart16550.empty_interrupt Uart16550.timeout Uart16550.overrun Uart16550.ier Uart16550.fcr Uart16550.lcr Uart16550.mcr Uart16550.msr Uart16550.scratch Uart16550.shift Uart16550.divisor UartFlow.rts Uart16550.rx.count Uart16550.tx.count Uart16550.rx.bytes Uart16550.tx.bytes
 lego,ev3-color-sensor 1 Sensor.line.baud Sensor.line.break_active Sensor.phase Sensor.due Sensor.remainder Sensor.watchdog Sensor.measure_due Sensor.mode Sensor.written Sensor.sent Sensor.output Sensor.expected Sensor.received Sensor.command Sensor.length Sensor.last Sensor.repeat Sensor.force Sensor.zero
 ti,am1808-mcasp 1 Mcasp.now Mcasp.registers Mcasp.pins Mcasp.warnings Mcasp.interrupt Mcasp.stream[].start Mcasp.stream[].edge Mcasp.stream[].due Mcasp.stream[].width Mcasp.stream[].slots Mcasp.stream[].slot Mcasp.stream[].bit Mcasp.stream[].delay Mcasp.stream[].cursor Mcasp.stream[].skipped Mcasp.stream[].divider Mcasp.stream[].active Mcasp.stream[].ready Mcasp.stream[].shift Mcasp.peers[].count Mcasp.peers[].queue[].start Mcasp.peers[].queue[].end Mcasp.peers[].queue[].baud Mcasp.peers[].queue[].data Mcasp.peers[].sample Mcasp.peers[].baud Mcasp.peers[].receiving_baud Mcasp.peers[].start Mcasp.peers[].due Mcasp.peers[].data Mcasp.peers[].level AthrillChannel.open AthrillChannel.config.count_kind AthrillChannel.config.count AthrillChannel.config.circular AthrillChannel.remaining AthrillChannel.completed AthrillChannel.cycles AthrillChannel.completion_time AthrillChannel.half_reported AthrillChannel.fifo[].fill AthrillChannel.fifo[].overflow AthrillChannel.fifo[].underflow AthrillChannel.fifo[].items AthrillUartProtocol.open AthrillUartProtocol.timing.baud AthrillUartProtocol.ready_time
 ti,am1808-pruss 1 Pruss.now Pruss.next_tick Pruss.bus_error Pruss.ram Pruss.intc.pending Pruss.intc.enabled Pruss.intc.polarity Pruss.intc.type Pruss.intc.hosts Pruss.intc.outputs Pruss.intc.control Pruss.intc.global Pruss.intc.channel Pruss.intc.host Pruss.intc.level Pruss.intc.global_level Pruss.intc.servicing Pruss.intc.mcasp Pruss.cores[].registers Pruss.cores[].constants Pruss.cores[].control Pruss.cores[].wakeup Pruss.cores[].cycles Pruss.cores[].stalls Pruss.cores[].pc Pruss.cores[].status Pruss.cores[].pending_stalls Pruss.cores[].carry Pruss.cores[].wake_on_status Pruss.cores[].waiting Pruss.cores[].wait_mask Pruss.cores[].next Pruss.cores[].code
@@ -580,7 +581,8 @@ athrill,sdio-card 1
 	BrcmBackplane.status BrcmBackplane.mask BrcmBackplane.mailbox BrcmBackplane.host_mailbox BrcmBackplane.watermark
 	BrcmBackplane.wakeup BrcmBackplane.sr_control BrcmBackplane.window BrcmBackplane.clock BrcmBackplane.device_control
 	BrcmBackplane.pulls BrcmBackplane.sleep BrcmBackplane.pmu_control BrcmBackplane.bank_pda BrcmBackplane.bank
-	BrcmBackplane.io BrcmBackplane.reset BrcmBackplane.ram Sdpcm.count Sdpcm.position SdpcmFrame.length SdpcmFrame.bytes
+	BrcmBackplane.io BrcmBackplane.reset BrcmBackplane.vector BrcmBackplane.control_index BrcmBackplane.control
+	BrcmBackplane.ram Sdpcm.count Sdpcm.position SdpcmFrame.length SdpcmFrame.bytes
 	Sdpcm.incoming.length Sdpcm.incoming.bytes Sdpcm.rx_sequence Sdpcm.tx_sequence Sdpcm.tx_limit Sdpcm.synchronized
 	BrcmFmac.up BrcmFmac.clm_loaded BrcmFmac.clm_active BrcmFmac.clm_size BrcmFmac.clm_id BrcmFmac.scan.running
 	BrcmFmac.scan.sync BrcmFmac.scan.result_ms BrcmFmac.scan.end_ms BrcmFmac.scan.aborted BrcmFmac.scan.started
@@ -590,11 +592,31 @@ athrill,sdio-card 1
 	BrcmFmac.preferred_band BrcmFmac.promiscuous BrcmFmac.frameburst BrcmFmac.power_mode BrcmFmac.scan_times
 	BrcmFmac.alignment BrcmFmac.security_ie BrcmFmac.mac BrcmFmac.events BrcmFmac.country BrcmFmac.multicast_size
 	BrcmFmac.multicast BrcmFmac.preferences_size BrcmFmac.join_preferences
-brcm,bcm43438-bt 1
-	Chip.powered Chip.ready Chip.next_byte Chip.air_end Chip.baud Chip.next_baud H4.used H4.needed H4.packet H4.packet
+brcm,bcm43438-bt 2
+	Chip.powered Chip.ready Chip.next_byte Chip.radio.air_end Chip.baud Chip.next_baud H4.used H4.needed H4.packet H4.packet
 	H4.count H4.output BcmPatch.loading BcmPatch.bytes BcmPatch.records BcmPatch.first BcmPatch.end Hci.name
 	Hci.event_mask Hci.device_class Hci.le_host Hci.page_timeout Hci.accept_timeout Hci.scan_enable Hci.iac Hci.page_scan
-	Hci.page_type LeLink.random_address LeLink.event_mask LeLink.advertiser.interval LeLink.advertiser.type
+	Hci.page_type LeLink.random_address LeLink.rand_state LeLink.event_mask LeLink.advertiser.interval LeLink.advertiser.type
+	LeLink.advertiser.own_type LeLink.advertiser.channels LeLink.advertiser.data.length LeLink.advertiser.data.bytes
+	LeLink.advertiser.response.length LeLink.advertiser.response.bytes LeLink.advertiser.enabled LeLink.advertiser.next
+	LeLink.advertiser.random LeLink.scanner.listening.interval LeLink.scanner.listening.window LeLink.scanner.active
+	LeLink.scanner.own_type LeLink.scanner.enabled LeLink.scanner.listening.since LeLink.scanner.filter
+	LeLink.scanner.seen_count LeSeen.event LeSeen.address.type LeSeen.address.value LeLink.initiator.connections
+	LeLink.initiator.cancelled LeLink.initiator.enabled LeLink.initiator.listening.interval
+	LeLink.initiator.listening.window LeLink.initiator.listening.since LeLink.initiator.own_type
+	LeLink.initiator.peer.type LeLink.initiator.peer.value LeLink.initiator.timing.interval
+	LeLink.initiator.timing.latency LeLink.initiator.timing.timeout LeConnection.open LeConnection.role
+	LeConnection.access LeConnection.timing.interval LeConnection.timing.timeout LeConnection.base LeConnection.base_event
+	LeConnection.event LeConnection.anchor LeConnection.heard LeConnection.heard_at LeConnection.silent_events
+	LeConnection.expected LeConnection.ending LeConnection.ended LeExchange.sent LeExchange.asked LeExchange.known
+	LeExchange.status LeExchange.value LeConnection.changing LeConnection.instant LeConnection.change.interval
+	LeConnection.change.latency LeConnection.change.timeout LeConnection.first LeConnection.next LeConnection.end
+	LePacket.kind LePacket.length LePacket.bytes
+athrill,esp32-vhci 1
+	Vhci.status Vhci.sent Vhci.remaining Vhci.words Vhci.radio.air_end H4.used H4.needed H4.packet H4.packet
+	H4.count H4.output Hci.name
+	Hci.event_mask Hci.device_class Hci.le_host Hci.page_timeout Hci.accept_timeout Hci.scan_enable Hci.iac Hci.page_scan
+	Hci.page_type LeLink.random_address LeLink.rand_state LeLink.event_mask LeLink.advertiser.interval LeLink.advertiser.type
 	LeLink.advertiser.own_type LeLink.advertiser.channels LeLink.advertiser.data.length LeLink.advertiser.data.bytes
 	LeLink.advertiser.response.length LeLink.advertiser.response.bytes LeLink.advertiser.enabled LeLink.advertiser.next
 	LeLink.advertiser.random LeLink.scanner.listening.interval LeLink.scanner.listening.window LeLink.scanner.active
@@ -611,11 +633,11 @@ brcm,bcm43438-bt 1
 	LeConnection.change.latency LeConnection.change.timeout LeConnection.first LeConnection.next LeConnection.end
 	LePacket.kind LePacket.length LePacket.bytes
 brcm,bcm2711-emmc2 1
-	Host.reg Host.data.mode Host.data.index Host.data.argument Host.data.size Host.data.remaining Host.data.sdma_paused
-	Host.data.position
+	Host.reg Host.dat1 Host.data.mode Host.data.index Host.data.argument Host.data.size Host.data.remaining Host.data.sdma_paused
+	Host.data.position Host.data.length
 brcm,bcm2712-sdhci 1
-	Host.reg Host.data.mode Host.data.index Host.data.argument Host.data.size Host.data.remaining Host.data.sdma_paused
-	Host.data.position Configuration.config
+	Host.reg Host.dat1 Host.data.mode Host.data.index Host.data.argument Host.data.size Host.data.remaining Host.data.sdma_paused
+	Host.data.position Host.data.length Configuration.config
 microchip,mcp3204 1
 	Mcp3204.clock Mcp3204.command Mcp3204.result
 athrill,raspimouse-pulse-counter 1

@@ -104,6 +104,7 @@ struct Board {
 	std::map<std::string, std::string> host;	// the configuration of the host
 	bool h7 = false;
 	bool ethernet = false;
+	bool radio = false;			// instead a Bluetooth chip, at a UART above 4 GiB
 };
 
 std::string tree_of(const Board &board)
@@ -112,7 +113,7 @@ std::string tree_of(const Board &board)
 
 	tree.begin("");
 	tree.words("compatible", "test");
-	tree.cells("#address-cells", {1});
+	tree.cells("#address-cells", {board.radio ? 2U : 1U});
 	tree.cells("#size-cells", {1});
 	tree.cells("interrupt-parent", {1});
 	tree.begin("interrupts");
@@ -128,6 +129,29 @@ std::string tree_of(const Board &board)
 		if (!board.bus.empty()) {
 			tree.words("athrill,bus", board.bus);
 		}
+		tree.end();
+		tree.end();
+		return tree.blob();
+	}
+	if (board.radio) {
+		tree.begin("gpio");
+		tree.words("compatible", "brcm,brcmstb-gpio");
+		tree.cells("reg", {0x10, 0x7D508500, 0x40});
+		tree.cells("gpio-controller", {});
+		tree.cells("#gpio-cells", {2});
+		tree.cells("brcm,gpio-bank-widths", {32});
+		tree.cells("phandle", {3});
+		tree.end();
+		tree.begin("serial");
+		tree.words("compatible", "brcm,bcm7271-uart");
+		tree.cells("reg", {0x10, 0x7D50C000, 0x20});
+		tree.cells("interrupts", {5});
+		tree.cells("clock-frequency", {96000000});
+		tree.begin("bluetooth");
+		tree.words("compatible", "brcm,bcm43438-bt");
+		tree.cells("shutdown-gpios", {3, 29, 0});
+		tree.words("athrill,bus", board.bus);
+		tree.end();
 		tree.end();
 		tree.end();
 		return tree.blob();
@@ -375,14 +399,14 @@ const AthrillDeviceTargetOps Machine::ops = [] {
 	return table;
 }();
 
-AthrillDeviceBus *create_bus(uint64_t cycle_us, uint64_t delay_us)
+AthrillDeviceBus *create_bus(uint64_t cycle_us, uint64_t delay_us, const char *type = "serial")
 {
 	const std::string path = scratch + ".json";
 	std::FILE *file = std::fopen(path.c_str(), "wb");
 
 	TEST_CHECK(file != nullptr);
 	std::fprintf(file,
-		"{\"buses\": [{\"name\": \"telem1\", \"type\": \"serial\", \"cycle_us\": %llu, \"delay_us\": %llu}]}",
+		"{\"buses\": [{\"name\": \"telem1\", \"type\": \"%s\", \"cycle_us\": %llu, \"delay_us\": %llu}]}", type,
 		static_cast<unsigned long long>(cycle_us), static_cast<unsigned long long>(delay_us));
 	std::fclose(file);
 	AthrillDeviceBus *bus = module->create(path.c_str(), 2, cycle_us * US);
@@ -990,6 +1014,20 @@ void test_ethernet_alone()
 	module->destroy(bus);
 }
 
+// The child of a UART has a port wherever the UART is.
+void test_child_above_4g()
+{
+	Board board{false};
+	board.radio = true;
+	AthrillDeviceBus *bus = create_bus(1000, 1000, "radio");
+	{
+		Machine one(board, bus, 0);
+		Machine other(board, bus, 1);
+		TEST_CHECK(one.build() && other.build() && module->ready(bus) == 1);
+	}
+	module->destroy(bus);
+}
+
 void test_refused()
 {
 	const auto refused = [](const Board &board) {
@@ -1031,7 +1069,7 @@ int main(int argc, char *argv[])
 		{"overrun", test_overrun}, {"overrun-interrupt", test_overrun_interrupt}, {"fifo", test_fifo},
 		{"console", test_console},
 		{"reset", test_reset}, {"end", test_end}, {"without-time", test_without_time}, {"alone", test_alone},
-		{"refused", test_refused},
+		{"refused", test_refused}, {"child-above-4g", test_child_above_4g},
 		{"ethernet", test_ethernet}, {"ethernet-loss", test_ethernet_loss},
 		{"ethernet-alone", test_ethernet_alone},
 	};

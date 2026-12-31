@@ -1,4 +1,7 @@
-/* SPDX-License-Identifier: MIT */
+/* Driver behaviour from OpenBSD sys/dev/ic/bwfm.c, sys/dev/ic/bwfmreg.h
+ * and sys/dev/sdmmc/if_bwfm_sdio.c (ISC).
+ * SPDX-License-Identifier: MIT
+ */
 #include "brcm_fmac.h"
 #include "athrill_clock_rate.h"
 
@@ -48,6 +51,7 @@ enum {
 void brcm_fmac_reset(BrcmFmac *fmac, const uint8 *address)
 {
 	memset(fmac, 0, sizeof(*fmac));
+	fmac->model = brcm_chip(43430U);
 	memcpy(fmac->mac, address, 6);
 	virtual_ap_init(&fmac->ap, (const uint8 *)"athrill", 7);
 }
@@ -287,10 +291,9 @@ static sint32 clmload(BrcmFmac *fmac, const BcdcRequest *request, uint8 *answer,
 
 static sint32 ver(BrcmFmac *fmac, const BcdcRequest *request, uint8 *answer, uint32 *size)
 {
-	(void)fmac;
 	(void)request;
-	static const char version[] = "Athrill BCM43430 simulation 1.0\n";
-	return result(answer, size, version, sizeof(version));
+	const char *version = fmac->model->version;
+	return result(answer, size, version, strlen(version) + 1U);
 }
 
 static sint32 clmver(BrcmFmac *fmac, const BcdcRequest *request, uint8 *answer, uint32 *size)
@@ -813,10 +816,10 @@ sint32 brcm_fmac_request(void *context, const BcdcRequest *request, uint8 *answe
 			return TOO_SHORT;
 		}
 		put_word(answer, 0x14e4);
-		put_word(answer + 4, 0xa9a6);
-		put_word(answer + 12, 2);
+		put_word(answer + 4, fmac->model->card_id);
+		put_word(answer + 12, fmac->model->revision);
 		put_word(answer + 16, 48);
-		put_word(answer + 44, 43430);
+		put_word(answer + 44, fmac->model->part);
 		*size = 68;
 		return 0;
 	case WLC_GET_ASSOCLIST:

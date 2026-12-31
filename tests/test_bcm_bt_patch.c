@@ -26,5 +26,22 @@ int main(void)
 	TEST_CHECK(bcm_patch_command(&patch, 0xfc4e, launch, 4) == HCI_OK);
 	TEST_CHECK(patch.launched && !patch.loading);
 	TEST_CHECK(bcm_patch_command(&patch, 0xfc4c, a, 6) == HCI_DISALLOWED);
+
+	/* The BCM4345C0's second range, with both ends */
+	const uint8 low[] = {0, 0, 0x0d, 0, 0x66, 0x77};
+	const uint8 high[] = {0xff, 0xff, 0x0d, 0, 0x88, 0x99};
+	const uint8 below[] = {0xff, 0xff, 0x0c, 0, 0xaa};
+	TEST_CHECK(bcm_patch_command(&patch, 0xfc2e, NULL, 0) == HCI_OK);
+	TEST_CHECK(bcm_patch_command(&patch, 0xfc4c, low, 6) == HCI_INVALID);
+	patch.rom_fixes = TRUE;
+	bcm_patch_reset(&patch);
+	TEST_CHECK(bcm_patch_command(&patch, 0xfc2e, NULL, 0) == HCI_OK);
+	TEST_CHECK(bcm_patch_command(&patch, 0xfc4c, low, 6) == HCI_OK);
+	TEST_CHECK(bcm_patch_command(&patch, 0xfc4c, high, 5) == HCI_OK);
+	TEST_CHECK(bcm_patch_command(&patch, 0xfc4c, high, 6) == HCI_INVALID);
+	TEST_CHECK(bcm_patch_command(&patch, 0xfc4c, below, 5) == HCI_INVALID);
+	TEST_CHECK(bcm_patch_command(&patch, 0xfc4c, a, 6) == HCI_OK);
+	TEST_CHECK(patch.first == 0xd0000U && patch.end == 0x211812U && patch.records == 3 && patch.bytes == 5);
+	TEST_CHECK(bcm_patch_command(&patch, 0xfc4e, launch, 4) == HCI_OK);
 	return 0;
 }

@@ -30,6 +30,28 @@ enum {
 	RSSI = -50
 };
 
+/* The numbers begin with the address: every run is the same, and two machines differ. */
+static uint32 seed(const uint8 address[6])
+{
+	uint32 value = 2166136261U;
+
+	for (uint32 i = 0; i < 6U; i++) {
+		value = (value ^ address[i]) * 16777619U;
+	}
+	return value | 1U;
+}
+
+uint32 le_random(uint32 *state)
+{
+	uint32 x = *state;
+
+	x ^= x << 13U;
+	x ^= x >> 17U;
+	x ^= x << 5U;
+	*state = x;
+	return x;
+}
+
 void le_link_reset(LeLink *link)
 {
 	LePort port = link->port;
@@ -40,6 +62,7 @@ void le_link_reset(LeLink *link)
 	port.event_mask = link->event_mask;
 	link->port = port;
 	memcpy(link->public_address, address, sizeof(address));
+	link->rand_state = seed(address);
 	link->event_mask[0] = 0x1fU;
 	link->advertiser.interval = 0x800U;
 	link->advertiser.channels = 7U;
@@ -55,19 +78,6 @@ static LeAddress own_address(const LeLink *link, uint8 type)
 	return address;
 }
 
-/* 0 to 10 ms are added to each interval, so that two advertisers do not stay together (Vol 6 Part B, 4.4.2.2).
- * The numbers begin with the address: every run is the same, and two machines differ. */
-static uint32 advertising_delay(LeAdvertiser *advertiser)
-{
-	uint32 x = advertiser->random;
-
-	x ^= x << 13U;
-	x ^= x >> 17U;
-	x ^= x << 5U;
-	advertiser->random = x;
-	return x % 10001U;
-}
-
 void le_link_advertise(LeLink *link, std_bool enable)
 {
 	LeAdvertiser *advertiser = &link->advertiser;
@@ -76,11 +86,7 @@ void le_link_advertise(LeLink *link, std_bool enable)
 		const LeAddress own = own_address(link, advertiser->own_type);
 
 		advertiser->next = link->port.ops->now(link->port.context);
-		advertiser->random = 2166136261U;
-		for (uint32 i = 0; i < sizeof(own.value); i++) {
-			advertiser->random = (advertiser->random ^ own.value[i]) * 16777619U;
-		}
-		advertiser->random |= 1U;
+		advertiser->random = seed(own.value);
 	}
 	advertiser->enabled = enable;
 	link->port.ops->wake(link->port.context);
@@ -118,7 +124,10 @@ static uint64 advertising_tick(LeLink *link, uint64 now)
 	}
 	if (now >= advertiser->next) {
 		send_advertising(link);
-		advertiser->next += le_clocks(&link->port, (uint64)advertiser->interval * UNIT_USEC + advertising_delay(advertiser));
+		/* 0 to 10 ms more, so that two advertisers do not stay together (Vol 6 Part B, 4.4.2.2) */
+		const uint32 delay = le_random(&advertiser->random) % 10001U;
+
+		advertiser->next += le_clocks(&link->port, (uint64)advertiser->interval * UNIT_USEC + delay);
 	}
 	return advertiser->next;
 }
@@ -411,6 +420,7 @@ static void le_initiator_state(LeLink *link, const AthrillStateIo *io)
 void le_link_state(LeLink *link, const AthrillStateIo *io)
 {
 	ATHRILL_STATE_BYTES(io, link, random_address);
+	ATHRILL_STATE_U32(io, link, rand_state, UINT32_MAX);
 	ATHRILL_STATE_BYTES(io, link, event_mask);
 	le_advertiser_state(link, io);
 	le_scanner_state(link, io);

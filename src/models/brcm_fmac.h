@@ -3,6 +3,7 @@
 #define BRCM_FMAC_H
 
 #include "bcdc.h"
+#include "brcm_backplane.h"
 #include "brcm_events.h"
 
 typedef struct {
@@ -16,6 +17,7 @@ typedef struct {
 } BrcmScan;
 
 typedef struct {
+	const BrcmChip *model;
 	VirtualAp ap;
 	BrcmScan scan;
 	BrcmEvent pending[4];

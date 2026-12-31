@@ -1,4 +1,4 @@
-// Bluetooth controllers of several machines on one air, over their UARTs, as Linux drives them.
+// Bluetooth controllers of several machines on one air, over UARTs or registers.
 // SPDX-License-Identifier: MIT
 #include <condition_variable>
 #include <cstdio>
@@ -25,7 +25,7 @@ namespace {
 using Bytes = std::vector<uint8_t>;
 constexpr uint64_t US = 1000;
 constexpr uint64_t MS = 1000 * US;
-const AthrillDeviceModelOps &model = athrill_device_bcm_bt_model;
+constexpr uint64_t base = 0x600f0000;
 const AthrillDeviceBusModule *module;
 std::string scratch;
 
@@ -34,10 +34,12 @@ struct Packet {
 	Bytes bytes;
 };
 
-// A machine with the chip on its UART, at 115200 baud. The host sends its commands at planned times.
+// The host sends its commands at planned times.
 class Machine {
 public:
-	Machine(AthrillDeviceBus *bus, uint32_t number, uint64_t its_hz) : hz(its_hz), address(static_cast<uint8_t>(number + 1U))
+	Machine(AthrillDeviceBus *bus, uint32_t number, uint64_t its_hz, bool vhci)
+		: hz(its_hz), address(static_cast<uint8_t>(number + 1U)),
+		  model(vhci ? athrill_device_esp32_vhci_model : athrill_device_bcm_bt_model)
 	{
 		const AthrillDeviceMachineBus its_bus = {module->ops, bus, number};
 		const AthrillDeviceCreateArgs create = {&target, this, &node};
@@ -50,9 +52,19 @@ public:
 		flow.rts = TRUE;
 		flow.baud = 115200;
 		TEST_CHECK(model.create(&create, &chip) == 0);
-		reinterpret_cast<const UartFlowOps *>(model.uart)->bind(chip, &flow);
+		if (model.uart) {
+			reinterpret_cast<const UartFlowOps *>(model.uart)->bind(chip, &flow);
+		}
 		TEST_CHECK(model.connect(chip, &connect) == 0 && model.reset(chip) == 0);
-		plan[1] = [this] { shutdown(chip, TRUE); };
+		plan[1] = [this] {
+			if (model.uart) {
+				shutdown(chip, TRUE);
+			}
+			else {
+				TEST_CHECK(model.mmio->write(chip, base, 4, 1) == 0);
+				TEST_CHECK(model.mmio->write(chip, base, 4, 2) == 0);
+			}
+		};
 		command(5 * MS, 0x0c03, {});
 		command(10 * MS, 0x0c01, {0xff, 0xff, 0xff, 0xff, 0xff, 0x1f, 0, 0x20});
 	}
@@ -69,9 +81,7 @@ public:
 
 		bytes.insert(bytes.end(), parameters.begin(), parameters.end());
 		plan[athrill_clock_at_time_up({hz}, {ns})] = [this, bytes] {
-			for (const uint8_t byte : bytes) {
-				TEST_CHECK(model.uart->receive_byte(chip, byte) == 0);
-			}
+			send(bytes);
 		};
 	}
 	void power(uint64_t ns, bool on) { plan[athrill_clock_at_time_up({hz}, {ns})] = [this, on] { shutdown(chip, on); }; }
@@ -101,9 +111,7 @@ public:
 
 		bytes.insert(bytes.end(), text.begin(), text.end());
 		plan[athrill_clock_at_time_up({hz}, {ns})] = [this, bytes] {
-			for (const uint8_t byte : bytes) {
-				TEST_CHECK(model.uart->receive_byte(chip, byte) == 0);
-			}
+			send(bytes);
 		};
 	}
 	// what happened to the connection: C with the role, D with the reason, and the data
@@ -139,6 +147,9 @@ public:
 				plan[now]();
 			}
 			TEST_CHECK(model.tick(chip, now, &result) == 0);
+			if (model.mmio) {
+				read_packets();
+			}
 			next = std::min(next, now + std::min(result.next_event_interval, end - now));
 			next = std::min(next, now + std::min<uint64_t>(athrill_bus_ports_next(&ports, now), end - now));
 			const auto later = plan.upper_bound(now);
@@ -177,6 +188,33 @@ public:
 	std::vector<Packet> seen;
 
 private:
+	void send(const Bytes &bytes)
+	{
+		for (const uint8_t byte : bytes) {
+			if (model.uart) {
+				TEST_CHECK(model.uart->receive_byte(chip, byte) == 0);
+			}
+			else {
+				TEST_CHECK(model.mmio->write(chip, base + 4, 4, byte) == 0);
+			}
+		}
+	}
+	void read_packets()
+	{
+		uint64 length, byte;
+
+		for (;;) {
+			TEST_CHECK(model.mmio->read(chip, base + 12, 4, &length) == 0);
+			if (!length) {
+				return;
+			}
+			for (uint64 i = 0; i < length; i++) {
+				TEST_CHECK(model.mmio->read(chip, base + 16, 4, &byte) == 0);
+				from_chip(static_cast<uint8_t>(byte));
+			}
+			TEST_CHECK(packet.empty());
+		}
+	}
 	static Bytes padded(const Bytes &data)
 	{
 		Bytes all = {static_cast<uint8_t>(data.size())};
@@ -205,6 +243,7 @@ private:
 	}
 	static Machine &of(void *context) { return *static_cast<Machine *>(context); }
 
+	const AthrillDeviceModelOps &model;
 	uint64_t now = 0;
 	void *chip = nullptr;
 	Bytes packet;
@@ -232,6 +271,11 @@ const AthrillDeviceNodeOps Machine::node_ops = [] {
 	AthrillDeviceNodeOps ops{};
 
 	ops.struct_size = sizeof(ops);
+	ops.get_reg = [](void *, uint32 index, uint64 *address, uint64 *size) -> sint32 {
+		*address = base;
+		*size = 0x28;
+		return index ? -1 : 0;
+	};
 	ops.get_property = [](void *context, const char *, const void **data, uint32 *size) -> sint32 {
 		thread_local uint8 address[6];
 
@@ -280,7 +324,7 @@ struct Air {
 	AthrillDeviceBus *bus;
 	std::vector<std::unique_ptr<Machine>> machines;
 
-	Air(uint64_t cycle_us, const std::vector<uint64_t> &clocks) : cycle(cycle_us * US)
+	Air(uint64_t cycle_us, const std::vector<uint64_t> &clocks, bool vhci = false) : cycle(cycle_us * US)
 	{
 		std::FILE *file = std::fopen(scratch.c_str(), "wb");
 
@@ -291,7 +335,7 @@ struct Air {
 		std::remove(scratch.c_str());
 		TEST_CHECK(bus != nullptr);
 		for (const uint64_t hz : clocks) {
-			machines.push_back(std::make_unique<Machine>(bus, static_cast<uint32_t>(machines.size()), hz));
+			machines.push_back(std::make_unique<Machine>(bus, static_cast<uint32_t>(machines.size()), hz, vhci));
 		}
 		TEST_CHECK(module->ready(bus) == 1);
 	}
@@ -361,6 +405,17 @@ void find()
 	air.machines[1]->scan(50 * MS, 1);
 	air.run(1000 * MS);
 	TEST_CHECK(air.machines[0]->reports() == "0:2:two 4:2: ");
+	TEST_CHECK(air.machines[1]->reports() == "0:1:one 4:1:1 ");
+}
+
+void vhci()
+{
+	Air air(1000, {160000000, 240000000}, true);
+
+	air.machines[0]->advertise(20 * MS, 160, {'o', 'n', 'e'}, {'1'});
+	air.machines[1]->scan(20 * MS, 1);
+	air.run(500 * MS);
+	TEST_CHECK(air.machines[0]->reports().empty());
 	TEST_CHECK(air.machines[1]->reports() == "0:1:one 4:1:1 ");
 }
 
@@ -556,7 +611,7 @@ void power()
 int main(int argc, char **argv)
 {
 	const std::map<std::string, void (*)()> cases = {
-		{"find", find}, {"every-event", every_event}, {"cycles", cycles}, {"repeat", repeat}, {"power", power},
+		{"vhci", vhci}, {"find", find}, {"every-event", every_event}, {"cycles", cycles}, {"repeat", repeat}, {"power", power},
 		{"connect", connect}, {"connect-again", connect_again}, {"connection-power", connection_power},
 		{"connection-repeat", connection_repeat}
 	};

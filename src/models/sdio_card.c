@@ -1,4 +1,6 @@
 /* SDIO Simplified Specification 3.00, chapters 3–6.
+ * Driver behaviour from OpenBSD sys/dev/ic/bwfm.c, sys/dev/ic/bwfmreg.h
+ * and sys/dev/sdmmc/if_bwfm_sdio.c (ISC).
  * SPDX-License-Identifier: MIT
  */
 #include "sdio_card.h"
@@ -42,6 +44,7 @@ static void reset_fmac(SdioCard *card)
 {
 	VirtualAp ap = card->fmac.ap;
 	brcm_fmac_reset(&card->fmac, card->address);
+	card->fmac.model = card->chip.model;
 	if (ap.length) {
 		card->fmac.ap = ap;
 	}
@@ -94,8 +97,8 @@ void sdio_card_reset(SdioCard *card)
 	card->selected = FALSE;
 	card->card_control = 0;
 	memcpy(card->address, address, sizeof(address));
-	reset_fmac(card);
 	brcm_backplane_reset(&card->chip);
+	reset_fmac(card);
 	sdpcm_reset(&card->port);
 	sdio_card_irq(card, irq, context);
 	card->cccr[0] = 0x22;
@@ -104,9 +107,9 @@ void sdio_card_reset(SdioCard *card)
 	card->cccr[0x13] = 1;
 }
 
-static uint8 cis_byte(uint32 fn, uint32 offset)
+static uint8 cis_byte(const BrcmChip *model, uint32 fn, uint32 offset)
 {
-	static const uint8 manfid[] = {0x20, 4, 0xd0, 0x02, 0xa6, 0xa9};
+	const uint8 manfid[] = {0x20, 4, 0xd0, 0x02, (uint8)model->card_id, (uint8)(model->card_id >> 8)};
 	static const uint8 common[] = {0x22, 4, 0, 32, 0, 0x32};
 	if (offset < sizeof(manfid)) {
 		return manfid[offset];
@@ -231,7 +234,7 @@ static uint32 function_zero(SdioCard *card, uint32 address, std_bool write, uint
 		return card->cccr[reg];
 	}
 	if (address >= CIS_BASE && address < CIS_BASE + 3 * CIS_STEP) {
-		return write ? R5_ERROR : cis_byte((address - CIS_BASE) / CIS_STEP, reg);
+		return write ? R5_ERROR : cis_byte(card->chip.model, (address - CIS_BASE) / CIS_STEP, reg);
 	}
 	if (fn < 3 && !write) {
 		return 0;
@@ -543,13 +546,36 @@ static void destroy(void *instance)
 	free(card);
 }
 
+static const BrcmChip *card_model(const AthrillDeviceNode *node)
+{
+	const void *data;
+	uint32 size;
+	if (node->ops->get_property(node->context, "athrill,chip", &data, &size) != 0) {
+		return brcm_chip(43430U);
+	}
+	uint32 number;
+	if (size == 4U && node->ops->get_u32 && !node->ops->get_u32(node->context, "athrill,chip", 0U, &number)) {
+		const BrcmChip *model = brcm_chip(number);
+		if (model) {
+			return model;
+		}
+	}
+	fprintf(stderr, "%s: athrill,chip must be 43430 or 43455\n", node->path);
+	return NULL;
+}
+
 static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 {
+	const AthrillDeviceNode *node = args->node;
+	const BrcmChip *model = card_model(node);
+	if (!model) {
+		return -1;
+	}
 	SdioCard *card = calloc(1, sizeof(*card));
 	if (!card) {
 		return -1;
 	}
-	const AthrillDeviceNode *node = args->node;
+	card->chip.model = model;
 	if (!args->target_ops || !args->target_ops->time_frequency_hz ||
 	    !(card->hz = args->target_ops->time_frequency_hz(args->target))) {
 		free(card);

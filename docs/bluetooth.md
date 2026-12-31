@@ -1,6 +1,9 @@
-# Bluetooth of the Raspberry Pi Zero 2 W
+# Bluetooth LE
 
-`bcm_bt` is the Bluetooth part of the board's radio chip, on the UART with four wires. Linux loads its firmware into it
+## Raspberry Pi Zero 2 W and 5
+
+`bcm_bt` is the Bluetooth part of the board's radio chip, on the UART with four wires: a BCM43430A1, or with
+`athrill,chip = <43455>` the BCM4345C0 of the Raspberry Pi 5. Linux loads its firmware into it
 and drives it with HCI commands. Several machines hear each other over a bus of the kind `radio`
 ([device-bus.md](device-bus.md)): the node of the chip gets `athrill,bus = "air"`, and the bus file has
 
@@ -8,15 +11,37 @@ and drives it with HCI commands. Several machines hear each other over a bus of 
 { "buses": [ { "name": "air", "type": "radio", "cycle_us": 1000 } ] }
 ```
 
-## What it can do
+## ESP32-C3 and ESP32-S3
+
+The `esp32_vhci` device does not exist on either chip. Athrill supplies it at 0x600f0000. To enable it on a board, use
+
+```dts
+&bluetooth {
+	status = "okay";
+	local-bd-address = [02 00 00 00 00 01];
+	athrill,bus = "air";
+};
+```
+
+Give each machine its own address. The default is 02:00:00:00:00:01. Without a bus the controller hears nobody.
+The host exchanges H4 packets through registers. See the [registers and saved state](design/state/esp32-vhci.md).
+
+## What the controllers can do
 
 Bluetooth LE with the commands of Bluetooth 4.0: advertising, scanning, and one connection at a time as central or as
 peripheral. Two machines with Raspberry Pi OS find each other with `bluetoothctl`, connect, read and write values of GATT
 and get notifications.
 
-It is not the whole chip:
+Both controllers support LE Rand (0x2018). It returns eight deterministic bytes. HCI_Reset starts the sequence again
+from the public address. Advertising has its own sequence.
+
+LE Read Local Supported Features (0x2003) returns `08 00 00 00 00 00 00 00`. Bit 3 enables Peripheral-initiated
+Features Exchange (Bluetooth 4.1). Both sides can ask for the peer's features at the same time.
+
+The models have these limits.
 
 - It reports "BR/EDR not supported". The real chip has Classic Bluetooth too. The model only reports what works.
+- On the Raspberry Pi the name and the revision stay those of the chip's ROM after the firmware is loaded, as the firmware is not run.
 - No second connection, no encryption and so no pairing, no data length extension: a packet has up to 27 bytes.
 - No directed advertising, no accept list, no resolvable private addresses made by the controller.
 - The signal strength in the reports is always -50 dBm.
@@ -101,8 +126,12 @@ A receiver drops and counts a frame of another version, kind or length, or with 
 |---|---|
 | `LL_TERMINATE_IND` | sent and obeyed. The side that asked for the end reports it after the acknowledgement. |
 | `LL_VERSION_IND` | sent once, by either side |
-| `LL_FEATURE_REQ`, `LL_FEATURE_RSP` | the central asks. No feature is set. |
+| `LL_FEATURE_REQ` (0x08) | the central asks and sends its eight feature bytes |
+| `LL_PERIPHERAL_FEATURE_REQ` (0x0e) | the peripheral asks and sends its eight feature bytes |
+| `LL_FEATURE_RSP` | the first byte contains the bits shared with the request. The other seven are zero. |
+| `LL_UNKNOWN_RSP`, `LL_REJECT_EXT_IND` | the host gets status 0x1a if the opcode matches its pending request |
+| `LL_REJECT_IND` | ignored |
 | `LL_CONNECTION_UPDATE_IND` | only from the central |
-| all others, and wrong lengths | answered with `LL_UNKNOWN_RSP` |
+| other requests, wrong roles or lengths | answered with `LL_UNKNOWN_RSP` |
 
 The rules are from the Bluetooth Core Specification, Vol 4 Part E (commands and events) and Vol 6 Part B (link layer).

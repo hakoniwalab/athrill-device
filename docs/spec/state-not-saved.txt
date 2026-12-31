@@ -388,6 +388,7 @@ am1808_uart.c Uart.tx_event.active clear between DMA pulses
 am1808_uart.c Uart.tx_event.repeat clear between DMA pulses
 am1808_uart.c Uart.rx_event.active clear between DMA pulses
 am1808_uart.c Uart.rx_event.repeat clear between DMA pulses
+am1808_uart.c Uart16550.fifo standard FIFO depth and trigger levels set by connect
 am1808_uart.c Uart16550.target_ops link made at start
 am1808_uart.c Uart16550.target link made at start
 am1808_uart.c Uart16550.hz set up from the clocks and line format
@@ -410,6 +411,31 @@ am1808_uart.c Uart16550.tx.head derived from the order of the live items
 am1808_uart.c UartFlow.controller link made at start
 am1808_uart.c UartFlow.set_cts link made at start
 am1808_uart.c UartFlow.baud derived from divisor and oversampling by loaded
+bcm7271_uart.c Uart.base set up from reg by create
+bcm7271_uart.c Uart.node link made by create
+bcm7271_uart.c Uart16550.fifo FIFO depth and trigger levels fixed by the model
+bcm7271_uart.c Uart16550.target_ops link made at start
+bcm7271_uart.c Uart16550.target link made at start
+bcm7271_uart.c Uart16550.hz set up from the clocks and line format
+bcm7271_uart.c Uart16550.oversampling fixed by the model
+bcm7271_uart.c Uart16550.rx_enabled fixed by the model
+bcm7271_uart.c Uart16550.tx_enabled fixed by the model
+bcm7271_uart.c Uart16550.auto_flow set up from the device tree and model
+bcm7271_uart.c Uart16550.console set up from the device tree and model
+bcm7271_uart.c Uart16550.dma_request unused without DMA
+bcm7271_uart.c Uart16550.dma_context unused without DMA
+bcm7271_uart.c Uart16550.resources link made at start
+bcm7271_uart.c Uart16550.context link made at start
+bcm7271_uart.c Uart16550.irq.value link made at start
+bcm7271_uart.c Uart16550.child_ops link made at start
+bcm7271_uart.c Uart16550.flow_ops link made at start
+bcm7271_uart.c Uart16550.child link made at start
+bcm7271_uart.c Uart16550.rate.hz set up from the clocks and line format
+bcm7271_uart.c Uart16550.rx.head derived from the order of the live items
+bcm7271_uart.c Uart16550.tx.head derived from the order of the live items
+bcm7271_uart.c UartFlow.controller link made at start
+bcm7271_uart.c UartFlow.set_cts link made at start
+bcm7271_uart.c UartFlow.baud derived from divisor and oversampling by loaded
 ev3_uart_sensor.c Sensor.target_ops link made at start
 ev3_uart_sensor.c Sensor.target link made at start
 ev3_uart_sensor.c Sensor.node link made at start
@@ -1817,6 +1843,7 @@ esp32c3_uart.c Uart.channel set up from the device tree
 esp32c3_uart.c Uart.console_read optional target hook set up by create
 esp32c3_uart.c Uart.chip set up from compatible
 esp32c3_uart.c Uart.context link made by connect
+esp32c3_uart.c Uart.stable_read the target's call
 esp32c3_uart.c Uart.frequencies set up from the device tree
 esp32c3_uart.c Uart.has_channel set up from the device tree
 esp32c3_uart.c Uart.has_line set up from the device tree
@@ -2146,6 +2173,8 @@ bcm2835_sdhci.c Host.ops link made by create or connect
 bcm2835_sdhci.c Host.resources link made by create or connect
 bcm2835_sdhci.c Host.target link made by create or connect
 bcm2835_sdhci.c Host.buffer saved by transfer_state, as far as it matters
+sdio_card.c BrcmBackplane.model selected from the device tree by create
+sdio_card.c BrcmFmac.model derived from the backplane at reset
 sdio_card.c SdioCard.context link made by create or connect
 sdio_card.c SdioCard.irq link made by create or connect
 sdio_card.c SdioCard.resources link made by create or connect
@@ -2178,15 +2207,17 @@ sdio_card.c Sdpcm.frames[].length saved by sdpcm_state
 sdio_card.c Sdpcm.head derived set to 0 on load, only the order matters
 bcm_bt.c BcmPatch.launched dead nobody reads it
 bcm_bt.c BcmPatch.ram dead nobody reads it
-bcm_bt.c Chip.context link made by create or connect
+bcm_bt.c BcmPatch.rom_fixes set by athrill,chip at create
+bcm_bt.c Chip.radio.context link made by create or connect
 bcm_bt.c Chip.flow link made by bind
-bcm_bt.c Chip.on_bus set up by connect
-bcm_bt.c Chip.ops link made by create
-bcm_bt.c Chip.resources link made by create or connect
-bcm_bt.c Chip.target link made by create or connect
+bcm_bt.c Chip.radio.on_bus set up by connect
+bcm_bt.c Chip.radio.ops link made by create
+bcm_bt.c Chip.radio.resources link made by create or connect
+bcm_bt.c Chip.radio.target link made by create or connect
 bcm_bt.c Chip.wrong_baud dead only which notes were made
 bcm_bt.c H4.head derived set to 0 on load, only the order matters
 bcm_bt.c Hci.address set up from the device tree by create
+bcm_bt.c Hci.identity selected by athrill,chip at create
 bcm_bt.c LeConnection.peer.type dead nobody reads it after the beginning
 bcm_bt.c LeConnection.peer.value dead nobody reads it after the beginning
 bcm_bt.c LeConnection.queue[].bytes saved by le_queue_state
@@ -2203,6 +2234,31 @@ bcm_bt.c LeLink.public_address set up from the device tree by create
 bcm_bt.c LeLink.scanner.seen[].address.type saved by le_scanner_state
 bcm_bt.c LeLink.scanner.seen[].address.value saved by le_scanner_state
 bcm_bt.c LeLink.scanner.seen[].event saved by le_scanner_state
+esp32_vhci.c Vhci.base set up from reg
+esp32_vhci.c Vhci.radio.context link made by create or connect
+esp32_vhci.c Vhci.radio.on_bus set up by connect
+esp32_vhci.c Vhci.radio.ops link made by create
+esp32_vhci.c Vhci.radio.resources link made by create or connect
+esp32_vhci.c Vhci.radio.target link made by create or connect
+esp32_vhci.c H4.head derived set to 0 on load, only the order matters
+esp32_vhci.c Hci.address set up from the device tree by create
+esp32_vhci.c Hci.identity the default identity
+esp32_vhci.c LeConnection.peer.type dead nobody reads it after the beginning
+esp32_vhci.c LeConnection.peer.value dead nobody reads it after the beginning
+esp32_vhci.c LeConnection.queue[].bytes saved by le_queue_state
+esp32_vhci.c LeConnection.queue[].kind saved by le_queue_state
+esp32_vhci.c LeConnection.queue[].length saved by le_queue_state
+esp32_vhci.c LeConnection.timing.latency dead nobody reads it after the beginning
+esp32_vhci.c LeLink.bad_frames dead only for a person
+esp32_vhci.c LeLink.lost_reports dead only for a person
+esp32_vhci.c LeLink.port.context link made by create or connect
+esp32_vhci.c LeLink.port.event_mask link to the mask beside it
+esp32_vhci.c LeLink.port.ops link made by create
+esp32_vhci.c LeLink.port.rate.hz set up from the clock by create
+esp32_vhci.c LeLink.public_address set up from the device tree by create
+esp32_vhci.c LeLink.scanner.seen[].address.type saved by le_scanner_state
+esp32_vhci.c LeLink.scanner.seen[].address.value saved by le_scanner_state
+esp32_vhci.c LeLink.scanner.seen[].event saved by le_scanner_state
 bcm2711_emmc2.c Host.base set up from the device tree
 bcm2711_emmc2.c Host.card link made by reset
 bcm2711_emmc2.c Host.config_base set up from the device tree
@@ -2212,11 +2268,13 @@ bcm2711_emmc2.c Host.irq.value link made by create or connect
 bcm2711_emmc2.c Host.level derived from the status on load
 bcm2711_emmc2.c Host.ops link made by create or connect
 bcm2711_emmc2.c Host.resources link made by create or connect
+bcm2711_emmc2.c Host.sdio set up from the card operations by reset
 bcm2711_emmc2.c Host.target link made by create or connect
 bcm2711_emmc2.c Host.variant set up from the compatible
 bcm2711_emmc2.c Host.data.direction derived from active and the mode on load
 bcm2711_emmc2.c Host.data.open derived from the mode on load
 bcm2711_emmc2.c Host.data.buffer saved by transfer_state, as far as it matters
+bcm2711_emmc2.c Host.data.sdio_buffer saved by sdio_state, as far as it matters
 mcp3204.c Mcp3204.inputs link made by create or connect
 mcp3204.c Mcp3204.inputs_instance link made by create or connect
 mcp3204.c Mcp3204.node link made by create or connect
@@ -2255,6 +2313,7 @@ esp32_wifi.c EchoHost.rate.hz set up from the clock by create
 esp32_wifi.c EchoHost.send link made by create or connect
 esp32_wifi.c Esp32Wifi.analog set up from the device tree by create
 esp32_wifi.c Esp32Wifi.analog_size set up from the device tree by create
+esp32_wifi.c Esp32Wifi.chip set up from the device tree by create
 esp32_wifi.c Esp32Wifi.context link made by create or connect
 esp32_wifi.c Esp32Wifi.irq.value link made by create or connect
 esp32_wifi.c Esp32Wifi.mac set up from the device tree by create

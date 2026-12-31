@@ -6,11 +6,17 @@
 #include "uart_flow.h"
 
 typedef struct {
-	uint8 bytes[16];
+	uint8 bytes[32];
 	unsigned head, count;
 } Uart16550Fifo;
 
 typedef struct {
+	unsigned depth;
+	unsigned levels[4];
+} Uart16550FifoConfig;
+
+typedef struct {
+	const Uart16550FifoConfig *fifo;
 	const AthrillDeviceTargetOps *target_ops;
 	void *target;
 	uint64 hz;

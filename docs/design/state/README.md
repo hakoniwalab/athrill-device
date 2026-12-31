@@ -29,7 +29,7 @@ New here? Read this page up to *How to read a formula*, then [the UART](uart-165
 | [Buses between machines](device-bus.md) | `device_bus.cpp` | frames on the line, answers still to come, and what a machine told after the bus worked last |
 | [Channel and SPI frame](channel.md) | `channel.c`, `protocol_spi.c` | shared: a part that owns one saves it among its own values |
 | [SPI bus](spi-bus.md) | `spi_bus.c` | shared by the SPI controllers: which chip gets a byte |
-| [16550 UART](uart-16550.md) | `uart_16550.c`, `am1808_uart.c` | small, with time, queues, latches and lines |
+| [16550 UART](uart-16550.md) | `uart_16550.c`, `am1808_uart.c`, `bcm7271_uart.c` | time, queues, latches and lines on the AM1808 and BCM2712 |
 | [SD memory card](sd-card.md) | `sdcard_card.c`, `sdcard.c` | its contents are state too, and larger than all the rest |
 
 ### Processor chip of the EV3 (AM1808)
@@ -118,7 +118,7 @@ it, the board cannot be saved yet.
 | [USB of the BCM2835](bcm2835-usb.md) | `bcm2835_usb.c`, `usb_input.c` | a request half done by a keyboard, and reports that wait |
 | [SDHCI of the BCM2835](bcm2835-sdhci.md) | `bcm2835_sdhci.c`, `protocol_sd.c` | a transfer half done, and a wait for an answer |
 | [Wi-Fi chip](sdio-card.md) | `sdio_card.c`, `brcm_*.c`, `sdpcm.c`, `bcdc.c`, `virtual_ap.c` | a transfer, a scan, a connection. One with a cable ends |
-| [Bluetooth chip](bcm-bt.md) | `bcm_bt.c`, `bcm_bt_patch.c`, `h4.c`, `hci*.c`, `le_*.c` | packets on a UART, and a connection between two machines that goes on |
+| [Bluetooth chip](bcm-bt.md) | `bcm_bt.c`, `bcm_bt_patch.c`, `h4.c`, `hci*.c`, `le_*.c` | BCM43430A1 and BCM4345C0, packets on a UART and a connection between two machines |
 | [virtio disk](virtio-block.md) | `virtio_block.c`, `virtio_mmio.c` | queues in the guest's memory, and an image that is only read |
 | [virtio network card](virtio-net.md) | `virtio_net.c`, `virtio_mmio.c` | the same queues, with a cable of the host or a bus |
 | [Ethernet W5500](w5500.md) | `w5500.c` | a chip on SPI with two buffers, and a cable of the host |
@@ -141,6 +141,7 @@ it, the board cannot be saved yet.
 | [ADC](esp32-adc.md) | `esp32_adc.c` | two conversions with separate deadlines and voltages sampled at completion |
 | [LEDC](esp32-ledc.md) | `esp32_ledc.c` | four fractional timers, channel settings that wait for an overflow and fades |
 | [I2C](esp32-i2c.md) | `esp32_i2c.c` | a command list, two RAMs and a transfer that can wait for the clock or hold the bus across END |
+| [Bluetooth LE](esp32-vhci.md) | `esp32_vhci.c`, `bt_radio.c`, `h4.c`, `hci*.c`, `le_*.c` | H4 packets over registers, with a radio bus or alone |
 | [Wi-Fi](esp32-wifi.md) | `esp32_wifi.c`, `wifi_ap.c`, `virtual_ap.c` | an access point with its queue. A restore cuts a cable of the host. Every line says how it is known |
 | [Echo host](echo-host.md) | `echo_host.c` | TCP connections of a computer behind the access point |
 

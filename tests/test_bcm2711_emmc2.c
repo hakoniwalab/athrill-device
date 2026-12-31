@@ -7,6 +7,7 @@
  */
 #include "models.h"
 #include "athrill_protocol_sd.h"
+#include "sdio_card.h"
 #include "test_check.h"
 
 #include <string.h>
@@ -40,6 +41,7 @@ static uint32 memory_reads, memory_writes;
 static uint64 last_write;
 static uint32 commands, last_command, last_arg, first_command, first_arg;
 static uint32 block_size, position, completed, fail_command;
+static SdioCard sdio;
 
 static sint32 get_reg(void *ctx, uint32 index, uint64 *base, uint64 *size)
 {
@@ -696,6 +698,155 @@ static void real_card(const AthrillDeviceTargetOps *target, const AthrillDeviceR
 	TEST_CHECK(unlink(image) == 0);
 }
 
+static uint32 cmd52(uint32 address, uint32 value)
+{
+	wr(8U, (address << 9) | value);
+	send(52U, R1, 0U);
+	return rd(0x10U);
+}
+
+static void card_interrupt(void)
+{
+	TEST_CHECK(cmd52(4U, 0x80000007U) == 7U);
+	sdio_card_pending(&sdio, 6U);
+	TEST_CHECK(!irq && rd(0x30U) == 0U);
+	wr(0x34U, 0x100U);
+	TEST_CHECK(!irq && rd(0x30U) == 0x100U);
+	wr(0x38U, 0x100U);
+	TEST_CHECK(irq);
+	wr(0x30U, 0x100U);
+	write_reg(0x2FU, 1U, 6U);
+	TEST_CHECK(irq && rd(0x30U) == 0x100U);
+	wr(0x34U, 0U);
+	TEST_CHECK(!irq && rd(0x30U) == 0U);
+	wr(0x34U, 0x100U);
+	TEST_CHECK(irq);
+	write_reg(0x2FU, 1U, 1U);
+	TEST_CHECK(!irq && rd(0x30U) == 0U);
+	wr(0x34U, 0x100U);
+	wr(0x38U, 0x100U);
+	TEST_CHECK(irq);
+	sdio_card_pending(&sdio, 0U);
+	TEST_CHECK(!irq && rd(0x30U) == 0U);
+}
+
+/* Function 1, incrementing from 0x100. Its block size is eight bytes. */
+static void cmd53(uint32 count, uint32 mode)
+{
+	uint32 arg = 0x14020000U | (count ? 0x08000000U | count : 8U);
+	wr(8U, arg | (mode & READ ? 0U : 0x80000000U));
+	send(53U, R1 | DATA, mode);
+	TEST_CHECK(rd(0x10U) == 0U);
+}
+
+static void sdio_port(uint32 count, uint32 mode)
+{
+	uint32 blocks = count ? count : 1U;
+	setup(8U, count);
+	cmd53(count, mode);
+	for (uint32 i = 0U; i < blocks; i++) {
+		uint32 ready = mode & READ ? 0x20U : 0x10U;
+		TEST_CHECK(rd(0x30U) == ready + (i == 0U));
+		TEST_CHECK(rd(4U) >> 16 == (count ? blocks - i : 0U));
+		TEST_CHECK(sdio.transfer.size == (mode & READ ? 0U : blocks * 8U));
+		wr(0x30U, 0xFFFFFFFFU);
+		for (uint32 j = 0U; j < 2U; j++) {
+			uint32 word = 0xABCDEF00U + 2U * i + j;
+			if (mode & READ) {
+				TEST_CHECK(rd(0x20U) == word);
+			} else {
+				wr(0x20U, word);
+			}
+		}
+	}
+	TEST_CHECK(rd(0x30U) == 2U && rd(4U) == 8U && sdio.transfer.size == 0U);
+}
+
+static void sdio_dma(uint32 count, std_bool table)
+{
+	uint32 length = count ? 24U : 8U;
+	uint32 mode = DMA | (count ? MULTI | COUNT : 0U);
+	uint32 first = 0xFFDU;
+	uint32 second = 0x2000U;
+
+	for (uint32 i = 0U; i < length; i++) {
+		memory[i < 3U ? first + i : second + i - 3U] = (uint8)(i + 1U);
+	}
+	for (uint32 direction = 0U; direction <= READ; direction += READ) {
+		setup(8U, count);
+		if (table) {
+			entry(0U, 0x21U, 3U, first);
+			entry(8U, 0x23U, length - 3U, second);
+			wr(0x28U, 0x10U);
+			wr(0x58U, 0U);
+		} else {
+			wr(0U, first);
+		}
+		cmd53(count, mode | direction);
+		if (!table) {
+			TEST_CHECK(rd(0x30U) == 9U && rd(0U) == 0x1000U);
+			TEST_CHECK(sdio.transfer.size == (direction ? 0U : length));
+			wr(0x30U, 9U);
+			wr(0U, second);
+		}
+		TEST_CHECK(rd(0x30U) == (table ? 3U : 2U) && rd(4U) == 8U && sdio.transfer.size == 0U);
+		for (uint32 i = 0U; i < length; i++) {
+			uint8 *byte = &memory[i < 3U ? first + i : second + i - 3U];
+			TEST_CHECK(*byte == i + 1U);
+			*byte = 0U;
+		}
+	}
+}
+
+static void sdio_errors(void)
+{
+	setup(8U, 3U);
+	cmd53(3U, MULTI | READ);
+	TEST_CHECK(rd(0x30U) == 0x108001U);
+	setup(4U, 3U);
+	cmd53(3U, MULTI | COUNT | READ);
+	TEST_CHECK(rd(0x30U) == 0x108001U);
+	setup(4U, 3U);
+	cmd53(3U, MULTI | COUNT);
+	wr(0x20U, 1U);
+	wr(0x20U, 2U);
+	wr(0x20U, 3U);
+	TEST_CHECK(rd(0x30U) == 0x108011U && !(rd(0x24U) & 2U));
+	setup(8U, 3U);
+	cmd53(3U, MULTI | COUNT);
+	wr(0x20U, 0xFFFFFFFFU);
+	write_reg(0x2FU, 1U, 4U);
+	TEST_CHECK(!(rd(0x24U) & 2U) && rd(0x30U) == 1U);
+	sdio_port(3U, MULTI | COUNT | READ);
+	setup(8U, 3U);
+	cmd53(3U, MULTI | COUNT | READ);
+	(void)rd(0x20U);
+	TEST_CHECK(host->reset(dev) == 0 && !(rd(0x24U) & 2U));
+}
+
+static void sdio_card_test(void)
+{
+	card_ops = &sdio_card_ops;
+	card_instance = &sdio;
+	sdio_card_reset(&sdio);
+	TEST_CHECK(host->reset(dev) == 0);
+	wr(8U, 0x10000U);
+	send(7U, R1B, 0U);
+	card_interrupt();
+	TEST_CHECK(cmd52(2U, 0x80000006U) == 6U);
+	TEST_CHECK(cmd52(0x110U, 0x80000008U) == 8U);
+	TEST_CHECK(cmd52(0x110U, 0U) == 8U);
+	sdio_port(0U, 0U);
+	sdio_port(0U, READ);
+	sdio_port(3U, MULTI | COUNT);
+	sdio_port(3U, MULTI | COUNT | READ);
+	sdio_errors();
+	sdio_dma(0U, FALSE);
+	sdio_dma(3U, FALSE);
+	sdio_dma(0U, TRUE);
+	sdio_dma(3U, TRUE);
+}
+
 int main(void)
 {
 	AthrillDeviceNodeOps node_ops = {.struct_size = sizeof(node_ops), .get_reg = get_reg};
@@ -728,6 +879,7 @@ int main(void)
 	adma();
 	adma_errors();
 	large_transfer();
+	sdio_card_test();
 	real_card(&target, &resources);
 	card_ops = &fake;
 	card_instance = NULL;
@@ -740,6 +892,11 @@ int main(void)
 	TEST_CHECK(host->reset(dev) == 0);
 	bcm2712_registers();
 	bcm2712_dma();
+	card_ops = &sdio_card_ops;
+	card_instance = &sdio;
+	TEST_CHECK(host->reset(dev) == 0);
+	sdio_port(3U, MULTI | COUNT);
+	sdio_port(3U, MULTI | COUNT | READ);
 	host->destroy(dev);
 	return 0;
 }
