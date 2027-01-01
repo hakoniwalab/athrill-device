@@ -378,7 +378,7 @@ typedef struct {
 	std_bool irq, overrun, wait, started, pending, reading, typing, rts, cts, told_on, warned;
 	uint8 byte;
 	uint64 wait_end, since, next_key, next_char, tx_end, at, clock;
-	char sent[PROMPT_MAX];
+	char sent[64];
 	Typed typed;
 } F;
 

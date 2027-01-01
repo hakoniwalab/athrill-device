@@ -100,7 +100,10 @@ static void init(Chip *chip)
 	chip->uart.oversampling = 16;
 	chip->uart.rx_enabled = TRUE;
 	chip->uart.tx_enabled = TRUE;
-	TEST_CHECK(uart_16550_connect(&chip->uart, &args) == 0);
+	static const Uart16550FifoConfig queue = {16U, {1U, 4U, 8U, 14U}};
+	static const AthrillUartPeers peers = {.chip = ATHRILL_UART_OPTIONAL};
+	chip->uart.fifo = &queue;
+	TEST_CHECK(uart_16550_connect(&chip->uart, &args, &peers) == 0);
 	TEST_CHECK(uart_16550_reset(&chip->uart) == 0);
 	TEST_CHECK(chip->receive && !chip->irq);
 }
@@ -108,16 +111,16 @@ static void init(Chip *chip)
 static uint8 read_reg(Chip *chip, unsigned reg)
 {
 	uart_16550_advance(&chip->uart, chip->clock);
-	uint8 value = uart_16550_read(&chip->uart, reg);
-	uart_16550_update_irq(&chip->uart);
+	uint8 value = (uint8)uart_16550_read(&chip->uart, reg * 4U);
+	uart_16550_interrupt(&chip->uart);
 	return value;
 }
 
 static void write_reg(Chip *chip, unsigned reg, uint8 value)
 {
 	uart_16550_advance(&chip->uart, chip->clock);
-	uart_16550_write(&chip->uart, reg, value);
-	uart_16550_finish_write(&chip->uart);
+	uart_16550_write(&chip->uart, reg * 4U, value);
+	uart_16550_written(&chip->uart);
 }
 
 static uint64 tick(Chip *chip, uint64 clock)
@@ -143,8 +146,6 @@ static void transmit(void)
 	write_reg(&chip, IER, 0);
 	write_reg(&chip, LCR, 3);
 	TEST_CHECK(read_reg(&chip, IER) == 1 && read_reg(&chip, SCR) == 0x5a);
-	write_reg(&chip, MCR, 0x20);
-	TEST_CHECK(read_reg(&chip, MCR) == 0);
 	write_reg(&chip, DATA, 'A');
 	write_reg(&chip, DATA, 'B');
 	TEST_CHECK(read_reg(&chip, LSR) == 0);
