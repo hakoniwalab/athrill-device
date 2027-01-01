@@ -113,6 +113,7 @@ it, the board cannot be saved yet.
 | [PWM](bcm2835-pwm.md) | `bcm2835_pwm.c`, `mark_space.c` | edges between two clocks, which must not drift |
 | [I2C](bcm2835-i2c.md) | `bcm2835_i2c.c` | a STOP that waits, and the chip under way |
 | [SPI](bcm2835-spi.md) | `bcm2835_spi.c`, `spi_bus.c` | two FIFOs, one waits for the other, and a DMA that answers within a request |
+| [NXP LPUART](nxp-lpuart.md) | `nxp_lpuart.c` | two queues, a character on the line, and a line that becomes quiet |
 | [mini UART](bcm2835-aux.md) | `bcm2835_aux.c` | two queues, and a terminal that is asked for its keys |
 | [CAN MCP2515](mcp2515.md) | `mcp2515.c` | a chip on SPI: a frame that is with the bus, and an instruction half read |
 | [USB of the BCM2835](bcm2835-usb.md) | `bcm2835_usb.c`, `usb_input.c` | a request half done by a keyboard, and reports that wait |
