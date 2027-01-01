@@ -88,7 +88,9 @@ static sint32 peripheral(void *context, uint32 index, const AthrillDeviceUartPer
 	static const AthrillDeviceUartLineOps port = {
 		{{ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR, sizeof(port), receive}, bind, rts}, line_state
 	};
-	TEST_CHECK(!index);
+	if (index != 0) {
+		return -1;
+	}
 	*ops = &port.flow.uart;
 	*child = context;
 	return 0;
@@ -135,10 +137,11 @@ static void open_uart(Wire *w, std_bool console, std_bool restoring_now)
 		.console_write = console_write, .console_read = console_read
 	};
 	static const AthrillDeviceResourceOps resources = {
+		.abi_major = ATHRILL_DEVICE_ABI_MAJOR, .abi_minor = ATHRILL_DEVICE_ABI_MINOR, .struct_size = sizeof(resources),
 		.get_interrupt = interrupt, .get_fixed_clock = get_clock, .get_uart_peripheral = peripheral,
 		.uart_listen = listen, .console_listen = console_listen, .dma_request = dma, .request_tick = wake
 	};
-	static const AthrillDeviceNodeOps node_ops = {.get_property = property, .get_reg = reg};
+	static const AthrillDeviceNodeOps node_ops = {.struct_size = sizeof(node_ops), .get_property = property, .get_reg = reg};
 	w->node = (AthrillDeviceNode){.ops = &node_ops, .context = w};
 	w->target.restoring = restoring_now;
 	w->console = console;
@@ -211,22 +214,29 @@ static void step(Wire *w, Step s)
 	}
 }
 
+static const Uart16550 *uart_of(const Wire *w)
+{
+	return (const Uart16550 *)((const char *)w->flow->controller - offsetof(Uart16550, line));
+}
+
 static void compare(const Wire *a, const Wire *b)
 {
 	compare_calls(&a->target, &b->target);
-	const Uart16550 *u = a->flow->controller, *v = b->flow->controller;
-	TEST_CHECK(u->flow.baud == v->flow.baud && u->flow.rts == v->flow.rts);
+	const Uart16550 *u = uart_of(a), *v = uart_of(b);
+	TEST_CHECK(u->line.flow.baud == v->line.flow.baud && u->line.flow.rts == v->line.flow.rts);
 	TEST_CHECK(u->rx_enabled == v->rx_enabled && u->tx_enabled == v->tx_enabled);
 	TEST_CHECK(u->oversampling == v->oversampling && u->divisor == v->divisor);
-	TEST_CHECK(u->irq_level == v->irq_level && u->empty_interrupt == v->empty_interrupt);
-	TEST_CHECK(u->shift == v->shift && u->tx_due == v->tx_due && u->rx_due == v->rx_due);
-	TEST_CHECK(u->since == v->since && u->next_input == v->next_input && a->pending == b->pending);
+	TEST_CHECK((u->line.causes != 0U) == (v->line.causes != 0U) && u->empty_interrupt == v->empty_interrupt);
+	TEST_CHECK(u->shift == v->shift && u->tx.sending == v->tx.sending && u->rx.waiting == v->rx.waiting);
+	TEST_CHECK(!u->tx.sending || u->tx.ends_at == v->tx.ends_at);
+	TEST_CHECK(!u->rx.waiting || u->rx.timeout_at == v->rx.timeout_at);
+	TEST_CHECK(u->line.since == v->line.since && u->line.next_character == v->line.next_character && a->pending == b->pending);
 	TEST_CHECK(u->rx.count == v->rx.count && u->tx.count == v->tx.count);
 	for (unsigned i = 0; i < u->rx.count; i++) {
-		TEST_CHECK(u->rx.bytes[(u->rx.head + i) % 16] == v->rx.bytes[(v->rx.head + i) % 16]);
+		TEST_CHECK(u->rx.characters[(u->rx.head + i) % UART_16550_RX_CAPACITY] == v->rx.characters[(v->rx.head + i) % UART_16550_RX_CAPACITY]);
 	}
 	for (unsigned i = 0; i < u->tx.count; i++) {
-		TEST_CHECK(u->tx.bytes[(u->tx.head + i) % 16] == v->tx.bytes[(v->tx.head + i) % 16]);
+		TEST_CHECK(u->tx.characters[(u->tx.head + i) % UART_16550_TX_CAPACITY] == v->tx.characters[(v->tx.head + i) % UART_16550_TX_CAPACITY]);
 	}
 }
 

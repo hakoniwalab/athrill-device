@@ -1,166 +1,153 @@
-/* AM1808 UART, SPRUH82C 31.2 and 31.3.
- * SPDX-License-Identifier: MIT
+/* SPDX-License-Identifier: MIT */
+/* Generated. Please report a mistake as an issue or a pull request instead of editing this file. */
+/*
+ * AM1808 UART, SPRUH82C 31.2 and 31.3.
  */
-#include "am1808.h"
+#include "models.h"
 #include "uart_16550.h"
+#include "gen/am1808_uart_regs.h"
 
 #include <stdlib.h>
 
-enum { RX_ON = 0x2000, TX_ON = 0x4000 };
-
 typedef struct {
-	Am1808Device device;
+	uint64 base;
+	const AthrillDeviceNode *node;
 	Uart16550 uart;
-	Am1808DmaEvent tx_event, rx_event;
-	uint16 power;
-	uint8 mdr;
+	Am1808UartRegs regs;
 } Uart;
 
-static void dma_request(void *context, std_bool transmit)
-{
-	Uart *u = context;
-	am1808_dma_event(&u->device, transmit ? &u->tx_event : &u->rx_event, transmit ? "tx" : "rx");
-}
+#include "gen/am1808_uart_events.h"
 
-static sint32 uart_read(void *instance, uint64 address, uint32 size, uint64 *value)
+static sint32 am1808_uart_read(void *instance, uint64 address, uint32 size, uint64 *result)
 {
 	Uart *u = instance;
-	if (!value || !am1808_access(&u->device, address, size, 0x1000)) {
+	Am1808UartAccess access;
+
+	if (result == NULL || !am1808_uart_regs_access(u->base, address, size, &access)) {
 		return -1;
 	}
-	uart_16550_advance(&u->uart, u->device.target_ops->time_now(u->device.target));
-	uint32 offset = (uint32)(address - u->device.base);
-	unsigned reg = offset & ~3U;
-	if ((offset & 3U) && reg != 0x28 && reg != 0x30) {
-		*value = 0;
+	uart_16550_advance(&u->uart, athrill_uart_line_now(&u->uart.line));
+	if (access.shift && !am1808_uart_regs_upper_bytes(access.offset)) {
+		*result = 0U;
 		return 0;
 	}
-	uint32 word = 0;
-	if (reg < 0x20) {
-		word = uart_16550_read(&u->uart, reg / 4);
-	} else if (reg == 0x20 || reg == 0x24) {
-		/* Direct divisor access works with either DLAB setting. */
-		word = (u->uart.divisor >> (reg == 0x24 ? 8 : 0)) & 0xff;
-	} else if (reg == 0x28) {
-		word = 0x11020002;
-	} else if (reg == 0x30) {
-		word = u->power;
-	} else if (reg == 0x34) {
-		word = u->mdr;
-	}
-	*value = am1808_extract(word, address, size);
-	uart_16550_update_irq(&u->uart);
+	uint32 word = access.offset < UART_16550_SIZE ? uart_16550_read(&u->uart, access.offset) :
+		am1808_uart_event_read(u, access.offset);
+	*result = am1808_uart_regs_extract(&access, word);
+	uart_16550_interrupt(&u->uart);
 	return 0;
 }
 
-static sint32 uart_write(void *instance, uint64 address, uint32 size, uint64 value)
+static sint32 am1808_uart_write(void *instance, uint64 address, uint32 size, uint64 data)
 {
 	Uart *u = instance;
-	if (!am1808_access(&u->device, address, size, 0x1000)) {
+	Am1808UartAccess access;
+
+	if (!am1808_uart_regs_access(u->base, address, size, &access)) {
 		return -1;
 	}
-	uart_16550_advance(&u->uart, u->device.target_ops->time_now(u->device.target));
-	uint32 offset = (uint32)(address - u->device.base);
-	if ((offset & ~3U) == 0x30) {
-		u->power = am1808_merge(u->power, address, size, (uint32)value) & 0x6001;
-		uart_16550_enable(&u->uart, (u->power & RX_ON) != 0, (u->power & TX_ON) != 0);
-	} else if (offset & 3U) {
-		am1808_reschedule(&u->device);
+	uart_16550_advance(&u->uart, athrill_uart_line_now(&u->uart.line));
+	if (access.offset < UART_16550_SIZE && !access.shift) {
+		uart_16550_write(&u->uart, access.offset, am1808_uart_base_write(access.offset, (uint32)data));
+	} else if (!am1808_uart_event_write(u, &access, (uint32)data)) {
+		athrill_uart_line_request_tick(&u->uart.line);
 		return 0;
-	} else if (offset < 0x20) {
-		/* MCR bit 0 is reserved. */
-		if (offset == 0x10) {
-			value &= ~1U;
-		}
-		uart_16550_write(&u->uart, offset / 4, (uint8)value);
-	} else if (offset == 0x20 || offset == 0x24) {
-		uart_16550_write_divisor(&u->uart, offset == 0x24, (uint8)value);
-	} else if (offset == 0x34) {
-		u->mdr = value & 1;
-		uart_16550_set_oversampling(&u->uart, u->mdr ? 13 : 16);
 	}
-	uart_16550_finish_write(&u->uart);
+	uart_16550_written(&u->uart);
 	return 0;
 }
 
-static sint32 uart_create(const AthrillDeviceCreateArgs *args, void **instance)
+static sint32 am1808_uart_create(const AthrillDeviceCreateArgs *args, void **instance)
 {
-	Uart *u = calloc(1, sizeof(*u));
-	if (!u || am1808_init(&u->device, args, 0x38) != 0) {
+	static const Uart16550FifoConfig queue = { 16U, { 1U, 4U, 8U, 14U } };
+	Uart *u = calloc(1U, sizeof(*u));
+
+	if (u == NULL || athrill_part_region(args->node, "am1808-uart", AM1808_UART_MINIMUM_REGION, &u->base) != 0) {
 		free(u);
 		return -1;
 	}
-	u->uart.target_ops = args->target_ops;
-	u->uart.target = args->target;
-	u->uart.auto_flow = TRUE;
-	const AthrillDeviceNode *node = args->node;
-	const void *property;
-	uint32 length;
-	if (node->ops->get_property) {
-		u->uart.console = node->ops->get_property(node->context, "athrill,console", &property, &length) == 0;
-		if (node->ops->get_property(node->context, "dmas", &property, &length) == 0) {
-			u->uart.dma_request = dma_request;
-			u->uart.dma_context = u;
-		}
+	u->node = args->node;
+	if (athrill_uart_line_create(&u->uart.line, &uart_16550_fixed, args) != 0) {
+		free(u);
+		return -1;
 	}
+	u->uart.fifo = &queue;
 	*instance = u;
 	return 0;
 }
 
-static sint32 uart_connect(void *instance, const AthrillDeviceConnectArgs *args)
+static void am1808_uart_destroy(void *instance)
 {
 	Uart *u = instance;
-	am1808_connect(&u->device, args);
-	u->uart.hz = uart_clock(u->device.node, args);
-	return uart_16550_connect(&u->uart, args);
+
+	athrill_uart_line_destroy(&u->uart.line);
+	free(u);
 }
 
-static sint32 uart_reset(void *instance)
+static sint32 am1808_uart_connect(void *instance, const AthrillDeviceConnectArgs *args)
 {
 	Uart *u = instance;
-	u->power = 0;
-	u->mdr = 0;
-	u->uart.rx_enabled = FALSE;
-	u->uart.tx_enabled = FALSE;
-	u->uart.oversampling = 16;
+	const AthrillUartPeers peers = {
+		.console = athrill_part_has(u->node, "athrill,console") ? ATHRILL_UART_REQUIRED : ATHRILL_UART_UNUSED,
+		.chip = ATHRILL_UART_OPTIONAL
+	};
+
+	return uart_16550_connect(&u->uart, args, &peers);
+}
+
+static void am1808_uart_follow(Uart *u)
+{
+	u->uart.oversampling = am1808_uart_oversampling(u->regs.mdr);
+	u->uart.rx_enabled = am1808_uart_receiver_enabled(u->regs.power);
+	u->uart.tx_enabled = am1808_uart_transmitter_enabled(u->regs.power);
+}
+
+static sint32 am1808_uart_reset(void *instance)
+{
+	Uart *u = instance;
+
+	am1808_uart_regs_reset(&u->regs);
+	am1808_uart_follow(u);
 	return uart_16550_reset(&u->uart);
 }
 
-static sint32 uart_tick(void *instance, uint64 clock, AthrillDeviceTickResult *result)
+static sint32 am1808_uart_tick(void *instance, uint64 clock, AthrillDeviceTickResult *result)
 {
 	Uart *u = instance;
+
 	uart_16550_tick(&u->uart, clock, result);
 	return 0;
 }
 
-static const AthrillDeviceMmioOps mmio = {
-	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
-	sizeof(AthrillDeviceMmioOps), uart_read, uart_write
-};
-
-static void uart_fields(void *instance, const AthrillStateIo *io)
+static void am1808_uart_fields(void *instance, const AthrillStateIo *io)
 {
 	Uart *u = instance;
-	ATHRILL_STATE_U16(io, u, power, 0x6001);
-	ATHRILL_STATE_U8(io, u, mdr, 1);
+
+	am1808_uart_regs_state(&u->regs, io);
 	uart_16550_state(&u->uart, io);
 }
 
-static void uart_loaded(void *instance)
+static void am1808_uart_loaded(void *instance)
 {
 	Uart *u = instance;
-	u->uart.rx_enabled = (u->power & RX_ON) != 0;
-	u->uart.tx_enabled = (u->power & TX_ON) != 0;
-	u->uart.oversampling = u->mdr ? 13 : 16;
+
+	am1808_uart_follow(u);
 	uart_16550_loaded(&u->uart);
 }
 
-static const AthrillDeviceStateOps uart_state = {
-	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "ti,da830-uart", 1, NULL, uart_fields, uart_loaded, NULL
+static const AthrillDeviceMmioOps am1808_uart_mmio = {
+	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
+	sizeof(AthrillDeviceMmioOps), am1808_uart_read, am1808_uart_write
+};
+
+static const AthrillDeviceStateOps am1808_uart_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "ti,da830-uart", 1, NULL,
+	am1808_uart_fields, am1808_uart_loaded, NULL
 };
 
 const AthrillDeviceModelOps athrill_device_am1808_uart_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "am1808-uart", "1", NULL,
-	uart_create, free, &mmio, NULL, NULL, NULL, uart_connect, uart_reset, uart_tick, NULL, NULL, &uart_state
+	am1808_uart_create, am1808_uart_destroy, &am1808_uart_mmio, NULL, NULL, NULL,
+	am1808_uart_connect, am1808_uart_reset, am1808_uart_tick, NULL, NULL, &am1808_uart_state
 };

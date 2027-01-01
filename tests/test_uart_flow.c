@@ -105,7 +105,9 @@ static sint32 peripheral(void *context, uint32 index, const AthrillDeviceUartPer
 	};
 
 	(void)context;
-	TEST_CHECK(index == 0U);
+	if (index != 0U) {
+		return -1;
+	}
 	*ops = &endpoint.uart;
 	*child = &received;
 	return 0;
@@ -210,9 +212,11 @@ int main(void)
 	AthrillDeviceNodeOps node_ops = {.struct_size = sizeof(node_ops), .get_reg = reg,
 		.get_property = property, .get_u32 = get_u32};
 	AthrillDeviceNode node = {.ops = &node_ops};
-	AthrillDeviceTargetOps ops = {.time_now = now, .time_frequency_hz = rate, .irq_set = set_irq,
+	AthrillDeviceTargetOps ops = {.abi_major = ATHRILL_DEVICE_ABI_MAJOR, .abi_minor = ATHRILL_DEVICE_ABI_MINOR,
+		.struct_size = sizeof(ops), .time_now = now, .time_frequency_hz = rate, .irq_set = set_irq,
 		.console_write = console, .end_batch = wake};
-	AthrillDeviceResourceOps resources = {.struct_size = sizeof(resources), .get_interrupt = interrupt,
+	AthrillDeviceResourceOps resources = {.abi_major = ATHRILL_DEVICE_ABI_MAJOR,
+		.abi_minor = ATHRILL_DEVICE_ABI_MINOR, .struct_size = sizeof(resources), .get_interrupt = interrupt,
 		.get_uart_peripheral = peripheral, .uart_listen = listen, .request_tick = wake};
 	AthrillDeviceCreateArgs args = {.node = &node, .target_ops = &ops};
 	AthrillDeviceConnectArgs connect = {.resources = &resources};

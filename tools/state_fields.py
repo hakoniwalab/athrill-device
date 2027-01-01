@@ -29,7 +29,8 @@ DEVICE_ROOTS = {"athrill_device.c": ("athrill_device_state", "runtime_fields")}
 DEVICE_HELPERS = {
     "disk_changes_state": ("models/disk_changes.c", ()),
     "input_list_state": ("models/input_list.c", ()),
-    "uart_16550_state": ("models/uart_16550.c", ("Uart16550",)),
+    "uart_16550_state": ("models/uart_16550.c", ("Uart16550", "AthrillUartLineState")),
+    "uart_16550_state_fields": ("models/uart_16550.c", ("Uart16550",)),
     "athrill_channel_state": ("channel.c", ("AthrillChannel", "ChannelFifo")),
     "athrill_uart_protocol_state": ("protocol_uart.c", ("AthrillUartProtocol",)),
     "spi_bus_state": ("models/spi_bus.c", ("SpiBus", "SpiBusChip")),
@@ -66,7 +67,10 @@ DEVICE_HELPERS = {
 # These embedded objects are checked under their own types when their
 # state functions are reached, as opposed to a second copy under the model.
 DELEGATED = {
-    "Uart.uart": "Uart16550", "Uart16550.flow": "UartFlow",
+    "Uart.regs": "Am1808UartRegs",
+    "Uart.uart": "Uart16550", "Uart16550.regs": "Uart16550Regs",
+    "Uart16550.line": "UartLine",
+    "UartLine.flow": "UartFlow",
     "Pl011.regs": "Pl011Regs",
     "Pl011.rx": "UartReceive",
     "Pl011.tx": "UartTransmit",

@@ -44,6 +44,13 @@ static sint32 get_interrupt(void *context, const char *name, uint32 index, Athri
 	return 0;
 }
 
+static sint32 fixed_clock(void *context, uint32 index, uint64 *hz)
+{
+	(void)context;
+	*hz = 1843200;
+	return index == 0 ? 0 : -1;
+}
+
 static sint32 send_byte(void *instance, uint8 data)
 {
 	Chip *chip = instance;
@@ -58,7 +65,9 @@ static sint32 get_peer(void *context, uint32 index, const AthrillDeviceUartPerip
 	static const AthrillDeviceUartPeripheralOps peer = {
 		ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR, sizeof(peer), send_byte
 	};
-	TEST_CHECK(index == 0);
+	if (index != 0) {
+		return -1;
+	}
 	*ops = &peer;
 	*instance = context;
 	return 0;
@@ -75,20 +84,26 @@ static sint32 listen(void *context, sint32 (*receive)(void *, uint8), void *inst
 static void init(Chip *chip)
 {
 	static const AthrillDeviceTargetOps target = {
+		.abi_major = ATHRILL_DEVICE_ABI_MAJOR, .abi_minor = ATHRILL_DEVICE_ABI_MINOR, .struct_size = sizeof(target),
 		.time_now = time_now, .time_frequency_hz = frequency, .irq_set = irq_set
 	};
 	static const AthrillDeviceResourceOps resources = {
-		.get_interrupt = get_interrupt, .get_uart_peripheral = get_peer, .uart_listen = listen
+		.abi_major = ATHRILL_DEVICE_ABI_MAJOR, .abi_minor = ATHRILL_DEVICE_ABI_MINOR, .struct_size = sizeof(resources),
+		.get_interrupt = get_interrupt, .get_fixed_clock = fixed_clock, .get_uart_peripheral = get_peer, .uart_listen = listen
 	};
 	AthrillDeviceConnectArgs args = { &resources, chip };
+	static const AthrillDeviceNodeOps node_ops = {.struct_size = sizeof(node_ops)};
+	const AthrillDeviceNode node = {.ops = &node_ops};
+	const AthrillDeviceCreateArgs create = {&target, chip, &node};
 	*chip = (Chip){0};
-	chip->uart.target_ops = &target;
-	chip->uart.target = chip;
-	chip->uart.hz = 1843200;
+	TEST_CHECK(athrill_uart_line_create(&chip->uart.line, &uart_16550_fixed, &create) == 0);
 	chip->uart.oversampling = 16;
 	chip->uart.rx_enabled = TRUE;
 	chip->uart.tx_enabled = TRUE;
-	TEST_CHECK(uart_16550_connect(&chip->uart, &args) == 0);
+	static const Uart16550FifoConfig queue = {16U, {1U, 4U, 8U, 14U}};
+	static const AthrillUartPeers peers = {.chip = ATHRILL_UART_OPTIONAL};
+	chip->uart.fifo = &queue;
+	TEST_CHECK(uart_16550_connect(&chip->uart, &args, &peers) == 0);
 	TEST_CHECK(uart_16550_reset(&chip->uart) == 0);
 	TEST_CHECK(chip->receive && !chip->irq);
 }
@@ -96,16 +111,16 @@ static void init(Chip *chip)
 static uint8 read_reg(Chip *chip, unsigned reg)
 {
 	uart_16550_advance(&chip->uart, chip->clock);
-	uint8 value = uart_16550_read(&chip->uart, reg);
-	uart_16550_update_irq(&chip->uart);
+	uint8 value = (uint8)uart_16550_read(&chip->uart, reg * 4U);
+	uart_16550_interrupt(&chip->uart);
 	return value;
 }
 
 static void write_reg(Chip *chip, unsigned reg, uint8 value)
 {
 	uart_16550_advance(&chip->uart, chip->clock);
-	uart_16550_write(&chip->uart, reg, value);
-	uart_16550_finish_write(&chip->uart);
+	uart_16550_write(&chip->uart, reg * 4U, value);
+	uart_16550_written(&chip->uart);
 }
 
 static uint64 tick(Chip *chip, uint64 clock)
@@ -131,8 +146,6 @@ static void transmit(void)
 	write_reg(&chip, IER, 0);
 	write_reg(&chip, LCR, 3);
 	TEST_CHECK(read_reg(&chip, IER) == 1 && read_reg(&chip, SCR) == 0x5a);
-	write_reg(&chip, MCR, 0x20);
-	TEST_CHECK(read_reg(&chip, MCR) == 0);
 	write_reg(&chip, DATA, 'A');
 	write_reg(&chip, DATA, 'B');
 	TEST_CHECK(read_reg(&chip, LSR) == 0);

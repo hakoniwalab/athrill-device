@@ -276,7 +276,7 @@ static inline std_bool pl011_regs_access(uint64 base, uint64 address, uint32 siz
 {
 	uint64 offset = address - base;
 
-	if (!(size == 1U || size == 2U || size == 4U) || address < base ||
+	if (size == 0U || size == 3U || address < base ||
 	    offset > PL011_SIZE - size || (address & 3U) + size > 4U) {
 		return FALSE;
 	}
@@ -297,12 +297,7 @@ static inline uint32 pl011_regs_place(const Pl011Access *access, uint64 data)
 }
 
 typedef struct {
-	uint32 fr_cts;
-	uint32 fr_busy;
-	uint32 fr_rxfe;
-	uint32 fr_txff;
-	uint32 fr_rxff;
-	uint32 fr_txfe;
+	uint32 fr;
 	uint32 mis;
 	uint32 periph_id;
 } Pl011Values;
@@ -317,12 +312,7 @@ static inline Pl011Register pl011_regs_read(const Pl011Regs *regs, const Pl011Va
 		*word = regs->rsr;
 		break;
 	case PL011_FR:
-		*word = (values->fr_cts ? PL011_FR_CTS : 0U) |
-			(values->fr_busy ? PL011_FR_BUSY : 0U) |
-			(values->fr_rxfe ? PL011_FR_RXFE : 0U) |
-			(values->fr_txff ? PL011_FR_TXFF : 0U) |
-			(values->fr_rxff ? PL011_FR_RXFF : 0U) |
-			(values->fr_txfe ? PL011_FR_TXFE : 0U);
+		*word = (values->fr & 0xF9U);
 		break;
 	case PL011_ILPR:
 		*word = regs->ilpr;
@@ -398,10 +388,10 @@ static inline Pl011Register pl011_regs_write(Pl011Regs *regs, uint32 offset, uin
 		break;
 	case PL011_IBRD:
 		regs->ibrd = word & 0xFFFFU;
-		break;
+		return PL011_IBRD;
 	case PL011_FBRD:
 		regs->fbrd = word & 0x3FU;
-		break;
+		return PL011_FBRD;
 	case PL011_LCR_H:
 		regs->lcr_h = word & 0xFFU;
 		return PL011_LCR_H;
