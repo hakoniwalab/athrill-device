@@ -3,18 +3,18 @@
  */
 #include "am1808.h"
 #include "uart_16550.h"
+#include "gen/am1808_uart_regs.h"
 
 #include <stdlib.h>
-
-enum { RX_ON = 0x2000, TX_ON = 0x4000 };
 
 typedef struct {
 	Am1808Device device;
 	Uart16550 uart;
 	Am1808DmaEvent tx_event, rx_event;
-	uint16 power;
-	uint8 mdr;
+	Am1808UartRegs regs;
 } Uart;
+
+#include "gen/am1808_uart_events.h"
 
 static void dma_request(void *context, std_bool transmit)
 {
@@ -25,30 +25,20 @@ static void dma_request(void *context, std_bool transmit)
 static sint32 uart_read(void *instance, uint64 address, uint32 size, uint64 *value)
 {
 	Uart *u = instance;
-	if (!value || !am1808_access(&u->device, address, size, 0x1000)) {
+	Am1808UartAccess access;
+
+	if (!value || !am1808_uart_regs_access(u->device.base, address, size, &access)) {
 		return -1;
 	}
 	uart_16550_advance(&u->uart, u->device.target_ops->time_now(u->device.target));
-	uint32 offset = (uint32)(address - u->device.base);
-	unsigned reg = offset & ~3U;
-	if ((offset & 3U) && reg != 0x28 && reg != 0x30) {
-		*value = 0;
+	if (access.shift && !am1808_uart_regs_upper_bytes(access.offset)) {
+		*value = 0U;
 		return 0;
 	}
-	uint32 word = 0;
-	if (reg < UART_16550_SIZE) {
-		word = uart_16550_read(&u->uart, reg / 4);
-	} else if (reg == 0x20 || reg == 0x24) {
-		/* Direct divisor access works with either DLAB setting. */
-		word = (u->uart.divisor >> (reg == 0x24 ? 8 : 0)) & 0xff;
-	} else if (reg == 0x28) {
-		word = 0x11020002;
-	} else if (reg == 0x30) {
-		word = u->power;
-	} else if (reg == 0x34) {
-		word = u->mdr;
-	}
-	*value = am1808_extract(word, address, size);
+	uint32 word = access.offset < UART_16550_SIZE
+		? uart_16550_read(&u->uart, access.offset / 4U)
+		: am1808_uart_event_read(u, access.offset);
+	*value = am1808_uart_regs_extract(&access, word);
 	uart_16550_update_irq(&u->uart);
 	return 0;
 }
@@ -56,28 +46,18 @@ static sint32 uart_read(void *instance, uint64 address, uint32 size, uint64 *val
 static sint32 uart_write(void *instance, uint64 address, uint32 size, uint64 value)
 {
 	Uart *u = instance;
-	if (!am1808_access(&u->device, address, size, 0x1000)) {
+	Am1808UartAccess access;
+
+	if (!am1808_uart_regs_access(u->device.base, address, size, &access)) {
 		return -1;
 	}
 	uart_16550_advance(&u->uart, u->device.target_ops->time_now(u->device.target));
-	uint32 offset = (uint32)(address - u->device.base);
-	if ((offset & ~3U) == 0x30) {
-		u->power = am1808_merge(u->power, address, size, (uint32)value) & 0x6001;
-		uart_16550_enable(&u->uart, (u->power & RX_ON) != 0, (u->power & TX_ON) != 0);
-	} else if (offset & 3U) {
+	if (access.offset < UART_16550_SIZE && !access.shift) {
+		uint32 word = am1808_uart_base_write(access.offset, (uint32)value);
+		uart_16550_write(&u->uart, access.offset / 4U, (uint8)word);
+	} else if (!am1808_uart_event_write(u, &access, (uint32)value)) {
 		am1808_reschedule(&u->device);
 		return 0;
-	} else if (offset < UART_16550_SIZE) {
-		/* MCR bit 0 is reserved. */
-		if (offset == UART_16550_MCR) {
-			value &= ~UART_16550_MCR_DTR;
-		}
-		uart_16550_write(&u->uart, offset / 4, (uint8)value);
-	} else if (offset == 0x20 || offset == 0x24) {
-		uart_16550_write_divisor(&u->uart, offset == 0x24, (uint8)value);
-	} else if (offset == 0x34) {
-		u->mdr = value & 1;
-		uart_16550_set_oversampling(&u->uart, u->mdr ? 13 : 16);
 	}
 	uart_16550_finish_write(&u->uart);
 	return 0;
@@ -86,7 +66,7 @@ static sint32 uart_write(void *instance, uint64 address, uint32 size, uint64 val
 static sint32 uart_create(const AthrillDeviceCreateArgs *args, void **instance)
 {
 	Uart *u = calloc(1, sizeof(*u));
-	if (!u || am1808_init(&u->device, args, 0x38) != 0) {
+	if (!u || am1808_init(&u->device, args, AM1808_UART_MINIMUM_REGION) != 0) {
 		free(u);
 		return -1;
 	}
@@ -115,14 +95,18 @@ static sint32 uart_connect(void *instance, const AthrillDeviceConnectArgs *args)
 	return uart_16550_connect(&u->uart, args);
 }
 
+static void uart_settings(Uart *u)
+{
+	u->uart.rx_enabled = am1808_uart_receiver_enabled(u->regs.power);
+	u->uart.tx_enabled = am1808_uart_transmitter_enabled(u->regs.power);
+	u->uart.oversampling = am1808_uart_oversampling(u->regs.mdr);
+}
+
 static sint32 uart_reset(void *instance)
 {
 	Uart *u = instance;
-	u->power = 0;
-	u->mdr = 0;
-	u->uart.rx_enabled = FALSE;
-	u->uart.tx_enabled = FALSE;
-	u->uart.oversampling = 16;
+	am1808_uart_regs_reset(&u->regs);
+	uart_settings(u);
 	return uart_16550_reset(&u->uart);
 }
 
@@ -141,17 +125,14 @@ static const AthrillDeviceMmioOps mmio = {
 static void uart_fields(void *instance, const AthrillStateIo *io)
 {
 	Uart *u = instance;
-	ATHRILL_STATE_U16(io, u, power, 0x6001);
-	ATHRILL_STATE_U8(io, u, mdr, 1);
+	am1808_uart_regs_state(&u->regs, io);
 	uart_16550_state(&u->uart, io);
 }
 
 static void uart_loaded(void *instance)
 {
 	Uart *u = instance;
-	u->uart.rx_enabled = (u->power & RX_ON) != 0;
-	u->uart.tx_enabled = (u->power & TX_ON) != 0;
-	u->uart.oversampling = u->mdr ? 13 : 16;
+	uart_settings(u);
 	uart_16550_loaded(&u->uart);
 }
 

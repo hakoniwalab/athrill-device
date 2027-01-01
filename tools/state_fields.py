@@ -66,6 +66,7 @@ DEVICE_HELPERS = {
 # These embedded objects are checked under their own types when their
 # state functions are reached, as opposed to a second copy under the model.
 DELEGATED = {
+    "Uart.regs": "Am1808UartRegs",
     "Uart.uart": "Uart16550", "Uart16550.regs": "Uart16550Regs",
     "Uart16550.rx": "UartReceive", "Uart16550.tx": "UartTransmit", "Uart16550.line": "UartLine",
     "UartLine.flow": "UartFlow",
