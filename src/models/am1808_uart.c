@@ -30,7 +30,7 @@ static sint32 uart_read(void *instance, uint64 address, uint32 size, uint64 *val
 	if (!value || !am1808_uart_regs_access(u->device.base, address, size, &access)) {
 		return -1;
 	}
-	uart_16550_advance(&u->uart, uart_line_now(&u->uart.line));
+	uart_16550_advance(&u->uart, athrill_uart_line_now(&u->uart.line));
 	if (access.shift && !am1808_uart_regs_upper_bytes(access.offset)) {
 		*value = 0U;
 		return 0;
@@ -51,7 +51,7 @@ static sint32 uart_write(void *instance, uint64 address, uint32 size, uint64 val
 	if (!am1808_uart_regs_access(u->device.base, address, size, &access)) {
 		return -1;
 	}
-	uart_16550_advance(&u->uart, uart_line_now(&u->uart.line));
+	uart_16550_advance(&u->uart, athrill_uart_line_now(&u->uart.line));
 	if (access.offset < UART_16550_SIZE && !access.shift) {
 		uint32 word = am1808_uart_base_write(access.offset, (uint32)value);
 		uart_16550_write(&u->uart, access.offset / 4U, (uint8)word);
@@ -63,6 +63,13 @@ static sint32 uart_write(void *instance, uint64 address, uint32 size, uint64 val
 	return 0;
 }
 
+static void uart_destroy(void *instance)
+{
+	Uart *u = instance;
+	athrill_uart_line_destroy(&u->uart.line);
+	free(u);
+}
+
 static sint32 uart_create(const AthrillDeviceCreateArgs *args, void **instance)
 {
 	Uart *u = calloc(1, sizeof(*u));
@@ -70,14 +77,18 @@ static sint32 uart_create(const AthrillDeviceCreateArgs *args, void **instance)
 		free(u);
 		return -1;
 	}
-	u->uart.line.target_ops = args->target_ops;
-	u->uart.line.target = args->target;
+	if (athrill_uart_line_create(&u->uart.line, &uart_16550_fixed, args) != 0) {
+		uart_destroy(u);
+		return -1;
+	}
 	u->uart.auto_flow = TRUE;
 	const AthrillDeviceNode *node = args->node;
 	const void *property;
 	uint32 length;
 	if (node->ops->get_property) {
-		u->uart.console = node->ops->get_property(node->context, "athrill,console", &property, &length) == 0;
+		if (node->ops->get_property(node->context, "athrill,console", &property, &length) == 0) {
+			u->uart.console_need = ATHRILL_UART_REQUIRED;
+		}
 		if (node->ops->get_property(node->context, "dmas", &property, &length) == 0) {
 			u->uart.dma_request = dma_request;
 			u->uart.dma_context = u;
@@ -91,7 +102,6 @@ static sint32 uart_connect(void *instance, const AthrillDeviceConnectArgs *args)
 {
 	Uart *u = instance;
 	am1808_connect(&u->device, args);
-	u->uart.hz = uart_clock(u->device.node, args);
 	return uart_16550_connect(&u->uart, args);
 }
 
@@ -143,5 +153,5 @@ static const AthrillDeviceStateOps uart_state = {
 const AthrillDeviceModelOps athrill_device_am1808_uart_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "am1808-uart", "1", NULL,
-	uart_create, free, &mmio, NULL, NULL, NULL, uart_connect, uart_reset, uart_tick, NULL, NULL, &uart_state
+	uart_create, uart_destroy, &mmio, NULL, NULL, NULL, uart_connect, uart_reset, uart_tick, NULL, NULL, &uart_state
 };

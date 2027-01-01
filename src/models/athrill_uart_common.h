@@ -261,7 +261,7 @@ static inline void athrill_uart_line_listen(AthrillUartLine *line, std_bool on, 
 
 /*
  * A character reaches this moment. Everyone who wants it at this moment gets it: the console, the chip, the bus.
- * before  the part calls it for all three moments, in the order written, begins, ends.
+ * before  the part calls it in the order written, begins, ends. It can leave out a moment that nobody of the three uses.
  * clocks  the time of the character, for the bus
  */
 static inline void athrill_uart_line_show(AthrillUartLine *line, const AthrillUartFixed *fixed, AthrillUartMoment moment,
@@ -304,7 +304,7 @@ static inline std_bool athrill_uart_line_cts(const AthrillUartLine *line);
 /*
  * The interrupt line: high while there is a cause.
  * causes  one bit for each, 0 is low. Which bit stands for what is up to the part.
- * on_change: the CPU is told when the line changes.
+ * on_change: the CPU is told when the line changes. One bit for all causes is enough then.
  * again_while_high: for a controller that keeps a request until a handler takes it. It is told of a high line at each
  *   call with a cause that was not there at the last one, or while no handler runs. It is never told of a low line.
  */
@@ -317,7 +317,7 @@ static inline void athrill_uart_line_dma(AthrillUartLine *line, const AthrillUar
 /* Ask for a tick: something changed the next event outside a tick. */
 static inline void athrill_uart_line_request_tick(AthrillUartLine *line);
 
-/* The next instruction of the CPU has to see what changed. */
+/* The next instruction of the CPU has to see what changed. A target without batches needs nothing for it. */
 static inline void athrill_uart_line_end_batch(AthrillUartLine *line);
 
 /*
@@ -326,8 +326,7 @@ static inline void athrill_uart_line_end_batch(AthrillUartLine *line);
  * typed character. What the two mean is up to the part: whether it is on and has room is not looked at here.
  */
 static inline uint64 athrill_uart_next_event(const AthrillUartRx *rx, const AthrillUartTx *tx,
-	const AthrillUartLine *line, std_bool can_send,
-	std_bool can_receive, uint64 now);
+	const AthrillUartLine *line, const AthrillUartFixed *fixed, std_bool can_send, std_bool can_receive, uint64 now);
 
 /* ---- 7. Putting it together --------------------------------------------------------------------------------- */
 
@@ -336,9 +335,9 @@ static inline uint64 athrill_uart_next_event(const AthrillUartRx *rx, const Athr
  * create   the operations of the target that are needed are there, and athrill,peer-line is right. -1 if not.
  *          Nothing stays open.
  * connect  finds the interrupt, the clock, and who is at the other end: a bus, a chip or the console.
- *          -1 if something required is missing, or if two exclude each other.
- * reset    nothing has come and nothing waits, RTS is off, and the chip is told if it was on, then the interrupt line
- *          is low, the input file is read from its start.
+ *          -1 if something required is missing, or if two exclude each other. With bus never, a bus is not looked for.
+ * reset    nothing has come and nothing waits, the interrupt line is low, the input file is read from its start.
+ *          RTS stays as it was told last: the part says what it is now, so that the chip sees no change if there is none.
  *          DEVICE_CONFIG_<name>_RX_FILE names the file. If it cannot be opened: -1 with "once", a warning with "grows".
  *          It does not touch the queues. The receiver is off until the part says that it listens.
  * destroy  files and connections are closed. Also after a create that failed.

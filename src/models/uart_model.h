@@ -94,12 +94,6 @@ static inline UartPutResult uart_model_put(UartTransmit *tx, uint8 data, uint32 
 	return (UartPutResult){ FALSE, tx->tx_count > level };
 }
 
-/* T08: only a waiting character needs a time and a duration. */
-static inline std_bool uart_model_can_start(const UartTransmit *tx)
-{
-	return !tx->tx_due && tx->tx_count;
-}
-
 /* T08: keep the first character in place until its time is up. */
 static inline void uart_model_start(UartTransmit *tx, uint64 clock, uint64 clocks)
 {

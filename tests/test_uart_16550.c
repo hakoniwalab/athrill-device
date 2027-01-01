@@ -44,6 +44,13 @@ static sint32 get_interrupt(void *context, const char *name, uint32 index, Athri
 	return 0;
 }
 
+static sint32 fixed_clock(void *context, uint32 index, uint64 *hz)
+{
+	(void)context;
+	*hz = 1843200;
+	return index == 0 ? 0 : -1;
+}
+
 static sint32 send_byte(void *instance, uint8 data)
 {
 	Chip *chip = instance;
@@ -58,7 +65,9 @@ static sint32 get_peer(void *context, uint32 index, const AthrillDeviceUartPerip
 	static const AthrillDeviceUartPeripheralOps peer = {
 		ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR, sizeof(peer), send_byte
 	};
-	TEST_CHECK(index == 0);
+	if (index != 0) {
+		return -1;
+	}
 	*ops = &peer;
 	*instance = context;
 	return 0;
@@ -75,16 +84,19 @@ static sint32 listen(void *context, sint32 (*receive)(void *, uint8), void *inst
 static void init(Chip *chip)
 {
 	static const AthrillDeviceTargetOps target = {
+		.abi_major = ATHRILL_DEVICE_ABI_MAJOR, .abi_minor = ATHRILL_DEVICE_ABI_MINOR, .struct_size = sizeof(target),
 		.time_now = time_now, .time_frequency_hz = frequency, .irq_set = irq_set
 	};
 	static const AthrillDeviceResourceOps resources = {
-		.get_interrupt = get_interrupt, .get_uart_peripheral = get_peer, .uart_listen = listen
+		.abi_major = ATHRILL_DEVICE_ABI_MAJOR, .abi_minor = ATHRILL_DEVICE_ABI_MINOR, .struct_size = sizeof(resources),
+		.get_interrupt = get_interrupt, .get_fixed_clock = fixed_clock, .get_uart_peripheral = get_peer, .uart_listen = listen
 	};
 	AthrillDeviceConnectArgs args = { &resources, chip };
+	static const AthrillDeviceNodeOps node_ops = {.struct_size = sizeof(node_ops)};
+	const AthrillDeviceNode node = {.ops = &node_ops};
+	const AthrillDeviceCreateArgs create = {&target, chip, &node};
 	*chip = (Chip){0};
-	chip->uart.line.target_ops = &target;
-	chip->uart.line.target = chip;
-	chip->uart.hz = 1843200;
+	TEST_CHECK(athrill_uart_line_create(&chip->uart.line, &uart_16550_fixed, &create) == 0);
 	chip->uart.oversampling = 16;
 	chip->uart.rx_enabled = TRUE;
 	chip->uart.tx_enabled = TRUE;

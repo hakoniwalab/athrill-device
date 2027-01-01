@@ -70,14 +70,6 @@ static inline void uart_line_request_tick(const UartLine *line)
 	line->resources->request_tick(line->context);
 }
 
-/* The 16550 also works with resources that offer no tick request. */
-static inline void uart_line_request_tick_if_available(const UartLine *line)
-{
-	if (line->resources->request_tick) {
-		uart_line_request_tick(line);
-	}
-}
-
 /* Reset drives the line even if it was already low. */
 static inline void uart_line_drive_interrupt(const UartLine *line)
 {
@@ -434,23 +426,6 @@ static inline void uart_line_input_state(UartLine *line, const AthrillStateIo *i
 	}
 	if (uart_line_typing_state(&line->typing, io) && !reading) {
 		io->refuse(io->context, "typing without an input file");
-	}
-}
-
-typedef struct {
-	uint64 next_input;
-} Uart16550State;
-
-/* The terminal times in the format that calls the next deadline next_input. */
-static inline void uart_line_times_state(UartTerminal *terminal, const AthrillStateIo *io)
-{
-	Uart16550State saved;
-	saved.next_input = terminal->next_terminal;
-
-	ATHRILL_STATE_U64(io, terminal, since);
-	ATHRILL_STATE_U64(io, &saved, next_input);
-	if (io->mode == ATHRILL_STATE_LOAD) {
-		terminal->next_terminal = saved.next_input;
 	}
 }
 

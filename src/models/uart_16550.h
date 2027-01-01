@@ -2,7 +2,6 @@
 #ifndef UART_16550_H
 #define UART_16550_H
 
-#include "uart_line.h"
 #include "athrill_uart_state.h"
 #include "gen/uart_16550_fixed.h"
 #include "gen/uart_16550_regs.h"
@@ -18,15 +17,16 @@ typedef struct {
 	AthrillUartTx tx;
 	uint16 rx_storage[UART_16550_RX_CAPACITY];
 	uint16 tx_storage[UART_16550_TX_CAPACITY];
-	UartLine line;
+	AthrillUartLine line;
 	Uart16550Regs regs;
-	uint64 hz;
+	uint64 hz, frame_time, timeout_time;
 	unsigned oversampling;
-	std_bool rx_enabled, tx_enabled, auto_flow, console;
+	std_bool rx_enabled, tx_enabled, auto_flow, timed_line;
+	AthrillUartNeed console_need;
 	void (*dma_request)(void *context, std_bool transmit);
 	void *dma_context;
 
-	std_bool empty_interrupt, timeout;
+	std_bool cts, empty_interrupt, timeout;
 	uint8 shift;
 	uint16 divisor;
 	AthrillClockRate rate;

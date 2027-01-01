@@ -22,15 +22,7 @@ static void uart_16550_dma_transmit(Uart16550 *u)
 	dma_event(u, TRUE);
 }
 
-static uint64 uart_16550_next_input(const Uart16550 *u, uint64 clock);
-
 #include "gen/uart_16550_events.h"
-
-/* The expression for the next input needs the full 64-bit clock. */
-static uint64 uart_16550_next_input(const Uart16550 *u, uint64 clock)
-{
-	return clock + uart_16550_frame_clocks(u);
-}
 
 void uart_16550_update_irq(Uart16550 *u)
 {
@@ -88,55 +80,27 @@ void uart_16550_finish_write(Uart16550 *u)
 void uart_16550_tick(Uart16550 *u, uint64 clock, AthrillDeviceTickResult *result)
 {
 	uart_16550_advance(u, clock);
-	if (u->console) {
-		uart_16550_event_read_console(u, clock);
-	}
+	uart_16550_event_read_console(u, clock);
 	result->contract = ATHRILL_DEVICE_TICK_DEADLINE;
 	result->can_skip = TRUE;
-	uint64 interval = uart_16550_next_event(u, clock);
-	result->next_event_interval = uart_line_earliest(&u->line, TRUE, clock, interval);
-}
-
-static std_bool bind_child(Uart16550 *u, const AthrillDeviceConnectArgs *args)
-{
-	UartLine *line = &u->line;
-
-	if (!uart_line_find_child(args, 0, &line->child_ops, &line->child)) {
-		return TRUE;
-	}
-	if (u->console) {
-		const AthrillDeviceUartLineOps *ops = athrill_device_uart_line_ops(line->child_ops);
-
-		if (!ops || !ops->flow.bind) {
-			return FALSE;
-		}
-	}
-	return uart_line_bind(line, args, line->child_ops, uart_16550_event_receive, u, uart_16550_event_cts);
+	result->next_event_interval = uart_16550_event_next_event(u, clock);
 }
 
 sint32 uart_16550_connect(Uart16550 *u, const AthrillDeviceConnectArgs *args)
 {
 	static const Uart16550FifoConfig standard = {16U, {1U, 4U, 8U, 14U}};
-	UartLine *line = &u->line;
+	static const AthrillUartEntries entries = { uart_16550_event_receive, uart_16550_event_cts };
+	const AthrillUartPeers peers = {
+		.console = u->console_need,
+		.chip = ATHRILL_UART_OPTIONAL
+	};
 
 	u->rx.characters = u->rx_storage;
 	u->tx.characters = u->tx_storage;
 	if (!u->fifo) {
 		u->fifo = &standard;
 	}
-	line->resources = args->resources;
-	line->context = args->context;
-	if (!u->hz || (u->console && !line->target_ops->console_write) ||
-	    args->resources->get_interrupt(args->context, NULL, 0, &line->irq) != 0) {
-		return -1;
-	}
-	if (!bind_child(u, args)) {
-		return -1;
-	}
-	if (u->console && !uart_line_listen(line, args, 0, uart_16550_event_receive, u)) {
-		return -1;
-	}
-	return 0;
+	return athrill_uart_line_connect(&u->line, args, &peers, &entries, u);
 }
 
 sint32 uart_16550_reset(Uart16550 *u)
@@ -156,5 +120,5 @@ void uart_16550_state(Uart16550 *u, const AthrillStateIo *io)
 
 void uart_16550_loaded(Uart16550 *u)
 {
-	u->line.flow.baud = uart_16550_baud(u);
+	uart_16550_event_loaded(u);
 }

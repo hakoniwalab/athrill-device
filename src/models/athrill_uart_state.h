@@ -15,6 +15,50 @@ typedef struct {
 } AthrillUartRxState;
 
 typedef struct {
+	uint64 since, next_input;
+	std_bool irq_level, rts;
+} AthrillUartLineState;
+
+static inline void athrill_uart_line_times_state(AthrillUartLine *line, const AthrillStateIo *io)
+{
+	AthrillUartLineState saved = { .since = line->since, .next_input = line->next_character };
+	uint64 since = ATHRILL_STATE_U64(io, &saved, since);
+	uint64 next = ATHRILL_STATE_U64(io, &saved, next_input);
+
+	if (io->mode == ATHRILL_STATE_LOAD) {
+		line->since = since;
+		line->next_character = next;
+	}
+}
+
+/* For an interrupt driven on changes, only the previous level matters. */
+static inline void athrill_uart_line_irq_state(AthrillUartLine *line, const AthrillStateIo *io)
+{
+	AthrillUartLineState saved = { .irq_level = line->causes != 0U };
+	std_bool high = ATHRILL_STATE_BOOL(io, &saved, irq_level);
+
+	if (io->mode == ATHRILL_STATE_LOAD) {
+		line->causes = high;
+	}
+}
+
+static inline void athrill_uart_line_rts_state(AthrillUartLine *line, const AthrillStateIo *io)
+{
+	AthrillUartLineState saved = { .rts = line->flow.rts };
+	std_bool ready = ATHRILL_STATE_BOOL(io, &saved, rts);
+
+	if (io->mode == ATHRILL_STATE_LOAD) {
+		line->flow.rts = ready;
+	}
+}
+
+/* Restore the receiver without starting a new interval for typed characters. */
+static inline void athrill_uart_line_loaded(AthrillUartLine *line, std_bool listening)
+{
+	line->listening = listening;
+}
+
+typedef struct {
 	uint64 rx_due;
 	struct {
 		uint32 count;

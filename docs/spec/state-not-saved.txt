@@ -391,22 +391,15 @@ am1808_uart.c Uart.tx_event.repeat clear between DMA pulses
 am1808_uart.c Uart.rx_event.active clear between DMA pulses
 am1808_uart.c Uart.rx_event.repeat clear between DMA pulses
 am1808_uart.c Uart16550.fifo standard FIFO depth and trigger levels set by connect
-am1808_uart.c UartLine.target_ops link made at start
-am1808_uart.c UartLine.target link made at start
 am1808_uart.c Uart16550.hz set up from the clocks and line format
 am1808_uart.c Uart16550.oversampling derived from MDR and power by loaded
 am1808_uart.c Uart16550.rx_enabled derived from MDR and power by loaded
 am1808_uart.c Uart16550.tx_enabled derived from MDR and power by loaded
 am1808_uart.c Uart16550.auto_flow set up from the device tree and model
-am1808_uart.c Uart16550.console set up from the device tree and model
+am1808_uart.c Uart16550.console_need set up from the device tree and model
+am1808_uart.c Uart16550.timed_line set up from the device tree and model
 am1808_uart.c Uart16550.dma_request link made at start
 am1808_uart.c Uart16550.dma_context link made at start
-am1808_uart.c UartLine.resources link made at start
-am1808_uart.c UartLine.context link made at start
-am1808_uart.c UartLine.irq.value link made at start
-am1808_uart.c UartLine.child_ops link made at start
-am1808_uart.c UartLine.console_read link made at start
-am1808_uart.c UartLine.child link made at start
 am1808_uart.c Uart16550.rate.hz set up from the clocks and line format
 am1808_uart.c Uart16550.rx.head derived from the order of the live items
 am1808_uart.c Uart16550.tx.head derived from the order of the live items
@@ -422,42 +415,81 @@ am1808_uart.c Uart16550.rx.lost saved by uart_16550_state_fields as AthrillUartR
 am1808_uart.c Uart16550.tx.ends_at saved by uart_16550_state_fields as AthrillUartTxState.tx_due
 am1808_uart.c Uart16550.tx.sending derived from tx_due on loading
 am1808_uart.c Uart16550.tx.on_line a copy of shift, which is saved. Nobody reads it
-am1808_uart.c UartTerminal.next_terminal saved by uart_16550_state as Uart16550State.next_input
-am1808_uart.c UartTerminal.receiver_started unused by a 16550
-am1808_uart.c UartTerminal.terminal_pending unused by a 16550
-am1808_uart.c UartTerminal.terminal_byte unused by a 16550
-am1808_uart.c UartLine.typing.typing unused by a 16550
-am1808_uart.c UartLine.typing.next_character unused by a 16550
-am1808_uart.c UartLine.typing.sent unused by a 16550
-am1808_uart.c UartLine.bus.bus_receiving unused by a 16550
-am1808_uart.c UartLine.bus.bus_warned unused by a 16550
-am1808_uart.c UartLine.on_bus unused by a 16550
-am1808_uart.c UartLine.private_uart unused by a 16550
-am1808_uart.c UartLine.file unused by a 16550
-am1808_uart.c UartLine.prompt unused by a 16550
-am1808_uart.c UartLine.prompt_length unused by a 16550
-am1808_uart.c UartFlow.controller link made at start
-am1808_uart.c UartFlow.set_cts link made at start
-am1808_uart.c UartFlow.baud derived from divisor and oversampling by loaded
+am1808_uart.c Uart16550.frame_time derived from divisor and oversampling by loaded
+am1808_uart.c Uart16550.timeout_time derived from divisor and oversampling by loaded
+am1808_uart.c Uart16550.line.clocks derived from divisor and oversampling by loaded
+am1808_uart.c Uart16550.line.flow.baud derived from divisor and oversampling by loaded
+am1808_uart.c Uart16550.line.target_ops link made at start
+am1808_uart.c Uart16550.line.target link made at start
+am1808_uart.c Uart16550.line.node link made at start
+am1808_uart.c Uart16550.line.fixed link made at start
+am1808_uart.c Uart16550.line.resources link made at start
+am1808_uart.c Uart16550.line.context link made at start
+am1808_uart.c Uart16550.line.entries.receive link made at start
+am1808_uart.c Uart16550.line.entries.cts link made at start
+am1808_uart.c Uart16550.line.instance link made at start
+am1808_uart.c Uart16550.line.irq.value link made at start
+am1808_uart.c Uart16550.line.chip_ops link made at start
+am1808_uart.c Uart16550.line.chip link made at start
+am1808_uart.c Uart16550.line.flow_ops link made at start
+am1808_uart.c Uart16550.line.flow.controller link made at start
+am1808_uart.c Uart16550.line.flow.set_cts link made at start
+am1808_uart.c Uart16550.line.console_read link made at start
+am1808_uart.c Uart16550.line.own_hz set up from the clocks and line format
+am1808_uart.c Uart16550.line.serial.baud set up from the clocks and line format
+am1808_uart.c Uart16550.line.serial.data_bits set up from the clocks and line format
+am1808_uart.c Uart16550.line.serial.parity set up from the clocks and line format
+am1808_uart.c Uart16550.line.serial.stop_half_bits set up from the clocks and line format
+am1808_uart.c Uart16550.line.serial.is_break set up from the clocks and line format
+am1808_uart.c Uart16550.line.inverted set up from the clocks and line format
+am1808_uart.c Uart16550.line.peer.baud set up from the clocks and line format
+am1808_uart.c Uart16550.line.peer.data_bits set up from the clocks and line format
+am1808_uart.c Uart16550.line.peer.parity set up from the clocks and line format
+am1808_uart.c Uart16550.line.peer.stop_half_bits set up from the clocks and line format
+am1808_uart.c Uart16550.line.peer.is_break set up from the clocks and line format
+am1808_uart.c Uart16550.line.peer_inverted set up from the clocks and line format
+am1808_uart.c Uart16550.line.has_irq set up from the device tree and model
+am1808_uart.c Uart16550.line.has_tick set up from the device tree and model
+am1808_uart.c Uart16550.line.bus set up from the device tree and model
+am1808_uart.c Uart16550.line.console set up from the device tree and model
+am1808_uart.c Uart16550.line.channel set up from the device tree and model
+am1808_uart.c Uart16550.line.input_allowed set up from the device tree and model
+am1808_uart.c Uart16550.line.listening derived from MDR and power by loaded
+am1808_uart.c Uart16550.line.since saved by uart_16550_state as AthrillUartLineState.since
+am1808_uart.c Uart16550.line.next_character saved by uart_16550_state as AthrillUartLineState.next_input
+am1808_uart.c Uart16550.line.causes saved by uart_16550_state as AthrillUartLineState.irq_level
+am1808_uart.c Uart16550.line.flow.rts saved by uart_16550_state as AthrillUartLineState.rts
+am1808_uart.c Uart16550.line.cts unused by a 16550
+am1808_uart.c Uart16550.line.rx_dma unused by a 16550
+am1808_uart.c Uart16550.line.tx_dma unused by a 16550
+am1808_uart.c Uart16550.line.warned unused by a 16550
+am1808_uart.c Uart16550.line.arriving unused by a 16550
+am1808_uart.c Uart16550.line.on_line unused by a 16550
+am1808_uart.c Uart16550.line.ends_at unused by a 16550
+am1808_uart.c Uart16550.line.file unused by a 16550
+am1808_uart.c Uart16550.line.poll_at unused by a 16550
+am1808_uart.c Uart16550.line.prompt unused by a 16550
+am1808_uart.c Uart16550.line.sent unused by a 16550
+am1808_uart.c Uart16550.line.prompt_length unused by a 16550
+am1808_uart.c Uart16550.line.sent_length unused by a 16550
+am1808_uart.c Uart16550.line.waiting_prompt unused by a 16550
+am1808_uart.c Uart16550.line.from_chip.head unused by a 16550
+am1808_uart.c Uart16550.line.from_chip.count unused by a 16550
+am1808_uart.c Uart16550.line.from_chip.characters unused by a 16550
+am1808_uart.c Uart16550.line.typed.head unused by a 16550
+am1808_uart.c Uart16550.line.typed.count unused by a 16550
+am1808_uart.c Uart16550.line.typed.characters unused by a 16550
 bcm7271_uart.c Uart.base set up from reg by create
-bcm7271_uart.c Uart.node link made by create
 bcm7271_uart.c Uart16550.fifo FIFO depth and trigger levels fixed by the model
-bcm7271_uart.c UartLine.target_ops link made at start
-bcm7271_uart.c UartLine.target link made at start
 bcm7271_uart.c Uart16550.hz set up from the clocks and line format
 bcm7271_uart.c Uart16550.oversampling fixed by the model
 bcm7271_uart.c Uart16550.rx_enabled fixed by the model
 bcm7271_uart.c Uart16550.tx_enabled fixed by the model
 bcm7271_uart.c Uart16550.auto_flow set up from the device tree and model
-bcm7271_uart.c Uart16550.console set up from the device tree and model
+bcm7271_uart.c Uart16550.console_need set up from the device tree and model
+bcm7271_uart.c Uart16550.timed_line set up from the device tree and model
 bcm7271_uart.c Uart16550.dma_request unused without DMA
 bcm7271_uart.c Uart16550.dma_context unused without DMA
-bcm7271_uart.c UartLine.resources link made at start
-bcm7271_uart.c UartLine.context link made at start
-bcm7271_uart.c UartLine.irq.value link made at start
-bcm7271_uart.c UartLine.child_ops link made at start
-bcm7271_uart.c UartLine.console_read link made at start
-bcm7271_uart.c UartLine.child link made at start
 bcm7271_uart.c Uart16550.rate.hz set up from the clocks and line format
 bcm7271_uart.c Uart16550.rx.head derived from the order of the live items
 bcm7271_uart.c Uart16550.tx.head derived from the order of the live items
@@ -473,23 +505,70 @@ bcm7271_uart.c Uart16550.rx.lost saved by uart_16550_state_fields as AthrillUart
 bcm7271_uart.c Uart16550.tx.ends_at saved by uart_16550_state_fields as AthrillUartTxState.tx_due
 bcm7271_uart.c Uart16550.tx.sending derived from tx_due on loading
 bcm7271_uart.c Uart16550.tx.on_line a copy of shift, which is saved. Nobody reads it
-bcm7271_uart.c UartTerminal.next_terminal saved by uart_16550_state as Uart16550State.next_input
-bcm7271_uart.c UartTerminal.receiver_started unused by a 16550
-bcm7271_uart.c UartTerminal.terminal_pending unused by a 16550
-bcm7271_uart.c UartTerminal.terminal_byte unused by a 16550
-bcm7271_uart.c UartLine.typing.typing unused by a 16550
-bcm7271_uart.c UartLine.typing.next_character unused by a 16550
-bcm7271_uart.c UartLine.typing.sent unused by a 16550
-bcm7271_uart.c UartLine.bus.bus_receiving unused by a 16550
-bcm7271_uart.c UartLine.bus.bus_warned unused by a 16550
-bcm7271_uart.c UartLine.on_bus unused by a 16550
-bcm7271_uart.c UartLine.private_uart unused by a 16550
-bcm7271_uart.c UartLine.file unused by a 16550
-bcm7271_uart.c UartLine.prompt unused by a 16550
-bcm7271_uart.c UartLine.prompt_length unused by a 16550
-bcm7271_uart.c UartFlow.controller link made at start
-bcm7271_uart.c UartFlow.set_cts link made at start
-bcm7271_uart.c UartFlow.baud derived from divisor and oversampling by loaded
+bcm7271_uart.c Uart16550.frame_time derived from divisor and oversampling by loaded
+bcm7271_uart.c Uart16550.timeout_time derived from divisor and oversampling by loaded
+bcm7271_uart.c Uart16550.line.clocks derived from divisor and oversampling by loaded
+bcm7271_uart.c Uart16550.line.flow.baud derived from divisor and oversampling by loaded
+bcm7271_uart.c Uart16550.line.target_ops link made at start
+bcm7271_uart.c Uart16550.line.target link made at start
+bcm7271_uart.c Uart16550.line.node link made at start
+bcm7271_uart.c Uart16550.line.fixed link made at start
+bcm7271_uart.c Uart16550.line.resources link made at start
+bcm7271_uart.c Uart16550.line.context link made at start
+bcm7271_uart.c Uart16550.line.entries.receive link made at start
+bcm7271_uart.c Uart16550.line.entries.cts link made at start
+bcm7271_uart.c Uart16550.line.instance link made at start
+bcm7271_uart.c Uart16550.line.irq.value link made at start
+bcm7271_uart.c Uart16550.line.chip_ops link made at start
+bcm7271_uart.c Uart16550.line.chip link made at start
+bcm7271_uart.c Uart16550.line.flow_ops link made at start
+bcm7271_uart.c Uart16550.line.flow.controller link made at start
+bcm7271_uart.c Uart16550.line.flow.set_cts link made at start
+bcm7271_uart.c Uart16550.line.console_read link made at start
+bcm7271_uart.c Uart16550.line.own_hz set up from the clocks and line format
+bcm7271_uart.c Uart16550.line.serial.baud set up from the clocks and line format
+bcm7271_uart.c Uart16550.line.serial.data_bits set up from the clocks and line format
+bcm7271_uart.c Uart16550.line.serial.parity set up from the clocks and line format
+bcm7271_uart.c Uart16550.line.serial.stop_half_bits set up from the clocks and line format
+bcm7271_uart.c Uart16550.line.serial.is_break set up from the clocks and line format
+bcm7271_uart.c Uart16550.line.inverted set up from the clocks and line format
+bcm7271_uart.c Uart16550.line.peer.baud set up from the clocks and line format
+bcm7271_uart.c Uart16550.line.peer.data_bits set up from the clocks and line format
+bcm7271_uart.c Uart16550.line.peer.parity set up from the clocks and line format
+bcm7271_uart.c Uart16550.line.peer.stop_half_bits set up from the clocks and line format
+bcm7271_uart.c Uart16550.line.peer.is_break set up from the clocks and line format
+bcm7271_uart.c Uart16550.line.peer_inverted set up from the clocks and line format
+bcm7271_uart.c Uart16550.line.has_irq set up from the device tree and model
+bcm7271_uart.c Uart16550.line.has_tick set up from the device tree and model
+bcm7271_uart.c Uart16550.line.bus set up from the device tree and model
+bcm7271_uart.c Uart16550.line.console set up from the device tree and model
+bcm7271_uart.c Uart16550.line.channel set up from the device tree and model
+bcm7271_uart.c Uart16550.line.input_allowed set up from the device tree and model
+bcm7271_uart.c Uart16550.line.listening fixed by the model
+bcm7271_uart.c Uart16550.line.since saved by uart_16550_state as AthrillUartLineState.since
+bcm7271_uart.c Uart16550.line.next_character saved by uart_16550_state as AthrillUartLineState.next_input
+bcm7271_uart.c Uart16550.line.causes saved by uart_16550_state as AthrillUartLineState.irq_level
+bcm7271_uart.c Uart16550.line.flow.rts saved by uart_16550_state as AthrillUartLineState.rts
+bcm7271_uart.c Uart16550.line.cts unused by a 16550
+bcm7271_uart.c Uart16550.line.rx_dma unused by a 16550
+bcm7271_uart.c Uart16550.line.tx_dma unused by a 16550
+bcm7271_uart.c Uart16550.line.warned unused by a 16550
+bcm7271_uart.c Uart16550.line.arriving unused by a 16550
+bcm7271_uart.c Uart16550.line.on_line unused by a 16550
+bcm7271_uart.c Uart16550.line.ends_at unused by a 16550
+bcm7271_uart.c Uart16550.line.file unused by a 16550
+bcm7271_uart.c Uart16550.line.poll_at unused by a 16550
+bcm7271_uart.c Uart16550.line.prompt unused by a 16550
+bcm7271_uart.c Uart16550.line.sent unused by a 16550
+bcm7271_uart.c Uart16550.line.prompt_length unused by a 16550
+bcm7271_uart.c Uart16550.line.sent_length unused by a 16550
+bcm7271_uart.c Uart16550.line.waiting_prompt unused by a 16550
+bcm7271_uart.c Uart16550.line.from_chip.head unused by a 16550
+bcm7271_uart.c Uart16550.line.from_chip.count unused by a 16550
+bcm7271_uart.c Uart16550.line.from_chip.characters unused by a 16550
+bcm7271_uart.c Uart16550.line.typed.head unused by a 16550
+bcm7271_uart.c Uart16550.line.typed.count unused by a 16550
+bcm7271_uart.c Uart16550.line.typed.characters unused by a 16550
 ev3_uart_sensor.c Sensor.target_ops link made at start
 ev3_uart_sensor.c Sensor.target link made at start
 ev3_uart_sensor.c Sensor.node link made at start

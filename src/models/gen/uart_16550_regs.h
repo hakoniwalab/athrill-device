@@ -80,7 +80,8 @@ enum {
 	UART_16550_LCR_WLS = 0x3U,
 	UART_16550_LCR_STB = 0x4U,
 	UART_16550_LCR_PEN = 0x8U,
-	UART_16550_LCR_REST = 0x70U,
+	UART_16550_LCR_EPS = 0x10U,
+	UART_16550_LCR_REST = 0x60U,
 	UART_16550_LCR_DLAB = 0x80U,
 	UART_16550_LCR_MASK = 0xFFU
 };
@@ -301,6 +302,20 @@ static inline uint32 uart_16550_modem_changes(uint32 word)
 	return word & 0xFU;
 }
 
+static inline uint32 uart_16550_parity(uint32 word)
+{
+	static const uint32 values[] = { 0U, 1U, 0U, 2U };
+
+	return values[(word >> 3U) & 0x3U];
+}
+
+static inline uint32 uart_16550_stop_half_bits(uint32 word)
+{
+	static const uint32 values[] = { 2U, 4U };
+
+	return values[(word >> 2U) & 0x1U];
+}
+
 typedef struct {
 	uint32 dll_divisor;
 	uint32 dlh_divisor;
@@ -376,7 +391,7 @@ static inline Uart16550Register uart_16550_regs_write(Uart16550Regs *regs, uint3
 		return UART_16550_FCR;
 	case UART_16550_LCR:
 		regs->lcr = word & 0xFFU;
-		break;
+		return UART_16550_LCR;
 	case UART_16550_MCR:
 		regs->mcr = word & 0x3FU;
 		return UART_16550_MCR;

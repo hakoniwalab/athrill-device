@@ -14,7 +14,6 @@
 #include <stdlib.h>
 
 typedef struct {
-	const AthrillDeviceNode *node;
 	uint64 base;
 	Uart16550 uart;
 } Uart;
@@ -28,7 +27,7 @@ static sint32 read_register(void *instance, uint64 address, uint32 size, uint64 
 		return -1;
 	}
 	Uart16550 *u = &port->uart;
-	uart_16550_advance(u, uart_line_now(&u->line));
+	uart_16550_advance(u, athrill_uart_line_now(&u->line));
 	*value = access.shift ? 0U : uart_16550_read(u, access.offset / 4U);
 	uart_16550_update_irq(u);
 	return 0;
@@ -43,12 +42,19 @@ static sint32 write_register(void *instance, uint64 address, uint32 size, uint64
 		return -1;
 	}
 	Uart16550 *u = &port->uart;
-	uart_16550_advance(u, uart_line_now(&u->line));
+	uart_16550_advance(u, athrill_uart_line_now(&u->line));
 	if (!access.shift) {
 		uart_16550_write(u, access.offset / 4U, (uint8)value);
 		uart_16550_finish_write(u);
 	}
 	return 0;
+}
+
+static void destroy(void *instance)
+{
+	Uart *port = instance;
+	athrill_uart_line_destroy(&port->uart.line);
+	free(port);
 }
 
 static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
@@ -61,9 +67,10 @@ static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 		free(port);
 		return -1;
 	}
-	port->node = node;
-	port->uart.line.target_ops = args->target_ops;
-	port->uart.line.target = args->target;
+	if (athrill_uart_line_create(&port->uart.line, &uart_16550_fixed_bcm7271_uart, args) != 0) {
+		destroy(port);
+		return -1;
+	}
 	port->uart.fifo = &fifo;
 	port->uart.rx_enabled = TRUE;
 	port->uart.tx_enabled = TRUE;
@@ -76,7 +83,6 @@ static sint32 create(const AthrillDeviceCreateArgs *args, void **instance)
 static sint32 connect(void *instance, const AthrillDeviceConnectArgs *args)
 {
 	Uart *port = instance;
-	port->uart.hz = uart_clock(port->node, args);
 	return uart_16550_connect(&port->uart, args);
 }
 
@@ -117,5 +123,5 @@ static const AthrillDeviceStateOps state = {
 const AthrillDeviceModelOps athrill_device_bcm7271_uart_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "bcm7271-uart", "1", NULL,
-	create, free, &mmio, NULL, NULL, NULL, connect, reset, tick, NULL, NULL, &state
+	create, destroy, &mmio, NULL, NULL, NULL, connect, reset, tick, NULL, NULL, &state
 };
