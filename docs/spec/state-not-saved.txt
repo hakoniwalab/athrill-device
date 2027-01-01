@@ -2573,3 +2573,95 @@ esp32_wifi.c WifiAp.now dead only used within a call
 esp32_wifi.c WifiAp.path set up from the device tree by create
 esp32_wifi.c WifiAp.present set up from the device tree by create
 esp32_wifi.c WifiAp.rate.hz set up from the clock by create
+nxp_lpuart.c Lpuart.base set up from the device tree and connections
+nxp_lpuart.c Lpuart.frame_time derived from BAUD and CTRL by loaded
+nxp_lpuart.c Lpuart.line.arriving unused by this part
+nxp_lpuart.c Lpuart.line.asks_dma set up from the device tree by connect
+nxp_lpuart.c Lpuart.line.bus set up from the device tree and connections
+nxp_lpuart.c Lpuart.line.causes saved by the shared state functions
+nxp_lpuart.c Lpuart.line.channel set up from the device tree and model
+nxp_lpuart.c Lpuart.line.chip link made by create or connect
+nxp_lpuart.c Lpuart.line.chip_ops link made by create or connect
+nxp_lpuart.c Lpuart.line.clocks derived from the registers by loaded
+nxp_lpuart.c Lpuart.line.console set up from the device tree and model
+nxp_lpuart.c Lpuart.line.console_read link made by create or connect
+nxp_lpuart.c Lpuart.line.context link made by create or connect
+nxp_lpuart.c Lpuart.line.cts unused by this part
+nxp_lpuart.c Lpuart.line.end_batch link made at start
+nxp_lpuart.c Lpuart.line.ends_at unused by this part
+nxp_lpuart.c Lpuart.line.entries.cts link made at start
+nxp_lpuart.c Lpuart.line.entries.receive link made at start
+nxp_lpuart.c Lpuart.line.file unused by this part
+nxp_lpuart.c Lpuart.line.fixed link made at start
+nxp_lpuart.c Lpuart.line.flow.baud derived from the registers by loaded
+nxp_lpuart.c Lpuart.line.flow.controller link made by create or connect
+nxp_lpuart.c Lpuart.line.flow.rts saved by the shared state functions
+nxp_lpuart.c Lpuart.line.flow.set_cts link made by create or connect
+nxp_lpuart.c Lpuart.line.flow_ops link made at start
+nxp_lpuart.c Lpuart.line.from_chip.characters unused by this part
+nxp_lpuart.c Lpuart.line.from_chip.count unused by this part
+nxp_lpuart.c Lpuart.line.from_chip.head unused by this part
+nxp_lpuart.c Lpuart.line.has_irq set up from the device tree and model
+nxp_lpuart.c Lpuart.line.held unused by this part
+nxp_lpuart.c Lpuart.line.input_allowed set up from the device tree and model
+nxp_lpuart.c Lpuart.line.input_error text of a refusal
+nxp_lpuart.c Lpuart.line.instance link made at start
+nxp_lpuart.c Lpuart.line.inverted set up from the clocks and line format
+nxp_lpuart.c Lpuart.line.irq.value link made by create or connect
+nxp_lpuart.c Lpuart.line.key unused by this part
+nxp_lpuart.c Lpuart.line.listening derived from the registers by loaded
+nxp_lpuart.c Lpuart.line.next_character unused by this part
+nxp_lpuart.c Lpuart.line.next_key saved by the shared state functions
+nxp_lpuart.c Lpuart.line.node link made by create or connect
+nxp_lpuart.c Lpuart.line.on_line unused by this part
+nxp_lpuart.c Lpuart.line.own_hz set up from the device tree and connections
+nxp_lpuart.c Lpuart.line.peer.baud set up from the clocks and line format
+nxp_lpuart.c Lpuart.line.peer.data_bits set up from the clocks and line format
+nxp_lpuart.c Lpuart.line.peer.is_break set up from the clocks and line format
+nxp_lpuart.c Lpuart.line.peer.parity set up from the clocks and line format
+nxp_lpuart.c Lpuart.line.peer.stop_half_bits set up from the clocks and line format
+nxp_lpuart.c Lpuart.line.peer_inverted set up from the clocks and line format
+nxp_lpuart.c Lpuart.line.poll_at unused by this part
+nxp_lpuart.c Lpuart.line.prompt unused by this part
+nxp_lpuart.c Lpuart.line.prompt_length unused by this part
+nxp_lpuart.c Lpuart.line.request_tick link made at start
+nxp_lpuart.c Lpuart.line.resources link made by create or connect
+nxp_lpuart.c Lpuart.line.rx_again unused without DMA
+nxp_lpuart.c Lpuart.line.rx_dma unused by this part
+nxp_lpuart.c Lpuart.line.rx_pulse unused without DMA
+nxp_lpuart.c Lpuart.line.sent unused by this part
+nxp_lpuart.c Lpuart.line.serial.baud set up from the clocks and line format
+nxp_lpuart.c Lpuart.line.serial.data_bits set up from the clocks and line format
+nxp_lpuart.c Lpuart.line.serial.is_break set up from the clocks and line format
+nxp_lpuart.c Lpuart.line.serial.parity set up from the clocks and line format
+nxp_lpuart.c Lpuart.line.serial.stop_half_bits set up from the clocks and line format
+nxp_lpuart.c Lpuart.line.since saved by the shared state functions
+nxp_lpuart.c Lpuart.line.started unused by this part
+nxp_lpuart.c Lpuart.line.target link made by create or connect
+nxp_lpuart.c Lpuart.line.target_ops link made by create or connect
+nxp_lpuart.c Lpuart.line.tx_again unused without DMA
+nxp_lpuart.c Lpuart.line.tx_dma unused by this part
+nxp_lpuart.c Lpuart.line.tx_pulse unused without DMA
+nxp_lpuart.c Lpuart.line.typed.characters unused by this part
+nxp_lpuart.c Lpuart.line.typed.count unused by this part
+nxp_lpuart.c Lpuart.line.typed.head unused by this part
+nxp_lpuart.c Lpuart.line.waiting_prompt unused by this part
+nxp_lpuart.c Lpuart.line.warned unused by this part
+nxp_lpuart.c Lpuart.node link made at start
+nxp_lpuart.c Lpuart.quiet.quiet_at saved by the shared state functions
+nxp_lpuart.c Lpuart.quiet.waiting derived from quiet_due on loading
+nxp_lpuart.c Lpuart.rate.hz set up at reset
+nxp_lpuart.c Lpuart.rx.characters link to storage
+nxp_lpuart.c Lpuart.rx.count saved by the shared state functions
+nxp_lpuart.c Lpuart.rx.head saved by the shared state functions
+nxp_lpuart.c Lpuart.rx.lost saved by the shared state functions
+nxp_lpuart.c Lpuart.rx.timeout_at unused by this part
+nxp_lpuart.c Lpuart.rx.waiting unused by this part
+nxp_lpuart.c Lpuart.rx_storage storage for the saved queues
+nxp_lpuart.c Lpuart.tx.characters link to storage
+nxp_lpuart.c Lpuart.tx.count saved by the shared state functions
+nxp_lpuart.c Lpuart.tx.ends_at saved by the shared state functions
+nxp_lpuart.c Lpuart.tx.head saved by the shared state functions
+nxp_lpuart.c Lpuart.tx.on_line saved by the shared state functions
+nxp_lpuart.c Lpuart.tx.sending derived from tx_due on loading
+nxp_lpuart.c Lpuart.tx_storage storage for the saved queues

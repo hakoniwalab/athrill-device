@@ -131,6 +131,24 @@ static inline void athrill_uart_rx_clear(AthrillUartRx *rx);
 /* Whether there was a loss, which is forgotten now: with ATHRILL_UART_FLAG, when the software reads or clears it. */
 static inline std_bool athrill_uart_rx_seen_loss(AthrillUartRx *rx);
 
+/* For a part that tells when nothing has come for a while, also if the software has read everything. */
+typedef struct {
+	std_bool waiting;
+	uint64 quiet_at;	/* kept after it */
+} AthrillUartQuiet;
+
+/* A character has ended now. The line is quiet if clocks pass without another one. 0: it does not wait for that. */
+static inline void athrill_uart_quiet_wait(AthrillUartQuiet *quiet, uint64 now, uint64 clocks);
+
+/* It does not wait for that any more: the receiver is off. */
+static inline void athrill_uart_quiet_stop(AthrillUartQuiet *quiet);
+
+/* TRUE once, when the line has become quiet. */
+static inline std_bool athrill_uart_quiet_over(AthrillUartQuiet *quiet, uint64 now);
+
+/* The earlier one of this and another interval, for athrill_uart_next_event. */
+static inline uint64 athrill_uart_quiet_next(const AthrillUartQuiet *quiet, uint64 interval, uint64 now);
+
 /* ---- 4. Sending --------------------------------------------------------------------------------------------- */
 
 /* The part owns the places: characters[fixed->tx_capacity]. */
@@ -367,6 +385,7 @@ static inline void athrill_uart_line_end_batch(AthrillUartLine *line);
  * of a character, the timeout, the end of a character of a chip that sends in turn and, with can_receive, the next
  * typed character. A file that grows can also have a terminal deadline. The part decides what can_send and
  * can_receive mean. This function does not check whether the receiver is on or has room.
+ * With again_while_high it is 1 while there is a cause: nobody says when the handler has ended.
  */
 static inline uint64 athrill_uart_next_event(const AthrillUartRx *rx, const AthrillUartTx *tx,
 	const AthrillUartLine *line, const AthrillUartFixed *fixed, std_bool can_send, std_bool can_receive, uint64 now);

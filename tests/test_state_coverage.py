@@ -70,6 +70,12 @@ class Coverage(unittest.TestCase):
         self.tests.remove(TEST)
         self.refused(f"no registered test {TEST}")
 
+    def test_generated_test(self):
+        self.tests.remove("state-spec-nxp_lpuart")
+        self.assertEqual(self.errors(), ["nxp_lpuart: no registered test state-spec-nxp_lpuart"])
+        self.tests.add("uart-snapshot-nxp_lpuart")
+        self.assertEqual(self.errors(), [])
+
     def test_list_only_gets_shorter(self):
         self.write_list(self.todo + MODEL + "\nno_such_model\n")
         errors = self.errors()

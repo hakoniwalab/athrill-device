@@ -575,6 +575,7 @@ static const char *const esp32s3_timg_compatibles[] = { "espressif,esp32s3-timg"
 /* Armv8-A (Raspberry Pi 4) */
 static const char *const pl011_uart_compatibles[] = { "arm,pl011" };
 static const char *const bcm7271_uart_compatibles[] = { "brcm,bcm7271-uart" };
+static const char *const nxp_lpuart_compatibles[] = { "nxp,lpuart" };
 static const char *const aux_compatibles[] = { "brcm,bcm2835-aux" };
 static const char *const bt_compatibles[] = { "brcm,bcm43438-bt" };
 static const char *const bcm2835_gpio_compatibles[] = { "brcm,bcm2711-gpio", "brcm,bcm2835-gpio" };
@@ -720,6 +721,7 @@ static const AthrillDeviceModelRegistration builtin_models[] = {
 	{ esp32s3_timg_compatibles, 1U, &athrill_device_esp32s3_timg_model },
 	{ pl011_uart_compatibles, 1U, &athrill_device_pl011_uart_model },
 	{ bcm7271_uart_compatibles, 1U, &athrill_device_bcm7271_uart_model },
+	{ nxp_lpuart_compatibles, 1U, &athrill_device_nxp_lpuart_model },
 	{ aux_compatibles, 1U, &athrill_device_bcm2835_aux_model },
 	{ bt_compatibles, 1U, &athrill_device_bcm_bt_model },
 	{ virtio_net_compatibles, 1U, &athrill_device_virtio_net_model },
@@ -3116,6 +3118,7 @@ static int is_uart_controller(const NodeRecord *node)
 		node_has_compatible(node, "st,stm32-uart") ||
 		node_has_compatible(node, "arm,pl011") ||
 		node_has_compatible(node, "brcm,bcm7271-uart") ||
+		node_has_compatible(node, "nxp,lpuart") ||
 		node_has_compatible(node, "ti,da830-uart") ||
 		node_has_compatible(node, "ti,am1808-mcasp") ||
 		node_has_compatible(node, "athrill,test-uart-controller");

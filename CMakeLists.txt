@@ -86,6 +86,7 @@ add_library(athrill_device STATIC
   src/models/stm32_fdcan.c
   src/models/stm32_fdcan_filter.c
   src/models/pl011_uart.c
+  src/models/nxp_lpuart.c
   src/models/bcm2835_aux.c
   src/models/esp32c3_uart.c
   src/models/esp32c3_flash.c
@@ -627,12 +628,12 @@ if(BUILD_TESTING)
       set_tests_properties(state-broken-${part} PROPERTIES SKIP_RETURN_CODE 77)
     endif()
   endforeach()
-  foreach(model IN ITEMS am1808_uart bcm7271_uart pl011_uart)
+  foreach(model IN ITEMS am1808_uart bcm7271_uart pl011_uart nxp_lpuart)
     set(snapshot test_uart_snapshot_${model})
     set(snapshot_sources tests/uart/uart_world.c tests/uart/uart_snapshot.c)
     set(snapshot_defs ATHRILL_DEVICE_STANDALONE_TYPES SNAPSHOT="gen/${model}_snapshot.h")
     set(snapshot_model src/models/${model}.c)
-    if(NOT model STREQUAL "pl011_uart")
+    if(model MATCHES "am1808|bcm7271")
       list(APPEND snapshot_model src/models/uart_16550.c)
     endif()
     add_executable(${snapshot} ${snapshot_sources})
@@ -641,7 +642,7 @@ if(BUILD_TESTING)
     add_test(NAME uart-snapshot-${model} COMMAND ${snapshot})
     set(glue test_uart_glue_${model})
     add_executable(${glue} tests/uart/uart_world.c tests/uart/uart_glue.c tests/uart/uart_part.c)
-    if(NOT model STREQUAL "pl011_uart")
+    if(model MATCHES "am1808|bcm7271")
       target_sources(${glue} PRIVATE src/models/uart_16550.c)
     endif()
     target_compile_definitions(${glue} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES GLUE="gen/${model}_glue.h"

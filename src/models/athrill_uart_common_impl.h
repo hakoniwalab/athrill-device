@@ -115,6 +115,27 @@ static inline std_bool athrill_uart_rx_seen_loss(AthrillUartRx *rx)
 	return lost;
 }
 
+static inline void athrill_uart_quiet_wait(AthrillUartQuiet *quiet, uint64 now, uint64 clocks)
+{
+	quiet->waiting = clocks != 0U;
+	quiet->quiet_at = clocks ? athrill_uart_after(now, clocks) : 0U;
+}
+
+static inline void athrill_uart_quiet_stop(AthrillUartQuiet *quiet)
+{
+	quiet->waiting = FALSE;
+	quiet->quiet_at = 0U;
+}
+
+static inline std_bool athrill_uart_quiet_over(AthrillUartQuiet *quiet, uint64 now)
+{
+	if (!quiet->waiting || now < quiet->quiet_at) {
+		return FALSE;
+	}
+	quiet->waiting = FALSE;
+	return TRUE;
+}
+
 static inline void athrill_uart_tx_reset(AthrillUartTx *tx)
 {
 	*tx = (AthrillUartTx){ .characters = tx->characters };
@@ -779,6 +800,9 @@ static inline uint64 athrill_uart_next_event(const AthrillUartRx *rx, const Athr
 {
 	uint64 interval = ATHRILL_DEVICE_NO_EVENT;
 
+	if (fixed->interrupt == ATHRILL_UART_AGAIN_WHILE_HIGH && line->causes) {
+		return 1U;		/* the handler may end at any clock */
+	}
 	if (can_send && tx->sending) {
 		interval = athrill_uart_earlier(interval, now, tx->ends_at);
 	}
@@ -808,6 +832,11 @@ static inline uint64 athrill_uart_next_event(const AthrillUartRx *rx, const Athr
 		}
 	}
 	return interval;
+}
+
+static inline uint64 athrill_uart_quiet_next(const AthrillUartQuiet *quiet, uint64 interval, uint64 now)
+{
+	return quiet->waiting ? athrill_uart_earlier(interval, now, quiet->quiet_at) : interval;
 }
 
 static inline sint32 athrill_uart_peer_line(AthrillUartLine *line)

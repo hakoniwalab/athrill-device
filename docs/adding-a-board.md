@@ -215,6 +215,7 @@ not board interfaces.
 | AM1808 on-chip models | `ti,da830-timer` (Timer64P), `ti,da830-uart` (16550 with FIFO and flow control), `ti,dm6441-gpio` (nine banks), `ti,da850-psc0`, `ti,da850-psc1`, `ti,da850-pll0`, `ti,da850-pll1`, `ti,da850-syscfg0`, `ti,da850-syscfg1` |
 | AM1808 DMA and serial buses | `ti,edma3-tpcc` (EDMA3 channel controller), `ti,da830-spi` (SPI master), `ti,da830-mmc` (MMC/SD host), `sitronix,st7586s` (SPI display) |
 | RISC-V (Erbium) on-chip models | `riscv,machine-timer`; `openhwgroup,shakti-uart-v1` |
+| NXP i.MX UART | `nxp,lpuart` needs `reg` (at least 0x30 bytes), `interrupts` and `clock-frequency` or `clocks`. `athrill,console` makes it the terminal. A chip on it is a child node. DMA is not modelled, see [what it leaves out](design/state/nxp-lpuart.md#4-what-the-sources-leave-open). |
 | ESP32-C3 on-chip models | `espressif,esp32c3-uart` requires APB, fast and crystal clocks in Hz in `athrill,clock-frequencies` and transmit and receive queue limits in `athrill,fifo-limits`. Use `<512 256>` for UART0 and `<384 128>` for UART1. Both limits must be positive multiples of 128, up to 512 for transmit and 256 for receive. `athrill,console-channel` and `interrupts` are optional. |
 | ESP32-C3 SPI flash | `espressif,esp32c3-flash` needs SPI1, SPI0, cache and table in `reg`, a 64 KiB aligned `athrill,window`, a power of two `size` from 64 KiB to 16 MiB, and three byte values in `jedec-id`. See [SPI flash](configuration.md#spi-flash) for `athrill,flash`. |
 | ESP32-C3 system timer | `espressif,esp32c3-systimer` needs a `reg` window of at least 0x100 bytes and a positive `clock-frequency` in Hz. Optional `interrupts` gives three lines in comparator order. |
@@ -583,7 +584,8 @@ until all of this is there, and names what is missing:
    states with broken values, and looks whether each check in the model is of
    use. One that is not needs a reason in `needless`. See
    [Tests that every part has](design/state/README.md#tests-that-every-part-has)
-   and `tests/state/stm32_iwdg.c`.
+   and `tests/state/stm32_iwdg.c`. A UART with generated tests has
+   `uart-snapshot-<model>` instead.
 
 Models that do not have all three yet are in `docs/spec/state-missing.txt`. Do
 not add new ones; take a model out when it is done. The same file has the
