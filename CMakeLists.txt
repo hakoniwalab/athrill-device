@@ -87,6 +87,7 @@ add_library(athrill_device STATIC
   src/models/stm32_fdcan_filter.c
   src/models/pl011_uart.c
   src/models/nxp_lpuart.c
+  src/models/nxp_imx_gpio.c
   src/models/bcm2835_aux.c
   src/models/esp32c3_uart.c
   src/models/esp32c3_flash.c
@@ -627,6 +628,18 @@ if(BUILD_TESTING)
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/state/state_checks.py" $<TARGET_FILE:test_state_${part}_broken>)
       set_tests_properties(state-broken-${part} PROPERTIES SKIP_RETURN_CODE 77)
     endif()
+  endforeach()
+  foreach(model IN ITEMS nxp_imx_gpio)
+    add_executable(test_gpio_snapshot_${model} tests/gpio/gpio_snapshot.c)
+    target_compile_definitions(test_gpio_snapshot_${model} PRIVATE
+      ATHRILL_DEVICE_STANDALONE_TYPES SNAPSHOT="gen/${model}_snapshot.h")
+    target_link_libraries(test_gpio_snapshot_${model} PRIVATE athrill_device)
+    add_test(NAME state-spec-${model} COMMAND test_gpio_snapshot_${model})
+    add_executable(test_gpio_glue_${model} tests/gpio/gpio_glue.c)
+    target_compile_definitions(test_gpio_glue_${model} PRIVATE
+      ATHRILL_DEVICE_STANDALONE_TYPES GLUE="gen/${model}_glue.h")
+    target_link_libraries(test_gpio_glue_${model} PRIVATE athrill_device)
+    add_test(NAME gpio-glue-${model} COMMAND test_gpio_glue_${model})
   endforeach()
   foreach(model IN ITEMS am1808_uart bcm7271_uart pl011_uart nxp_lpuart)
     set(snapshot test_uart_snapshot_${model})
@@ -1366,6 +1379,11 @@ if(BUILD_TESTING)
   target_include_directories(test_athrill_uart_common PRIVATE src/models)
   target_link_libraries(test_athrill_uart_common PRIVATE athrill_device)
   add_test(NAME athrill-uart-common COMMAND test_athrill_uart_common)
+
+  add_executable(test_athrill_gpio_common tests/test_athrill_gpio_common.c)
+  target_compile_definitions(test_athrill_gpio_common PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_include_directories(test_athrill_gpio_common PRIVATE src/models include)
+  add_test(NAME athrill-gpio-common COMMAND test_athrill_gpio_common)
   add_executable(test_shakti_uart tests/test_shakti_uart.c)
   target_compile_definitions(test_shakti_uart PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
   target_include_directories(test_shakti_uart PRIVATE src/models)

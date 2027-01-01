@@ -77,6 +77,7 @@ DELEGATED = {
     "Pl011.line": "UartLine",
     "UartLine.terminal": "UartTerminal",
     "Lpuart.regs": "LpuartRegs",
+    "ImxGpio.regs": "ImxGpioRegs", "ImxGpio.bank": "AthrillGpioBank",
     "UartLine.typing": "UartTyping",
     "UartLine.bus": "UartBus",
     "Timg.timer": "Timer", "Esp32s3Sha.sha": "Sha",
