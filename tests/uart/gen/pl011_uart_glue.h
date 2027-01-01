@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 /* Generated. Please report a mistake as an issue or a pull request instead of editing this file. */
 extern const AthrillDeviceModelOps athrill_device_pl011_uart_model;
+enum { LEAST = 0x200 };		/* bytes of registers */
 const Part part = {.model = &athrill_device_pl011_uart_model, .window = 0x1000,
 	.rx = 0x0,
 	.tx = 0x0,
