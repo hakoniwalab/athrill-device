@@ -67,7 +67,9 @@ def lacks(root, registered):
         specs = [spec for spec, files in rows if f"`{source}`" in files and (root / SPECS).with_name(spec).is_file()]
         if len(specs) > 1:  # several models in one file: the specification names the saved type
             specs = [spec for spec in specs if kind and kind in read((root / SPECS).with_name(spec))]
+        # a test for the specification, or one generated for the part
         tests = ["state-spec-" + spec.removesuffix(".md").replace("-", "_") for spec in specs]
+        tests += ["uart-snapshot-" + source.removesuffix(".c")] if specs else []
         result[name] = [what for what, there in (
             ("no saved state (AthrillDeviceModelOps.state)", kind),
             (f"no specification that names {source} in {SPECS}", specs),
