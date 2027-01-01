@@ -57,16 +57,27 @@ static sint32 reg(void *context, uint32 index, uint64 *address, uint64 *size)
 	return index ? -1 : 0;
 }
 
-/* 31250 8N1, not inverted: what a clock of 1 MHz and a divisor of 2 give */
-static const uint8 peer_line[] = {0, 0, 0x7a, 0x12, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0};
+/* Who is at the other end. */
+static World *peer(void *context, const char *call)
+{
+	World *w = context;
+	if (w->alone) {
+		fail("called after it is gone", call);
+	}
+	return w;
+}
+
+/* 31250 baud, which a clock of 1 MHz and a divisor of 2 give, not inverted */
+#define PEER_LINE(parity, stop_bits) {0, 0, 0x7a, 0x12, 0, 0, 0, 8, 0, 0, 0, parity, 0, 0, 0, stop_bits, 0, 0, 0, 0}
+static const uint8 peer_lines[][20] = {PEER_LINE(0, 1), PEER_LINE(1, 1), PEER_LINE(2, 2)};
 
 static sint32 property(void *context, const char *name, const void **data, uint32 *size)
 {
 	World *w = context;
 	record(w, name, 0);
 	if (!strcmp(name, "athrill,peer-line")) {
-		*data = peer_line;
-		*size = sizeof(peer_line);
+		*data = w->config.peer_line ? peer_lines[w->config.peer_line - 1] : NULL;
+		*size = sizeof(peer_lines[0]);
 		return w->config.peer_line ? 0 : -1;
 	}
 	*data = "";
@@ -84,8 +95,8 @@ static sint32 cell(void *context, const char *name, uint32 index, uint32 *value)
 		*value = w->config.periph_id;
 		return 0;
 	}
-	if (w->config.peer_line && !strcmp(name, "athrill,peer-line") && index < sizeof(peer_line) / 4) {
-		const uint8 *b = &peer_line[index * 4];
+	if (w->config.peer_line && !strcmp(name, "athrill,peer-line") && index < sizeof(peer_lines[0]) / 4) {
+		const uint8 *b = &peer_lines[w->config.peer_line - 1][index * 4];
 		*value = (uint32)b[0] << 24 | (uint32)b[1] << 16 | (uint32)b[2] << 8 | b[3];
 		return 0;
 	}
@@ -222,21 +233,21 @@ static void record_speed(World *w)
 
 static sint32 chip_byte(void *context, uint8 byte)
 {
-	record(context, "chip byte", byte);
+	record(peer(context, "chip byte"), "chip byte", byte);
 	record_speed(context);
 	return 0;
 }
 
 static void bind(void *context, AthrillDeviceUartFlow *flow)
 {
-	World *w = context;
+	World *w = peer(context, "bind");
 	record(w, "bind", flow != NULL);
 	w->flow = flow;
 }
 
 static void rts(void *context)
 {
-	World *w = context;
+	World *w = peer(context, "rts");
 	record(w, "rts", w->flow->rts);
 }
 
@@ -270,7 +281,7 @@ static sint32 connect_bus(void *context, AthrillDeviceBusKind kind, const Athril
 
 static void bus_state(void *context, uint32 state)
 {
-	record(context, "bus state", state);
+	record(peer(context, "bus state"), "bus state", state);
 }
 
 static uint64 frame_start(void *context)
@@ -281,7 +292,7 @@ static uint64 frame_start(void *context)
 
 static uint64 submit(void *context, uint64 from, uint64 length, const AthrillDeviceBusFrame *frame)
 {
-	World *w = context;
+	World *w = peer(context, "submit");
 	AthrillDeviceBusSerial s = frame->as.serial;
 	record(w, "submit", from);
 	record(w, "length", length);
@@ -336,6 +347,7 @@ void open_world(World *w, Config c, const Outside *outside)
 	w->flow = NULL;
 	w->bus = NULL;
 	w->config = c;
+	w->alone = FALSE;
 	w->restoring = outside != NULL;
 	w->outside = (Outside){.interval = ATHRILL_DEVICE_NO_EVENT, .random = 1, .serial = {31250, 8, 0, 2, 0}};
 	static const AthrillDeviceNodeOps fixed_node = {ABI(fixed_node), .get_reg = reg, .get_property = property};
@@ -365,6 +377,7 @@ void open_world(World *w, Config c, const Outside *outside)
 
 void close_world(World *w)
 {
+	w->alone = TRUE;
 	part.model->destroy(w->instance);
 	w->instance = NULL;
 }

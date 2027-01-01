@@ -514,6 +514,66 @@ static void corrupt(void)
 	}
 }
 
+/* A bit that no field has does not come from the part. */
+static void foreign_bits(void)
+{
+	begin_run(part.configs[0]);
+	save(&a, &saved);
+	for (size_t j = 0; j < saved.count; j++) {
+		const Field *f = &part.fields[saved.values[j].field];
+		for (uint64 bit = 1; f->whole && bit <= f->limit; bit <<= 1) {
+			if (bit & f->mask) {
+				continue;
+			}
+			other = saved;
+			other.values[j].bits = bit;
+			open_world(&b, a.config, &a.outside);
+			if (restore(&b, &other, SIZE_MAX)) {
+				fail("a bit that no field has is taken", f->name);
+			}
+			close_world(&b);
+		}
+	}
+	close_world(&a);
+}
+
+static std_bool asks_for_a_key(void)
+{
+	std_bool asked = FALSE;
+	for (unsigned i = 0; i < 4; i++) {
+		uint64 wait = a.outside.interval == ATHRILL_DEVICE_NO_EVENT ? 1024 : a.outside.interval;
+		apply(&a, (Event){KEY, a.outside.clock, 0, 0, 'k'});
+		apply(&a, (Event){TICK, a.outside.clock + wait, 0, 0, 0});
+		for (size_t j = 0; j < a.count; j++) {
+			asked |= !strcmp(a.output[j].name, "console read");
+		}
+	}
+	return asked;
+}
+
+/* The part that got the terminal first leaves it to the next one. */
+static void release(void)
+{
+	size_t i = 0;
+	if (!part.release) {
+		return;
+	}
+	while (!part.configs[i].console || part.configs[i].file || part.configs[i].bus || part.configs[i].chip) {
+		if (++i == part.config_count) {
+			fail("no configuration with only a terminal", part.model->model_name);
+		}
+	}
+	begin_run(part.configs[i]);
+	if (!asks_for_a_key()) {
+		fail("the terminal is not read", part.model->model_name);
+	}
+	part.release(a.instance);
+	if (asks_for_a_key()) {
+		fail("the terminal is read after it was given away", part.model->model_name);
+	}
+	close_world(&a);
+}
+
 static int coverage(void)
 {
 	int status = EXIT_SUCCESS;
@@ -539,6 +599,8 @@ int main(void)
 	} else {
 		round_trip();
 		leave_out();
+		foreign_bits();
+		release();
 	}
 	printf("%s: %u events, %u restores, %u trials, %zu values", part.model->model_name,
 		events, restores, trials, slot(part.field_count));

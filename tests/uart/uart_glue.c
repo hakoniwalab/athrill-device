@@ -74,7 +74,8 @@ static sint32 get_region(void *context, uint32 index, uint64 *address, uint64 *s
 	return index || region[1] == UINT64_MAX ? -1 : 0;
 }
 
-/* Registers that the part does not get, or not where they can be reached. */
+/* A part that cannot be created says so and leaves nothing behind. Here: registers that it does not get or that cannot
+ * be reached, no memory, and a target that cannot tell the time. */
 static int refuses(void)
 {
 	static const uint64 wrong[][2] = {{0, UINT64_MAX}, {0, LEAST - 1U}, {0, 0}, {1, part.window}, {2, part.window}};
@@ -98,6 +99,20 @@ static int refuses(void)
 	}
 	region[0] = 4;
 	region[1] = LEAST;
+	no_memory = TRUE;
+	if (!part.model->create(&create, &instance)) {
+		fprintf(stderr, "created without memory\n");
+		return 1;
+	}
+	no_memory = FALSE;
+	AthrillDeviceTargetOps poor = world.target;
+	poor.time_now = NULL;
+	const AthrillDeviceCreateArgs without_time = {&poor, &world, &node};
+	if (!part.model->create(&without_time, &instance)) {
+		fprintf(stderr, "created without a clock\n");
+		part.model->destroy(instance);
+		failed = 1;
+	}
 	if (part.model->create(&create, &instance)) {
 		fprintf(stderr, "a region that is just enough is refused\n");
 		return 1;
@@ -122,6 +137,10 @@ int main(void)
 			out += current.count;
 		}
 		close_world(&world);
+	}
+	if (part_holds) {
+		fprintf(stderr, "%zu blocks of memory or files are not given back\n", part_holds);
+		failed = 1;
 	}
 	return failed;
 }
