@@ -350,6 +350,12 @@ static inline void athrill_uart_line_interrupt(AthrillUartLine *line, const Athr
 static inline void athrill_uart_line_dma(AthrillUartLine *line, const AthrillUartFixed *fixed, std_bool receive,
 	std_bool high);
 
+/*
+ * One request to the DMA, up and down at once. Only a part whose node has dmas asks. What the DMA does may ask
+ * again before this returns: then the line goes down first, and the next request follows.
+ */
+static inline void athrill_uart_line_dma_pulse(AthrillUartLine *line, const AthrillUartFixed *fixed, std_bool receive);
+
 /* Ask for a tick: something changed the next event outside a tick. */
 static inline void athrill_uart_line_request_tick(AthrillUartLine *line);
 

@@ -150,6 +150,8 @@ static std_bool uart_16550_event_receive(void *instance, uint16 data, uint64 clo
 static std_bool uart_16550_event_accept(Uart16550 *u, uint16 data, uint64 clock);
 static void uart_16550_event_restart(Uart16550 *u, uint64 clock);
 static void uart_16550_event_timeout(Uart16550 *u, uint64 clock);
+static void uart_16550_event_dma_receive(Uart16550 *u);
+static void uart_16550_event_dma_transmit(Uart16550 *u);
 static uint64 uart_16550_event_next_event(Uart16550 *u, uint64 clock);
 static void uart_16550_event_read_console(Uart16550 *u, uint64 clock);
 static void uart_16550_event_take_key(Uart16550 *u, uint64 clock);
@@ -166,6 +168,7 @@ static void uart_16550_event_clear_receive(Uart16550 *u);
 static void uart_16550_event_stop_transmit(Uart16550 *u);
 static void uart_16550_event_clear_transmit(Uart16550 *u);
 static void uart_16550_event_enable(Uart16550 *u, std_bool receiving, std_bool sending);
+static void uart_16550_event_set_oversampling(Uart16550 *u, uint32 factor);
 static void uart_16550_event_write_low(Uart16550 *u, uint8 data);
 static void uart_16550_event_write_high(Uart16550 *u, uint8 data);
 static void uart_16550_event_set_divisor(Uart16550 *u);
@@ -222,7 +225,7 @@ static std_bool uart_16550_event_accept(Uart16550 *u, uint16 data, uint64 clock)
 	uart_16550_event_rts(u); /* A04, G01 */
 	uart_16550_event_interrupt(u); /* A04 */
 	if (result.reached) {
-		uart_16550_dma_receive(u); /* A05 */
+		uart_16550_event_dma_receive(u); /* A05 */
 	}
 	return 1; /* A04 */
 }
@@ -240,8 +243,24 @@ static void uart_16550_event_timeout(Uart16550 *u, uint64 clock)
 	std_bool over = athrill_uart_rx_timeout(&u->rx, clock); /* D06 */
 	if (over) {
 		u->timeout = TRUE;
-		uart_16550_event_interrupt(u);
-		uart_16550_dma_receive(u); /* D06 */
+		uart_16550_event_interrupt(u); /* D06 */
+	}
+	if (over) {
+		uart_16550_event_dma_receive(u); /* D06 */
+	}
+}
+
+static void uart_16550_event_dma_receive(Uart16550 *u)
+{
+	if (uart_16550_fifo_enabled(u->regs.fcr) && uart_16550_dma_mode(u->regs.fcr)) {
+		athrill_uart_line_dma_pulse(&u->line, &uart_16550_fixed, 1); /* A05, D06 */
+	}
+}
+
+static void uart_16550_event_dma_transmit(Uart16550 *u)
+{
+	if (uart_16550_fifo_enabled(u->regs.fcr) && uart_16550_dma_mode(u->regs.fcr)) {
+		athrill_uart_line_dma_pulse(&u->line, &uart_16550_fixed, 0); /* B06, V15 */
 	}
 }
 
@@ -313,8 +332,10 @@ static void uart_16550_event_begin(Uart16550 *u, uint64 clock)
 	}
 	if (result.empty) {
 		u->empty_interrupt = TRUE;
-		uart_16550_event_interrupt(u);
-		uart_16550_dma_transmit(u); /* B06 */
+		uart_16550_event_interrupt(u); /* B06 */
+	}
+	if (result.empty) {
+		uart_16550_event_dma_transmit(u); /* B06 */
 	}
 }
 
@@ -424,8 +445,14 @@ static void uart_16550_event_enable(Uart16550 *u, std_bool receiving, std_bool s
 	if (sending && !u->tx_enabled) {
 		u->tx_enabled = TRUE;
 		u->empty_interrupt = TRUE;
-		uart_16550_dma_transmit(u); /* V15 */
+		uart_16550_event_dma_transmit(u); /* V15 */
 	}
+}
+
+static void uart_16550_event_set_oversampling(Uart16550 *u, uint32 factor)
+{
+	u->oversampling = factor;
+	uart_16550_event_set_divisor(u); /* V16 */
 }
 
 static void uart_16550_event_write_low(Uart16550 *u, uint8 data)

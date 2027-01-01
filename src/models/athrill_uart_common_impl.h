@@ -2,6 +2,7 @@
 #ifndef ATHRILL_UART_COMMON_IMPL_H
 #define ATHRILL_UART_COMMON_IMPL_H
 
+#include "athrill_part.h"
 #include "serial_line.h"
 #include "uart_flow.h"
 
@@ -242,6 +243,9 @@ struct AthrillUartLine {
 	uint32 causes;
 	std_bool rx_dma;
 	std_bool tx_dma;
+	std_bool asks_dma;
+	std_bool rx_pulse, rx_again;
+	std_bool tx_pulse, tx_again;
 	const AthrillDeviceUartPeripheralOps *chip_ops;
 	void *chip;
 	const UartFlowOps *flow_ops;
@@ -731,6 +735,28 @@ static inline void athrill_uart_line_dma(AthrillUartLine *line, const AthrillUar
 	}
 }
 
+static inline void athrill_uart_line_dma_pulse(AthrillUartLine *line, const AthrillUartFixed *fixed, std_bool receive)
+{
+	std_bool *active = receive ? &line->rx_pulse : &line->tx_pulse;
+	std_bool *again = receive ? &line->rx_again : &line->tx_again;
+	const char *name = receive ? "rx" : "tx";
+
+	if (!fixed->dma || !line->asks_dma) {
+		return;
+	}
+	if (*active) {
+		*again = TRUE;
+		return;
+	}
+	*active = TRUE;
+	do {
+		*again = FALSE;
+		(void)line->resources->dma_request(line->context, name, TRUE);
+		(void)line->resources->dma_request(line->context, name, FALSE);
+	} while (*again);
+	*active = FALSE;
+}
+
 static inline void athrill_uart_line_request_tick(AthrillUartLine *line)
 {
 	line->request_tick(line->context);
@@ -962,6 +988,8 @@ static inline sint32 athrill_uart_line_connect(AthrillUartLine *line, const Athr
 	if (ATHRILL_UART_HAS(ops, AthrillDeviceResourceOps, request_tick, 19U)) {
 		line->request_tick = ops->request_tick;
 	}
+	line->asks_dma = fixed->dma && ATHRILL_UART_HAS(ops, AthrillDeviceResourceOps, dma_request, 14U) &&
+		line->node && athrill_part_has(line->node, "dmas");
 	if (fixed->needs_interrupt != ATHRILL_UART_UNUSED && line->target_ops->irq_set &&
 	    ATHRILL_UART_FIELD(ops, AthrillDeviceResourceOps, get_interrupt)) {
 		line->has_irq = ops->get_interrupt(line->context, NULL, 0U, &line->irq) == 0;

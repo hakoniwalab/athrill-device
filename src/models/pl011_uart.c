@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MIT */
+/* Generated. Please report a mistake as an issue or a pull request instead of editing this file. */
 /*
  * Transmitter: a character reaches the host's console (channel 0) when it is
  * written, so the transmit FIFO is always empty and its interrupt is raised by
@@ -28,7 +29,6 @@
  * A native child uses a timed TX FIFO and CTS/RTS instead of the console.
  * Left out: DMA, other modem lines, loopback, IrDA,
  * breaks, framing and parity errors.
- *
  */
 #include "models.h"
 #include "gen/pl011_regs.h"
@@ -37,43 +37,34 @@
 
 #include <stdlib.h>
 
-#define PROMPT_MAX 64U
-
-_Static_assert((uint32)PL011_FIFO_MAX == (uint32)PL011_RX_CAPACITY, "receive capacity");
-_Static_assert((uint32)PL011_FIFO_MAX == (uint32)PL011_TX_CAPACITY, "transmit capacity");
-
 typedef struct {
 	AthrillUartLine line;
 	uint64 base;
+	const AthrillDeviceNode *node;
 	uint32 periph_id;
-	uint32 fifo_size;
-	std_bool private_uart;
 	std_bool cts;
+	uint32 fifo_size;
+	uint64 frame_time, timeout_time, input_time, show_time;
 	Pl011Regs regs;
 	AthrillUartRx rx;
 	AthrillUartTx tx;
 	uint16 rx_storage[PL011_RX_CAPACITY];
 	uint16 tx_storage[PL011_TX_CAPACITY];
 	AthrillClockRate rate;
-	uint64 frame_time;
-	uint64 timeout_time;
-	uint64 input_time;
-	uint64 show_time;
 } Pl011;
 
 #include "gen/pl011_events.h"
+#include "gen/pl011_state.h"
 
 static sint32 pl011_read(void *instance, uint64 address, uint32 size, uint64 *result)
 {
 	Pl011 *u = instance;
 	Pl011Access access;
-	uint32 word;
 
 	if (result == NULL || !pl011_regs_access(u->base, address, size, &access)) {
 		return -1;
 	}
-	word = pl011_event_read(u, access.offset);
-	*result = pl011_regs_extract(&access, word);
+	*result = pl011_regs_extract(&access, pl011_event_read(u, access.offset));
 	return 0;
 }
 
@@ -81,20 +72,13 @@ static sint32 pl011_write(void *instance, uint64 address, uint32 size, uint64 da
 {
 	Pl011 *u = instance;
 	Pl011Access access;
-	uint32 word;
 
 	if (!pl011_regs_access(u->base, address, size, &access)) {
 		return -1;
 	}
-	word = pl011_regs_place(&access, data);
-	pl011_event_write(u, access.offset, word);
+	pl011_event_write(u, access.offset, pl011_regs_place(&access, data));
 	return 0;
 }
-
-static const AthrillDeviceMmioOps pl011_mmio = {
-	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
-	sizeof(AthrillDeviceMmioOps), pl011_read, pl011_write
-};
 
 static sint32 pl011_tick(void *instance, uint64 clock, AthrillDeviceTickResult *result)
 {
@@ -110,35 +94,14 @@ static sint32 pl011_tick(void *instance, uint64 clock, AthrillDeviceTickResult *
 
 static sint32 pl011_create(const AthrillDeviceCreateArgs *args, void **instance)
 {
-	const AthrillDeviceNode *node = args->node;
-	const AthrillDeviceTargetOps *ops = args->target_ops;
-	Pl011 *u;
-	uint64 size;
-	const void *property;
-	uint32 length;
+	Pl011 *u = calloc(1U, sizeof(*u));
 
-	if ((ops == NULL) || (ops->time_now == NULL) || (ops->time_frequency_hz == NULL) || (ops->irq_set == NULL) ||
-	    (ops->console_write == NULL) || (ops->end_batch == NULL) ||
-	    (node->ops->struct_size < sizeof(AthrillDeviceNodeOps)) || (node->ops->get_reg == NULL)) {
-		return -1;
-	}
-	u = calloc(1U, sizeof(*u));
-	if (u == NULL) {
-		return -1;
-	}
-	u->rx.characters = u->rx_storage;
-	u->tx.characters = u->tx_storage;
-	u->private_uart = node->ops->get_property != NULL &&
-		node->ops->get_property(node->context, "athrill,private-uart", &property, &length) == 0;
-	if ((node->ops->get_reg(node->context, 0U, &u->base, &size) != 0) || (size < PL011_MINIMUM_REGION)) {
-		fprintf(stderr, "PL011 %s: needs a reg of at least 0x%x bytes\n", node->path, (unsigned)PL011_MINIMUM_REGION);
+	if (u == NULL || athrill_part_region(args->node, "pl011-uart", PL011_MINIMUM_REGION, &u->base) != 0) {
 		free(u);
 		return -1;
 	}
-	if ((node->ops->get_u32 == NULL) ||
-	    (node->ops->get_u32(node->context, PL011_PERIPH_ID_PROPERTY, 0U, &u->periph_id) != 0)) {
-		u->periph_id = PL011_PERIPH_ID_RESET;
-	}
+	u->node = args->node;
+	u->periph_id = athrill_part_number(args->node, PL011_PERIPH_ID_PROPERTY, PL011_PERIPH_ID_RESET);
 	u->fifo_size = pl011_fifo_size(u->periph_id);
 	if (athrill_uart_line_create(&u->line, &pl011_fixed, args) != 0) {
 		free(u);
@@ -168,10 +131,12 @@ static sint32 pl011_connect(void *instance, const AthrillDeviceConnectArgs *args
 	static const AthrillUartEntries entries = { pl011_event_receive, pl011_event_cts };
 	Pl011 *u = instance;
 	const AthrillUartPeers peers = {
-		.console = u->private_uart ? ATHRILL_UART_UNUSED : ATHRILL_UART_OPTIONAL,
-		.chip = u->private_uart ? ATHRILL_UART_OPTIONAL : ATHRILL_UART_UNUSED
+		.console = athrill_part_has(u->node, "athrill,private-uart") ? ATHRILL_UART_UNUSED : ATHRILL_UART_OPTIONAL,
+		.chip = athrill_part_has(u->node, "athrill,private-uart") ? ATHRILL_UART_OPTIONAL : ATHRILL_UART_UNUSED
 	};
 
+	u->rx.characters = u->rx_storage;
+	u->tx.characters = u->tx_storage;
 	return athrill_uart_line_connect(&u->line, args, &peers, &entries, u);
 }
 
@@ -179,8 +144,6 @@ static sint32 pl011_reset(void *instance)
 {
 	return pl011_event_reset(instance);
 }
-
-#include "gen/pl011_state.h"
 
 static void pl011_fields(void *instance, const AthrillStateIo *io)
 {
@@ -192,8 +155,14 @@ static void pl011_loaded(void *instance)
 	pl011_event_loaded(instance);
 }
 
+static const AthrillDeviceMmioOps pl011_mmio = {
+	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
+	sizeof(AthrillDeviceMmioOps), pl011_read, pl011_write
+};
+
 static const AthrillDeviceStateOps pl011_state = {
-	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "arm,pl011", 2, NULL, pl011_fields, pl011_loaded, NULL
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "arm,pl011", 2, NULL,
+	pl011_fields, pl011_loaded, NULL
 };
 
 const AthrillDeviceModelOps athrill_device_pl011_uart_model = {

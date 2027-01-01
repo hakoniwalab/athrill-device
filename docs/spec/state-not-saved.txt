@@ -140,7 +140,6 @@ pl011_uart.c Pl011.line.flow.set_cts link made by create or connect
 pl011_uart.c Pl011.base set up from the device tree and connections
 pl011_uart.c Pl011.periph_id set up from the device tree and connections
 pl011_uart.c Pl011.fifo_size set up from the device tree and connections
-pl011_uart.c Pl011.private_uart set up from the device tree and connections
 pl011_uart.c Pl011.line.bus set up from the device tree and connections
 pl011_uart.c Pl011.line.own_hz set up from the device tree and connections
 pl011_uart.c Pl011.line.file outside opened at reset, AthrillUartInputState has how far it was read
@@ -219,6 +218,12 @@ pl011_uart.c Pl011.line.flow.baud saved by the shared state functions
 pl011_uart.c Pl011.line.flow.rts saved by the shared state functions
 pl011_uart.c Pl011.line.warned saved by the shared state functions
 pl011_uart.c Pl011.line.causes saved by the shared state functions
+pl011_uart.c Pl011.line.asks_dma set up from the device tree by connect
+pl011_uart.c Pl011.line.rx_again unused without DMA
+pl011_uart.c Pl011.line.rx_pulse unused without DMA
+pl011_uart.c Pl011.line.tx_again unused without DMA
+pl011_uart.c Pl011.line.tx_pulse unused without DMA
+pl011_uart.c Pl011.node link made at start
 gpio_high.c GpioHigh.node link made by create or connect
 gpio_high.c GpioHigh.resources link made by create or connect
 gpio_high.c GpioHigh.context link made by create or connect
@@ -453,26 +458,12 @@ sdcard.c           SdCardModel.card.reg_pos       saved by sdcard_state as Sdcar
 sdcard.c           SdCardModel.card.multi         saved by sdcard_state as SdcardType.multi
 sdcard.c           SdcardType.changes             saved as count unit data
 sdcard.c           SdcardType.fd                  outside   opened at reset from the image setting
-am1808_uart.c Uart.device.node link made at start
-am1808_uart.c Uart.device.target_ops link made at start
-am1808_uart.c Uart.device.target link made at start
-am1808_uart.c Uart.device.resources link made at start
-am1808_uart.c Uart.device.context link made at start
-am1808_uart.c Uart.device.base set up from the device tree and model
-am1808_uart.c Uart.tx_event.active clear between DMA pulses
-am1808_uart.c Uart.tx_event.repeat clear between DMA pulses
-am1808_uart.c Uart.rx_event.active clear between DMA pulses
-am1808_uart.c Uart.rx_event.repeat clear between DMA pulses
 am1808_uart.c Uart16550.fifo standard FIFO depth and trigger levels set by connect
 am1808_uart.c Uart16550.hz set up from the clocks and line format
 am1808_uart.c Uart16550.oversampling derived from MDR and power by loaded
 am1808_uart.c Uart16550.rx_enabled derived from MDR and power by loaded
 am1808_uart.c Uart16550.tx_enabled derived from MDR and power by loaded
-am1808_uart.c Uart16550.auto_flow set up from the device tree and model
-am1808_uart.c Uart16550.console_need set up from the device tree and model
 am1808_uart.c Uart16550.timed_line set up from the device tree and model
-am1808_uart.c Uart16550.dma_request link made at start
-am1808_uart.c Uart16550.dma_context link made at start
 am1808_uart.c Uart16550.rate.hz set up from the clocks and line format
 am1808_uart.c Uart16550.rx.head derived from the order of the live items
 am1808_uart.c Uart16550.tx.head derived from the order of the live items
@@ -557,17 +548,20 @@ am1808_uart.c Uart16550.line.from_chip.characters unused by a 16550
 am1808_uart.c Uart16550.line.typed.head unused by a 16550
 am1808_uart.c Uart16550.line.typed.count unused by a 16550
 am1808_uart.c Uart16550.line.typed.characters unused by a 16550
+am1808_uart.c Uart.base set up from reg by create
+am1808_uart.c Uart.node link made at start
+am1808_uart.c Uart16550.line.asks_dma set up from the device tree by connect
+am1808_uart.c Uart16550.line.rx_again clear between DMA pulses
+am1808_uart.c Uart16550.line.rx_pulse clear between DMA pulses
+am1808_uart.c Uart16550.line.tx_again clear between DMA pulses
+am1808_uart.c Uart16550.line.tx_pulse clear between DMA pulses
 bcm7271_uart.c Uart.base set up from reg by create
 bcm7271_uart.c Uart16550.fifo FIFO depth and trigger levels fixed by the model
 bcm7271_uart.c Uart16550.hz set up from the clocks and line format
 bcm7271_uart.c Uart16550.oversampling fixed by the model
 bcm7271_uart.c Uart16550.rx_enabled fixed by the model
 bcm7271_uart.c Uart16550.tx_enabled fixed by the model
-bcm7271_uart.c Uart16550.auto_flow set up from the device tree and model
-bcm7271_uart.c Uart16550.console_need set up from the device tree and model
 bcm7271_uart.c Uart16550.timed_line set up from the device tree and model
-bcm7271_uart.c Uart16550.dma_request unused without DMA
-bcm7271_uart.c Uart16550.dma_context unused without DMA
 bcm7271_uart.c Uart16550.rate.hz set up from the clocks and line format
 bcm7271_uart.c Uart16550.rx.head derived from the order of the live items
 bcm7271_uart.c Uart16550.tx.head derived from the order of the live items
@@ -652,6 +646,12 @@ bcm7271_uart.c Uart16550.line.from_chip.characters unused by a 16550
 bcm7271_uart.c Uart16550.line.typed.head unused by a 16550
 bcm7271_uart.c Uart16550.line.typed.count unused by a 16550
 bcm7271_uart.c Uart16550.line.typed.characters unused by a 16550
+bcm7271_uart.c Uart.node link made at start
+bcm7271_uart.c Uart16550.line.asks_dma set up from the device tree by connect
+bcm7271_uart.c Uart16550.line.rx_again unused without DMA
+bcm7271_uart.c Uart16550.line.rx_pulse unused without DMA
+bcm7271_uart.c Uart16550.line.tx_again unused without DMA
+bcm7271_uart.c Uart16550.line.tx_pulse unused without DMA
 ev3_uart_sensor.c Sensor.target_ops link made at start
 ev3_uart_sensor.c Sensor.target link made at start
 ev3_uart_sensor.c Sensor.node link made at start

@@ -1911,6 +1911,79 @@ static void told(void)
 	athrill_uart_line_destroy(&line);
 }
 
+/* What the DMA does with a request may ask again, in the same or the other direction. */
+static struct {
+	AthrillUartLine *line;
+	char log[32];
+	sint32 more;
+	std_bool other;
+} pulse;
+
+static sint32 dma_pulsed(void *context, const char *name, std_bool high)
+{
+	TEST_CHECK(context == &world);
+	(void)snprintf(pulse.log + strlen(pulse.log), sizeof(pulse.log) - strlen(pulse.log), "%c%c", name[0], high ? '+' : '-');
+	if (high && pulse.more > 0) {
+		const std_bool receives = name[0] == 'r';
+
+		pulse.more--;
+		athrill_uart_line_dma_pulse(pulse.line, &fixed, pulse.other ? !receives : receives);
+		athrill_uart_line_dma_pulse(pulse.line, &fixed, pulse.other ? !receives : receives);
+	}
+	return 0;
+}
+
+static sint32 get_dmas(void *context, const char *name, const void **data, uint32 *size)
+{
+	(void)context;
+	*data = "";
+	*size = 0U;
+	return strcmp(name, "dmas") == 0 ? 0 : -1;
+}
+
+static void pulses(void)
+{
+	static const struct {
+		std_bool kind, node, can;
+		sint32 more;
+		std_bool other;
+		const char *log;
+	} cases[] = {
+		{ TRUE, TRUE, TRUE, 0, FALSE, "r+r-t+t-" },
+		{ TRUE, TRUE, TRUE, 1, FALSE, "r+r-r+r-t+t-" },		/* two at once are one more */
+		{ TRUE, TRUE, TRUE, 1, TRUE, "r+t+t-t+t-r-t+t-" },
+		{ FALSE, TRUE, TRUE, 0, FALSE, "" },
+		{ TRUE, FALSE, TRUE, 0, FALSE, "" },
+		{ TRUE, TRUE, FALSE, 0, FALSE, "" },
+	};
+	static const AthrillUartEntries entries = { receive, cts };
+	const AthrillUartPeers peers = { ATHRILL_UART_UNUSED, 0U, ATHRILL_UART_UNUSED };
+
+	for (unsigned i = 0U; i < sizeof(cases) / sizeof(cases[0]); i++) {
+		const AthrillDeviceNodeOps ops = { .abi_major = ATHRILL_DEVICE_ABI_MAJOR, .abi_minor = ATHRILL_DEVICE_ABI_MINOR,
+			.struct_size = sizeof(ops), .get_property = cases[i].node ? get_dmas : NULL, .get_u32 = get_u32 };
+		const AthrillDeviceNode node = { .path = "/uart", .ops = &ops };
+		const AthrillDeviceCreateArgs create = { .node = &node, .target_ops = &target };
+		const AthrillDeviceConnectArgs connect = { .resources = &resources, .context = &world };
+		AthrillUartLine line = {0};
+
+		new_world();
+		fixed.dma = cases[i].kind;
+		resources.dma_request = cases[i].can ? dma_pulsed : NULL;
+		memset(&pulse, 0, sizeof(pulse));
+		pulse.line = &line;
+		TEST_CHECK(athrill_uart_line_create(&line, &fixed, &create) == 0);
+		TEST_CHECK(athrill_uart_line_connect(&line, &connect, &peers, &entries, &fixed) == 0);
+		TEST_CHECK(athrill_uart_line_reset(&line) == 0 && pulse.log[0] == '\0');
+		pulse.more = cases[i].more;
+		pulse.other = cases[i].other;
+		athrill_uart_line_dma_pulse(&line, &fixed, TRUE);
+		athrill_uart_line_dma_pulse(&line, &fixed, FALSE);
+		TEST_CHECK(strcmp(pulse.log, cases[i].log) == 0);
+		athrill_uart_line_destroy(&line);
+	}
+}
+
 int main(void)
 {
 	new_world();
@@ -1942,5 +2015,6 @@ int main(void)
 	debugger_in_turn();
 	flow();
 	told();
+	pulses();
 	return 0;
 }

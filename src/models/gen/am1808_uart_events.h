@@ -18,10 +18,10 @@ static std_bool am1808_uart_event_write(Uart *u, const Am1808UartAccess *access,
 	case AM1808_UART_SKIPPED:
 		return FALSE;
 	case AM1808_UART_DLL_DIRECT:
-		uart_16550_write_divisor(&u->uart, 0, (uint8)word); /* V02 */
+		uart_16550_write_low(&u->uart, (uint8)word); /* V02 */
 		break;
 	case AM1808_UART_DLH_DIRECT:
-		uart_16550_write_divisor(&u->uart, 1, (uint8)word); /* V02 */
+		uart_16550_write_high(&u->uart, (uint8)word); /* V02 */
 		break;
 	case AM1808_UART_PWREMU_MGMT:
 		uart_16550_enable(&u->uart,
