@@ -206,6 +206,8 @@ static void *make_with(sint32 reset_result)
 	node.matched_compatible = "arm,pl011";
 	node.ops = &node_ops;
 	memset(&resources, 0, sizeof(resources));
+	resources.abi_major = ATHRILL_DEVICE_ABI_MAJOR;
+	resources.abi_minor = ATHRILL_DEVICE_ABI_MINOR;
 	resources.struct_size = sizeof(resources);
 	resources.get_interrupt = get_interrupt;
 	resources.console_listen = console_listen;

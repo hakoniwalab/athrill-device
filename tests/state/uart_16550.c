@@ -215,7 +215,8 @@ static void *open_world(unsigned config, std_bool restoring_now)
 		.struct_size = sizeof(node), .get_reg = get_reg, .get_u32 = get_u32, .get_property = get_property
 	};
 	static const AthrillDeviceResourceOps resources = {
-		.struct_size = sizeof(resources), .get_interrupt = get_interrupt, .get_uart_peripheral = get_peripheral,
+		.abi_major = ATHRILL_DEVICE_ABI_MAJOR, .abi_minor = ATHRILL_DEVICE_ABI_MINOR, .struct_size = sizeof(resources),
+		.get_interrupt = get_interrupt, .get_uart_peripheral = get_peripheral,
 		.uart_listen = uart_listen, .console_listen = console_listen, .dma_request = dma_request,
 		.request_tick = request_tick
 	};

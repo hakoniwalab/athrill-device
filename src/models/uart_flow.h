@@ -9,12 +9,6 @@
 typedef AthrillDeviceUartFlow UartFlow;
 typedef AthrillDeviceUartFlowOps UartFlowOps;
 
-/* The controller supplies the baud. RTS has its own history. */
-static inline void uart_flow_state(UartFlow *flow, const AthrillStateIo *io)
-{
-	ATHRILL_STATE_BOOL(io, flow, rts);
-}
-
 /* The rate of the UART's clock, from the Devicetree; 0 when it does not tell */
 static inline uint64 uart_clock(const AthrillDeviceNode *node, const AthrillDeviceConnectArgs *args)
 {

@@ -29,7 +29,7 @@ DEVICE_ROOTS = {"athrill_device.c": ("athrill_device_state", "runtime_fields")}
 DEVICE_HELPERS = {
     "disk_changes_state": ("models/disk_changes.c", ()),
     "input_list_state": ("models/input_list.c", ()),
-    "uart_16550_state": ("models/uart_16550.c", ("Uart16550", "Uart16550State")),
+    "uart_16550_state": ("models/uart_16550.c", ("Uart16550", "AthrillUartLineState")),
     "uart_16550_state_fields": ("models/uart_16550.c", ("Uart16550",)),
     "athrill_channel_state": ("channel.c", ("AthrillChannel", "ChannelFifo")),
     "athrill_uart_protocol_state": ("protocol_uart.c", ("AthrillUartProtocol",)),
@@ -69,7 +69,7 @@ DEVICE_HELPERS = {
 DELEGATED = {
     "Uart.regs": "Am1808UartRegs",
     "Uart.uart": "Uart16550", "Uart16550.regs": "Uart16550Regs",
-    "Uart16550.rx": "UartReceive", "Uart16550.tx": "UartTransmit", "Uart16550.line": "UartLine",
+    "Uart16550.line": "UartLine",
     "UartLine.flow": "UartFlow",
     "Pl011.regs": "Pl011Regs",
     "Pl011.rx": "UartReceive",

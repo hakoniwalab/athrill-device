@@ -225,6 +225,7 @@ static sint32 publish(void *context, const AthrillDeviceGpioLine *lines, uint32 
 }
 
 static const AthrillDeviceNodeOps node_ops = {
+	.abi_major = ATHRILL_DEVICE_ABI_MAJOR, .abi_minor = ATHRILL_DEVICE_ABI_MINOR, .struct_size = sizeof(node_ops),
 	.get_property = property, .get_u32 = number, .get_string = string, .get_reg = window
 };
 static const AthrillDeviceTargetOps target_ops = {
@@ -233,6 +234,7 @@ static const AthrillDeviceTargetOps target_ops = {
 	.request_system_reset = reset_target, .console_write = console_write
 };
 static const AthrillDeviceResourceOps resources = {
+	.abi_major = ATHRILL_DEVICE_ABI_MAJOR, .abi_minor = ATHRILL_DEVICE_ABI_MINOR, .struct_size = sizeof(resources),
 	.get_fixed_clock = frequency, .get_interrupt = get_irq, .request_tick = request_tick,
 	.get_uart_peripheral = get_child, .uart_listen = listen, .console_listen = console_listen,
 	.dma_request = dma_request, .gpio_resolve = resolve, .gpio_subscribe = subscribe,

@@ -83,7 +83,7 @@ static inline std_bool am1808_uart_regs_access(uint64 base, uint64 address, uint
 {
 	uint64 offset = address - base;
 
-	if (!(size == 1U || size == 2U || size == 4U) || address < base ||
+	if (size == 0U || size == 3U || address < base ||
 	    offset > AM1808_UART_SIZE - size || (address & 3U) + size > 4U) {
 		return FALSE;
 	}

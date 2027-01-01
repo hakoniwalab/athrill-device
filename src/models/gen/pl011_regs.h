@@ -276,7 +276,7 @@ static inline std_bool pl011_regs_access(uint64 base, uint64 address, uint32 siz
 {
 	uint64 offset = address - base;
 
-	if (!(size == 1U || size == 2U || size == 4U) || address < base ||
+	if (size == 0U || size == 3U || address < base ||
 	    offset > PL011_SIZE - size || (address & 3U) + size > 4U) {
 		return FALSE;
 	}
@@ -388,10 +388,10 @@ static inline Pl011Register pl011_regs_write(Pl011Regs *regs, uint32 offset, uin
 		break;
 	case PL011_IBRD:
 		regs->ibrd = word & 0xFFFFU;
-		break;
+		return PL011_IBRD;
 	case PL011_FBRD:
 		regs->fbrd = word & 0x3FU;
-		break;
+		return PL011_FBRD;
 	case PL011_LCR_H:
 		regs->lcr_h = word & 0xFFU;
 		return PL011_LCR_H;
