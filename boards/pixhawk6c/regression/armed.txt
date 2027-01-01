@@ -64,15 +64,25 @@
 # it changed to the second (ICM-42688-P, 800 Hz) 15.7 s after the start. Both
 # IMUs are healthy in both runs. The seeds and the tick order are unchanged.
 # Two runs gave identical values ("armed and took off").
+# Re-recorded 2027-01-02 (instructions, console, traces, SD card) for two
+# changes. Two runs, each with its own first boot, gave identical values
+# ("armed and took off"); the seeds, F-RAM and the tick order are unchanged.
+# - The target's Cortex-M7 has its memory protection unit, MPU_TYPE reads 8
+#   regions, and PX4 clears them at start. The samples of the sensors then fall
+#   a few instructions apart. The aircraft hovers within a few millimetres of
+#   where it did. With 0 regions the same athrill3 gives the old values.
+# - Since #321 the SPI of the STM32H7 asks the DMA for data only after CSTART.
+#   That alone changes one digit on the SD card, in a run time of PX4's rate
+#   control (96938 us -> 96937 us). Without #321 the old value returns.
 seed_sha256 fram.bin b9eaa6eecd2bfde2959ace670ee9e9692d747f931affa545b8d69d3adc440595
 seed_sha256 sd.img 71ab3b5d0fea718bfb2c5c0a7a87c64797570715df48a703fde3088161c89cf4
 firmware_sha256 e192cd7937ae03252969b12f9339c9a7af2dd4725189235119ed2ddc4c2bd2c4
-instructions 5177630499
-sha256 console.raw 439193b9de9af6df480ad0e70a8ebd1d6265d6a550c6dcb930e6e10b8be98222
-sha256 pwm.trace d8ad4b71c6bbbd857aeb4f42bf67b73f915380340507b07ef7c8c99b556c0aae
-sha256 sensor-device.trace 67118f8bdbb97e8f8c3ae90f7a5dd96d68fd703368e0092572694a942dbd8306
+instructions 5177104935
+sha256 console.raw 74046089ad6d936f14d78602d8c16d3d4c664191eef9b4cce67e6ccc3681a21b
+sha256 pwm.trace 9e43927c8d9afbf64536ff518f8573a82f42a30fb835a7b5717ba725ae4a9e7b
+sha256 sensor-device.trace 702602536eda9741272dc60a958d325fe6c96ea92893e1ff72abd9b4f8b5e09e
 sha256 fram.bin 4c4026d0a1aafc34308c7a99aa5948850b63e7a9fa09654d632e46912e2df7af
-sha256 sd.img 1378e3681cac9aecbce6b064ca6f2cd6d6599948c985bb754e0274f8617218fd
+sha256 sd.img 7b1fdb2fa5f9c0ad5d1b13444d4c782adbe4990b67487bdb3369d12746f91a9d
 # tick: the order the devices are ticked in (target TARGET_TICK lines, with
 # "devicetree" replaced by athrill-device's DEVICE_TICK lines); recorded
 # 2026-11-08 with athrill-target-stm32 0050bb4 + the tick-order log.
