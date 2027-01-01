@@ -318,6 +318,61 @@ static inline void athrill_uart_tx_ring_state(AthrillUartTx *tx, const AthrillSt
 	}
 }
 
+/* The characters that wait to be sent, and the one on the line apart from them, each as the software wrote it. */
+typedef struct {
+	uint32 tx_head;
+	uint32 tx_count;
+	uint16 tx;
+	uint16 on_line;
+	uint64 tx_due;
+} AthrillUartWordsState;
+
+static inline void athrill_uart_tx_words_state(AthrillUartTx *tx, const AthrillStateIo *io, uint32 most,
+	uint32 character_mask, uint32 capacity)
+{
+	AthrillUartWordsState saved = {
+		.tx_head = tx->head, .tx_count = tx->count, .on_line = tx->sending ? tx->on_line : 0U,
+		.tx_due = tx->sending ? tx->ends_at : 0U
+	};
+	uint32 head = ATHRILL_STATE_U32(io, &saved, tx_head, capacity - 1U);
+	uint32 count = ATHRILL_STATE_U32(io, &saved, tx_count, most);
+	std_bool loading = io->mode == ATHRILL_STATE_LOAD;
+
+	for (uint32 i = 0U; i < count; i++) {
+		uint32 slot = (head + i) % capacity;
+		saved.tx = loading ? 0U : tx->characters[slot];
+		uint16 word = ATHRILL_STATE_U16(io, &saved, tx, character_mask);
+
+		if (loading) {
+			tx->characters[slot] = word;
+		}
+	}
+	uint16 on_line = ATHRILL_STATE_U16(io, &saved, on_line, character_mask);
+	uint64 due = ATHRILL_STATE_U64(io, &saved, tx_due);
+	if (loading) {
+		tx->head = head;
+		tx->count = count;
+		tx->on_line = on_line;
+		tx->sending = due != 0U;
+		tx->ends_at = due;
+	}
+}
+
+typedef struct {
+	uint64 quiet_due;
+} AthrillUartQuietState;
+
+static inline void athrill_uart_quiet_state(AthrillUartQuiet *quiet, const AthrillStateIo *io)
+{
+	AthrillUartQuietState saved = { quiet->waiting ? quiet->quiet_at : 0U };
+	uint64 due = ATHRILL_STATE_U64(io, &saved, quiet_due);
+
+	if (io->mode == ATHRILL_STATE_LOAD) {
+		quiet->quiet_at = due;
+		quiet->waiting = due != 0U;
+	}
+}
+
 typedef struct {
 	std_bool bus_receiving;
 	std_bool bus_warned;

@@ -1896,6 +1896,8 @@ static void told(void)
 	athrill_uart_line_interrupt(&line, &fixed, 1U);
 	athrill_uart_line_interrupt(&line, &fixed, 1U);
 	TEST_CHECK(world.irq_calls == 2);
+	rx.waiting = tx.sending = FALSE;
+	TEST_CHECK(athrill_uart_next_event(&rx, &tx, &line, &fixed, TRUE, TRUE, 5U) == 1U);	/* until the handler ends */
 	world.active = TRUE;
 	athrill_uart_line_interrupt(&line, &fixed, 1U);
 	TEST_CHECK(world.irq_calls == 2);
@@ -1907,6 +1909,7 @@ static void told(void)
 	TEST_CHECK(world.irq_calls == 4 && world.irq);
 	athrill_uart_line_interrupt(&line, &fixed, 0U);
 	TEST_CHECK(world.irq_calls == 4 && world.irq);
+	TEST_CHECK(athrill_uart_next_event(&rx, &tx, &line, &fixed, TRUE, TRUE, 5U) == ATHRILL_DEVICE_NO_EVENT);
 	TEST_CHECK(athrill_uart_line_reset(&line) == 0 && world.irq_calls == 4);
 	athrill_uart_line_interrupt(&line, &fixed, 1U);
 	TEST_CHECK(world.irq_calls == 5);
@@ -1986,10 +1989,42 @@ static void pulses(void)
 	}
 }
 
+/* Nothing has come for a while. It does not matter whether the characters were read. */
+static void quiet(void)
+{
+	AthrillUartQuiet line = {0};
+
+	TEST_CHECK(!athrill_uart_quiet_over(&line, UINT64_MAX));
+	TEST_CHECK(athrill_uart_quiet_next(&line, 7U, 100U) == 7U);
+	TEST_CHECK(athrill_uart_quiet_next(&line, ATHRILL_DEVICE_NO_EVENT, 100U) == ATHRILL_DEVICE_NO_EVENT);
+
+	athrill_uart_quiet_wait(&line, 100U, 20U);
+	TEST_CHECK(athrill_uart_quiet_next(&line, ATHRILL_DEVICE_NO_EVENT, 105U) == 15U);
+	TEST_CHECK(athrill_uart_quiet_next(&line, 7U, 105U) == 7U);
+	TEST_CHECK(athrill_uart_quiet_next(&line, 7U, 115U) == 5U);
+	TEST_CHECK(athrill_uart_quiet_next(&line, 7U, 120U) == 1U);	/* a late tick */
+	TEST_CHECK(!athrill_uart_quiet_over(&line, 119U));
+	athrill_uart_quiet_wait(&line, 119U, 20U);			/* another character */
+	TEST_CHECK(!athrill_uart_quiet_over(&line, 138U));
+	TEST_CHECK(athrill_uart_quiet_over(&line, 139U));
+	TEST_CHECK(!athrill_uart_quiet_over(&line, 140U));		/* once */
+	TEST_CHECK(athrill_uart_quiet_next(&line, 7U, 140U) == 7U);
+
+	athrill_uart_quiet_wait(&line, 200U, 20U);
+	athrill_uart_quiet_stop(&line);					/* the receiver is switched off */
+	TEST_CHECK(!athrill_uart_quiet_over(&line, UINT64_MAX));
+	athrill_uart_quiet_wait(&line, 200U, 20U);
+	athrill_uart_quiet_wait(&line, 210U, 0U);			/* not any more */
+	TEST_CHECK(!athrill_uart_quiet_over(&line, UINT64_MAX));
+	athrill_uart_quiet_wait(&line, 10U, UINT64_MAX);		/* too far */
+	TEST_CHECK(line.quiet_at == UINT64_MAX && !athrill_uart_quiet_over(&line, UINT64_MAX - 1U));
+}
+
 int main(void)
 {
 	new_world();
 	times();
+	quiet();
 	receiving(ATHRILL_UART_FLAG);
 	receiving(ATHRILL_UART_NEXT_CHARACTER);
 	full();
