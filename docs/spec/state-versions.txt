@@ -2,11 +2,11 @@
 # Tab-indented lines continue the preceding entry.
 athrill-device 2 AthrillDeviceRuntime.gpio_lines[].level AthrillDeviceRuntime.gpio_lines[].outside AthrillDeviceRuntime.gpio_watches[].level AthrillDeviceRuntime.bus_ports.ports[].line_busy_until AthrillDeviceRuntime.nodes[].tick_contract AthrillDeviceRuntime.nodes[].tick_due AthrillDeviceRuntime.nodes[].tick_requested
 arm,pl011 2
-	UartLine.irq_level Pl011Regs.ilpr Pl011Regs.ibrd Pl011Regs.fbrd Pl011Regs.lcr_h Pl011Regs.cr Pl011Regs.ifls Pl011Regs.imsc Pl011Regs.ris Pl011Regs.dmacr Pl011Regs.rsr
-	UartReceive.head UartReceive.count UartReceive.fifo UartReceive.overrun UartReceive.timeout_armed UartReceive.timeout_clock UartTerminal.receiver_started UartTerminal.since
-	UartTerminal.next_terminal UartTerminal.terminal_pending UartTerminal.terminal_byte UartInput.reading UartInput.position UartInput.beginning
-	UartTyping.typing UartTyping.next_character UartTyping.sent UartLine.flow.baud UartLine.flow.rts UartLine.cts UartTransmit.tx_head UartTransmit.tx_count UartTransmit.tx
-	UartTransmit.tx_due UartBus.bus_receiving UartBus.bus_warned
+	AthrillUartLineState.irq_level Pl011Regs.ilpr Pl011Regs.ibrd Pl011Regs.fbrd Pl011Regs.lcr_h Pl011Regs.cr Pl011Regs.ifls Pl011Regs.imsc Pl011Regs.ris Pl011Regs.dmacr Pl011Regs.rsr
+	AthrillUartReceiveState.head AthrillUartReceiveState.count AthrillUartReceiveState.fifo AthrillUartReceiveState.overrun AthrillUartReceiveState.timeout_armed AthrillUartReceiveState.timeout_clock AthrillUartTerminalState.receiver_started AthrillUartTerminalState.since
+	AthrillUartTerminalState.next_terminal AthrillUartTerminalState.terminal_pending AthrillUartTerminalState.terminal_byte AthrillUartInputState.reading AthrillUartInputState.position AthrillUartInputState.beginning
+	AthrillUartInputState.typing AthrillUartInputState.next_character AthrillUartInputState.sent AthrillUartFlowState.flow.baud AthrillUartFlowState.flow.rts Pl011.cts AthrillUartTransmitState.tx_head AthrillUartTransmitState.tx_count AthrillUartTransmitState.tx
+	AthrillUartTransmitState.tx_due AthrillUartBusState.bus_receiving AthrillUartBusState.bus_warned
 athrill,gpio-high 0
 athrill,esc-fault-bypass 0
 athrill,esc-fault-schedule 0

@@ -7,16 +7,15 @@
 
 static void pl011_state_fields(Pl011 *u, const AthrillStateIo *io)
 {
-	UartLine *line = &u->line;
-
-	ATHRILL_STATE_BOOL(io, line, irq_level);
+	athrill_uart_line_irq_state(&u->line, io);
 	pl011_regs_state(&u->regs, io);
-	uart_model_receive_state(&u->rx, io, u->fifo_size, PL011_DR_MASK);
-	uart_line_terminal_state(&u->line.terminal, io);
-	pl011_input_state(&u->line, io);
-	uart_line_flow_state(&u->line, io);
-	pl011_transmit_state(u, io);
-	uart_line_bus_state(&u->line.bus, io);
+	athrill_uart_rx_ring_state(&u->rx, io, u->fifo_size, PL011_DR_MASK, PL011_FIFO_MAX);
+	athrill_uart_line_terminal_state(&u->line, io);
+	athrill_uart_line_input_state(&u->line, io);
+	athrill_uart_line_flow_state(&u->line, io);
+	ATHRILL_STATE_BOOL(io, u, cts);
+	athrill_uart_tx_ring_state(&u->tx, io, u->fifo_size, &u->line);
+	athrill_uart_line_bus_state(&u->line, io, pl011_receiver_on(u));
 }
 
 #endif

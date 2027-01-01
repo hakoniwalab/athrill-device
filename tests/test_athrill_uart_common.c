@@ -9,6 +9,9 @@ enum { PLACES = 5, CHIP_BYTES = 64 };
 
 static AthrillUartFixed fixed;
 
+static AthrillUartInput take(AthrillUartLine *line, uint64 now);
+static void write_file(const char *path, const char *mode, const char *text);
+
 /* ---- what the machine and the other end have seen ---- */
 
 static struct {
@@ -70,7 +73,7 @@ static sint32 console_write(void *target, uint32 channel, uint8 data)
 	(void)target;
 	world.channel = channel;
 	world.console[world.console_count++] = (char)data;
-	return 0;
+	return world.refuse ? -1 : 0;
 }
 
 static std_bool console_read(void *target, uint32 channel, uint64 since, uint8 *data)
@@ -521,6 +524,27 @@ static void sending(AthrillUartOnTheLine place)
 }
 
 /* A tick that comes late finds each end at its own time. */
+/* the software clears the queue: the same as a reset, but the ring goes on where it was */
+static void cleared(void)
+{
+	uint16 places[PLACES];
+	AthrillUartTx tx = { .characters = places };
+
+	fixed.on_the_line = ATHRILL_UART_IN_QUEUE;
+	athrill_uart_tx_reset(&tx);
+	for (uint32 i = 0U; i < 2U * PLACES; i++) {
+		(void)athrill_uart_tx_put(&tx, &fixed, (uint16)i, PLACES, 0U, ATHRILL_UART_LOSE_NEW);
+		(void)athrill_uart_tx_put(&tx, &fixed, 99U, PLACES, 0U, ATHRILL_UART_LOSE_NEW);
+		(void)athrill_uart_tx_begin(&tx, &fixed, 0U, 10U);
+		if (i & 1U) {
+			TEST_CHECK(athrill_uart_tx_end(&tx, &fixed, 10U, 0U).word == i);
+		}
+		athrill_uart_tx_clear(&tx);
+		TEST_CHECK(!tx.count && !tx.sending && tx.head == ((i + 1U) / 2U) % PLACES);
+		TEST_CHECK(!athrill_uart_tx_can_begin(&tx) && !athrill_uart_tx_end(&tx, &fixed, 10U, 0U).ended);
+	}
+}
+
 static void late(void)
 {
 	uint16 places[PLACES];
@@ -622,6 +646,12 @@ static void moments(void)
 	TEST_CHECK(world.console_count == 1U && world.sent_count == 0U);
 	athrill_uart_line_show(&line, &fixed, ATHRILL_UART_ENDS, 'a', 110U, 100U);
 	TEST_CHECK(world.console_count == 1U && world.sent_count == 1U && world.sent[0] == 'a');
+	AthrillUartFormat narrow = format;
+	narrow.data_bits = 5U;
+	narrow.baud = 4800U;
+	athrill_uart_line_format(&line, &narrow);
+	athrill_uart_line_show(&line, &fixed, ATHRILL_UART_ENDS, 0xe3U, 120U, 0U);
+	TEST_CHECK((uint8)world.sent[1] == 0xe3U);
 	athrill_uart_line_destroy(&line);
 
 	new_world();
@@ -637,6 +667,10 @@ static void moments(void)
 	TEST_CHECK(world.submitted_count == 1U && world.from == 20U && world.length == 100U && world.console_count == 1U);
 	TEST_CHECK(world.serial.baud == 9600U && world.serial.data_bits == 8U && world.serial.parity == 2U &&
 		world.serial.stop_half_bits == 2U);
+	athrill_uart_line_format(&line, &narrow);
+	athrill_uart_line_show(&line, &fixed, ATHRILL_UART_WRITTEN, 0xe3U, 130U, 0U);
+	athrill_uart_line_show(&line, &fixed, ATHRILL_UART_BEGINS, 0xe3U, 130U, 10U);
+	TEST_CHECK((uint8)world.console[1] == 0xe3U && world.submitted[1] == 3);
 	athrill_uart_line_destroy(&line);
 
 	new_world();
@@ -644,6 +678,115 @@ static void moments(void)
 	start(&line, ATHRILL_UART_OPTIONAL, ATHRILL_UART_UNUSED);	/* an optional console is not there with a bus */
 	athrill_uart_line_show(&line, &fixed, ATHRILL_UART_WRITTEN, 'c', 20U, 0U);
 	TEST_CHECK(!athrill_uart_line_has_console(&line) && world.console_count == 0U);
+	athrill_uart_line_destroy(&line);
+}
+
+/* written is show at this moment of the clock, for everyone who wants it then */
+static void written(void)
+{
+	static const char path[] = "athrill_uart_common_prompt";
+	static const AthrillDeviceUartPeripheralOps deaf = { ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
+		sizeof(AthrillDeviceUartPeripheralOps), NULL };
+	const AthrillUartFormat format = { 9600U, 5U, ATHRILL_UART_NO_PARITY, 2U, FALSE, 100U };
+	AthrillUartLine line;
+
+	new_world();
+	world.chip = TRUE;
+	fixed.chip = ATHRILL_UART_WRITTEN;
+	start(&line, ATHRILL_UART_REQUIRED, ATHRILL_UART_OPTIONAL);
+	athrill_uart_line_written(&line, &fixed, 0xe3U, 100U);
+	TEST_CHECK(world.console_count == 1U && world.sent_count == 1U && (uint8)world.sent[0] == 0xe3U);
+	line.chip_ops = &deaf;
+	athrill_uart_line_written(&line, &fixed, 'a', 100U);
+	athrill_uart_line_show(&line, &fixed, ATHRILL_UART_WRITTEN, 'b', 0U, 100U);
+	TEST_CHECK(world.console_count == 3U && world.sent_count == 1U);
+	athrill_uart_line_destroy(&line);
+
+	new_world();
+	world.bus = TRUE;
+	world.now = 70U;
+	fixed.bus = ATHRILL_UART_WRITTEN;
+	start(&line, ATHRILL_UART_REQUIRED, ATHRILL_UART_UNUSED);
+	athrill_uart_line_written(&line, &fixed, 0xe3U, 100U);
+	TEST_CHECK(world.console_count == 1U && world.submitted_count == 0U);	/* no speed yet */
+	athrill_uart_line_format(&line, &format);
+	athrill_uart_line_written(&line, &fixed, 0xe3U, 100U);
+	TEST_CHECK((uint8)world.console[1] == 0xe3U && world.submitted_count == 1U && world.submitted[0] == 3);
+	TEST_CHECK(world.from == 70U && world.length == 100U);
+	fixed.bus = ATHRILL_UART_BEGINS;
+	athrill_uart_line_written(&line, &fixed, 'a', 100U);
+	TEST_CHECK(world.submitted_count == 1U && world.console_count == 3U);
+	athrill_uart_line_destroy(&line);
+
+	write_file(path, "wb", "a\nb");
+	new_world();
+	fixed.input_file = ATHRILL_UART_ONCE;
+	world.file = path;
+	world.prompt = ">%20";
+	start(&line, ATHRILL_UART_REQUIRED, ATHRILL_UART_UNUSED);
+	athrill_uart_line_listen(&line, TRUE, 0U);
+	for (uint32 i = 0U; i < 2U; i++) {				/* each line waits for the prompt */
+		TEST_CHECK(!take(&line, 40U + 100U * i).taken);
+		world.now = 50U + 100U * i;
+		athrill_uart_line_written(&line, &fixed, '>', 7U);
+		TEST_CHECK(!take(&line, world.now + 10U).taken);
+		world.now += 10U;
+		athrill_uart_line_written(&line, &fixed, ' ', 7U);
+		TEST_CHECK(!take(&line, world.now + 6U).taken && take(&line, world.now + 7U).word == 'a' + i);
+		TEST_CHECK(i || take(&line, world.now + 17U).word == '\n');
+	}
+	athrill_uart_line_destroy(&line);
+	(void)remove(path);
+}
+
+/* who can type: nobody, the terminal, the file until its end, a debugger that waits */
+static void who_can_type(void)
+{
+	static const char path[] = "athrill_uart_common_types";
+	AthrillUartLine line;
+
+	new_world();
+	start(&line, ATHRILL_UART_UNUSED, ATHRILL_UART_UNUSED);
+	athrill_uart_line_listen(&line, TRUE, 0U);
+	TEST_CHECK(!athrill_uart_line_can_type(&line));
+	athrill_uart_line_destroy(&line);
+
+	new_world();
+	fixed.typed = ATHRILL_UART_IN_TURN;
+	start(&line, ATHRILL_UART_OPTIONAL, ATHRILL_UART_UNUSED);
+	TEST_CHECK(!athrill_uart_line_can_type(&line));
+	athrill_uart_line_listen(&line, TRUE, 0U);
+	TEST_CHECK(athrill_uart_line_can_type(&line));
+	athrill_uart_line_destroy(&line);
+
+	new_world();
+	target.console_read = NULL;
+	fixed.typed = ATHRILL_UART_IN_TURN;
+	start(&line, ATHRILL_UART_OPTIONAL, ATHRILL_UART_UNUSED);
+	athrill_uart_line_listen(&line, TRUE, 0U);
+	TEST_CHECK(!athrill_uart_line_can_type(&line));
+	TEST_CHECK(world.console_receive(world.console_context, 'd') == 0 && athrill_uart_line_can_type(&line));
+	TEST_CHECK(take(&line, 0U).word == 'd' && !athrill_uart_line_can_type(&line));
+	athrill_uart_line_destroy(&line);
+
+	write_file(path, "wb", "a");
+	new_world();
+	target.console_read = NULL;
+	fixed.input_file = ATHRILL_UART_ONCE;
+	world.file = path;
+	start(&line, ATHRILL_UART_OPTIONAL, ATHRILL_UART_UNUSED);
+	athrill_uart_line_listen(&line, TRUE, 0U);
+	TEST_CHECK(athrill_uart_line_can_type(&line) && take(&line, 0U).word == 'a');
+	TEST_CHECK(!take(&line, 10U).taken && !athrill_uart_line_can_type(&line));
+	athrill_uart_line_destroy(&line);
+	(void)remove(path);
+
+	new_world();
+	resources.console_listen = NULL;		/* an optional console where nobody types only shows */
+	start(&line, ATHRILL_UART_OPTIONAL, ATHRILL_UART_UNUSED);
+	athrill_uart_line_listen(&line, TRUE, 0U);
+	athrill_uart_line_written(&line, &fixed, 'a', 10U);
+	TEST_CHECK(!athrill_uart_line_can_type(&line) && world.console_count == 1U);
 	athrill_uart_line_destroy(&line);
 }
 
@@ -729,6 +872,21 @@ static void terminal(void)
 	TEST_CHECK(take(&line, 202U).taken);				/* not 10 clocks after the last one */
 	athrill_uart_line_destroy(&line);
 
+	new_world();
+	fixed.typed_since = ATHRILL_UART_FIRST_START;
+	start(&line, ATHRILL_UART_REQUIRED, ATHRILL_UART_UNUSED);
+	athrill_uart_line_listen(&line, TRUE, 50U);
+	world.typed = "ab";
+	world.typed_at = 51U;
+	TEST_CHECK(take(&line, 52U).word == 'a');
+	athrill_uart_line_listen(&line, FALSE, 53U);
+	athrill_uart_line_listen(&line, TRUE, 54U);
+	TEST_CHECK(!take(&line, 61U).taken && take(&line, 62U).word == 'b' && world.since == 50U);
+	TEST_CHECK(athrill_uart_line_reset(&line) == 0);
+	athrill_uart_line_listen(&line, TRUE, 65U);
+	TEST_CHECK(!take(&line, 65U).taken && world.since == 65U);
+	athrill_uart_line_destroy(&line);
+
 	new_world();					/* a target without console_read */
 	target.abi_minor = 24U;
 	start(&line, ATHRILL_UART_REQUIRED, ATHRILL_UART_UNUSED);
@@ -771,6 +929,8 @@ static void files(void)
 	TEST_CHECK(athrill_uart_line_reset(&line) == 0);	/* from the start again */
 	athrill_uart_line_listen(&line, TRUE, 0U);
 	TEST_CHECK(take(&line, 40U).word == 'a');
+	athrill_uart_line_hold(&line, 70U);
+	TEST_CHECK(!take(&line, 69U).taken && take(&line, 70U).word == 'b');
 	athrill_uart_line_destroy(&line);
 
 	write_file(path, "wb", "a");
@@ -799,7 +959,10 @@ static void files(void)
 	TEST_CHECK(athrill_uart_next_event(&rx, &tx, &line, &fixed, TRUE, TRUE, 10U) == 1000U);
 	write_file(path, "ab", "b");
 	TEST_CHECK(!take(&line, 1009U).taken);
-	TEST_CHECK(take(&line, 1010U).word == 'b');
+	world.typed = "t";
+	TEST_CHECK(take(&line, 1009U).word == 't');
+	TEST_CHECK(athrill_uart_next_event(&rx, &tx, &line, &fixed, TRUE, TRUE, 1009U) == 10U);
+	TEST_CHECK(!take(&line, 1010U).taken && take(&line, 1019U).word == 'b');
 	athrill_uart_line_destroy(&line);
 
 	write_file(path, "wb", "a\nb\n");
@@ -807,16 +970,45 @@ static void files(void)
 	fixed.input_file = ATHRILL_UART_ONCE;
 	world.file = path;
 	world.prompt = "%3E ";
+	fixed.typed_since = ATHRILL_UART_FIRST_START;
 	start(&line, ATHRILL_UART_REQUIRED, ATHRILL_UART_UNUSED);
 	athrill_uart_line_listen(&line, TRUE, 0U);
 	TEST_CHECK(!take(&line, 10U).taken);
 	athrill_uart_line_show(&line, &fixed, ATHRILL_UART_WRITTEN, '>', 20U, 10U);
 	TEST_CHECK(!take(&line, 40U).taken);
 	athrill_uart_line_show(&line, &fixed, ATHRILL_UART_WRITTEN, ' ', 50U, 10U);
-	TEST_CHECK(!take(&line, 59U).taken && take(&line, 60U).word == 'a' && take(&line, 70U).word == '\n');
-	TEST_CHECK(!take(&line, 1000U).taken);
-	world.typed = "t";
-	TEST_CHECK(take(&line, 1000U).word == 't');
+	world.typed = "tk";
+	athrill_uart_line_listen(&line, FALSE, 51U);
+	athrill_uart_line_listen(&line, TRUE, 52U);
+	TEST_CHECK(!take(&line, 59U).taken && *world.typed == 't');
+	TEST_CHECK(take(&line, 60U).word == 'a');
+	athrill_uart_line_show(&line, &fixed, ATHRILL_UART_WRITTEN, '>', 65U, 10U);
+	TEST_CHECK(take(&line, 70U).word == '\n');
+	TEST_CHECK(!take(&line, 70U).taken && *world.typed == 'k');
+	TEST_CHECK(athrill_uart_next_event(&rx, &tx, &line, &fixed, TRUE, TRUE, 70U) == 10U);
+	world.refuse = TRUE;
+	athrill_uart_line_show(&line, &fixed, ATHRILL_UART_WRITTEN, ' ', 75U, 10U);
+	TEST_CHECK(!take(&line, 80U).taken && take(&line, 85U).word == 'b');
+	TEST_CHECK(take(&line, 95U).word == '\n' && !take(&line, 95U).taken);
+	TEST_CHECK(take(&line, 105U).word == 't');
+	athrill_uart_line_show(&line, &fixed, ATHRILL_UART_WRITTEN, '>', 106U, 10U);
+	athrill_uart_line_show(&line, &fixed, ATHRILL_UART_WRITTEN, ' ', 107U, 10U);
+	TEST_CHECK(!take(&line, 115U).taken && take(&line, 117U).word == 'k');
+	TEST_CHECK(athrill_uart_line_reset(&line) == 0);
+	athrill_uart_line_listen(&line, TRUE, 120U);
+	world.typed = "xy";
+	world.typed_at = 120U;
+	TEST_CHECK(take(&line, 120U).word == 'x');
+	athrill_uart_line_show(&line, &fixed, ATHRILL_UART_WRITTEN, '>', 121U, 10U);
+	athrill_uart_line_show(&line, &fixed, ATHRILL_UART_WRITTEN, ' ', 122U, 10U);
+	TEST_CHECK(take(&line, 132U).word == 'a' && take(&line, 142U).word == '\n');
+	TEST_CHECK(!take(&line, 142U).taken && *world.typed == '\0');
+	athrill_uart_line_leave_terminal(&line);
+	world.typed = "z";
+	TEST_CHECK(!take(&line, 152U).taken && *world.typed == 'z');
+	TEST_CHECK(athrill_uart_next_event(&rx, &tx, &line, &fixed, TRUE, TRUE, 142U) == ATHRILL_DEVICE_NO_EVENT);
+	athrill_uart_line_show(&line, &fixed, ATHRILL_UART_WRITTEN, '!', 153U, 10U);
+	TEST_CHECK(world.console[world.console_count - 1U] == '!');
 	athrill_uart_line_destroy(&line);
 
 	world.prompt = "%4";				/* a wrong code */
@@ -857,6 +1049,9 @@ static void flow(void)
 	TEST_CHECK(athrill_uart_line_reset(&line) == 0 && world.rts_calls == 1 && athrill_uart_line_rts_level(&line));
 	athrill_uart_line_rts(&line, FALSE);
 	TEST_CHECK(world.rts_calls == 2 && !athrill_uart_line_rts_level(&line));
+	athrill_uart_line_rts(&line, TRUE);
+	athrill_uart_line_rts_reset(&line);
+	TEST_CHECK(world.rts_calls == 3 && !athrill_uart_line_rts_level(&line));
 	world.flow->set_cts(world.flow->controller, TRUE);
 	TEST_CHECK(athrill_uart_line_cts(&line) && world.cts && world.cts_calls == 1);
 	world.flow->set_cts(world.flow->controller, FALSE);
@@ -877,8 +1072,10 @@ static void chip_in_turn(void)
 	new_world();
 	fixed.chip_sends = ATHRILL_UART_IN_TURN;
 	world.chip = TRUE;
+	world.flow_chip = TRUE;
 	start(&line, ATHRILL_UART_UNUSED, ATHRILL_UART_REQUIRED);
 	athrill_uart_line_format(&line, &format);
+	TEST_CHECK(athrill_uart_line_baud(&line) == format.baud && world.flow->baud == format.baud);
 	TEST_CHECK(world.chip_receive(world.chip_context, 'x') == 0 && !athrill_uart_line_arriving(&line));
 	athrill_uart_line_listen(&line, TRUE, 0U);
 	TEST_CHECK(!athrill_uart_line_arrived(&line, 5000U).taken);		/* the receiver was off */
@@ -1061,11 +1258,12 @@ static void debugger_in_turn(void)
 	world.typed = "t";
 	AthrillUartInput input = take(&line, 3U);
 	TEST_CHECK(input.taken && input.word == 'd' && input.at == 3U && world.got_count == 0U);
-	TEST_CHECK(!take(&line, 12U).taken && take(&line, 13U).word == 'f');
+	TEST_CHECK(take(&line, 3U).word == 'f' && !take(&line, 12U).taken);
 	world.ticks = 0;
 	TEST_CHECK(world.console_receive(world.console_context, 'e') == 0 && world.ticks >= 1);
-	TEST_CHECK(athrill_uart_next_event(&rx, &tx, &line, &fixed, TRUE, TRUE, 13U) == 10U);
-	TEST_CHECK(take(&line, 23U).word == 'e');
+	TEST_CHECK(athrill_uart_next_event(&rx, &tx, &line, &fixed, TRUE, TRUE, 3U) == 10U);
+	TEST_CHECK(!take(&line, 12U).taken && take(&line, 13U).word == 'e');
+	TEST_CHECK(!take(&line, 22U).taken && take(&line, 23U).word == 't');
 	(void)remove(path);
 	athrill_uart_line_destroy(&line);
 
@@ -1173,8 +1371,11 @@ int main(void)
 	sending(ATHRILL_UART_APART);
 	sending(ATHRILL_UART_IN_QUEUE);
 	late();
+	cleared();
 	who_is_there();
 	moments();
+	written();
+	who_can_type();
 	from_outside();
 	terminal();
 	files();
