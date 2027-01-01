@@ -104,7 +104,10 @@ enum {
 };
 
 enum {
-	UART_16550_MSR_DELTA = 0xFU,
+	UART_16550_MSR_DCTS = 0x1U,
+	UART_16550_MSR_DDSR = 0x2U,
+	UART_16550_MSR_TERI = 0x4U,
+	UART_16550_MSR_DDCD = 0x8U,
 	UART_16550_MSR_CTS = 0x10U,
 	UART_16550_MSR_DSR = 0x20U,
 	UART_16550_MSR_RI = 0x40U,
@@ -207,6 +210,11 @@ static inline uint32 uart_16550_dma_mode(uint32 word)
 	return (word & 0x8U) >> 3U;
 }
 
+static inline uint32 uart_16550_dtr(uint32 word)
+{
+	return (word & 0x1U);
+}
+
 static inline uint32 uart_16550_empty_irq_enabled(uint32 word)
 {
 	return (word & 0x2U) >> 1U;
@@ -227,12 +235,17 @@ static inline uint32 uart_16550_loop(uint32 word)
 	return (word & 0x10U) >> 4U;
 }
 
-static inline uint32 uart_16550_modem_changes(uint32 word)
+static inline uint32 uart_16550_modem_irq_enabled(uint32 word)
 {
-	return (word & 0xFU);
+	return (word & 0x8U) >> 3U;
 }
 
-static inline uint32 uart_16550_modem_irq_enabled(uint32 word)
+static inline uint32 uart_16550_out1(uint32 word)
+{
+	return (word & 0x4U) >> 2U;
+}
+
+static inline uint32 uart_16550_out2(uint32 word)
 {
 	return (word & 0x8U) >> 3U;
 }
@@ -245,6 +258,11 @@ static inline uint32 uart_16550_receive_clear(uint32 word)
 static inline uint32 uart_16550_receive_level(uint32 word)
 {
 	return (word & 0xC0U) >> 6U;
+}
+
+static inline uint32 uart_16550_ri(uint32 word)
+{
+	return (word & 0x40U) >> 6U;
 }
 
 static inline uint32 uart_16550_rts(uint32 word)
@@ -276,6 +294,11 @@ static inline uint32 uart_16550_frame_bits(uint32 word)
 	static const uint32 values[] = { 7U, 8U, 9U, 10U, 8U, 9U, 10U, 11U, 8U, 9U, 10U, 11U, 9U, 10U, 11U, 12U };
 
 	return values[word & 0xFU];
+}
+
+static inline uint32 uart_16550_modem_changes(uint32 word)
+{
+	return word & 0xFU;
 }
 
 typedef struct {

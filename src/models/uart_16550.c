@@ -47,44 +47,7 @@ static void uart_16550_write_console(Uart16550 *u, uint8 data)
 	u->line.target_ops->console_write(u->line.target, 0, data);
 }
 
-static void uart_16550_update_modem(Uart16550 *u)
-{
-	uint8 mcr = u->regs.mcr;
-	uint8 inputs = u->line.cts ? UART_16550_MSR_CTS : 0;
-
-	if (uart_16550_loop(mcr)) {
-		inputs = ((mcr & UART_16550_MCR_DTR) << 5) | ((mcr & UART_16550_MCR_RTS) << 3) |
-			((mcr & (UART_16550_MCR_OUT1 | UART_16550_MCR_OUT2)) << 4);
-	}
-	uint8 changed = (inputs ^ u->regs.msr) >> 4;
-	if (uart_16550_automatic_flow(mcr)) {
-		changed &= ~1U;
-	}
-	if (inputs & UART_16550_MSR_RI) {
-		changed &= ~4U;
-	}
-	u->regs.msr = inputs | uart_16550_modem_changes(u->regs.msr) | changed;
-}
-
-static std_bool uart_16550_rts_level(const Uart16550 *u);
-
 #include "gen/uart_16550_events.h"
-
-/* The smaller trigger levels hold RTS off until empty. */
-static std_bool uart_16550_rts_level(const Uart16550 *u)
-{
-	uint8 mcr = u->regs.mcr;
-
-	if (!u->rx_enabled || uart_16550_loop(mcr)) {
-		return FALSE;
-	}
-	if (!uart_16550_automatic_flow(mcr)) {
-		return TRUE;
-	}
-	unsigned level = uart_16550_trigger(u);
-	return uart_16550_rts(mcr) && u->rx.count < level &&
-		(u->line.flow.rts || level == u->fifo->levels[3] || !u->rx.count);
-}
 
 void uart_16550_update_irq(Uart16550 *u)
 {

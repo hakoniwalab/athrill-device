@@ -38,6 +38,54 @@ static uint64 uart_16550_baud(const Uart16550 *u)
 	return (uint64)u->hz / (uint64)uart_16550_bit_divisor(u);
 }
 
+static uint32 uart_16550_highest(const Uart16550 *u)
+{
+	/* G01 */
+	return u->fifo->levels[3];
+}
+
+static std_bool uart_16550_rts_may_rise(const Uart16550 *u)
+{
+	/* G01 */
+	return u->line.flow.rts || (uart_16550_trigger(u) == uart_16550_highest(u)) || !u->rx.count;
+}
+
+static std_bool uart_16550_rts_by_queue(const Uart16550 *u)
+{
+	/* G01 */
+	return uart_16550_rts(u->regs.mcr) && !(u->rx.count >= uart_16550_trigger(u)) && uart_16550_rts_may_rise(u);
+}
+
+static std_bool uart_16550_rts_level(const Uart16550 *u)
+{
+	/* G01 */
+	return u->rx_enabled && !uart_16550_loop(u->regs.mcr) && (!uart_16550_automatic_flow(u->regs.mcr) || uart_16550_rts_by_queue(u));
+}
+
+static std_bool uart_16550_cts_in(const Uart16550 *u)
+{
+	/* M01 */
+	return (uart_16550_loop(u->regs.mcr) && uart_16550_rts(u->regs.mcr)) || (!uart_16550_loop(u->regs.mcr) && u->line.cts);
+}
+
+static std_bool uart_16550_dsr_in(const Uart16550 *u)
+{
+	/* M01 */
+	return uart_16550_loop(u->regs.mcr) && uart_16550_dtr(u->regs.mcr);
+}
+
+static std_bool uart_16550_ri_in(const Uart16550 *u)
+{
+	/* M01 */
+	return uart_16550_loop(u->regs.mcr) && uart_16550_out1(u->regs.mcr);
+}
+
+static std_bool uart_16550_dcd_in(const Uart16550 *u)
+{
+	/* M01 */
+	return uart_16550_loop(u->regs.mcr) && uart_16550_out2(u->regs.mcr);
+}
+
 static uint32 uart_16550_character(const Uart16550 *u, uint32 data)
 {
 	/* A02, B02 */
@@ -88,6 +136,7 @@ static uint32 uart_16550_event_take(Uart16550 *u);
 static void uart_16550_event_begin(Uart16550 *u, uint64 clock);
 static void uart_16550_event_finish(Uart16550 *u, uint64 clock);
 static void uart_16550_event_cts(void *instance, std_bool ready);
+static void uart_16550_event_modem(Uart16550 *u);
 static void uart_16550_event_interrupt(Uart16550 *u);
 static void uart_16550_event_rts(Uart16550 *u);
 static void uart_16550_event_clear_receive(Uart16550 *u);
@@ -155,7 +204,7 @@ static uint32 uart_16550_event_take(Uart16550 *u)
 
 static void uart_16550_event_begin(Uart16550 *u, uint64 clock)
 {
-	if ((u->tx.tx_due || !u->tx.tx_count)) {
+	if (u->tx.tx_due || !u->tx.tx_count) {
 		return; /* B01 */
 	}
 	if (!u->tx_enabled) {
@@ -203,9 +252,29 @@ static void uart_16550_event_cts(void *instance, std_bool ready)
 	Uart16550 *u = instance;
 
 	u->line.cts = ready;
-	uart_16550_update_modem(u); /* P02 */
+	uart_16550_event_modem(u); /* P02 */
 	uart_16550_event_begin(u, now(u)); /* P02 */
 	uart_16550_event_interrupt(u); /* P02 */
+}
+
+static void uart_16550_event_modem(Uart16550 *u)
+{
+	if ((uart_16550_cts_in(u) != ((u->regs.msr >> 4U) & 0x1U)) && !uart_16550_automatic_flow(u->regs.mcr)) {
+		u->regs.msr |= UART_16550_MSR_DCTS; /* M01 */
+	}
+	if (uart_16550_dsr_in(u) != ((u->regs.msr >> 5U) & 0x1U)) {
+		u->regs.msr |= UART_16550_MSR_DDSR; /* M01 */
+	}
+	if (uart_16550_ri(u->regs.msr) && !uart_16550_ri_in(u)) {
+		u->regs.msr |= UART_16550_MSR_TERI; /* M01 */
+	}
+	if (uart_16550_dcd_in(u) != ((u->regs.msr >> 7U) & 0x1U)) {
+		u->regs.msr |= UART_16550_MSR_DDCD; /* M01 */
+	}
+	u->regs.msr = (u->regs.msr & ~0x10U) | ((uart_16550_cts_in(u) & 0x1U) << 4U);
+	u->regs.msr = (u->regs.msr & ~0x20U) | ((uart_16550_dsr_in(u) & 0x1U) << 5U);
+	u->regs.msr = (u->regs.msr & ~0x40U) | ((uart_16550_ri_in(u) & 0x1U) << 6U);
+	u->regs.msr = (u->regs.msr & ~0x80U) | ((uart_16550_dcd_in(u) & 0x1U) << 7U); /* M02 */
 }
 
 static void uart_16550_event_interrupt(Uart16550 *u)
@@ -354,7 +423,7 @@ static void uart_16550_event_write(Uart16550 *u, uint32 offset, uint32 word)
 		}
 		break;
 	case UART_16550_MCR:
-		uart_16550_update_modem(u); /* V09, M01, M02 */
+		uart_16550_event_modem(u); /* V09 */
 		break;
 	default:
 		break;

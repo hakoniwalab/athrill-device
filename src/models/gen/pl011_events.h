@@ -95,6 +95,18 @@ static uint32 pl011_character(const Pl011 *u, uint32 data)
 	return data & pl011_data_mask(u->regs.lcr_h);
 }
 
+static std_bool pl011_rts_wanted(const Pl011 *u)
+{
+	/* S01 */
+	return (pl011_automatic_rts(u->regs.cr) && (u->rx.count < pl011_receive_level(u))) || (!pl011_automatic_rts(u->regs.cr) && pl011_rts(u->regs.cr));
+}
+
+static std_bool pl011_rts_level(const Pl011 *u)
+{
+	/* S01 */
+	return pl011_receiver_on(u) && pl011_rts_wanted(u);
+}
+
 static uint64 pl011_fixed_timeout(const Pl011 *u)
 {
 	/* C02 */
@@ -239,7 +251,7 @@ static void pl011_event_transmit_to_chip(Pl011 *u, uint8 data)
 
 static void pl011_event_start(Pl011 *u)
 {
-	if ((u->tx.tx_due || !u->tx.tx_count)) {
+	if (u->tx.tx_due || !u->tx.tx_count) {
 		return; /* T08 */
 	}
 	if (!pl011_transmitter_on(u)) {

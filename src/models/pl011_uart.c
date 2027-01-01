@@ -97,17 +97,10 @@ static void pl011_write_console(Pl011 *u, uint8 data)
 	(void)u->line.target_ops->console_write(u->line.target, 0U, data);
 }
 
-static std_bool pl011_rts_level(const Pl011 *u);
 static void bus_submit(Pl011 *u, uint8 data);
 static void pl011_transmitted(Pl011 *u, uint8 data);
 
 #include "gen/pl011_events.h"
-
-static std_bool pl011_rts_level(const Pl011 *u)
-{
-	return pl011_receiver_on(u) && (pl011_automatic_rts(u->regs.cr) ?
-		u->rx.count < pl011_receive_level(u) : pl011_rts(u->regs.cr));
-}
 
 /* The line as the registers set it, for a bus between machines; baud 0: no divisor yet */
 static AthrillDeviceBusSerial line_settings(const Pl011 *u)
