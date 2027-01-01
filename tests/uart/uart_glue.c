@@ -64,11 +64,54 @@ static int compare(const World *w, size_t sequence, size_t operation, const Expe
 	return 0;
 }
 
+static uint64 region[2];
+
+static sint32 get_region(void *context, uint32 index, uint64 *address, uint64 *size)
+{
+	(void)context;
+	*address = region[0];
+	*size = region[1];
+	return index || region[1] == UINT64_MAX ? -1 : 0;
+}
+
+/* Registers that the part does not get, or not where they can be reached. */
+static int refuses(void)
+{
+	static const uint64 wrong[][2] = {{0, UINT64_MAX}, {0, LEAST - 1U}, {0, 0}, {1, part.window}, {2, part.window}};
+	World world = {0};
+	open_world(&world, configs[0], NULL);
+	AthrillDeviceNodeOps ops = *world.node.ops;
+	ops.get_reg = get_region;
+	AthrillDeviceNode node = world.node;
+	node.ops = &ops;
+	const AthrillDeviceCreateArgs create = {&world.target, &world, &node};
+	void *instance = NULL;
+	int failed = 0;
+	for (size_t i = 0; i < COUNT(wrong); i++) {
+		region[0] = wrong[i][0];
+		region[1] = wrong[i][1];
+		if (!part.model->create(&create, &instance)) {
+			fprintf(stderr, "region %zu is accepted\n", i);
+			part.model->destroy(instance);
+			failed = 1;
+		}
+	}
+	region[0] = 4;
+	region[1] = LEAST;
+	if (part.model->create(&create, &instance)) {
+		fprintf(stderr, "a region that is just enough is refused\n");
+		return 1;
+	}
+	part.model->destroy(instance);
+	close_world(&world);
+	return failed;
+}
+
 int main(void)
 {
 	World world = {0};
 	size_t op = 0, out = 0;
-	int failed = 0;
+	int failed = refuses();
 	for (size_t i = 0; i < COUNT(sequences); i++) {
 		Sequence s = sequences[i];
 		open_world(&world, configs[s.config], NULL);

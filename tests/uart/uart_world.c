@@ -102,6 +102,8 @@ static sint32 fixed(void *context, uint32 index, uint64 *value)
 
 #ifdef BROKEN
 #define INPUT_NAME "broken"
+#elif defined(GLUE)
+#define INPUT_NAME "glue"
 #else
 #define INPUT_NAME "input"
 #endif
@@ -121,7 +123,7 @@ static void prepare_input(void)
 		return;
 	}
 	(void)snprintf(input_path, sizeof(input_path), "%s-%s.txt", part.model->model_name, INPUT_NAME);
-	FILE *file = fopen(input_path, "wbx");
+	FILE *file = fopen(input_path, "wb");
 	if (!file || atexit(remove_input)) {
 		fail("creating input", input_path);
 	}
