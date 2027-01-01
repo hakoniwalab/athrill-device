@@ -161,7 +161,7 @@ static inline std_bool uart_16550_regs_access(uint64 base, uint64 address, uint3
 {
 	uint64 offset = address - base;
 
-	if (!(size == 1U || size == 2U || size == 4U) || address < base ||
+	if (size == 0U || size == 3U || address < base ||
 	    offset > UART_16550_SIZE - size || (address & 3U) + size > 4U) {
 		return FALSE;
 	}

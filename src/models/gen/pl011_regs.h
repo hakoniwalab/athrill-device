@@ -276,7 +276,7 @@ static inline std_bool pl011_regs_access(uint64 base, uint64 address, uint32 siz
 {
 	uint64 offset = address - base;
 
-	if (!(size == 1U || size == 2U || size == 4U) || address < base ||
+	if (size == 0U || size == 3U || address < base ||
 	    offset > PL011_SIZE - size || (address & 3U) + size > 4U) {
 		return FALSE;
 	}

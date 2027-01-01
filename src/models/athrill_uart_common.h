@@ -210,7 +210,10 @@ typedef struct AthrillUartLine AthrillUartLine;	/* in the code behind this heade
 
 /* How a character looks on the line. The part tells it when a register changes it, and after a restore. */
 typedef struct {
-	uint32 baud;		/* 0: no speed is set. A bus gets and gives nothing, a chip with athrill,peer-line gives nothing */
+	/* 0: no speed is set. A bus gets and gives nothing, a chip with athrill,peer-line gives nothing.
+	 * A character of a bus is lost while its sender has another format, with 3 % for the speed.
+	 * The user is told so once until the next reset. */
+	uint32 baud;
 	uint8 data_bits;	/* 5 to 9 */
 	AthrillUartParity parity;
 	uint8 stop_half_bits;	/* 1 to 4 */
@@ -237,14 +240,15 @@ typedef struct {
 	uint32 channel;			/* of the console */
 	/* unused: a child in the Devicetree is not looked for.  More than one is an error.
 	 * athrill,peer-line = <baud data-bits parity stop-bits inverted> at the UART says how the chip is set. Then what it
-	 * sends is lost while the format is another one, with 3 % for the speed. A chip without receive_byte only sends. */
+	 * sends is lost while the format is another one, with 3 % for the speed. The chip does not notice: it is told
+	 * that the character was taken. No speed is another format. A chip without receive_byte only sends. */
 	AthrillUartNeed chip;
 } AthrillUartPeers;
 
 typedef struct {
 	std_bool taken;		/* FALSE: there is nothing, the rest has no meaning */
 	uint16 word;
-	uint64 at;		/* its time, also when the tick is late */
+	uint64 at;		/* of a chip: when it ended, also when the tick is late. Typed: now */
 } AthrillUartInput;
 
 /* Who was found by connect. The time of a character can depend on it. */
@@ -275,7 +279,7 @@ static inline void athrill_uart_line_listen(AthrillUartLine *line, std_bool on, 
 /*
  * A character reaches this moment. Everyone who wants it at this moment gets it: the console, the chip, the bus.
  * before  the part calls it in the order written, begins, ends. It can leave out unused moments.
- * The bus gets just the data bits. The console and chip get the byte as given.
+ * The bus gets just the data bits, with the time now: it puts characters one after the other itself. The console and chip get the byte as given.
  * The last prompt_length bytes of output are kept while the file is open, even while typing.
  * clocks  the time of the character, for the bus or the prompt
  */
@@ -305,11 +309,16 @@ static inline std_bool athrill_uart_line_can_type(const AthrillUartLine *line);
  * 1024 characters of a debugger can wait, then it is told that one was not taken.
  * With a prompt (DEVICE_CONFIG_<name>_RX_PROMPT, only with "once") a line of the file waits until the console has shown
  * the prompt, and then for the clocks of its last character. While it waits the terminal can type.
- * "once": at its end the file is closed. "grows": it is looked at again after file_poll, and the terminal can type.
+ * The prompt is 1 to 64 characters. One that the configuration cannot hold is %XX, two capital hex digits. reset gives
+ * -1 if it is written wrong.
+ * A prompt counts if its last character comes after the line before it was typed to its end.
+ * "once": at its end the file is closed. The end is found when the character after the last one would come. "grows": it is looked at again after file_poll, and the terminal can type.
  * The debugger waits for both times. A file that is typing holds back the terminal. While it waits for a
  * prompt, a key taken before the file time is held until then. With once, only the file sets its own time.
  * before  there is room and the receiver is on. Call until nothing is taken, checking room each time.
- * clocks  how long this character holds back the next one
+ * clocks  how long this character holds back the next one, counted from now. Nothing is lost if a tick is late: what is
+ *         typed waits at the host. So a late tick takes one character, and the next one is late too.
+ *         The first character of a file can come at once.
  */
 static inline AthrillUartInput athrill_uart_line_take(AthrillUartLine *line, const AthrillUartFixed *fixed, uint64 now,
 	uint64 clocks);
@@ -364,7 +373,8 @@ static inline uint64 athrill_uart_next_event(const AthrillUartRx *rx, const Athr
  *          Nothing stays open.
  * connect  finds the interrupt, the clock, and who is at the other end: a bus, a chip or the console.
  *          -1 if something required is missing, or if two exclude each other. With bus never, a bus is not looked for.
- * reset    nothing has come and nothing waits, the interrupt line is low, the input file is read from its start.
+ * reset    nothing has come and nothing waits, the input file is read from its start. The interrupt line is low:
+ *          with on_change the CPU is told so, also if it was low already.
  *          RTS stays as it was told last. The part sets it before reset so the chip only sees changes.
  *          DEVICE_CONFIG_<name>_RX_FILE names the file. If it cannot be opened: -1 with "once", a warning with "grows".
  *          It does not touch the queues. The receiver is off until the part says that it listens.

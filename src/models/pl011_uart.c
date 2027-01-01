@@ -74,9 +74,6 @@ static sint32 pl011_read(void *instance, uint64 address, uint32 size, uint64 *re
 	}
 	word = pl011_event_read(u, access.offset);
 	*result = pl011_regs_extract(&access, word);
-	if (access.offset == PL011_DR) {
-		athrill_uart_line_end_batch(&u->line);	/* there is room for the next character */
-	}
 	return 0;
 }
 

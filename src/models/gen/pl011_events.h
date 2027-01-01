@@ -322,7 +322,8 @@ static uint32 pl011_event_take(Pl011 *u)
 {
 	AthrillUartRxTake result = athrill_uart_rx_take(&u->rx, &pl011_fixed, pl011_receive_level(u)); /* R06 */
 	if (result.was_empty) {
-		return 0; /* R06 */
+		athrill_uart_line_end_batch(&u->line);
+		return 0; /* R06, A03 */
 	}
 	pl011_event_rts(u); /* S01 */
 	u->regs.rsr = pl011_receive_errors(u, result.word); /* R06 */
@@ -332,8 +333,9 @@ static uint32 pl011_event_take(Pl011 *u)
 	if (result.empty) {
 		u->regs.ris &= ~PL011_RIS_RT; /* R07 */
 	}
-	pl011_event_interrupt(u);
-	return result.word; /* R07, I01 */
+	pl011_event_interrupt(u); /* R07, I01 */
+	athrill_uart_line_end_batch(&u->line);
+	return result.word; /* A03 */
 }
 
 static void pl011_event_transmit(Pl011 *u, uint8 data)
