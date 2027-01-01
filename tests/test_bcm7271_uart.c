@@ -113,7 +113,9 @@ static sint32 get_peer(void *context, uint32 index, const AthrillDeviceUartPerip
 		{ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR, sizeof(peer), sent}, bind, NULL
 	};
 	Link *link = context;
-	TEST_CHECK(!index);
+	if (index != 0) {
+		return -1;
+	}
 	*ops = link->chip ? bt->uart : &peer.uart;
 	*instance = link->chip ? link->chip : link;
 	return 0;
@@ -152,9 +154,11 @@ static sint32 watch(void *context, AthrillDeviceGpioLine line, AthrillDeviceGpio
 static AthrillDeviceCreateArgs create_args(Link *link)
 {
 	static const AthrillDeviceTargetOps target = {
+		.abi_major = ATHRILL_DEVICE_ABI_MAJOR, .abi_minor = ATHRILL_DEVICE_ABI_MINOR, .struct_size = sizeof(target),
 		.time_now = now, .time_frequency_hz = frequency, .irq_set = irq_set
 	};
 	static const AthrillDeviceNodeOps node_ops = {
+		.abi_major = ATHRILL_DEVICE_ABI_MAJOR, .abi_minor = ATHRILL_DEVICE_ABI_MINOR, .struct_size = sizeof(node_ops),
 		.get_reg = get_reg, .get_u32 = get_u32, .get_property = get_property
 	};
 	link->node = (AthrillDeviceNode){.ops = &node_ops, .context = link};
@@ -164,6 +168,7 @@ static AthrillDeviceCreateArgs create_args(Link *link)
 static void open_link(Link *link)
 {
 	static const AthrillDeviceResourceOps resources = {
+		.abi_major = ATHRILL_DEVICE_ABI_MAJOR, .abi_minor = ATHRILL_DEVICE_ABI_MINOR, .struct_size = sizeof(resources),
 		.get_interrupt = get_interrupt, .get_fixed_clock = fixed_clock, .get_uart_peripheral = get_peer,
 		.uart_listen = listen, .uart_send = send_byte, .get_gpio = get_gpio, .watch_gpio = watch,
 		.request_tick = wake
