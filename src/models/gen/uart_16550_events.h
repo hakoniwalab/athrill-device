@@ -1,12 +1,71 @@
 /* SPDX-License-Identifier: MIT */
 /* Generated. Please report a mistake as an issue or a pull request instead of editing this file. */
 
+static uint32 uart_16550_depth(const Uart16550 *u)
+{
+	/* A02 */
+	if (!uart_16550_fifo_enabled(u->regs.fcr)) {
+		return 1;
+	}
+	return (uint32)u->fifo->depth;
+}
+
+static uint32 uart_16550_trigger(const Uart16550 *u)
+{
+	/* A03 */
+	return u->fifo->levels[uart_16550_receive_level(u->regs.fcr)];
+}
+
+static uint32 uart_16550_bit_divisor(const Uart16550 *u)
+{
+	/* V16 */
+	return (uint32)u->divisor * (uint32)u->oversampling;
+}
+
+static uint64 uart_16550_frame_clocks(const Uart16550 *u)
+{
+	/* B03, D07 */
+	uint32 counts = uart_16550_frame_bits(u->regs.lcr) * uart_16550_bit_divisor(u);
+	return athrill_clocks_of_counts_up(u->rate, counts, u->hz);
+}
+
+static uint64 uart_16550_baud(const Uart16550 *u)
+{
+	/* V02, V16 */
+	if (!u->divisor) {
+		return 0;
+	}
+	return (uint64)u->hz / (uint64)uart_16550_bit_divisor(u);
+}
+
+static uint32 uart_16550_character(const Uart16550 *u, uint32 data)
+{
+	/* A02, B02 */
+	return data & uart_16550_data_mask(u->regs.lcr);
+}
+
+static uint64 uart_16550_timeout_clocks(const Uart16550 *u)
+{
+	/* W02 */
+	if (!u->rx.count || !uart_16550_fifo_enabled(u->regs.fcr) || !u->divisor) {
+		return 0;
+	}
+	uint32 counts = 4U * (3U + uart_16550_data_bits(u->regs.lcr)) * uart_16550_bit_divisor(u);
+	return athrill_clocks_of_counts_up(u->rate, counts, u->hz);
+}
+
+static std_bool uart_16550_timed(const Uart16550 *u)
+{
+	/* B01 */
+	return (u->line.child && !u->console) || uart_16550_loop(u->regs.mcr);
+}
+
 static uint32 uart_16550_interrupt_id(const Uart16550 *u)
 {
 	if (uart_16550_error_irq_enabled(u->regs.ier) && u->rx.overrun) {
 		return UART_16550_ID_ERROR; /* A02 */
 	}
-	if (uart_16550_data_irq_enabled(u->regs.ier) && (u->rx.count >= trigger(u))) {
+	if (uart_16550_data_irq_enabled(u->regs.ier) && (u->rx.count >= uart_16550_trigger(u))) {
 		return UART_16550_ID_DATA; /* A03 */
 	}
 	if (uart_16550_data_irq_enabled(u->regs.ier) && u->timeout) {
@@ -34,6 +93,8 @@ static void uart_16550_event_rts(Uart16550 *u);
 static void uart_16550_event_clear_receive(Uart16550 *u);
 static void uart_16550_event_clear_transmit(Uart16550 *u);
 static void uart_16550_event_enable(Uart16550 *u, std_bool receiving, std_bool sending);
+static void uart_16550_event_write_low(Uart16550 *u, uint8 data);
+static void uart_16550_event_write_high(Uart16550 *u, uint8 data);
 static void uart_16550_event_set_divisor(Uart16550 *u);
 static void uart_16550_event_written(Uart16550 *u);
 
@@ -52,7 +113,7 @@ static sint32 uart_16550_event_accept(Uart16550 *u, uint8 data, uint64 clock)
 	if (!u->rx_enabled) {
 		return -1; /* A01 */
 	}
-	UartReceiveResult result = uart_model_append(&u->rx, uart_16550_character(u, data), depth(u), trigger(u)); /* A02, A03 */
+	UartReceiveResult result = uart_model_append(&u->rx, uart_16550_character(u, data), uart_16550_depth(u), uart_16550_trigger(u)); /* A02, A03 */
 	if (result.lost) {
 		uart_16550_event_interrupt(u);
 		return -1; /* A02 */
@@ -94,7 +155,7 @@ static uint32 uart_16550_event_take(Uart16550 *u)
 
 static void uart_16550_event_begin(Uart16550 *u, uint64 clock)
 {
-	if (!uart_16550_tx_is_waiting(u)) {
+	if ((u->tx.tx_due || !u->tx.tx_count)) {
 		return; /* B01 */
 	}
 	if (!u->tx_enabled) {
@@ -103,20 +164,20 @@ static void uart_16550_event_begin(Uart16550 *u, uint64 clock)
 	if (uart_16550_automatic_flow(u->regs.mcr) && !uart_16550_cts(u->regs.msr)) {
 		return; /* B01 */
 	}
-	if (uart_16550_is_timed(u) && !u->divisor) {
+	if (uart_16550_timed(u) && !u->divisor) {
 		return; /* B01 */
 	}
 	UartShiftResult result = uart_model_shift(&u->tx); /* B02 */
 	u->shift = uart_16550_character(u, result.data); /* B02 */
-	if (uart_16550_is_timed(u)) {
+	if (uart_16550_timed(u)) {
 		uint64 clocks = uart_16550_frame_clocks(u);
 		uart_model_start(&u->tx, clock, clocks);
 		uart_16550_request_tick(u); /* B03 */
 	}
-	if (!uart_16550_is_timed(u) && u->console) {
+	if (!uart_16550_timed(u) && u->console) {
 		uart_16550_write_console(u, u->shift); /* B04 */
 	}
-	if (!uart_16550_is_timed(u) && u->console && u->line.child_ops) {
+	if (!uart_16550_timed(u) && u->console && u->line.child_ops) {
 		uart_line_send(&u->line, u->shift); /* B04 */
 	}
 	if (result.empty) {
@@ -195,9 +256,21 @@ static void uart_16550_event_enable(Uart16550 *u, std_bool receiving, std_bool s
 	}
 }
 
+static void uart_16550_event_write_low(Uart16550 *u, uint8 data)
+{
+	u->divisor = (u->divisor & ~0xFFU) | (data & 0xFFU);
+	uart_16550_event_set_divisor(u); /* V02 */
+}
+
+static void uart_16550_event_write_high(Uart16550 *u, uint8 data)
+{
+	u->divisor = (u->divisor & ~0xFF00U) | ((data & 0xFFU) << 8U);
+	uart_16550_event_set_divisor(u); /* V02 */
+}
+
 static void uart_16550_event_set_divisor(Uart16550 *u)
 {
-	uart_16550_update_baud(u); /* V02, V16 */
+	u->line.flow.baud = uart_16550_baud(u); /* V02, V16 */
 	uart_16550_event_restart(u, now(u)); /* V02, V16 */
 }
 
@@ -233,7 +306,7 @@ static uint32 uart_16550_event_read(Uart16550 *u, uint32 offset)
 	}
 
 	values.dll_divisor = (u->divisor & 0xFFU);
-	values.dlh_divisor = (uart_16550_read_divisor_high(u) & 0xFFU);
+	values.dlh_divisor = ((u->divisor >> 8U) & 0xFFU);
 	switch (uart_16550_regs_read(&u->regs, &values, offset, &word)) {
 	case UART_16550_RBR:
 		return uart_16550_event_take(u); /* R01 */
@@ -250,18 +323,16 @@ static void uart_16550_event_write(Uart16550 *u, uint32 offset, uint32 word)
 
 	switch (uart_16550_regs_write(&u->regs, offset, word)) {
 	case UART_16550_THR:
-		if (u->tx_enabled && (u->tx.tx_count < depth(u))) {
+		if (u->tx_enabled && (u->tx.tx_count < uart_16550_depth(u))) {
 			u->empty_interrupt = FALSE;
-			(void)uart_model_put(&u->tx, (uint8)uart_16550_data(word), depth(u), 0); /* V01 */
+			(void)uart_model_put(&u->tx, (uint8)uart_16550_data(word), uart_16550_depth(u), 0); /* V01 */
 		}
 		break;
 	case UART_16550_DLL:
-		uart_16550_divisor_low(u, word);
-		uart_16550_event_set_divisor(u); /* V02 */
+		uart_16550_event_write_low(u, (uint8)word); /* V02 */
 		break;
 	case UART_16550_DLH:
-		uart_16550_divisor_high(u, word);
-		uart_16550_event_set_divisor(u); /* V02 */
+		uart_16550_event_write_high(u, (uint8)word); /* V02 */
 		break;
 	case UART_16550_IER:
 		if ((uart_16550_empty_irq_enabled(u->regs.ier) && !old_empty_irq_enabled) && !u->tx.tx_count) {

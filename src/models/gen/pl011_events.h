@@ -1,6 +1,154 @@
 /* SPDX-License-Identifier: MIT */
 /* Generated. Please report a mistake as an issue or a pull request instead of editing this file. */
 
+static std_bool pl011_receiver_on(const Pl011 *u)
+{
+	/* R01 */
+	return pl011_enabled(u->regs.cr) && pl011_receiver_enabled(u->regs.cr);
+}
+
+static uint32 pl011_depth(const Pl011 *u)
+{
+	/* Q03 */
+	if (!pl011_fifo_enabled(u->regs.lcr_h)) {
+		return 1;
+	}
+	return (uint32)u->fifo_size;
+}
+
+static std_bool pl011_can_receive(const Pl011 *u)
+{
+	/* P03, K01 */
+	return pl011_receiver_on(u) && (u->rx.count < pl011_depth(u));
+}
+
+static uint32 pl011_receive_level(const Pl011 *u)
+{
+	/* R04 */
+	if (!pl011_fifo_enabled(u->regs.lcr_h)) {
+		return 1;
+	}
+	return (uint32)u->fifo_size * pl011_receive_eighths(u->regs.ifls) / 8U;
+}
+
+static uint64 pl011_scaled_hz(const Pl011 *u)
+{
+	/* C01 */
+	return (uint64)PL011_CLOCK_SCALE * (uint64)u->uart_clock_hz;
+}
+
+static uint64 pl011_divisor(const Pl011 *u)
+{
+	/* C01 */
+	return (uint64)pl011_integer_divisor(u->regs.ibrd) * (uint64)PL011_DIVISOR_SCALE +
+		(uint64)pl011_fractional_divisor(u->regs.fbrd);
+}
+
+static uint64 pl011_line_baud(const Pl011 *u)
+{
+	/* W04, T03 */
+	if (!pl011_integer_divisor(u->regs.ibrd)) {
+		return 0;
+	}
+	return pl011_scaled_hz(u) / pl011_divisor(u);
+}
+
+static uint32 pl011_frame_bits(const Pl011 *u)
+{
+	/* T08 */
+	return 1U + pl011_data_bits(u->regs.lcr_h) + 1U + pl011_parity_enabled(u->regs.lcr_h) +
+		pl011_two_stop_bits(u->regs.lcr_h);
+}
+
+static uint64 pl011_bus_clocks(const Pl011 *u)
+{
+	/* T03 */
+	uint64 counts = (uint64)pl011_frame_bits(u) * pl011_divisor(u);
+	return athrill_clocks_of_counts(cpu_rate(u), counts, pl011_scaled_hz(u));
+}
+
+static std_bool pl011_timed(const Pl011 *u)
+{
+	/* C01 */
+	return u->line.child && pl011_integer_divisor(u->regs.ibrd);
+}
+
+static uint64 pl011_fixed_input(const Pl011 *u)
+{
+	/* C02 */
+	return athrill_clocks_of_counts(cpu_rate(u), PL011_BITS_PER_CHARACTER, PL011_BAUD);
+}
+
+static uint64 pl011_input_clocks(const Pl011 *u)
+{
+	/* P02, P03, K01 */
+	if (!pl011_timed(u)) {
+		return pl011_fixed_input(u);
+	}
+	uint64 counts = (uint64)PL011_BITS_PER_CHARACTER * pl011_divisor(u);
+	return athrill_clocks_of_counts_up(cpu_rate(u), counts, pl011_scaled_hz(u));
+}
+
+static uint32 pl011_character(const Pl011 *u, uint32 data)
+{
+	/* T03 */
+	return data & pl011_data_mask(u->regs.lcr_h);
+}
+
+static uint64 pl011_fixed_timeout(const Pl011 *u)
+{
+	/* C02 */
+	return athrill_clocks_of_counts(cpu_rate(u), PL011_TIMEOUT_BITS, PL011_BAUD);
+}
+
+static uint64 pl011_timeout_clocks(const Pl011 *u)
+{
+	/* C01, R05 */
+	if (!pl011_timed(u)) {
+		return pl011_fixed_timeout(u);
+	}
+	uint64 counts = (uint64)PL011_TIMEOUT_BITS * pl011_divisor(u);
+	return athrill_clocks_of_counts_up(cpu_rate(u), counts, pl011_scaled_hz(u));
+}
+
+static uint32 pl011_receive_errors(const Pl011 *u, uint32 word)
+{
+	/* R06 */
+	(void)u;
+	return pl011_receive_overrun(word) * PL011_RSR_OE;
+}
+
+static std_bool pl011_transmitter_on(const Pl011 *u)
+{
+	/* T01 */
+	return pl011_enabled(u->regs.cr) && pl011_transmitter_enabled(u->regs.cr);
+}
+
+static uint32 pl011_transmit_level(const Pl011 *u)
+{
+	/* T07 */
+	if (!pl011_fifo_enabled(u->regs.lcr_h)) {
+		return 0;
+	}
+	return (uint32)u->fifo_size * pl011_transmit_eighths(u->regs.ifls) / 8U;
+}
+
+static uint64 pl011_fixed_character(const Pl011 *u)
+{
+	/* C02 */
+	return athrill_clocks_of_counts(cpu_rate(u), pl011_frame_bits(u), PL011_BAUD);
+}
+
+static uint64 pl011_character_clocks(const Pl011 *u)
+{
+	/* C01, T08 */
+	if (!pl011_timed(u)) {
+		return pl011_fixed_character(u);
+	}
+	uint64 counts = (uint64)pl011_frame_bits(u) * pl011_divisor(u);
+	return athrill_clocks_of_counts_up(cpu_rate(u), counts, pl011_scaled_hz(u));
+}
+
 static sint32 pl011_event_receive(void *instance, uint8 data);
 static uint32 pl011_event_take(Pl011 *u);
 static void pl011_event_transmit(Pl011 *u, uint8 data);
@@ -15,12 +163,12 @@ static sint32 pl011_event_receive(void *instance, uint8 data)
 {
 	Pl011 *u = instance;
 
-	if (!receiver_is_on(u)) {
+	if (!pl011_receiver_on(u)) {
 		return -1; /* R01 */
 	}
 	uint64 clock = now(u);
 	uint64 clocks = pl011_timeout_clocks(u);
-	UartReceiveResult result = uart_model_receive(&u->rx, data, fifo_depth(u), receive_trigger(u), PL011_DR_OE, clock, clocks); /* R02, R03, R05 */
+	UartReceiveResult result = uart_model_receive(&u->rx, data, pl011_depth(u), pl011_receive_level(u), PL011_DR_OE, clock, clocks); /* R02, R03, R05 */
 	if (result.lost) {
 		u->regs.ris |= PL011_RIS_OE;
 		u->regs.rsr |= PL011_RSR_OE;
@@ -40,12 +188,12 @@ static sint32 pl011_event_receive(void *instance, uint8 data)
 
 static uint32 pl011_event_take(Pl011 *u)
 {
-	UartTakeResult result = uart_model_take(&u->rx, receive_trigger(u)); /* R06 */
+	UartTakeResult result = uart_model_take(&u->rx, pl011_receive_level(u)); /* R06 */
 	if (result.was_empty) {
 		return 0; /* R06 */
 	}
 	pl011_event_rts(u); /* S01 */
-	u->regs.rsr = receive_errors(result.word); /* R06 */
+	u->regs.rsr = pl011_receive_errors(u, result.word); /* R06 */
 	if (result.below) {
 		u->regs.ris &= ~PL011_RIS_RX; /* R06 */
 	}
@@ -58,7 +206,7 @@ static uint32 pl011_event_take(Pl011 *u)
 
 static void pl011_event_transmit(Pl011 *u, uint8 data)
 {
-	if (!transmitter_is_on(u)) {
+	if (!pl011_transmitter_on(u)) {
 		return; /* T01 */
 	}
 	if (u->line.child) {
@@ -78,7 +226,7 @@ static void pl011_event_transmit(Pl011 *u, uint8 data)
 
 static void pl011_event_transmit_to_chip(Pl011 *u, uint8 data)
 {
-	UartPutResult result = uart_model_put(&u->tx, data, fifo_depth(u), transmit_trigger(u)); /* T05 */
+	UartPutResult result = uart_model_put(&u->tx, data, pl011_depth(u), pl011_transmit_level(u)); /* T05 */
 	if (result.lost) {
 		return; /* T06 */
 	}
@@ -91,10 +239,10 @@ static void pl011_event_transmit_to_chip(Pl011 *u, uint8 data)
 
 static void pl011_event_start(Pl011 *u)
 {
-	if (!pl011_tx_is_waiting(u)) {
+	if ((u->tx.tx_due || !u->tx.tx_count)) {
 		return; /* T08 */
 	}
-	if (!transmitter_is_on(u)) {
+	if (!pl011_transmitter_on(u)) {
 		return; /* T08 */
 	}
 	if (!pl011_integer_divisor(u->regs.ibrd)) {
@@ -111,7 +259,7 @@ static void pl011_event_start(Pl011 *u)
 
 static void pl011_event_finish(Pl011 *u)
 {
-	UartFinishResult result = uart_model_finish(&u->tx, transmit_trigger(u)); /* T09 */
+	UartFinishResult result = uart_model_finish(&u->tx, pl011_transmit_level(u)); /* T09 */
 	if (result.at_level_or_empty) {
 		u->regs.ris |= PL011_RIS_TX; /* T09 */
 	}
@@ -154,8 +302,8 @@ static uint32 pl011_event_read(Pl011 *u, uint32 offset)
 		word = (u->line.cts ? PL011_FR_CTS : 0U) |
 			(u->tx.tx_count ? PL011_FR_BUSY : 0U) |
 			(!u->rx.count ? PL011_FR_RXFE : 0U) |
-			((u->tx.tx_count >= fifo_depth(u)) ? PL011_FR_TXFF : 0U) |
-			((u->rx.count == fifo_depth(u)) ? PL011_FR_RXFF : 0U) |
+			((u->tx.tx_count >= pl011_depth(u)) ? PL011_FR_TXFF : 0U) |
+			((u->rx.count == pl011_depth(u)) ? PL011_FR_RXFF : 0U) |
 			(!u->tx.tx_count ? PL011_FR_TXFE : 0U);
 		return word;
 	}
@@ -192,7 +340,7 @@ static void pl011_event_write(Pl011 *u, uint32 offset, uint32 word)
 			uart_model_clear_transmit(&u->tx); /* W03 */
 		}
 		if (u->line.child) {
-			u->line.flow.baud = pl011_baud(u);
+			u->line.flow.baud = pl011_line_baud(u);
 			pl011_event_start(u); /* W04 */
 		}
 		break;
@@ -202,11 +350,11 @@ static void pl011_event_write(Pl011 *u, uint32 offset, uint32 word)
 		}
 		break;
 	case PL011_CR:
-		if (receiver_is_on(u) && !u->line.terminal.receiver_started) {
+		if (pl011_receiver_on(u) && !u->line.terminal.receiver_started) {
 			uint64 clock = now(u);
 			uart_line_start_receiver(&u->line.terminal, clock); /* W05 */
 		}
-		uart_line_tell_bus(&u->line, receiver_is_on(u)); /* W05, B03 */
+		uart_line_tell_bus(&u->line, pl011_receiver_on(u)); /* W05, B03 */
 		pl011_event_start(u); /* W05, T08 */
 		break;
 	default:

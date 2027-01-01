@@ -8,55 +8,6 @@ static uint64 now(const Uart16550 *u)
 	return u->line.target_ops->time_now(u->line.target);
 }
 
-static unsigned depth(const Uart16550 *u)
-{
-	return uart_16550_fifo_enabled(u->regs.fcr) ? u->fifo->depth : 1U;
-}
-
-static unsigned trigger(const Uart16550 *u)
-{
-	return u->fifo->levels[uart_16550_receive_level(u->regs.fcr)];
-}
-
-static uint8 uart_16550_character(const Uart16550 *u, uint8 data)
-{
-	return data & uart_16550_data_mask(u->regs.lcr);
-}
-
-static unsigned bit_divisor(const Uart16550 *u)
-{
-	return u->divisor * u->oversampling;
-}
-
-static uint64 character_clocks(const Uart16550 *u, unsigned bits)
-{
-	return athrill_clocks_of_counts_up(u->rate, bits * bit_divisor(u), u->hz);
-}
-
-static uint64 uart_16550_frame_clocks(const Uart16550 *u)
-{
-	return character_clocks(u, uart_16550_frame_bits(u->regs.lcr));
-}
-
-static uint64 uart_16550_timeout_clocks(const Uart16550 *u)
-{
-	if (!u->rx.count || !uart_16550_fifo_enabled(u->regs.fcr) || !u->divisor) {
-		return 0;
-	}
-	/* The timeout includes a parity slot even with parity disabled. */
-	return character_clocks(u, 4U * (3U + uart_16550_data_bits(u->regs.lcr)));
-}
-
-static std_bool uart_16550_tx_is_waiting(const Uart16550 *u)
-{
-	return uart_model_can_start(&u->tx);
-}
-
-static std_bool uart_16550_is_timed(const Uart16550 *u)
-{
-	return (u->line.child && !u->console) || uart_16550_loop(u->regs.mcr);
-}
-
 static void uart_16550_set_interrupt(Uart16550 *u, std_bool active)
 {
 	if (active != u->irq_level) {
@@ -96,22 +47,6 @@ static void uart_16550_write_console(Uart16550 *u, uint8 data)
 	u->line.target_ops->console_write(u->line.target, 0, data);
 }
 
-/* The smaller trigger levels hold RTS off until empty. */
-static std_bool uart_16550_rts_level(const Uart16550 *u)
-{
-	uint8 mcr = u->regs.mcr;
-
-	if (!u->rx_enabled || uart_16550_loop(mcr)) {
-		return FALSE;
-	}
-	if (!uart_16550_automatic_flow(mcr)) {
-		return TRUE;
-	}
-	unsigned level = trigger(u);
-	return uart_16550_rts(mcr) && u->rx.count < level &&
-		(u->line.flow.rts || level == u->fifo->levels[3] || !u->rx.count);
-}
-
 static void uart_16550_update_modem(Uart16550 *u)
 {
 	uint8 mcr = u->regs.mcr;
@@ -131,27 +66,25 @@ static void uart_16550_update_modem(Uart16550 *u)
 	u->regs.msr = inputs | uart_16550_modem_changes(u->regs.msr) | changed;
 }
 
-static void uart_16550_update_baud(Uart16550 *u)
-{
-	u->line.flow.baud = u->divisor ? (uint32)(u->hz / bit_divisor(u)) : 0;
-}
-
-static uint32 uart_16550_read_divisor_high(const Uart16550 *u)
-{
-	return u->divisor >> 8;
-}
-
-static void uart_16550_divisor_low(Uart16550 *u, uint32 word)
-{
-	u->divisor = (u->divisor & 0xff00U) | (word & UART_16550_DLL_MASK);
-}
-
-static void uart_16550_divisor_high(Uart16550 *u, uint32 word)
-{
-	u->divisor = (u->divisor & 0xffU) | ((word & UART_16550_DLH_MASK) << 8);
-}
+static std_bool uart_16550_rts_level(const Uart16550 *u);
 
 #include "gen/uart_16550_events.h"
+
+/* The smaller trigger levels hold RTS off until empty. */
+static std_bool uart_16550_rts_level(const Uart16550 *u)
+{
+	uint8 mcr = u->regs.mcr;
+
+	if (!u->rx_enabled || uart_16550_loop(mcr)) {
+		return FALSE;
+	}
+	if (!uart_16550_automatic_flow(mcr)) {
+		return TRUE;
+	}
+	unsigned level = uart_16550_trigger(u);
+	return uart_16550_rts(mcr) && u->rx.count < level &&
+		(u->line.flow.rts || level == u->fifo->levels[3] || !u->rx.count);
+}
 
 void uart_16550_update_irq(Uart16550 *u)
 {
@@ -189,11 +122,10 @@ void uart_16550_set_oversampling(Uart16550 *u, unsigned factor)
 void uart_16550_write_divisor(Uart16550 *u, unsigned byte, uint8 value)
 {
 	if (byte) {
-		uart_16550_divisor_high(u, value);
+		uart_16550_event_write_high(u, value);
 	} else {
-		uart_16550_divisor_low(u, value);
+		uart_16550_event_write_low(u, value);
 	}
-	uart_16550_event_set_divisor(u);
 }
 
 void uart_16550_write(Uart16550 *u, unsigned reg, uint8 value)
@@ -219,7 +151,7 @@ static void read_console(Uart16550 *u, uint64 clock)
 	uint8 data;
 
 	if (uart_line_key_due(&u->line, clock) && u->rx_enabled && !uart_16550_loop(u->regs.mcr) &&
-	    u->rx.count < depth(u) && uart_line_take_key(&u->line, 0, clock, &data)) {
+	    u->rx.count < uart_16550_depth(u) && uart_line_take_key(&u->line, 0, clock, &data)) {
 		uart_16550_event_accept(u, data, clock);
 		u->line.terminal.next_terminal = clock + uart_16550_frame_clocks(u);
 	}
@@ -289,7 +221,7 @@ sint32 uart_16550_reset(Uart16550 *u)
 
 	u->rate.hz = line->target_ops->time_frequency_hz(line->target);
 	uart_16550_regs_reset(&u->regs);
-	uart_16550_update_baud(u);
+	u->line.flow.baud = uart_16550_baud(u);
 	u->empty_interrupt = FALSE;
 	line->cts = FALSE;
 	uart_model_clear_transmit(&u->tx);
@@ -365,5 +297,5 @@ void uart_16550_state(Uart16550 *u, const AthrillStateIo *io)
 
 void uart_16550_loaded(Uart16550 *u)
 {
-	uart_16550_update_baud(u);
+	u->line.flow.baud = uart_16550_baud(u);
 }

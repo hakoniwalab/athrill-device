@@ -69,59 +69,9 @@ static uint64 now(const Pl011 *u)
 	return u->line.target_ops->time_now(u->line.target);
 }
 
-static uint64 pl011_divisor(const Pl011 *u)
+static AthrillClockRate cpu_rate(const Pl011 *u)
 {
-	return (uint64)pl011_integer_divisor(u->regs.ibrd) * PL011_DIVISOR_SCALE + pl011_fractional_divisor(u->regs.fbrd);
-}
-
-/* The clocks of a number of bits on the line */
-static uint64 bit_clocks(const Pl011 *u, uint32 bits)
-{
-	AthrillClockRate rate = { u->line.target_ops->time_frequency_hz(u->line.target) };
-
-	if (u->line.child && pl011_integer_divisor(u->regs.ibrd)) {
-		return athrill_clocks_of_counts_up(rate, bits * pl011_divisor(u), PL011_CLOCK_SCALE * u->uart_clock_hz);
-	}
-	return athrill_clocks_of_counts(rate, bits, PL011_BAUD);
-}
-
-/* The place the FIFO has: one character while it is off */
-static uint32 fifo_depth(const Pl011 *u)
-{
-	return pl011_fifo_enabled(u->regs.lcr_h) ? u->fifo_size : 1U;
-}
-
-/* The number of characters that raises the receive interrupt */
-static uint32 trigger(const Pl011 *u, uint32 eighths)
-{
-	return pl011_fifo_enabled(u->regs.lcr_h) ? (u->fifo_size * eighths) / 8U : 1U;
-}
-
-static uint32 receive_trigger(const Pl011 *u)
-{
-	return trigger(u, pl011_receive_eighths(u->regs.ifls));
-}
-
-static std_bool receiver_is_on(const Pl011 *u)
-{
-	return pl011_enabled(u->regs.cr) && pl011_receiver_enabled(u->regs.cr);
-}
-
-/* Whether the next character of the terminal or the file may come */
-static std_bool can_receive(const Pl011 *u)
-{
-	return receiver_is_on(u) && u->rx.count < fifo_depth(u);
-}
-
-static std_bool transmitter_is_on(const Pl011 *u)
-{
-	return pl011_enabled(u->regs.cr) && pl011_transmitter_enabled(u->regs.cr);
-}
-
-/* The transmit interrupt stays while no more characters than these wait */
-static uint32 transmit_trigger(const Pl011 *u)
-{
-	return pl011_fifo_enabled(u->regs.lcr_h) ? trigger(u, pl011_transmit_eighths(u->regs.ifls)) : 0U;
+	return (AthrillClockRate){ u->line.target_ops->time_frequency_hz(u->line.target) };
 }
 
 static void pl011_set_interrupt(Pl011 *u, std_bool level)
@@ -130,74 +80,6 @@ static void pl011_set_interrupt(Pl011 *u, std_bool level)
 		u->irq_level = level;
 		(void)u->line.target_ops->irq_set(u->line.target, u->irq, level);
 	}
-}
-
-static std_bool pl011_rts_level(const Pl011 *u)
-{
-	return receiver_is_on(u) && (pl011_automatic_rts(u->regs.cr) ?
-		u->rx.count < receive_trigger(u) : pl011_rts(u->regs.cr));
-}
-
-static std_bool pl011_tx_is_waiting(const Pl011 *u)
-{
-	return uart_model_can_start(&u->tx);
-}
-
-static uint64 pl011_character_clocks(const Pl011 *u)
-{
-	uint32 bits = 1U + pl011_data_bits(u->regs.lcr_h) + 1U;
-
-	bits += pl011_parity_enabled(u->regs.lcr_h);
-	bits += pl011_two_stop_bits(u->regs.lcr_h);
-	return bit_clocks(u, bits);
-}
-
-static uint64 pl011_timeout_clocks(const Pl011 *u)
-{
-	return bit_clocks(u, PL011_TIMEOUT_BITS);
-}
-
-static uint32 receive_errors(uint32 word)
-{
-	return pl011_receive_overrun(word) ? PL011_RSR_OE : 0U;
-}
-
-/* The line as the registers set it, for a bus between machines; baud 0: no divisor yet */
-static AthrillDeviceBusSerial line_settings(const Pl011 *u)
-{
-	AthrillDeviceBusSerial line = {0};
-
-	if (pl011_integer_divisor(u->regs.ibrd) != 0U) {
-		line.baud = (uint32)((u->uart_clock_hz * PL011_CLOCK_SCALE) / pl011_divisor(u));
-	}
-	line.data_bits = (uint8)pl011_data_bits(u->regs.lcr_h);
-	line.parity = (uint8)pl011_parity(u->regs.lcr_h);
-	line.stop_half_bits = (uint8)pl011_stop_half_bits(u->regs.lcr_h);
-	return line;
-}
-
-static void bus_submit(Pl011 *u, uint8 data)
-{
-	AthrillDeviceBusSerial settings = line_settings(u);
-	AthrillClockRate rate;
-	uint64 bits;
-	uint64 clocks;
-
-	if (settings.baud == 0U) {
-		return;		/* without a divisor the transmitter has no clock */
-	}
-	data &= (uint8)pl011_data_mask(u->regs.lcr_h);
-	bits = 1U + settings.data_bits + ((settings.parity != 0U) ? 1U : 0U) +
-		(settings.stop_half_bits / 2U);
-	/* a bit takes 16 * (ibrd + fbrd / 64) clocks of the UART */
-	rate.hz = u->line.target_ops->time_frequency_hz(u->line.target);
-	clocks = athrill_clocks_of_counts(rate, bits * pl011_divisor(u), PL011_CLOCK_SCALE * u->uart_clock_hz);
-	uart_line_submit(&u->line, settings, data, now(u), clocks);
-}
-
-static uint32 pl011_baud(const Pl011 *u)
-{
-	return line_settings(u).baud;
 }
 
 static void pl011_request_tick(Pl011 *u)
@@ -215,14 +97,48 @@ static void pl011_write_console(Pl011 *u, uint8 data)
 	(void)u->line.target_ops->console_write(u->line.target, 0U, data);
 }
 
+static std_bool pl011_rts_level(const Pl011 *u);
+static void bus_submit(Pl011 *u, uint8 data);
+static void pl011_transmitted(Pl011 *u, uint8 data);
+
+#include "gen/pl011_events.h"
+
+static std_bool pl011_rts_level(const Pl011 *u)
+{
+	return pl011_receiver_on(u) && (pl011_automatic_rts(u->regs.cr) ?
+		u->rx.count < pl011_receive_level(u) : pl011_rts(u->regs.cr));
+}
+
+/* The line as the registers set it, for a bus between machines; baud 0: no divisor yet */
+static AthrillDeviceBusSerial line_settings(const Pl011 *u)
+{
+	AthrillDeviceBusSerial line = {0};
+
+	line.baud = (uint32)pl011_line_baud(u);
+	line.data_bits = (uint8)pl011_data_bits(u->regs.lcr_h);
+	line.parity = (uint8)pl011_parity(u->regs.lcr_h);
+	line.stop_half_bits = (uint8)pl011_stop_half_bits(u->regs.lcr_h);
+	return line;
+}
+
+static void bus_submit(Pl011 *u, uint8 data)
+{
+	AthrillDeviceBusSerial settings = line_settings(u);
+
+	if (settings.baud == 0U) {
+		return;		/* without a divisor the transmitter has no clock */
+	}
+	data = (uint8)pl011_character(u, data);
+	uint64 clocks = pl011_bus_clocks(u);
+	uart_line_submit(&u->line, settings, data, now(u), clocks);
+}
+
 static void pl011_transmitted(Pl011 *u, uint8 data)
 {
 	if (uart_line_transmitted(&u->line, data)) {
-		u->line.typing.next_character = now(u) + bit_clocks(u, PL011_BITS_PER_CHARACTER);
+		u->line.typing.next_character = now(u) + pl011_input_clocks(u);
 	}
 }
-
-#include "gen/pl011_events.h"
 
 /* A character from another machine, at its arrival */
 static void bus_received(void *instance, uint64 clock, const AthrillDeviceBusFrame *frame)
@@ -284,9 +200,10 @@ static void type_from_file(Pl011 *u, uint64 clock)
 {
 	uint8 data;
 
-	if (uart_line_character_due(&u->line, clock) && can_receive(u) && uart_line_take_character(&u->line, &data)) {
+	if (uart_line_character_due(&u->line, clock) && pl011_can_receive(u) &&
+	    uart_line_take_character(&u->line, &data)) {
 		(void)pl011_event_receive(u, data);
-		uart_line_typed(&u->line, data, clock + bit_clocks(u, PL011_BITS_PER_CHARACTER));
+		uart_line_typed(&u->line, data, clock + pl011_input_clocks(u));
 	}
 }
 
@@ -294,9 +211,10 @@ static void read_terminal(Pl011 *u, uint64 clock)
 {
 	uint8 data;
 
-	if (uart_line_key_due(&u->line, clock) && can_receive(u) && uart_line_take_key(&u->line, 0U, clock, &data)) {
+	if (uart_line_key_due(&u->line, clock) && pl011_can_receive(u) &&
+	    uart_line_take_key(&u->line, 0U, clock, &data)) {
 		(void)pl011_event_receive(u, data);
-		u->line.terminal.next_terminal = clock + bit_clocks(u, PL011_BITS_PER_CHARACTER);
+		u->line.terminal.next_terminal = clock + pl011_input_clocks(u);
 	}
 }
 
@@ -323,7 +241,7 @@ static sint32 pl011_tick(void *instance, uint64 clock, AthrillDeviceTickResult *
 	if (u->tx.tx_due) {
 		interval = uart_model_earliest(clock, interval, u->tx.tx_due);
 	}
-	result->next_event_interval = uart_line_earliest(&u->line, can_receive(u), clock, interval);
+	result->next_event_interval = uart_line_earliest(&u->line, pl011_can_receive(u), clock, interval);
 	return 0;
 }
 
