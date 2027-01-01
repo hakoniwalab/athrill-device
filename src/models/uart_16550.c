@@ -147,66 +147,14 @@ sint32 uart_16550_reset(Uart16550 *u)
 	return uart_16550_event_reset(u);
 }
 
-/* What a snapshot holds in another form than the shared parts */
-typedef struct {
-	uint64 rx_due, next_input;	/* rx_due 0: no timeout waits */
-	struct {
-		uint32 count;
-		uint8 bytes;		/* one at a time */
-	} rx, tx;
-} Uart16550State;
+#include "gen/uart_16550_state.h"
 
 void uart_16550_state(Uart16550 *u, const AthrillStateIo *io)
 {
-	UartReceive *rx = &u->rx;
-	UartTransmit *tx = &u->tx;
-	UartLine *line = &u->line;
-	UartTerminal *terminal = &line->terminal;
-
-	if (!rx->timeout_armed) {
-		rx->timeout_clock = 0;	/* It is over and has no meaning. */
-	}
-	Uart16550State saved = {rx->timeout_clock, terminal->next_terminal, {rx->count, 0U}, {tx->tx_count, 0U}};
-
-	ATHRILL_STATE_U64(io, tx, tx_due);
-	ATHRILL_STATE_U64(io, &saved, rx_due);
-	ATHRILL_STATE_U64(io, terminal, since);
-	ATHRILL_STATE_U64(io, &saved, next_input);
-	ATHRILL_STATE_BOOL(io, line, cts);
-	ATHRILL_STATE_BOOL(io, line, irq_level);
-	ATHRILL_STATE_BOOL(io, u, empty_interrupt);
-	ATHRILL_STATE_BOOL(io, u, timeout);
-	ATHRILL_STATE_BOOL(io, rx, overrun);
-	uint8 fcr = uart_16550_regs_state(&u->regs, io);
-	ATHRILL_STATE_U8(io, u, shift, UINT8_MAX);
-	ATHRILL_STATE_U16(io, u, divisor, UINT16_MAX);
-	uart_flow_state(&line->flow, io);
-
+	uint8 fcr = uart_16550_state_fields(u, io);
 	unsigned most = uart_16550_fifo_enabled(fcr) ? u->fifo->depth : 1U;
-	unsigned received = ATHRILL_STATE_U32(io, &saved, rx.count, most);
-	unsigned waiting = ATHRILL_STATE_U32(io, &saved, tx.count, most);
-	if (io->mode == ATHRILL_STATE_LOAD) {
-		rx->timeout_clock = saved.rx_due;
-		rx->timeout_armed = saved.rx_due != 0U;
-		rx->head = 0;
-		rx->count = received;
-		terminal->next_terminal = saved.next_input;
-		tx->tx_head = 0;
-		tx->tx_count = waiting;
-	}
-	/* Only loading changes a character. */
-	for (unsigned i = 0; i < received; i++) {
-		uint16 *character = &rx->fifo[(rx->head + i) % UART_MODEL_CAPACITY];
-		saved.rx.bytes = (uint8)*character;
-		ATHRILL_STATE_U8(io, &saved, rx.bytes, UINT8_MAX);
-		*character = saved.rx.bytes;
-	}
-	for (unsigned i = 0; i < waiting; i++) {
-		uint8 *character = &tx->tx[(tx->tx_head + i) % UART_MODEL_CAPACITY];
-		saved.tx.bytes = *character;
-		ATHRILL_STATE_U8(io, &saved, tx.bytes, UINT8_MAX);
-		*character = saved.tx.bytes;
-	}
+
+	uart_model_queues_state(&u->rx, &u->tx, io, most);
 }
 
 void uart_16550_loaded(Uart16550 *u)

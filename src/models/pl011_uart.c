@@ -282,22 +282,25 @@ static sint32 pl011_reset(void *instance)
 	return pl011_event_reset(instance);
 }
 
-static void pl011_fields(void *instance, const AthrillStateIo *io)
+static void pl011_input_state(UartLine *line, const AthrillStateIo *io)
 {
-	Pl011 *u = instance;
-	UartLine *line = &u->line;
+	uart_line_input_state(line, io, &pl011_input);
+}
 
-	ATHRILL_STATE_BOOL(io, line, irq_level);
-	pl011_regs_state(&u->regs, io);
-	uart_model_receive_state(&u->rx, io, u->fifo_size, PL011_DR_MASK);
-	uart_line_terminal_state(&u->line.terminal, io);
-	uart_line_input_state(&u->line, io, &pl011_input);
-	uart_line_flow_state(&u->line, io);
+static void pl011_transmit_state(Pl011 *u, const AthrillStateIo *io)
+{
 	UartTransmitState tx = uart_model_transmit_state(&u->tx, io, u->fifo_size);
+
 	if ((tx.tx_due && !tx.tx_count) || (tx.tx_count && !u->line.child)) {
 		io->refuse(io->context, "invalid transmit queue");
 	}
-	uart_line_bus_state(&u->line.bus, io);
+}
+
+#include "gen/pl011_state.h"
+
+static void pl011_fields(void *instance, const AthrillStateIo *io)
+{
+	pl011_state_fields(instance, io);
 }
 
 static const AthrillDeviceStateOps pl011_state = {

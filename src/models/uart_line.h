@@ -437,6 +437,19 @@ static inline void uart_line_input_state(UartLine *line, const AthrillStateIo *i
 	}
 }
 
+/* The terminal times in the format that calls the next deadline next_input. */
+static inline void uart_line_times_state(UartTerminal *terminal, const AthrillStateIo *io)
+{
+	Uart16550State saved;
+	saved.next_input = terminal->next_terminal;
+
+	ATHRILL_STATE_U64(io, terminal, since);
+	ATHRILL_STATE_U64(io, &saved, next_input);
+	if (io->mode == ATHRILL_STATE_LOAD) {
+		terminal->next_terminal = saved.next_input;
+	}
+}
+
 static inline void uart_line_flow_state(UartLine *line, const AthrillStateIo *io)
 {
 	ATHRILL_STATE_U32(io, line, flow.baud, UINT32_MAX);

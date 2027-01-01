@@ -30,6 +30,7 @@ DEVICE_HELPERS = {
     "disk_changes_state": ("models/disk_changes.c", ()),
     "input_list_state": ("models/input_list.c", ()),
     "uart_16550_state": ("models/uart_16550.c", ("Uart16550", "Uart16550State")),
+    "uart_16550_state_fields": ("models/uart_16550.c", ("Uart16550",)),
     "athrill_channel_state": ("channel.c", ("AthrillChannel", "ChannelFifo")),
     "athrill_uart_protocol_state": ("protocol_uart.c", ("AthrillUartProtocol",)),
     "spi_bus_state": ("models/spi_bus.c", ("SpiBus", "SpiBusChip")),

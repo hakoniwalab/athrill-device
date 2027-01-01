@@ -183,4 +183,60 @@ static inline uint64 uart_model_earliest(uint64 clock, uint64 interval, uint64 e
 	return (next < interval) ? next : interval;
 }
 
+/* The names of the times and the two queues in a count-and-characters snapshot. */
+typedef struct {
+	uint64 rx_due;
+	uint64 next_input;
+	struct {
+		uint32 count;
+		uint8 bytes;
+	} rx, tx;
+} Uart16550State;
+
+/* A zero deadline means there is no wait. Clear an expired deadline in every mode. */
+static inline void uart_model_wait_state(UartReceive *rx, const AthrillStateIo *io)
+{
+	if (!rx->timeout_armed) {
+		rx->timeout_clock = 0U;
+	}
+	Uart16550State saved;
+	saved.rx_due = rx->timeout_clock;
+
+	ATHRILL_STATE_U64(io, &saved, rx_due);
+	if (io->mode == ATHRILL_STATE_LOAD) {
+		rx->timeout_clock = saved.rx_due;
+		rx->timeout_armed = saved.rx_due != 0U;
+	}
+}
+
+/* Counts first, then the characters in order. Loading starts both queues at zero. */
+static inline void uart_model_queues_state(UartReceive *rx, UartTransmit *tx, const AthrillStateIo *io, uint32 most)
+{
+	Uart16550State saved;
+	saved.rx.count = rx->count;
+	saved.tx.count = tx->tx_count;
+
+	uint32 received = ATHRILL_STATE_U32(io, &saved, rx.count, most);
+	uint32 waiting = ATHRILL_STATE_U32(io, &saved, tx.count, most);
+	if (io->mode == ATHRILL_STATE_LOAD) {
+		rx->head = 0U;
+		rx->count = received;
+		tx->tx_head = 0U;
+		tx->tx_count = waiting;
+	}
+	/* Only loading changes a character. */
+	for (uint32 i = 0U; i < received; i++) {
+		uint16 *character = &rx->fifo[(rx->head + i) % UART_MODEL_CAPACITY];
+		saved.rx.bytes = (uint8)*character;
+		ATHRILL_STATE_U8(io, &saved, rx.bytes, UINT8_MAX);
+		*character = saved.rx.bytes;
+	}
+	for (uint32 i = 0U; i < waiting; i++) {
+		uint8 *character = &tx->tx[(tx->tx_head + i) % UART_MODEL_CAPACITY];
+		saved.tx.bytes = *character;
+		ATHRILL_STATE_U8(io, &saved, tx.bytes, UINT8_MAX);
+		*character = saved.tx.bytes;
+	}
+}
+
 #endif
