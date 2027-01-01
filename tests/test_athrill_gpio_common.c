@@ -6,7 +6,7 @@
 
 static AthrillGpioBank bank;
 static uint32 calls, levels, pins, ticks, irqs, high, busy;
-static uint32 irq_count = 2U;
+static uint32 irq_count = 2U, least_irqs = 1U;
 static sint32 failure;
 static uint32 resolved;
 
@@ -98,7 +98,7 @@ static sint32 connect(uint32 count, uint32 missing)
 	}
 	bank = (AthrillGpioBank){0};
 	resolved = 0;
-	return athrill_gpio_connect(&bank, &create, &args, count, 16U, 1U, athrill_gpio_input);
+	return athrill_gpio_connect(&bank, &create, &args, count, 16U, least_irqs, athrill_gpio_input);
 }
 
 static void drive(uint32 index, std_bool value)
@@ -199,6 +199,9 @@ static void words(void)
 	pairs[1].rising = 1;
 	athrill_gpio_group_input(&links[32], TRUE);
 	TEST_CHECK(pairs[1].input == 1 && pairs[1].status == 1 && high == 4 && irqs == 1);
+	TEST_CHECK(!athrill_gpio_enable(&group, 0, UINT32_MAX, 7) && !enabled && !high && irqs == 4);
+	TEST_CHECK(!athrill_gpio_enable(&group, 12, UINT32_MAX, 7) && enabled == 4 && high == 4 && irqs == 7);
+	irqs = 1;
 	pairs[1].direction = 0;
 	athrill_gpio_group_input(&links[32], FALSE);
 	TEST_CHECK(!pairs[1].input && !calls && irqs == 1);
@@ -207,6 +210,57 @@ static void words(void)
 	TEST_CHECK(!athrill_gpio_group_reset(&group));
 	TEST_CHECK(!enabled && !high && irqs == 4 && calls == 2 && levels == 1);
 	TEST_CHECK(pairs[1].input == 1 && !pairs[1].status && pairs[1].direction == 1);
+}
+
+/* A listener can move a pin of the word being published, as a motor does
+ * when its detect pin is released. Each line carries the value its register
+ * has after the listener of that pin. */
+typedef struct {
+	AthrillGpioDrivePin *moves;
+	uint32 reports;
+	std_bool high;
+} Mover;
+
+static void mover(void *ctx, std_bool output, std_bool value)
+{
+	Mover *m = ctx;
+	TEST_CHECK(!output && !value);
+	if (++m->reports == 2) {
+		athrill_gpio_group_input(m->moves, m->high);
+	}
+}
+
+static void listeners(void)
+{
+	AthrillGpioWord pairs[1] = {0};
+	AthrillDeviceIrqLine lines[2] = {{3}, {4}};
+	AthrillDeviceGpioLine pins_of[32] = {0};
+	AthrillGpioDrivePin links[32] = {0};
+	uint32 enabled = 1U;
+	AthrillGpioConnection device = { .target_ops = bank.target_ops, .target = &bank,
+		.resources = bank.resources, .context = &bank };
+	AthrillGpioGroup group = { .device = &device, .pairs = pairs, .bank_enable = &enabled,
+		.irq = lines, .lines = pins_of, .pins = links, .count = 32, .split = 16 };
+	AthrillDeviceCreateArgs create = { .target_ops = bank.target_ops, .target = &bank };
+	athrill_gpio_group_init(&group, &create);
+	irq_count = 2;
+	for (uint32 i = 0; i < 32; i++) {
+		pins_of[i].value = 40U + i;
+		athrill_gpio_group_pin(&group, i);
+	}
+	/* Pin 0 raises pin 1, which is still to come. Pin 3 lowers pin 2, which has passed. */
+	Mover up = { .moves = &links[1], .high = TRUE }, down = { .moves = &links[2], .high = FALSE };
+	TEST_CHECK(!athrill_gpio_watch(&group, 0, mover, &up));
+	TEST_CHECK(!athrill_gpio_watch(&group, 3, mover, &down));
+	athrill_gpio_group_input(&links[2], TRUE);
+	pairs[0].direction = ~0xfU;
+	AthrillGpioSample before = athrill_gpio_word_sample(&pairs[0]);
+	pairs[0].direction = UINT32_MAX;
+	calls = 0;
+	TEST_CHECK(!athrill_gpio_group_update(&group, 0, before));
+	TEST_CHECK(up.reports == 2 && down.reports == 2);
+	TEST_CHECK(calls == 1 && pins == 0xfU && levels == 6U);
+	TEST_CHECK(athrill_gpio_word_levels(&pairs[0]) == 2U);
 }
 
 static void modes(void)
@@ -225,9 +279,13 @@ int main(void)
 		TEST_CHECK(athrill_gpio_unpack(2U << (2 * i)) == 0U);
 	}
 	TEST_CHECK(athrill_gpio_unpack(UINT32_MAX) == 0xffffU);
+	TEST_CHECK(athrill_gpio_valid(31, 0) == 0x7fffffffU && athrill_gpio_valid(64, 1) == UINT32_MAX);
 	outputs();
 	events();
 	irq_count = 1;
+	least_irqs = 2;
+	TEST_CHECK(connect(17, 0) == -1);
+	least_irqs = 1;
 	TEST_CHECK(!connect(17, 0));
 	TEST_CHECK(resolved == 0x1ffffU);
 	bank.triggers.rising = UINT32_MAX;
@@ -259,6 +317,7 @@ int main(void)
 	TEST_CHECK(!connect(32, 0));
 	modes();
 	words();
+	listeners();
 	bank.outputs = 1U;
 	failure = -1;
 	TEST_CHECK(athrill_gpio_reset(&bank) == -1);

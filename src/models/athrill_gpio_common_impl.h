@@ -237,24 +237,27 @@ static inline sint32 athrill_gpio_watch(AthrillGpioGroup *group, uint32 number,
 }
 
 /* Notify listeners before the batch, in the same order as the packed
- * line handles. The caller supplies a constant observer step or NULL. */
-static inline void athrill_gpio_observe(AthrillGpioDrivePin *pin)
+ * line handles. The caller supplies a constant observer step or NULL.
+ * A listener can move other pins of the word, so the step returns the
+ * levels as they are after it. */
+static inline uint32 athrill_gpio_observe(AthrillGpioDrivePin *pin)
 {
 	if (pin->changed) {
 		athrill_gpio_report_drive(pin);
 	}
+	return athrill_gpio_word_levels(&pin->gpio->pairs[pin->number / 32U]);
 }
 
 static inline sint32 athrill_gpio_pack(const AthrillDeviceResourceOps *ops, void *context,
 	const AthrillDeviceGpioLine *source, uint32 levels, uint32 changed, AthrillGpioDrivePin *observers,
-	void (*observe)(AthrillGpioDrivePin *))
+	uint32 (*observe)(AthrillGpioDrivePin *))
 {
 	AthrillDeviceGpioLine lines[32];
 	uint32 count = 0U, values = 0U;
 	while (changed) {
 		uint32 pin = (uint32)__builtin_ctz(changed);
 		if (observe) {
-			observe(&observers[pin]);
+			levels = observe(&observers[pin]);
 		}
 		lines[count] = source[pin];
 		values |= ((levels >> pin) & 1U) << count++;
@@ -282,18 +285,6 @@ static inline void athrill_gpio_group_publish(AthrillGpioGroup *group, uint32 in
 static inline uint32 athrill_gpio_edges(uint32 before, uint32 after, uint32 rising, uint32 falling)
 {
 	return (after & ~before & rising) | (before & ~after & falling);
-}
-
-static inline void athrill_gpio_group(const AthrillDeviceTargetOps *ops, void *target,
-	const AthrillDeviceIrqLine *lines, uint32 count, uint32 width, uint32 enabled, uint32 pending)
-{
-	uint32 mask = UINT32_MAX >> (32U - width);
-	for (uint32 i = 0; i < count; i++) {
-		std_bool active = (enabled & 1U) && (pending & mask);
-		(void)ops->irq_set(target, lines[i], active);
-		enabled >>= 1;
-		pending >>= width;
-	}
 }
 
 static inline uint32 athrill_gpio_active(const AthrillGpioBank *bank)
@@ -374,20 +365,28 @@ static inline void athrill_gpio_sample_input(void *context, std_bool high)
 	athrill_gpio_bank_input(context, high, FALSE);
 }
 
-static inline void athrill_gpio_send_group(AthrillGpioGroup *group, uint32 index)
+/* Deliver the interrupts of some words. Raising one can move a pin, so the
+ * enable and the cause are read again for each. */
+static inline void athrill_gpio_send_words(AthrillGpioGroup *group, uint32 index, uint32 words)
 {
-	uint32 first = index * group->per_word;
-	uint32 remaining = group->irqs - first;
-	uint32 count = remaining < group->per_word ? remaining : group->per_word;
-	athrill_gpio_group(group->device->target_ops, group->device->target, &group->irq[first],
-		count, group->split, *group->bank_enable >> first, group->pairs[index].status);
+	const AthrillDeviceTargetOps *ops = group->device->target_ops;
+	void *target = group->device->target;
+	const AthrillGpioWord *word = &group->pairs[index];
+	uint32 split = group->split, mask = UINT32_MAX >> (32U - split);
+	uint32 irq = index * group->per_word;
+	for (; words; words--, word++) {
+		for (uint32 shift = 0U; shift < 32U && irq < group->irqs; shift += split, irq++) {
+			std_bool active = ((*group->bank_enable >> irq) & 1U) && ((word->status >> shift) & mask);
+			(void)ops->irq_set(target, group->irq[irq], active);
+		}
+	}
 }
 
 static inline void athrill_gpio_detect(AthrillGpioGroup *group, uint32 index, uint32 before, uint32 after)
 {
 	AthrillGpioWord *word = &group->pairs[index];
 	word->status |= athrill_gpio_edges(before, after, word->rising, word->falling);
-	athrill_gpio_send_group(group, index);
+	athrill_gpio_send_words(group, index, 1U);
 }
 
 static inline void athrill_gpio_group_sample(void *context, std_bool high, std_bool republish)
@@ -420,9 +419,7 @@ static inline void athrill_gpio_group_republish(void *context, std_bool high)
 static inline sint32 athrill_gpio_enable(AthrillGpioGroup *group, uint32 value, uint32 mask, uint32 limit)
 {
 	*group->bank_enable = ((*group->bank_enable & ~mask) | value) & limit;
-	for (uint32 i = 0; i < group->count; i += 32U) {
-		athrill_gpio_send_group(group, i / 32U);
-	}
+	athrill_gpio_send_words(group, 0U, (group->count + 31U) / 32U);
 	return 0;
 }
 
@@ -445,6 +442,7 @@ static inline sint32 athrill_gpio_group_update(AthrillGpioGroup *group, uint32 i
 	AthrillGpioWord *word = &group->pairs[index];
 	uint32 after = athrill_gpio_word_levels(word);
 	athrill_gpio_detect(group, index, before.levels, after);
+	after = athrill_gpio_word_levels(word); /* Raising an interrupt can move a pin. */
 	athrill_gpio_group_publish(group, index,
 		athrill_gpio_changes(before.outputs, ~word->direction, before.levels ^ after));
 	return 0;
@@ -610,7 +608,7 @@ static inline sint32 athrill_gpio_group_reset(AthrillGpioGroup *group)
 		uint32 released = athrill_gpio_release(~word->direction, valid, &word->output, &word->status);
 		word->direction = valid;
 		word->rising = word->falling = 0U;
-		athrill_gpio_send_group(group, i);
+		athrill_gpio_send_words(group, i, 1U);
 		athrill_gpio_group_publish(group, i, released);
 	}
 	return 0;
