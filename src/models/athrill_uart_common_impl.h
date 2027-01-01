@@ -1163,11 +1163,7 @@ static inline sint32 athrill_uart_line_reset(AthrillUartLine *line)
 
 static inline void athrill_uart_line_destroy(AthrillUartLine *line)
 {
-	/* The bus is not told: the runtime may have closed its port already. */
 	athrill_uart_line_close_file(line);
-	if (line->flow_ops) {
-		line->flow_ops->bind(line->chip, NULL);
-	}
 	*line = (AthrillUartLine){0};
 }
 
