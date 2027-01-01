@@ -576,6 +576,7 @@ static const char *const esp32s3_timg_compatibles[] = { "espressif,esp32s3-timg"
 static const char *const pl011_uart_compatibles[] = { "arm,pl011" };
 static const char *const bcm7271_uart_compatibles[] = { "brcm,bcm7271-uart" };
 static const char *const nxp_lpuart_compatibles[] = { "nxp,lpuart" };
+static const char *const nxp_imx_gpio_compatibles[] = { "nxp,imx-gpio" };
 static const char *const aux_compatibles[] = { "brcm,bcm2835-aux" };
 static const char *const bt_compatibles[] = { "brcm,bcm43438-bt" };
 static const char *const bcm2835_gpio_compatibles[] = { "brcm,bcm2711-gpio", "brcm,bcm2835-gpio" };
@@ -722,6 +723,7 @@ static const AthrillDeviceModelRegistration builtin_models[] = {
 	{ pl011_uart_compatibles, 1U, &athrill_device_pl011_uart_model },
 	{ bcm7271_uart_compatibles, 1U, &athrill_device_bcm7271_uart_model },
 	{ nxp_lpuart_compatibles, 1U, &athrill_device_nxp_lpuart_model },
+	{ nxp_imx_gpio_compatibles, 1U, &athrill_device_nxp_imx_gpio_model },
 	{ aux_compatibles, 1U, &athrill_device_bcm2835_aux_model },
 	{ bt_compatibles, 1U, &athrill_device_bcm_bt_model },
 	{ virtio_net_compatibles, 1U, &athrill_device_virtio_net_model },

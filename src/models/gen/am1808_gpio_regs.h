@@ -1,0 +1,38 @@
+/* SPDX-License-Identifier: MIT */
+/* Generated. Please report a mistake as an issue or a pull request instead of editing this file. */
+#ifndef AM1808_GPIO_REGS_H
+#define AM1808_GPIO_REGS_H
+
+#include "athrill_device_if.h"
+
+typedef enum {
+	AM1808_GPIO_REVID = 0x0U,
+	AM1808_GPIO_BINTEN = 0x8U,
+	AM1808_GPIO_DIR = 0x10U,
+	AM1808_GPIO_OUT_DATA = 0x14U,
+	AM1808_GPIO_SET_DATA = 0x18U,
+	AM1808_GPIO_CLR_DATA = 0x1CU,
+	AM1808_GPIO_IN_DATA = 0x20U,
+	AM1808_GPIO_SET_RIS_TRIG = 0x24U,
+	AM1808_GPIO_CLR_RIS_TRIG = 0x28U,
+	AM1808_GPIO_SET_FAL_TRIG = 0x2CU,
+	AM1808_GPIO_CLR_FAL_TRIG = 0x30U,
+	AM1808_GPIO_INTSTAT = 0x34U,
+	AM1808_GPIO_NONE = -1
+} Am1808GpioRegister;
+
+enum {
+	AM1808_GPIO_SIZE = 0x1000U,
+	AM1808_GPIO_MINIMUM_REGION = 0xD8U,
+};
+
+enum { AM1808_GPIO_SIZES = 22 };
+
+enum {
+	AM1808_GPIO_START = 0x10U,
+	AM1808_GPIO_STRIDE = 0x28U,
+	AM1808_GPIO_COUNT = 0x5U,
+	AM1808_GPIO_LAST = 0x10U,
+};
+
+#endif

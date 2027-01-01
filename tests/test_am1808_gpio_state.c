@@ -16,7 +16,7 @@ static sint32 number(void *context, const char *name, uint32 index, uint32 *valu
 static sint32 interrupt(void *context, const char *name, uint32 index, AthrillDeviceIrqLine *line)
 {
 	(void)target(context);
-	TEST_CHECK(!name && index < BANKS);
+	TEST_CHECK(!name && index < AM1808_GPIO_IRQS);
 	line->value = 42 + index;
 	return 0;
 }
@@ -90,8 +90,8 @@ static void compare(const Target *a, const Target *b)
 {
 	const Gpio *x = a->device, *y = b->device;
 	TEST_CHECK(x->bank_enable == y->bank_enable);
-	for (unsigned i = 0; i < PAIRS; i++) {
-		const Pair *p = &x->pairs[i], *q = &y->pairs[i];
+	for (unsigned i = 0; i < AM1808_GPIO_COUNT; i++) {
+		const AthrillGpioWord *p = &x->pairs[i], *q = &y->pairs[i];
 		TEST_CHECK(p->direction == q->direction && p->input == q->input && p->output == q->output);
 		TEST_CHECK(p->rising == q->rising && p->falling == q->falling && p->status == q->status);
 	}

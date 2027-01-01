@@ -376,6 +376,16 @@ am1808_control.c Control.enabled set up from the device tree
 am1808_control.c Control.kick_disabled set up from the device tree
 am1808_control.c Control.pwm set up by attaching PWM providers
 am1808_control.c Control.pwm_count set up by attaching PWM providers
+am1808_gpio.c Gpio.group.device link or geometry set at creation
+am1808_gpio.c Gpio.group.pairs link or geometry set at creation
+am1808_gpio.c Gpio.group.bank_enable link or geometry set at creation
+am1808_gpio.c Gpio.group.irq link or geometry set at creation
+am1808_gpio.c Gpio.group.lines link or geometry set at creation
+am1808_gpio.c Gpio.group.pins link or geometry set at creation
+am1808_gpio.c Gpio.group.count link or geometry set at creation
+am1808_gpio.c Gpio.group.split link or geometry set at creation
+am1808_gpio.c Gpio.group.irqs link or geometry set at creation
+am1808_gpio.c Gpio.group.per_word link or geometry set at creation
 am1808_gpio.c Gpio.irq[].value link made by connect or watch
 am1808_gpio.c Gpio.lines[].value link made by connect or watch
 am1808_gpio.c Gpio.pins[].gpio link made by connect or watch
@@ -2573,6 +2583,26 @@ esp32_wifi.c WifiAp.now dead only used within a call
 esp32_wifi.c WifiAp.path set up from the device tree by create
 esp32_wifi.c WifiAp.present set up from the device tree by create
 esp32_wifi.c WifiAp.rate.hz set up from the clock by create
+nxp_imx_gpio.c AthrillGpioBank.asserted derived from the mask and pending bits on restore
+nxp_imx_gpio.c AthrillGpioBank.context resource link set at connection
+nxp_imx_gpio.c AthrillGpioBank.irq_count from the interrupt connections
+nxp_imx_gpio.c AthrillGpioBank.irqs[].value interrupt handles from the node
+nxp_imx_gpio.c AthrillGpioBank.lines[].value pin handles from the node
+nxp_imx_gpio.c AthrillGpioBank.pins[].bank link to the bank
+nxp_imx_gpio.c AthrillGpioBank.pins[].bit pin mask set at connection
+nxp_imx_gpio.c AthrillGpioBank.resources resource link set at connection
+nxp_imx_gpio.c AthrillGpioBank.routes from the interrupt connections
+nxp_imx_gpio.c AthrillGpioBank.target target link set at connection
+nxp_imx_gpio.c AthrillGpioBank.target_ops target operations set at connection
+nxp_imx_gpio.c AthrillGpioBank.triggers.falling derived from ICR1, ICR2 and EDGE_SEL on restore
+nxp_imx_gpio.c AthrillGpioBank.triggers.high derived from ICR1, ICR2 and EDGE_SEL on restore
+nxp_imx_gpio.c AthrillGpioBank.triggers.low derived from ICR1, ICR2 and EDGE_SEL on restore
+nxp_imx_gpio.c AthrillGpioBank.triggers.rising derived from ICR1, ICR2 and EDGE_SEL on restore
+nxp_imx_gpio.c AthrillGpioBank.valid fixed pin mask
+nxp_imx_gpio.c ImxGpio.base from the first region
+nxp_imx_gpio.c ImxGpio.create.node node link set at creation
+nxp_imx_gpio.c ImxGpio.create.target target link set at creation
+nxp_imx_gpio.c ImxGpio.create.target_ops target operations set at creation
 nxp_lpuart.c Lpuart.base set up from the device tree and connections
 nxp_lpuart.c Lpuart.frame_time derived from BAUD and CTRL by loaded
 nxp_lpuart.c Lpuart.line.arriving unused by this part

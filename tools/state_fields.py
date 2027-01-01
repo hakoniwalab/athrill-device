@@ -77,6 +77,7 @@ DELEGATED = {
     "Pl011.line": "UartLine",
     "UartLine.terminal": "UartTerminal",
     "Lpuart.regs": "LpuartRegs",
+    "ImxGpio.regs": "ImxGpioRegs", "ImxGpio.bank": "AthrillGpioBank",
     "UartLine.typing": "UartTyping",
     "UartLine.bus": "UartBus",
     "Timg.timer": "Timer", "Esp32s3Sha.sha": "Sha",
@@ -262,9 +263,22 @@ def initializers(tree, type_name):
 
 
 def instance_type(function, types):
-    # A version 0 model has no fields function. Follow its create function.
+    # Follow creation to find the instance even when all saved fields are
+    # delegated to embedded records, or the model has no fields function.
     result = [n for n in function["inner"] if n["kind"] == "ParmVarDecl"][-1]["name"]
     for node in walk(function):
+        # A shared allocator receives the instance pointer and sizeof(Record)
+        # directly, and returns the status of creation to the caller.
+        if node.get("kind") == "ReturnStmt":
+            call = first(node, "CallExpr")
+            if call:
+                args = call["inner"][1:]
+                if any(reference(arg) == result for arg in args):
+                    for arg in args:
+                        if arg.get("kind") == "UnaryExprOrTypeTraitExpr" and arg.get("name") == "sizeof":
+                            name = arg.get("argType", {}).get("qualType")
+                            if name in types:
+                                return name
         if node.get("kind") == "BinaryOperator" and node.get("opcode") == "=":
             left, right = node["inner"]
             if left.get("opcode") == "*" and reference(left) == result:
