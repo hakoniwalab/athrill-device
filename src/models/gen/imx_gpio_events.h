@@ -1,22 +1,24 @@
-enum { IMX_GPIO_PINS = 32, IMX_GPIO_SPLIT = 16 };
+#ifndef IMX_GPIO_EVENTS_H
+#define IMX_GPIO_EVENTS_H
+
+enum { IMX_GPIO_PINS = 32, IMX_GPIO_SPLIT = 16, IMX_GPIO_IRQS = 2 };
+
+typedef struct {
+	AthrillGpioBank bank;
+	uint64 base;
+	AthrillDeviceCreateArgs create;
+	ImxGpioRegs regs;
+} ImxGpio;
 
 static void imx_gpio_configure(ImxGpio *u)
 {
 	/* E04 */
-	uint32 both = u->regs.edge_sel;
-	uint32 a = athrill_gpio_unpack(u->regs.icr1) | (athrill_gpio_unpack(u->regs.icr2) << 16);
-	uint32 b = athrill_gpio_unpack(u->regs.icr1 >> 1) | (athrill_gpio_unpack(u->regs.icr2 >> 1) << 16);
-
-	u->bank.triggers = (AthrillGpioTriggers){
-		.low = ~a & ~b & ~both,
-		.high = a & ~b & ~both,
-		.rising = (~a & b) | both,
-		.falling = (a & b) | both,
-	};
+	athrill_gpio_configure(&u->bank, u->regs.icr1, u->regs.icr2, u->regs.edge_sel, 0, 1, 2, 3);
 }
 
-static uint32 imx_gpio_event_read(ImxGpio *u, uint32 offset)
+static uint32 imx_gpio_event_read(void *instance, uint32 offset)
 {
+	ImxGpio *u = instance;
 	const ImxGpioValues values = {
 		.dr = athrill_gpio_levels(&u->bank), /* D01 */
 		.gdir = u->bank.outputs, /* D02 */
@@ -25,13 +27,14 @@ static uint32 imx_gpio_event_read(ImxGpio *u, uint32 offset)
 		.isr = u->bank.pending, /* I02 */
 	};
 	uint32 word = 0U;
-
 	imx_gpio_regs_read(&u->regs, &values, offset, &word);
 	return word;
 }
 
-static sint32 imx_gpio_event_write(ImxGpio *u, uint32 offset, uint32 word)
+static sint32 imx_gpio_event_write(void *instance, uint32 offset, uint32 word, uint32 mask)
 {
+	ImxGpio *u = instance;
+	(void)mask;
 	AthrillGpioSample before = athrill_gpio_sample(&u->bank);
 	uint32 clear = 0U;
 
@@ -93,3 +96,5 @@ static void imx_gpio_event_tick(ImxGpio *u, AthrillDeviceTickResult *result)
 	/* I03 */
 	athrill_gpio_tick(&u->bank, result);
 }
+
+#endif

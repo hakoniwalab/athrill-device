@@ -7,16 +7,6 @@
 #include "models.h"
 #include "gen/imx_gpio_regs.h"
 #include "athrill_gpio_common_impl.h"
-#include "athrill_part.h"
-
-#include <stdlib.h>
-
-typedef struct {
-	AthrillGpioBank bank;
-	uint64 base;
-	AthrillDeviceCreateArgs create;
-	ImxGpioRegs regs;
-} ImxGpio;
 
 #include "gen/imx_gpio_events.h"
 #include "gen/imx_gpio_state.h"
@@ -24,24 +14,15 @@ typedef struct {
 static sint32 imx_gpio_read(void *instance, uint64 address, uint32 size, uint64 *result)
 {
 	ImxGpio *u = instance;
-	ImxGpioAccess access;
-
-	if (result == NULL || !imx_gpio_regs_access(u->base, address, size, &access)) {
-		return -1;
-	}
-	*result = imx_gpio_regs_extract(&access, imx_gpio_event_read(u, access.offset));
-	return 0;
+	return athrill_gpio_read(u, u->base, address, size, result,
+		IMX_GPIO_SIZE, IMX_GPIO_SIZES, imx_gpio_event_read);
 }
 
 static sint32 imx_gpio_write(void *instance, uint64 address, uint32 size, uint64 data)
 {
 	ImxGpio *u = instance;
-	ImxGpioAccess access;
-
-	if (!imx_gpio_regs_access(u->base, address, size, &access)) {
-		return -1;
-	}
-	return imx_gpio_event_write(u, access.offset, imx_gpio_regs_place(&access, data));
+	return athrill_gpio_write(u, u->base, address, size, data,
+		IMX_GPIO_SIZE, IMX_GPIO_SIZES, imx_gpio_event_write);
 }
 
 static sint32 imx_gpio_tick(void *instance, uint64 clock, AthrillDeviceTickResult *result)
@@ -51,17 +32,16 @@ static sint32 imx_gpio_tick(void *instance, uint64 clock, AthrillDeviceTickResul
 	return 0;
 }
 
+static void imx_gpio_init(void *instance, const AthrillDeviceCreateArgs *args)
+{
+	ImxGpio *u = instance;
+	u->create = *args;
+}
+
 static sint32 imx_gpio_create(const AthrillDeviceCreateArgs *args, void **instance)
 {
-	ImxGpio *u = calloc(1U, sizeof(*u));
-
-	if (u == NULL || athrill_part_region(args->node, "nxp-imx-gpio", IMX_GPIO_MINIMUM_REGION, &u->base) != 0) {
-		free(u);
-		return -1;
-	}
-	u->create = *args;
-	*instance = u;
-	return 0;
+	return athrill_gpio_create(args, instance, sizeof(ImxGpio), IMX_GPIO_MINIMUM_REGION,
+		offsetof(ImxGpio, base), imx_gpio_init);
 }
 
 static void imx_gpio_destroy(void *instance)
@@ -72,10 +52,7 @@ static void imx_gpio_destroy(void *instance)
 static sint32 imx_gpio_connect(void *instance, const AthrillDeviceConnectArgs *args)
 {
 	ImxGpio *u = instance;
-	std_bool combined = u->base == 0x42000000U || u->base == 0x42004000U || u->base == 0x42008000U || u->base == 0x4200c000U;
-
-	return athrill_gpio_connect(&u->bank, &u->create, args,
-		UINT32_MAX >> (32U - IMX_GPIO_PINS), (1U << IMX_GPIO_SPLIT) - 1U, combined);
+	return athrill_gpio_connect(&u->bank, &u->create, args, IMX_GPIO_PINS, IMX_GPIO_SPLIT, 1, athrill_gpio_input);
 }
 
 static sint32 imx_gpio_reset(void *instance)

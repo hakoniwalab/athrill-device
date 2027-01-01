@@ -75,7 +75,7 @@ static std_bool active(void *target, AthrillDeviceIrqLine line)
 	return (busy & (1U << (line.value - 3U))) != 0U;
 }
 
-static sint32 connect(uint32 valid, std_bool combined, uint32 missing)
+static sint32 connect(uint32 count, uint32 missing)
 {
 	static const AthrillDeviceNode node = { .id = 7 };
 	static AthrillDeviceTargetOps target;
@@ -98,7 +98,7 @@ static sint32 connect(uint32 valid, std_bool combined, uint32 missing)
 	}
 	bank = (AthrillGpioBank){0};
 	resolved = 0;
-	return athrill_gpio_connect(&bank, &create, &args, valid, 0xffffU, combined);
+	return athrill_gpio_connect(&bank, &create, &args, count, 16U, 1U, athrill_gpio_input);
 }
 
 static void drive(uint32 index, std_bool value)
@@ -108,7 +108,7 @@ static void drive(uint32 index, std_bool value)
 
 static void outputs(void)
 {
-	TEST_CHECK(connect(UINT32_MAX, FALSE, 0) == 0);
+	TEST_CHECK(connect(32, 0) == 0);
 	TEST_CHECK(athrill_gpio_levels(&bank) == 2U);
 	AthrillGpioSample before = athrill_gpio_sample(&bank);
 	bank.latch = 0x80000001U;
@@ -118,6 +118,9 @@ static void outputs(void)
 	TEST_CHECK(calls == 1 && pins == bank.outputs && levels == bank.latch);
 	drive(0, FALSE);
 	TEST_CHECK(calls == 2 && pins == 1U && levels == 1U);
+	athrill_gpio_sample_input(&bank.pins[0], TRUE);
+	TEST_CHECK(calls == 2 && (bank.inputs & 1U));
+	athrill_gpio_sample_input(&bank.pins[0], FALSE);
 	drive(1, FALSE);
 	TEST_CHECK(calls == 3 && pins == 2U && !levels);
 	drive(1, TRUE);
@@ -174,6 +177,47 @@ static uint64_t field(void *ctx, const char *name, AthrillStateType type, void *
 	return 0;
 }
 
+static void words(void)
+{
+	AthrillGpioWord pairs[2] = {0};
+	AthrillDeviceIrqLine lines[3] = {{3}, {4}, {5}};
+	AthrillDeviceGpioLine pins[33] = {0};
+	AthrillGpioDrivePin links[33] = {0};
+	uint32 enabled = 4U;
+	AthrillGpioConnection device = { .target_ops = bank.target_ops, .target = &bank,
+		.resources = bank.resources, .context = &bank };
+	AthrillGpioGroup group = { .device = &device, .pairs = pairs, .bank_enable = &enabled,
+		.irq = lines, .lines = pins, .pins = links, .count = 33, .split = 16 };
+	AthrillDeviceCreateArgs create = { .target_ops = bank.target_ops, .target = &bank };
+	athrill_gpio_group_init(&group, &create);
+	TEST_CHECK(pairs[0].direction == UINT32_MAX && pairs[1].direction == 1U);
+	TEST_CHECK(group.irqs == 3 && group.per_word == 2);
+	irq_count = 3;
+	irqs = high = calls = 0;
+	pins[32].value = 40;
+	athrill_gpio_group_pin(&group, 32);
+	pairs[1].rising = 1;
+	athrill_gpio_group_input(&links[32], TRUE);
+	TEST_CHECK(pairs[1].input == 1 && pairs[1].status == 1 && high == 4 && irqs == 1);
+	pairs[1].direction = 0;
+	athrill_gpio_group_input(&links[32], FALSE);
+	TEST_CHECK(!pairs[1].input && !calls && irqs == 1);
+	athrill_gpio_group_republish(&links[32], TRUE);
+	TEST_CHECK(calls == 1 && !levels);
+	TEST_CHECK(!athrill_gpio_group_reset(&group));
+	TEST_CHECK(!enabled && !high && irqs == 4 && calls == 2 && levels == 1);
+	TEST_CHECK(pairs[1].input == 1 && !pairs[1].status && pairs[1].direction == 1);
+}
+
+static void modes(void)
+{
+	athrill_gpio_configure(&bank, 0xe4U, 0xe4U, 0x10001U, 3, 2, 1, 0);
+	TEST_CHECK(bank.triggers.low == 0x80008U);
+	TEST_CHECK(bank.triggers.high == 0x40004U);
+	TEST_CHECK(bank.triggers.rising == 0x30003U);
+	TEST_CHECK(bank.triggers.falling == 0xfff1fff1U);
+}
+
 int main(void)
 {
 	for (uint32 i = 0; i < 16; i++) {
@@ -184,8 +228,7 @@ int main(void)
 	outputs();
 	events();
 	irq_count = 1;
-	TEST_CHECK(connect(0x1ffffU, FALSE, 0) == -1);
-	TEST_CHECK(!connect(0x1ffffU, TRUE, 0));
+	TEST_CHECK(!connect(17, 0));
 	TEST_CHECK(resolved == 0x1ffffU);
 	bank.triggers.rising = UINT32_MAX;
 	bank.enabled = 0x10001U;
@@ -205,15 +248,17 @@ int main(void)
 	athrill_gpio_state(&bank, &io);
 	TEST_CHECK(index == 5);
 	irq_count = 0;
-	TEST_CHECK(connect(1U, TRUE, 0) == -1);
+	TEST_CHECK(connect(32, 0) == -1);
 	irq_count = 2;
 	for (uint32 missing = 1; missing <= 7; missing++) {
-		TEST_CHECK(connect(1U, TRUE, missing) == -1 && !resolved);
+		TEST_CHECK(connect(32, missing) == -1 && !resolved);
 	}
 	failure = -1;
-	TEST_CHECK(connect(1U, TRUE, 0) == -1);
+	TEST_CHECK(connect(32, 0) == -1);
 	failure = 0;
-	TEST_CHECK(!connect(1U, TRUE, 0));
+	TEST_CHECK(!connect(32, 0));
+	modes();
+	words();
 	bank.outputs = 1U;
 	failure = -1;
 	TEST_CHECK(athrill_gpio_reset(&bank) == -1);

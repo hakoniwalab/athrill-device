@@ -9,7 +9,7 @@ Sources are the NXP RT1064 register description (`MIMXRT1064.xml`, BSD-3-Clause)
 
 P01. The first `reg` starts on a word boundary and covers at least 0x90 bytes. Each node supplies pins 0–31, with the pin in the first GPIO cell. The controller uses physical levels.
 
-P02. Interrupt index 0 covers pins 0–15 and index 1 covers pins 16–31. GPIO6–9 at 0x42000000, 0x42004000, 0x42008000 and 0x4200c000 may each have a single interrupt covering all 32 pins. The board supplies the interrupt numbers.
+P02. Interrupt index 0 covers pins 0–15 and index 1 covers pins 16–31. If the node supplies only one interrupt, index 0 covers all 32 pins. The board supplies the interrupt numbers.
 
 ## 2. State
 

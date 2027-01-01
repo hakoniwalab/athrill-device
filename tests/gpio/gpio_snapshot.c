@@ -62,7 +62,9 @@ static std_bool restore(World *w, Image *image)
 	if (!visit(w, image, ATHRILL_STATE_CHECK) || !visit(w, image, ATHRILL_STATE_LOAD)) {
 		return FALSE;
 	}
-	model->state->loaded(w->instance);
+	if (model->state->loaded) {
+		model->state->loaded(w->instance);
+	}
 	return TRUE;
 }
 
@@ -78,9 +80,12 @@ static void round_trip(size_t index)
 {
 	World a, b;
 	Config cfg = configs[index];
-	uint64 base = cfg.interrupts == 1 ? combined[0] : 0x10000U;
+	uint64 base = 0x10000U;
 	TEST_CHECK(!open_bank(&a, model, cfg, base, WINDOW));
 	cfg.inputs = ~cfg.inputs;
+	for (size_t i = 0; i < COUNT(cfg.more); i++) {
+		cfg.more[i] = ~cfg.more[i];
+	}
 	TEST_CHECK(!open_bank(&b, model, cfg, base, WINDOW));
 	for (size_t i = 0; i < COUNT(start); i++) {
 		clear_effects(&a);
@@ -101,6 +106,7 @@ static void round_trip(size_t index)
 	TEST_CHECK(visit(&a, &after, ATHRILL_STATE_SAVE));
 	TEST_CHECK(!memcmp(&after, &saved, sizeof(saved)));
 	clear_effects(&a);
+	clear_effects(&b);
 	/* The runtime also restores the target's interrupt state. */
 	b.effects.high = a.effects.high;
 	TEST_CHECK(restore(&b, &saved));

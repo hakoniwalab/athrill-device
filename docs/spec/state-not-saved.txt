@@ -376,6 +376,16 @@ am1808_control.c Control.enabled set up from the device tree
 am1808_control.c Control.kick_disabled set up from the device tree
 am1808_control.c Control.pwm set up by attaching PWM providers
 am1808_control.c Control.pwm_count set up by attaching PWM providers
+am1808_gpio.c Gpio.group.device link or geometry set at creation
+am1808_gpio.c Gpio.group.pairs link or geometry set at creation
+am1808_gpio.c Gpio.group.bank_enable link or geometry set at creation
+am1808_gpio.c Gpio.group.irq link or geometry set at creation
+am1808_gpio.c Gpio.group.lines link or geometry set at creation
+am1808_gpio.c Gpio.group.pins link or geometry set at creation
+am1808_gpio.c Gpio.group.count link or geometry set at creation
+am1808_gpio.c Gpio.group.split link or geometry set at creation
+am1808_gpio.c Gpio.group.irqs link or geometry set at creation
+am1808_gpio.c Gpio.group.per_word link or geometry set at creation
 am1808_gpio.c Gpio.irq[].value link made by connect or watch
 am1808_gpio.c Gpio.lines[].value link made by connect or watch
 am1808_gpio.c Gpio.pins[].gpio link made by connect or watch

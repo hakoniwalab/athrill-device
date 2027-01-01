@@ -4,7 +4,7 @@ extern const AthrillDeviceModelOps athrill_device_nxp_imx_gpio_model;
 static const AthrillDeviceModelOps *const model = &athrill_device_nxp_imx_gpio_model;
 enum { PINS = 32, WINDOW = 0x4000, LEAST = 0x90 };
 static const uint32 offsets[] = {0x0U, 0x4U, 0x8U, 0xcU, 0x10U, 0x14U, 0x18U, 0x1cU, 0x84U, 0x88U, 0x8cU};
-static const uint32 combined[] = {0x42000000U, 0x42004000U, 0x42008000U, 0x4200c000U};
+static const uint32 interrupt_counts[] = {0x1U, 0x2U};
 static const Config configs[] = {
 	{2, 0x80008001U},
 	{1, 0x10002U},

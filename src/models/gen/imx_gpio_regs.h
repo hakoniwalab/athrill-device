@@ -25,6 +25,8 @@ enum {
 	IMX_GPIO_MINIMUM_REGION = 0x90U,
 };
 
+enum { IMX_GPIO_SIZES = 16 };
+
 enum {
 	IMX_GPIO_DR_DATA = 0xFFFFFFFFU,
 	IMX_GPIO_DR_MASK = 0xFFFFFFFFU
@@ -98,36 +100,6 @@ static inline void imx_gpio_regs_reset(ImxGpioRegs *regs)
 	regs->icr1 = 0x0U;
 	regs->icr2 = 0x0U;
 	regs->edge_sel = 0x0U;
-}
-
-typedef struct {
-	uint32 offset;
-	uint32 shift;
-	uint32 mask;
-} ImxGpioAccess;
-
-static inline std_bool imx_gpio_regs_access(uint64 base, uint64 address, uint32 size, ImxGpioAccess *access)
-{
-	uint64 offset = address - base;
-
-	if (size != 4U || address < base ||
-	    offset > IMX_GPIO_SIZE - size || (address & 3U) + size > 4U) {
-		return FALSE;
-	}
-	access->offset = (uint32)offset & ~3U;
-	access->shift = ((uint32)offset & 3U) * 8U;
-	access->mask = (uint32)((1ULL << (size * 8U)) - 1U);
-	return TRUE;
-}
-
-static inline uint32 imx_gpio_regs_extract(const ImxGpioAccess *access, uint32 word)
-{
-	return (word >> access->shift) & access->mask;
-}
-
-static inline uint32 imx_gpio_regs_place(const ImxGpioAccess *access, uint64 data)
-{
-	return ((uint32)data & access->mask) << access->shift;
 }
 
 typedef struct {

@@ -1,6 +1,6 @@
 # AM1808 GPIO
 
-Code: `src/models/am1808_gpio.c`, `am1808.h` and `src/athrill_device.c`. Numbers below have the prefix `ADV-GPIO1808-`.
+Code: `src/models/am1808_gpio.c`, its register, event and state headers, `athrill_gpio_common_impl.h` and `src/athrill_device.c`. Numbers below have the prefix `ADV-GPIO1808-`.
 Manual: SPRUH82C 20.2.5 to 20.2.12 and 20.3, tables 20-1 to 20-14.
 Board: SPRS653E tables 6-6, 6-10, 6-12 and 6-134, `am1808.dtsi` (gpio), `docs/adding-a-board.md` (AM1808).
 Lines: `docs/device-tree-design.md` (GPIO properties), `docs/design/snapshot.md` (What the runtime saves).
@@ -141,7 +141,7 @@ K04  changed := (old_dir xor dir) | ((old_data xor code_data) & ~dir)
 
 Use `code_data` in R02. Ignore route and PSC calls. No clock samples or DMA. Reset keeps `in`,
 sets `en = 0` and resets each pair in order, sends both bank levels for that pair where present,
-then K04 for pins released. Tick returns NONE. The target sees repeated IRQ calls. AINTC latches
+then K04 for pins released. Tick returns NONE. The target sees repeated IRQ calls. A write to BINTEN sends all nine levels in order, even if the value is unchanged. A write to a writable pair word sends the levels for that pair, even when its byte lane has no live bits. An ignored write sends none. A callback under an output updates the hidden input only. AINTC latches
 a rise, so clearing INTSTAT alone need not clear its raw bit (`aintc.c:41-54`).
 
 ## 4. Test specifications
@@ -202,25 +202,26 @@ Use the code steps. Keep the runtime's levels and AINTC state. Compare all calls
 ### 4. Survives broken values
 
 Try all ones, top bits in pair 4 and bit 9 in `en`. The field limits are FFFF for pair 4 and
-1FF for `en`. These guard readback. Even without them the loops in `:41-44,101-110,276-282` stop
+1FF for `en`. These guard readback. Even without them the loops in `athrill_gpio_send_group`, `athrill_gpio_pack` and reset stop
 at bank 8 and pin 143. No saved number selects an index, shift or divisor. An invalid watch of
-144 would index past `pins`, refused at `:86-88`. This is a call argument. Try the last pair
+144 would index past `pins`, refused by `am1808_gpio_watch`. This is a call argument. Try the last pair
 with all pins released and then changed. At most 16 entries go into the 32-slot list.
 
 ## 5. Comparison with the code
 
-`am1808_gpio.c:13-32` and `am1808.h:8-15`. Unqualified lines are in the GPIO file.
+The GPIO instance is in the event header. The shared header defines the word and pin records. The connection holds the node, target, resources and base address.
 
 | Member | Class | Rule |
 |---|---|---|
-| `Gpio.device.node, target_ops, target, resources, context, base` | P | create and connect, `am1808.h:41-58` |
-| `Gpio.irq[].value, lines[].value, pins[]` | P | handles and links, `:239-260` |
-| `Pin.gpio, number, changed, listener` | P | owner, index and one watch, `:82-93,253` |
+| `Gpio.device.node, target_ops, target, resources, context, base` | P | create and connect, `am1808_gpio_create` and `am1808_gpio_connect` |
+| `Gpio.group` | P | links to instance storage and the geometry set at creation |
+| `Gpio.irq[].value, lines[].value, pins[]` | P | handles and links, `am1808_gpio_connect` |
+| `AthrillGpioDrivePin.gpio, number, changed, listener` | P | owner, index and one watch, `am1808_gpio_watch` and connect |
 | `Gpio.pairs[].direction, output, rising, falling, status` | X | `dir, out, rise, fall, pend`. Even input bits of `out` can change by N1 |
-| `Pair.input` | X | `in`. The last callback survives drive and reset. S07 needs it even with the connection restored |
+| `AthrillGpioWord.input` | X | `in`. The last callback survives drive and reset. S07 needs it even with the connection restored |
 | `Gpio.bank_enable` | X | `en` |
 | sampled pin and clock path | missing | no `seen` apart from the live value, no PSC or pin route input |
-| level and IRQ | worked out | `code_data` and `line`, `:34-45` |
+| level and IRQ | worked out | `code_data` and `line`, `athrill_gpio_word_levels` and `athrill_gpio_send_group` |
 
 ### Checked by running
 
@@ -239,31 +240,31 @@ All 35 lines of F were used.
 
 | | Code | F and source | Seen by the program |
 |---|---|---|---|
-| N1 | `am1808_gpio.c:170-177,121-125` writes all bits | W03-W05, 20.2.6.2.1-2 and 20.3.4-6 | F13 gives 1,1,0 for 0,0,1. After SET on an input, DIR := FFFFFFFE drives high for low |
-| N2 | `am1808_control.c:40-54,72-86,285-310` changes only PSC words. `am1808_gpio.c:56-71,272-292` has no PSC path | P01-P02, 20.2.8.1 and 20.2.12, SPRS653E table 6-10 | F14 reads 1 during stop for 0. After reset and start, 34 is still 1 for 0 and 24 still 1 for 0 |
-| N3 | `am1808_gpio.c:34-37,74-80,96-114,197-198` uses DIR alone. `am1808_control.c:301-307` tells PWM only | D01, 10.5.10 and table 10-32, PINMUX10 bits 31:28 | F10 with GP4[0] and a low external pin reads 1 at 70 for 0 after the switch to high impedance. The drive stays high for free |
+| N1 | `am1808_gpio_event_write` and `am1808_gpio_event_read` handle all bits | W03-W05, 20.2.6.2.1-2 and 20.3.4-6 | F13 gives 1,1,0 for 0,0,1. After SET on an input, DIR := FFFFFFFE drives high for low |
+| N2 | `am1808_control.c:40-54,72-86,285-310` changes only PSC words. `athrill_gpio_group_input`, reset and tick have no PSC path | P01-P02, 20.2.8.1 and 20.2.12, SPRS653E table 6-10 | F14 reads 1 during stop for 0. After reset and start, 34 is still 1 for 0 and 24 still 1 for 0 |
+| N3 | `athrill_gpio_word_levels`, `athrill_gpio_report_drive`, `athrill_gpio_pack` and `am1808_gpio_event_write` use DIR alone. `am1808_control.c:301-307` tells PWM only | D01, 10.5.10 and table 10-32, PINMUX10 bits 31:28 | F10 with GP4[0] and a low external pin reads 1 at 70 for 0 after the switch to high impedance. The drive stays high for free |
 
 ### Open
 
 | | Code and question |
 |---|---|
-| O1 | `:39-54,208-212` captures with the bank off and gates the level. 20.2.10 and table 20-4 do not settle late enable or the fate of an old level during stop. Use held status and line |
-| O2 | `:56-71,197-198` takes changes at once. 20.2.7.2 and 20.2.10.3 require clock sync. The delay, short pulses, first sample and ties with a clear are unclear. Use the call order for the model |
-| O3 | `:239-269` applies pull-ups once. `athrill_device.c:1564-1571,1584-1602` starts low and has no free state. What happens with a release, open drain, two drivers or a change of pulls? Use the last delivered value |
-| O4 | `:39-54,96-114,197-198` sends IRQs before direct watches and then the batch. Call order within a joint change is a model choice. Use passive watchers for F16 |
-| O5 | `:147-157,216-220,232-234` masks the top half of DIR8 to zero. Figure 20-8 marks it reserved with reset ones. Use zero until the reserved read is known. Holes and narrow accesses use A01-A02 |
+| O1 | `update_irqs`, `detect_edges` and BINTEN captures with the bank off and gates the level. 20.2.10 and table 20-4 do not settle late enable or the fate of an old level during stop. Use held status and line |
+| O2 | `athrill_gpio_group_input` and `am1808_gpio_event_write` take changes at once. 20.2.7.2 and 20.2.10.3 require clock sync. The delay, short pulses, first sample and ties with a clear are unclear. Use the call order for the model |
+| O3 | `am1808_gpio_connect` applies pull-ups once. `athrill_device.c:1564-1571,1584-1602` starts low and has no free state. What happens with a release, open drain, two drivers or a change of pulls? Use the last delivered value |
+| O4 | `detect_edges` and `publish` sends IRQs before direct watches and then the batch. Call order within a joint change is a model choice. Use passive watchers for F16 |
+| O5 | `valid`, `write_word` and reset masks the top half of DIR8 to zero. Figure 20-8 marks it reserved with reset ones. Use zero until the reserved read is known. Holes and narrow accesses use A01-A02 |
 
 ### Simplifications
 
 | | Source |
 |---|---|
 | No time for input sync or edge checks. Each delivered change can count, even a short pulse | stated only here. F08's short pulse alone is no proof of a chip fault |
-| The board has nine IRQs only. No EDMA events from GPIO, though SPRS653E table 6-12 assigns 6,7,22,23,28,29 on EDMA0 and 16,17,18 on EDMA1 | `am1808.dtsi:147-153`, `am1808_gpio.c:239-269`. Omission stated only here |
+| The board has nine IRQs only. No EDMA events from GPIO, though SPRS653E table 6-12 assigns 6,7,22,23,28,29 on EDMA0 and 16,17,18 on EDMA1 | `am1808.dtsi:147-153`, `am1808_gpio_connect`. Omission stated only here |
 | No electrical pull or open-drain model. No SYSCFG pull or receiver path | stated only here. `athrill,pull-up` is the board list in `docs/adding-a-board.md:240-241` |
 
 ### Saved
 
-`gpio_fields` at `:295-313`, version 1, no ask or loaded. `docs/spec/state-not-saved.txt:196-201,214-219`
+`am1808_gpio_state_fields` visits 31 unsigned 32-bit words, version 1, no ask or loaded. For each pair in order it visits `pairs[i].direction`, `output`, `input`, `rising`, `falling`, `status` with the same pair prefix. The last word is `bank_enable`. `docs/spec/state-not-saved.txt`
 lists the links. `athrill_device.c:4067-4090` saves each line and each ordinary watch level.
 The direct watch gets its flag and value from K04. The listener must keep any copy
 it uses. Loading does no replay. AINTC owns its line and pending bits. GPIO has no clock to restore.
@@ -280,7 +281,7 @@ and output watches only on a changed publication (`athrill_device.c:1584-1602,18
 The two paths share one line level. Keep both copies even if an equal drive was filtered.
 
 On a fresh restore connect can drive pull-ups and report initial watches. Reset sends nine low IRQ
-calls and can publish releases if there were outputs (`:82-93,262-283`). A fresh instance starts
+calls and can publish releases if there were outputs (`am1808_gpio_watch` and reset). A fresh instance starts
 with inputs, so it has no releases. The runtime clears watch levels before reset (`athrill_device.c:3938-3948`).
 Load the other ends too. Test that no start-up call survives as a new edge after load.
 
