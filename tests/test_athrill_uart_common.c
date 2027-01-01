@@ -145,7 +145,7 @@ static sint32 chip_byte(void *instance, uint8 data)
 
 static void bind_flow(void *child, AthrillDeviceUartFlow *flow)
 {
-	TEST_CHECK(child == &world);
+	TEST_CHECK(child == &world && flow != NULL);
 	world.flow = flow;
 }
 
@@ -1573,8 +1573,10 @@ static void flow(void)
 	TEST_CHECK(athrill_uart_line_cts(&line) && world.cts && world.cts_calls == 1);
 	world.flow->set_cts(world.flow->controller, FALSE);
 	TEST_CHECK(!athrill_uart_line_cts(&line) && !world.cts && world.cts_calls == 2);
-	athrill_uart_line_destroy(&line);
-	TEST_CHECK(world.flow == NULL);
+	world.rts_calls = 0;
+	world.flow = NULL;
+	athrill_uart_line_destroy(&line);	/* the chip is gone already, so nothing is called */
+	TEST_CHECK(world.flow == NULL && world.rts_calls == 0);
 }
 
 static const AthrillUartFormat chip_format = { 9600U, 8U, ATHRILL_UART_NO_PARITY, 2U, FALSE, 100U };

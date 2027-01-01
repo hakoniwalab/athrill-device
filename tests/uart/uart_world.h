@@ -18,7 +18,8 @@ typedef struct {
 } Write;
 
 typedef struct {
-	std_bool console, chip, bus, dma, file, prompt, fixed_clock, peer_line;
+	std_bool console, chip, bus, dma, file, prompt, fixed_clock;
+	unsigned peer_line;	/* how the chip is set. 0: not told */
 	uint32 periph_id;
 	std_bool own_clock;	/* the part has a faster clock than the CPU */
 } Config;
@@ -32,6 +33,7 @@ typedef struct {
 	unsigned gate, repeat;
 	unsigned block;
 	uint64 gate_mask, low_limit;
+	std_bool whole;		/* a value with a bit outside the mask is refused */
 } Field;
 
 typedef struct {
@@ -45,9 +47,14 @@ typedef struct {
 	const Field *fields;
 	size_t field_count;
 	uint32 window, rx, tx;
+	void (*release)(void *instance);	/* gives the terminal to another part */
 } Part;
 
 extern const Part part;
+
+/* Of uart_part.c: how many blocks of memory and open files the part holds, and whether it gets no memory. */
+extern size_t part_holds;
+extern std_bool no_memory;
 
 typedef struct {
 	uint64 clock, interval, stamp, request;
@@ -75,6 +82,7 @@ typedef struct {
 	sint32 (*receive)(void *, uint8);
 	sint32 (*type)(void *, uint8);
 	std_bool restoring, saving, in_dma;
+	std_bool alone;		/* the chip, which goes before its UART, and the bus are no more */
 	Output output[512];
 	size_t count;
 } World;

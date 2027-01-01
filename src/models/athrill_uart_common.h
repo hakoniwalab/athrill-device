@@ -384,7 +384,8 @@ static inline uint64 athrill_uart_next_event(const AthrillUartRx *rx, const Athr
  *          RTS stays as it was told last. The part sets it before reset so the chip only sees changes.
  *          DEVICE_CONFIG_<name>_RX_FILE names the file. If it cannot be opened: -1 with "once", a warning with "grows".
  *          It does not touch the queues. The receiver is off until the part says that it listens.
- * destroy  files and connections are closed. Also after a create that failed.
+ * destroy  the input file is closed. Also after a create that failed. Who is at the other end is not called: a chip is
+ *          destroyed before its UART, and the port of the bus may be closed.
  */
 static inline sint32 athrill_uart_line_create(AthrillUartLine *line, const AthrillUartFixed *fixed,
 	const AthrillDeviceCreateArgs *args);
