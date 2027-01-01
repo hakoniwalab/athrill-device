@@ -319,6 +319,7 @@ static inline void athrill_uart_line_listen(AthrillUartLine *line, std_bool on, 
 	line->listening = on;
 	if (on) {
 		line->since = now;
+		line->next_character = now;
 	} else {
 		line->arriving = FALSE;
 		line->from_chip.count = 0U;
@@ -363,9 +364,11 @@ static inline sint32 athrill_uart_receive_chip(void *context, uint8 data)
 {
 	AthrillUartLine *line = context;
 
-	if (!line->listening || (line->peer.baud &&
-	    (!serial_line_matches(&line->serial, &line->peer) ||
-	     line->serial.stop_half_bits != line->peer.stop_half_bits || line->inverted != line->peer_inverted))) {
+	if (!line->listening) {
+		return line->fixed->chip_sends == ATHRILL_UART_AT_ONCE ? -1 : 0;
+	}
+	if (line->peer.baud && (!serial_line_matches(&line->serial, &line->peer) ||
+	    line->serial.stop_half_bits != line->peer.stop_half_bits || line->inverted != line->peer_inverted)) {
 		return 0;
 	}
 	if (line->fixed->chip_sends == ATHRILL_UART_AT_ONCE) {
@@ -441,10 +444,9 @@ static inline void athrill_uart_prompt_byte(AthrillUartLine *line, uint8 data, u
 	}
 }
 
-static inline void athrill_uart_line_show(AthrillUartLine *line, AthrillUartMoment moment, uint16 word, uint64 now,
-	uint64 clocks)
+static inline void athrill_uart_line_show(AthrillUartLine *line, const AthrillUartFixed *fixed, AthrillUartMoment moment,
+	uint16 word, uint64 now, uint64 clocks)
 {
-	const AthrillUartFixed *fixed = line->fixed;
 	uint8 bytes[] = { (uint8)word, (uint8)((word >> 8U) & 1U) };
 
 	if (moment == ATHRILL_UART_NEVER) {
@@ -478,7 +480,8 @@ static inline void athrill_uart_line_close_file(AthrillUartLine *line)
 	line->sent_length = 0U;
 }
 
-static inline AthrillUartInput athrill_uart_line_take(AthrillUartLine *line, uint64 now, uint64 clocks)
+static inline AthrillUartInput athrill_uart_line_take(AthrillUartLine *line, const AthrillUartFixed *fixed, uint64 now,
+	uint64 clocks)
 {
 	uint8 data;
 
@@ -508,11 +511,11 @@ static inline AthrillUartInput athrill_uart_line_take(AthrillUartLine *line, uin
 			return (AthrillUartInput){ TRUE, (uint8)c, now };
 		}
 		if (ferror(line->file)) {
-			fprintf(stderr, "%s: cannot read input file\n", line->fixed->name);
+			fprintf(stderr, "%s: cannot read input file\n", fixed->name);
 			athrill_uart_line_close_file(line);
-		} else if (line->fixed->input_file == ATHRILL_UART_GROWS) {
+		} else if (fixed->input_file == ATHRILL_UART_GROWS) {
 			clearerr(line->file);
-			line->poll_at = athrill_uart_after(now, line->fixed->file_poll);
+			line->poll_at = athrill_uart_after(now, fixed->file_poll);
 		} else {
 			athrill_uart_line_close_file(line);
 		}
@@ -552,12 +555,17 @@ static inline void athrill_uart_line_rts(AthrillUartLine *line, std_bool ready)
 	}
 }
 
+static inline std_bool athrill_uart_line_rts_level(const AthrillUartLine *line)
+{
+	return line->flow.rts;
+}
+
 static inline std_bool athrill_uart_line_cts(const AthrillUartLine *line)
 {
 	return line->cts;
 }
 
-static inline void athrill_uart_line_interrupt(AthrillUartLine *line, uint32 causes)
+static inline void athrill_uart_line_interrupt(AthrillUartLine *line, const AthrillUartFixed *fixed, uint32 causes)
 {
 	uint32 previous = line->causes;
 	std_bool high = causes != 0U;
@@ -566,7 +574,7 @@ static inline void athrill_uart_line_interrupt(AthrillUartLine *line, uint32 cau
 	if (!line->has_irq) {
 		return;
 	}
-	if (line->fixed->interrupt == ATHRILL_UART_ON_CHANGE) {
+	if (fixed->interrupt == ATHRILL_UART_ON_CHANGE) {
 		if (high == (previous != 0U)) {
 			return;
 		}
@@ -582,11 +590,12 @@ static inline void athrill_uart_line_interrupt(AthrillUartLine *line, uint32 cau
 	(void)line->target_ops->irq_set(line->target, line->irq, high);
 }
 
-static inline void athrill_uart_line_dma(AthrillUartLine *line, std_bool receive, std_bool high)
+static inline void athrill_uart_line_dma(AthrillUartLine *line, const AthrillUartFixed *fixed, std_bool receive,
+	std_bool high)
 {
 	std_bool *level = receive ? &line->rx_dma : &line->tx_dma;
 
-	if (!line->fixed->dma || *level == high) {
+	if (!fixed->dma || *level == high) {
 		return;
 	}
 	*level = high;
@@ -628,7 +637,7 @@ static inline uint64 athrill_uart_next_event(const AthrillUartRx *rx, const Athr
 	if (line->arriving) {
 		interval = athrill_uart_earlier(interval, now, line->ends_at);
 	}
-	if (can_receive && line->listening) {
+	if (can_receive) {
 		uint64 next = line->next_character;
 
 		if (line->typed.count || (line->console_read && now < next)) {
@@ -949,7 +958,7 @@ static inline sint32 athrill_uart_line_reset(AthrillUartLine *line)
 	line->next_character = 0U;
 	line->poll_at = 0U;
 	line->flow.baud = 0U;
-	line->flow.rts = FALSE;
+	athrill_uart_line_rts(line, FALSE);
 	line->cts = TRUE;
 	line->rx_dma = FALSE;
 	line->tx_dma = FALSE;

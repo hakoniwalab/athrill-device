@@ -250,7 +250,7 @@ static void uart_16550_event_timeout(Uart16550 *u, uint64 clock)
 
 static void uart_16550_event_read_console(Uart16550 *u, uint64 clock)
 {
-	if (u->line.console_read && !u->line.typing.typing && (u->line.terminal.next_terminal <= clock) && u->rx_enabled &&
+	if (u->line.console_read && (u->line.terminal.next_terminal <= clock) && u->rx_enabled &&
 	    !uart_16550_loop(u->regs.mcr) && (u->rx.count < uart_16550_depth(u))) {
 		uart_16550_event_take_key(u, clock); /* D07 */
 	}

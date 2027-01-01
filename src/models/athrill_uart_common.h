@@ -252,8 +252,10 @@ static inline void athrill_uart_line_format(AthrillUartLine *line, const Athrill
 
 /*
  * The receiver goes on or off. The bus is told. No change: nothing.
- * on   keys typed at the terminal before now are never read. A character of the bus that began before now is lost.
- * off  what a chip sends is lost, also what is on its way. What a debugger sends in turn waits.
+ * on   keys typed at the terminal before now are never read, and the next typed character can come at once, whatever
+ *      was typed or held before. A character of the bus that began before now is lost.
+ * off  what a chip sends is lost, also what is on its way. One that sends at once is told that it was not taken.
+ *      What a debugger sends in turn waits.
  */
 static inline void athrill_uart_line_listen(AthrillUartLine *line, std_bool on, uint64 now);
 
@@ -262,8 +264,8 @@ static inline void athrill_uart_line_listen(AthrillUartLine *line, std_bool on, 
  * before  the part calls it for all three moments, in the order written, begins, ends.
  * clocks  the time of the character, for the bus
  */
-static inline void athrill_uart_line_show(AthrillUartLine *line, AthrillUartMoment moment, uint16 word, uint64 now,
-	uint64 clocks);
+static inline void athrill_uart_line_show(AthrillUartLine *line, const AthrillUartFixed *fixed, AthrillUartMoment moment,
+	uint16 word, uint64 now, uint64 clocks);
 
 /*
  * The next character of a chip that sends in turn, if its time is over.
@@ -285,13 +287,16 @@ static inline std_bool athrill_uart_line_arriving(const AthrillUartLine *line);
  * before  there is room and the receiver is on. Until then it stays with the host.
  * clocks  how long this character holds back the next one
  */
-static inline AthrillUartInput athrill_uart_line_take(AthrillUartLine *line, uint64 now, uint64 clocks);
+static inline AthrillUartInput athrill_uart_line_take(AthrillUartLine *line, const AthrillUartFixed *fixed, uint64 now,
+	uint64 clocks);
 
 /* No typed character is taken before this clock: a start delay, or the next edge of a clock of the part. */
 static inline void athrill_uart_line_hold(AthrillUartLine *line, uint64 until);
 
-/* RTS. The chip is told if it changes. CTS as it was told last; TRUE if nobody tells it. */
+/* RTS. The chip is told if it changes. rts_level is what it was told last, for a part that turns it off and on at two
+ * levels. CTS as it was told last; TRUE if nobody tells it. */
 static inline void athrill_uart_line_rts(AthrillUartLine *line, std_bool ready);
+static inline std_bool athrill_uart_line_rts_level(const AthrillUartLine *line);
 static inline std_bool athrill_uart_line_cts(const AthrillUartLine *line);
 
 /* ---- 6. What the machine is told ---------------------------------------------------------------------------- */
@@ -303,10 +308,11 @@ static inline std_bool athrill_uart_line_cts(const AthrillUartLine *line);
  * again_while_high: for a controller that keeps a request until a handler takes it. It is told of a high line at each
  *   call with a cause that was not there at the last one, or while no handler runs. It is never told of a low line.
  */
-static inline void athrill_uart_line_interrupt(AthrillUartLine *line, uint32 causes);
+static inline void athrill_uart_line_interrupt(AthrillUartLine *line, const AthrillUartFixed *fixed, uint32 causes);
 
 /* A request to the DMA is told if it changes. The DMA may read and write registers of the part before this returns. */
-static inline void athrill_uart_line_dma(AthrillUartLine *line, std_bool receive, std_bool high);
+static inline void athrill_uart_line_dma(AthrillUartLine *line, const AthrillUartFixed *fixed, std_bool receive,
+	std_bool high);
 
 /* Ask for a tick: something changed the next event outside a tick. */
 static inline void athrill_uart_line_request_tick(AthrillUartLine *line);
@@ -317,7 +323,7 @@ static inline void athrill_uart_line_end_batch(AthrillUartLine *line);
 /*
  * The clocks until the part needs its next tick, 1 or more, or ATHRILL_DEVICE_NO_EVENT: with can_send the end
  * of a character, the timeout, the end of a character of a chip that sends in turn and, with can_receive, the next
- * typed character.
+ * typed character. What the two mean is up to the part: whether it is on and has room is not looked at here.
  */
 static inline uint64 athrill_uart_next_event(const AthrillUartRx *rx, const AthrillUartTx *tx,
 	const AthrillUartLine *line, std_bool can_send,
@@ -331,8 +337,8 @@ static inline uint64 athrill_uart_next_event(const AthrillUartRx *rx, const Athr
  *          Nothing stays open.
  * connect  finds the interrupt, the clock, and who is at the other end: a bus, a chip or the console.
  *          -1 if something required is missing, or if two exclude each other.
- * reset    nothing has come and nothing is told, the interrupt line is low, nothing waits, the input file
- *          is read from its start.
+ * reset    nothing has come and nothing waits, RTS is off, and the chip is told if it was on, then the interrupt line
+ *          is low, the input file is read from its start.
  *          DEVICE_CONFIG_<name>_RX_FILE names the file. If it cannot be opened: -1 with "once", a warning with "grows".
  *          It does not touch the queues. The receiver is off until the part says that it listens.
  * destroy  files and connections are closed. Also after a create that failed.
