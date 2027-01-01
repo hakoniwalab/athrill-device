@@ -35,10 +35,6 @@ struct PartX {
 	size_t names, name_room;
 };
 
-struct PartRandom {
-	uint64 state;
-};
-
 typedef struct {
 	PartX *x;			/* NULL while saving: only the value named only */
 	const char *only;
@@ -640,7 +636,7 @@ void part_free(PartX *x)
 }
 
 /* wanted may leave open what has no meaning now */
-static void compare_x(const char *what, const PartX *wanted, const PartX *x)
+void part_compare_x(const char *what, const PartX *wanted, const PartX *x)
 {
 	for (size_t i = 0; i < wanted->count && i < x->count; i++) {
 		const Entry *a = &wanted->entries[i], *b = &x->entries[i];
@@ -672,6 +668,17 @@ static void compare_outputs(const char *what, uint64 result, const Outputs *a, u
 	if (a->count != b->count) {
 		part_fail("%s: %u outputs, but %u", what, a->count, b->count);
 	}
+}
+
+void part_compare(const char *name, void *a, void *b, const PartEvent *event, uint64 clock)
+{
+	Outputs first = {0}, second = {0};
+	output = &first;
+	uint64 ra = part->model(a, event, clock);
+	output = &second;
+	uint64 rb = part->model(b, event, clock);
+	output = NULL;
+	compare_outputs(name, ra, &first, rb, &second);
 }
 
 /* A value over its limit is refused */
@@ -836,7 +843,7 @@ static void run_events(const Run *run, Machines *m)
 			compare_outputs("F and the code", rf, &m->of, ra, &m->oa);
 			clear(&m->xf);
 			part->x(m->f, &m->xf);
-			compare_x("F", &m->xf, &m->x);
+			part_compare_x("F", &m->xf, &m->x);
 			part->conditions(&m->x, m->f, clock);
 		}
 		if (!run->restore) {
@@ -851,7 +858,7 @@ static void run_events(const Run *run, Machines *m)
 		}
 		if (run->omit == NULL) {
 			save(m->restored, &m->x2);
-			compare_x("unbroken and restored", &m->x, &m->x2);
+			part_compare_x("unbroken and restored", &m->x, &m->x2);
 		}
 		std_bool now = run->script != NULL ? !run->script->apart : part_random(&random, 5) == 0;
 		for (size_t k = 0; k < part->moment_count; k++) {

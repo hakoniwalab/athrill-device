@@ -156,6 +156,15 @@ DB-24 does not hold then. Which of the two a bus uses is decided at the start an
 - Ethernet: at each start the bus learns the source MAC address unless it is a group address. The last sender wins.
   A reset or the end of a machine clears its addresses. A frame shorter than 14 bytes takes its time on the line and
   gets "sent", but the bus counts it and passes it to no port.
+- **DB-48** serial: the line can be cut and joined at virtual times that are chosen before the run ([below](#cutting-a-serial-line)),
+  in both directions or in one. A character that starts at or after a cut and before the next join is lost. A change at `t`
+  is applied before a character that starts at `t`, as in DB-13. Both ends and all machines see it at the same virtual time.
+- **DB-49** serial: a character that has started before the cut arrives whole, and one that has started before the join is
+  lost whole. This is DB-14: who receives a frame is decided when it starts. A broken character is not modelled.
+- **DB-50** serial: the sender does not know. A character that is lost takes its time on the line and gives "sent". The other
+  end sees an idle line, no break and no error. What is lost is counted at the sender as "lost by a cut", and not also as
+  "nobody there" or "other not receiving".
+- **DB-51** serial: cutting a line that is cut, or joining one that is joined, does nothing. It needs a common time.
 - **DB-41** can: when the line becomes free, the request with the highest priority among those waiting at that moment is
   sent. Sorting all requests of a cycle would be wrong.
 - **DB-42** can: the priority is that of the bits in the arbitration field, in the order on the line, and not of the ID
@@ -249,6 +258,37 @@ Several machines with the same Devicetree get other names at the start:
 The run does not start with: a name that is not in the JSON, a device of another kind, a third port on a serial bus, or
 a new name for one that the Devicetree does not have. A bus with a single port gives a warning.
 
+### Cutting a serial line
+
+The bus names a second file, relative to the directory of the first:
+
+```json
+{ "name": "telem1", "type": "serial", "cycle_us": 1000, "delay_us": 1000, "faults": "telem1-faults.json" }
+```
+
+```json
+{
+  "faults": [
+    { "at_us": 36000000, "action": "cut" },
+    { "at_us": 40000000, "action": "join", "from_port": 0 }
+  ]
+}
+```
+
+| Entry | Meaning |
+|---|---|
+| `at_us` | the virtual time in us, up to 1000000000 (1000 s). The entries are in the order of time; equal times are allowed and go in the order of the file |
+| `action` | `cut` or `join` |
+| `from_port` | only what this port sends, 0 or 1. Without it both directions. Ports are numbered as in "Words" |
+
+In the example port 0 is heard again after 40 s, and port 1 is not. An empty list is valid. Without `"faults"` the bus works
+as before, and its report at the end of the run is the same.
+
+The times are in a file of their own because a snapshot is only restored with the same bus configuration. The list may be
+another one: so one snapshot can go on with a cut and without it. What is before the snapshot has happened already. If the
+new list says something else about the line at that time, the restore is refused. To use this, the first run needs
+`"faults"` too, with an empty list.
+
 ### Choosing a cycle
 
 Start from the shortest period of the applications that use the bus, whatever its kind. Take a shorter one if they send
@@ -307,6 +347,8 @@ A snapshot has the buses too, also with frames on the line. The run goes on as i
 - Every run gives the same record: two machines on a serial bus, and `ping` and TCP between two Linux machines.
 - The CAN tests cover DB-41 through DB-45, cancellation, resets, closure and operation without a common time.
   The randomized test compares all event times, request numbers, senders, kinds and IDs at 40 µs and 1 ms.
+- A cut: DB-48 to DB-51 one by one, the same record for a whole run with a list and for a snapshot that goes on with this list, and no
+  difference between the two orders of the threads.
 - With shorter and shorter cycles the record approaches one answer, and does not change any more below the shortest
   frame, as long as no software reacts to "started" or "cancelled". If it does, the cycle has leaked into the rules of
   the line.

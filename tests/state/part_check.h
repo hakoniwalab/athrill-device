@@ -66,7 +66,7 @@ typedef struct {
 } PartNeedless;
 
 typedef struct PartX PartX;
-typedef struct PartRandom PartRandom;
+typedef struct PartRandom { uint64 state; } PartRandom;
 
 typedef struct {
 	const char *name;
@@ -162,6 +162,9 @@ void part_load(void *world, PartX *x);
 void part_free(PartX *x);
 /* Why a restore refuses it, or NULL. The part stays as it is. */
 const char *part_refusal(void *world, PartX *x);
+/* Compare a step in two worlds and all saved values, including the bytes. */
+void part_compare(const char *name, void *a, void *b, const PartEvent *event, uint64 clock);
+void part_compare_x(const char *name, const PartX *a, const PartX *b);
 
 /* Always the same numbers on every platform */
 uint32 part_random(PartRandom *random, uint32 below);
