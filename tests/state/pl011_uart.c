@@ -32,10 +32,12 @@ static void bus_warning(std_bool *warned, const char *name, const AthrillDeviceB
 }
 
 #define FILE Paper
+#define ferror(file) ((void)(file), 0)	/* a paper has no errors */
 #define fprintf warning
 #define serial_line_warn bus_warning
 #include "../../src/models/pl011_uart.c"
 #undef FILE
+#undef ferror
 #undef fprintf
 
 enum { TICK, READ, WRITE, INPUT, CTS_IS, KEY, FRAME, RESET };
@@ -277,6 +279,7 @@ static void *open_world(unsigned config, std_bool restoring)
 		.struct_size = sizeof(node), .get_reg = get_reg, .get_u32 = get_u32, .get_property = get_property
 	};
 	static const AthrillDeviceResourceOps resources = {
+		.abi_major = ATHRILL_DEVICE_ABI_MAJOR, .abi_minor = ATHRILL_DEVICE_ABI_MINOR,
 		.struct_size = sizeof(resources), .get_interrupt = get_interrupt, .get_uart_peripheral = get_child, .uart_listen = uart_listen,
 		.console_listen = console_listen, .request_tick = wake, .bus_connect = bus_connect, .bus_submit = bus_frame,
 		.bus_set_state = bus_state
@@ -1014,7 +1017,10 @@ static const PartNeedless needless[] = {
 	{"refuse invalid control register", REGISTER}, {"limit fifo", "the same for a character"},
 	{"refuse invalid receive character", "an error that no line here makes: the program reads it once, as saved"},
 	{"refuse DEVICE_CONFIG_PL#_RX_FILE: what was read of it has to be the same, the rest can differ",
-		"another file does no harm, but the run would not be the same"}
+		"another file does no harm, but the run would not be the same"},
+	{"refuse DEVICE_CONFIG_PL#_RX_FILE is missing", "the file is taken as read to its end, but the run would not be the same"},
+	{"refuse typing without an input file", "nothing is typed without a file, but no run saves this"},
+	{"refuse invalid transmit queue", "a queue without a chip is never sent, a time without a character ends by itself, but no run saves this"}
 };
 
 static void more(void)

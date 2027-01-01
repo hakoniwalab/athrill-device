@@ -145,7 +145,9 @@ static sint32 peripheral(void *context, uint32 index, const AthrillDeviceUartPer
 		{ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR, sizeof(UartFlowOps), receive},
 		bind, rts_changed
 	};
-	TEST_CHECK(index == 0U);
+	if (index != 0U) {
+		return -1;
+	}
 	*ops = &endpoint.uart;
 	*child = context;
 	return 0;
@@ -172,6 +174,7 @@ static void start(Target *t, std_bool restore)
 	};
 	static const AthrillDeviceNode node = { .path = "/uart", .ops = &node_ops };
 	static const AthrillDeviceResourceOps resources = {
+		.abi_major = ATHRILL_DEVICE_ABI_MAJOR, .abi_minor = ATHRILL_DEVICE_ABI_MINOR,
 		.struct_size = sizeof(AthrillDeviceResourceOps), .get_interrupt = interrupt,
 		.get_uart_peripheral = peripheral, .uart_listen = listen, .request_tick = wake
 	};
