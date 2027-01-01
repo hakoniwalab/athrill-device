@@ -129,7 +129,7 @@ athrill_device.c AthrillDeviceRuntime.nodes[].bus_port link made by bus_connect
 pl011_uart.c UartLine.target_ops link made by create or connect
 pl011_uart.c UartLine.target link made by create or connect
 pl011_uart.c Pl011.node link made by create or connect
-pl011_uart.c Pl011.irq.value link made by create or connect
+pl011_uart.c UartLine.irq.value link made by create or connect
 pl011_uart.c UartLine.console_read link made by create or connect
 pl011_uart.c UartLine.resources link made by create or connect
 pl011_uart.c UartLine.context link made by create or connect
@@ -403,7 +403,7 @@ am1808_uart.c Uart16550.dma_request link made at start
 am1808_uart.c Uart16550.dma_context link made at start
 am1808_uart.c UartLine.resources link made at start
 am1808_uart.c UartLine.context link made at start
-am1808_uart.c Uart16550.irq.value link made at start
+am1808_uart.c UartLine.irq.value link made at start
 am1808_uart.c UartLine.child_ops link made at start
 am1808_uart.c UartLine.console_read link made at start
 am1808_uart.c UartLine.child link made at start
@@ -448,7 +448,7 @@ bcm7271_uart.c Uart16550.dma_request unused without DMA
 bcm7271_uart.c Uart16550.dma_context unused without DMA
 bcm7271_uart.c UartLine.resources link made at start
 bcm7271_uart.c UartLine.context link made at start
-bcm7271_uart.c Uart16550.irq.value link made at start
+bcm7271_uart.c UartLine.irq.value link made at start
 bcm7271_uart.c UartLine.child_ops link made at start
 bcm7271_uart.c UartLine.console_read link made at start
 bcm7271_uart.c UartLine.child link made at start
