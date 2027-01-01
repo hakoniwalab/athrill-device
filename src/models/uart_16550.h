@@ -3,6 +3,8 @@
 #define UART_16550_H
 
 #include "uart_line.h"
+#include "athrill_uart_state.h"
+#include "gen/uart_16550_fixed.h"
 #include "gen/uart_16550_regs.h"
 
 typedef struct {
@@ -12,8 +14,10 @@ typedef struct {
 
 typedef struct {
 	const Uart16550FifoConfig *fifo;
-	UartReceive rx;
-	UartTransmit tx;
+	AthrillUartRx rx;
+	AthrillUartTx tx;
+	uint16 rx_storage[UART_16550_RX_CAPACITY];
+	uint16 tx_storage[UART_16550_TX_CAPACITY];
 	UartLine line;
 	Uart16550Regs regs;
 	uint64 hz;

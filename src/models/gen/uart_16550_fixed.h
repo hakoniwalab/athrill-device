@@ -1,0 +1,28 @@
+/* SPDX-License-Identifier: MIT */
+/* Generated. Please report a mistake as an issue or a pull request instead of editing this file. */
+#ifndef UART_16550_FIXED_H
+#define UART_16550_FIXED_H
+
+#include "../athrill_uart_common.h"
+
+enum { UART_16550_RX_CAPACITY = 32U };
+enum { UART_16550_TX_CAPACITY = 32U };
+
+static const AthrillUartFixed uart_16550_fixed = {
+	.rx_capacity = UART_16550_RX_CAPACITY,
+	.tx_capacity = UART_16550_TX_CAPACITY,
+	.loss = ATHRILL_UART_FLAG,
+	.on_the_line = ATHRILL_UART_APART,
+	.console = ATHRILL_UART_BEGINS,
+	.chip = ATHRILL_UART_ENDS,
+	.bus = ATHRILL_UART_NEVER,
+	.chip_sends = ATHRILL_UART_AT_ONCE,
+	.typed = ATHRILL_UART_AT_ONCE,
+	.input_file = ATHRILL_UART_ONCE,
+	.file_poll = 0,
+	.interrupt = ATHRILL_UART_ON_CHANGE,
+	.dma = TRUE,
+	.flow = TRUE,
+};
+
+#endif

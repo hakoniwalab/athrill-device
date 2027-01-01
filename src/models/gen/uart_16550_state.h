@@ -7,18 +7,16 @@
 
 static uint8 uart_16550_state_fields(Uart16550 *u, const AthrillStateIo *io)
 {
-	UartTransmit *tx = &u->tx;
 	UartLine *line = &u->line;
-	UartReceive *rx = &u->rx;
 
-	ATHRILL_STATE_U64(io, tx, tx_due);
-	uart_model_wait_state(&u->rx, io);
+	athrill_uart_tx_due_state(&u->tx, io);
+	athrill_uart_rx_due_state(&u->rx, io);
 	uart_line_times_state(&u->line.terminal, io);
 	ATHRILL_STATE_BOOL(io, line, cts);
 	ATHRILL_STATE_BOOL(io, line, irq_level);
 	ATHRILL_STATE_BOOL(io, u, empty_interrupt);
 	ATHRILL_STATE_BOOL(io, u, timeout);
-	ATHRILL_STATE_BOOL(io, rx, overrun);
+	athrill_uart_rx_loss_state(&u->rx, io);
 	uint8 fcr = uart_16550_regs_state(&u->regs, io);
 	ATHRILL_STATE_U8(io, u, shift, UINT8_MAX);
 	ATHRILL_STATE_U16(io, u, divisor, UINT16_MAX);

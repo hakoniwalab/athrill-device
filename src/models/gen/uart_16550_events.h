@@ -26,7 +26,7 @@ static uint64 uart_16550_frame_clocks(const Uart16550 *u)
 {
 	/* B03, D07 */
 	uint32 counts = uart_16550_frame_bits(u->regs.lcr) * uart_16550_bit_divisor(u);
-	return athrill_clocks_of_counts_up(u->rate, counts, u->hz);
+	return athrill_uart_clocks(u->rate, counts, 1U, u->hz, ATHRILL_UART_ROUND_UP);
 }
 
 static uint64 uart_16550_baud(const Uart16550 *u)
@@ -101,7 +101,7 @@ static uint64 uart_16550_timeout_clocks(const Uart16550 *u)
 		return 0;
 	}
 	uint32 counts = 4U * (3U + uart_16550_data_bits(u->regs.lcr)) * uart_16550_bit_divisor(u);
-	return athrill_clocks_of_counts_up(u->rate, counts, u->hz);
+	return athrill_uart_clocks(u->rate, counts, 1U, u->hz, ATHRILL_UART_ROUND_UP);
 }
 
 static std_bool uart_16550_timed(const Uart16550 *u)
@@ -110,9 +110,18 @@ static std_bool uart_16550_timed(const Uart16550 *u)
 	return (u->line.child && !u->console) || uart_16550_loop(u->regs.mcr);
 }
 
+static uint64 uart_16550_duration(const Uart16550 *u)
+{
+	/* B03, B04 */
+	if (!uart_16550_timed(u)) {
+		return 0;
+	}
+	return uart_16550_frame_clocks(u);
+}
+
 static uint32 uart_16550_interrupt_id(const Uart16550 *u)
 {
-	if (uart_16550_error_irq_enabled(u->regs.ier) && u->rx.overrun) {
+	if (uart_16550_error_irq_enabled(u->regs.ier) && u->rx.lost) {
 		return UART_16550_ID_ERROR; /* A02 */
 	}
 	if (uart_16550_data_irq_enabled(u->regs.ier) && (u->rx.count >= uart_16550_trigger(u))) {
@@ -134,11 +143,11 @@ static uint64 uart_16550_next_event(const Uart16550 *u, uint64 clock)
 {
 	uint64 interval = ATHRILL_DEVICE_NO_EVENT;
 
-	if (u->rx.timeout_armed) {
-		interval = uart_model_earliest(clock, interval, u->rx.timeout_clock); /* D08 */
+	if (u->rx.waiting) {
+		interval = uart_model_earliest(clock, interval, u->rx.timeout_at); /* D08 */
 	}
-	if (u->tx.tx_due) {
-		interval = uart_model_earliest(clock, interval, u->tx.tx_due); /* D08 */
+	if (u->tx.sending) {
+		interval = uart_model_earliest(clock, interval, u->tx.ends_at); /* D08 */
 	}
 	return interval;
 }
@@ -152,12 +161,14 @@ static void uart_16550_event_read_console(Uart16550 *u, uint64 clock);
 static void uart_16550_event_take_key(Uart16550 *u, uint64 clock);
 static uint32 uart_16550_event_take(Uart16550 *u);
 static void uart_16550_event_begin(Uart16550 *u, uint64 clock);
-static void uart_16550_event_finish(Uart16550 *u, uint64 clock);
+static void uart_16550_event_advance(Uart16550 *u, uint64 clock);
+static std_bool uart_16550_event_finish(Uart16550 *u, uint64 clock);
 static void uart_16550_event_cts(void *instance, std_bool ready);
 static void uart_16550_event_modem(Uart16550 *u);
 static void uart_16550_event_interrupt(Uart16550 *u);
 static void uart_16550_event_rts(Uart16550 *u);
 static void uart_16550_event_clear_receive(Uart16550 *u);
+static void uart_16550_event_stop_transmit(Uart16550 *u);
 static void uart_16550_event_clear_transmit(Uart16550 *u);
 static void uart_16550_event_enable(Uart16550 *u, std_bool receiving, std_bool sending);
 static void uart_16550_event_write_low(Uart16550 *u, uint8 data);
@@ -172,7 +183,7 @@ static sint32 uart_16550_event_reset(Uart16550 *u)
 	u->line.flow.baud = uart_16550_baud(u); /* Z02 */
 	u->empty_interrupt = FALSE;
 	u->line.cts = FALSE; /* Z02 */
-	uart_model_clear_transmit(&u->tx); /* Z02 */
+	uart_16550_event_stop_transmit(u); /* Z02 */
 	u->line.terminal.next_terminal = 0; /* Z02 */
 	uart_16550_event_clear_receive(u); /* Z02 */
 	uart_16550_event_rts(u); /* Z02, G01 */
@@ -199,7 +210,13 @@ static sint32 uart_16550_event_accept(Uart16550 *u, uint8 data, uint64 clock)
 	if (!u->rx_enabled) {
 		return -1; /* A01 */
 	}
-	UartReceiveResult result = uart_model_append(&u->rx, uart_16550_character(u, data), uart_16550_depth(u), uart_16550_trigger(u)); /* A02, A03 */
+	AthrillUartRxPut result = athrill_uart_rx_put(&u->rx,
+		&uart_16550_fixed,
+		uart_16550_character(u, data),
+		uart_16550_depth(u),
+		uart_16550_trigger(u),
+		ATHRILL_UART_LOSE_NEW,
+		0); /* A02, A03 */
 	if (result.lost) {
 		uart_16550_event_interrupt(u);
 		return -1; /* A02 */
@@ -217,14 +234,14 @@ static void uart_16550_event_restart(Uart16550 *u, uint64 clock)
 {
 	u->timeout = FALSE; /* W01 */
 	uint64 clocks = uart_16550_timeout_clocks(u);
-	uart_model_wait(&u->rx, clock, clocks);
+	athrill_uart_rx_wait(&u->rx, clock, clocks);
 	uart_line_request_tick_if_available(&u->line); /* W02 */
 }
 
 static void uart_16550_event_timeout(Uart16550 *u, uint64 clock)
 {
-	UartTimeoutResult result = uart_model_timeout(&u->rx, clock); /* D06 */
-	if (result.over) {
+	std_bool over = athrill_uart_rx_timeout(&u->rx, clock); /* D06 */
+	if (over) {
 		u->timeout = TRUE;
 		uart_16550_event_interrupt(u);
 		uart_16550_dma_receive(u); /* D06 */
@@ -250,7 +267,7 @@ static void uart_16550_event_take_key(Uart16550 *u, uint64 clock)
 
 static uint32 uart_16550_event_take(Uart16550 *u)
 {
-	UartTakeResult result = uart_model_take(&u->rx, 0); /* R01 */
+	AthrillUartRxTake result = athrill_uart_rx_take(&u->rx, &uart_16550_fixed, 0); /* R01 */
 	if (result.was_empty) {
 		return 0; /* R01 */
 	}
@@ -261,7 +278,7 @@ static uint32 uart_16550_event_take(Uart16550 *u)
 
 static void uart_16550_event_begin(Uart16550 *u, uint64 clock)
 {
-	if (u->tx.tx_due || !u->tx.tx_count) {
+	if (!athrill_uart_tx_can_begin(&u->tx)) {
 		return; /* B01 */
 	}
 	if (!u->tx_enabled) {
@@ -273,17 +290,19 @@ static void uart_16550_event_begin(Uart16550 *u, uint64 clock)
 	if (uart_16550_timed(u) && !u->divisor) {
 		return; /* B01 */
 	}
-	UartShiftResult result = uart_model_shift(&u->tx); /* B02 */
-	u->shift = uart_16550_character(u, result.data); /* B02 */
-	if (uart_16550_timed(u)) {
-		uint64 clocks = uart_16550_frame_clocks(u);
-		uart_model_start(&u->tx, clock, clocks);
+	uint64 clocks = uart_16550_duration(u);
+	AthrillUartTxBegin result = athrill_uart_tx_begin(&u->tx, &uart_16550_fixed, clock, clocks); /* B02 */
+	if (!uart_16550_timed(u)) {
+		(void)athrill_uart_tx_end(&u->tx, &uart_16550_fixed, clock, 0); /* B04 */
+	}
+	u->shift = uart_16550_character(u, result.word); /* B02 */
+	if (u->tx.sending) {
 		uart_line_request_tick_if_available(&u->line); /* B03 */
 	}
-	if (!uart_16550_timed(u) && u->console) {
+	if (!u->tx.sending && u->console) {
 		uart_line_write_console(&u->line, u->shift); /* B04 */
 	}
-	if (!uart_16550_timed(u) && u->console && u->line.child_ops) {
+	if (!u->tx.sending && u->console && u->line.child_ops) {
 		uart_line_send(&u->line, u->shift); /* B04 */
 	}
 	if (result.empty) {
@@ -293,15 +312,27 @@ static void uart_16550_event_begin(Uart16550 *u, uint64 clock)
 	}
 }
 
-static void uart_16550_event_finish(Uart16550 *u, uint64 clock)
+static void uart_16550_event_advance(Uart16550 *u, uint64 clock)
 {
+	while (uart_16550_event_finish(u, clock)) {
+	} /* D01, D02 */
+	uart_16550_event_timeout(u, clock); /* D06 */
+}
+
+static std_bool uart_16550_event_finish(Uart16550 *u, uint64 clock)
+{
+	AthrillUartTxEnd result = athrill_uart_tx_end(&u->tx, &uart_16550_fixed, clock, 0); /* D01 */
+	if (!result.ended) {
+		return 0; /* D01 */
+	}
 	if (uart_16550_loop(u->regs.mcr)) {
-		(void)uart_16550_event_accept(u, u->shift, clock); /* D03 */
+		(void)uart_16550_event_accept(u, u->shift, result.at); /* D03 */
 	}
 	if (!uart_16550_loop(u->regs.mcr) && u->line.child_ops) {
 		uart_line_send(&u->line, u->shift); /* D04 */
 	}
-	uart_16550_event_begin(u, clock); /* D05 */
+	uart_16550_event_begin(u, result.at);
+	return 1; /* D05 */
 }
 
 static void uart_16550_event_cts(void *instance, std_bool ready)
@@ -346,15 +377,21 @@ static void uart_16550_event_rts(Uart16550 *u)
 
 static void uart_16550_event_clear_receive(Uart16550 *u)
 {
-	uart_model_clear_receive(&u->rx);
-	u->rx.overrun = FALSE;
+	athrill_uart_rx_clear(&u->rx);
 	u->timeout = FALSE; /* V06 */
+	(void)athrill_uart_rx_seen_loss(&u->rx); /* V06 */
+}
+
+static void uart_16550_event_stop_transmit(Uart16550 *u)
+{
+	athrill_uart_tx_clear_waiting(&u->tx); /* Z02, V14 */
+	athrill_uart_tx_stop(&u->tx, &uart_16550_fixed); /* Z02, V14 */
 }
 
 static void uart_16550_event_clear_transmit(Uart16550 *u)
 {
-	if (u->tx.tx_count) {
-		uart_model_clear_waiting(&u->tx);
+	if (u->tx.count) {
+		athrill_uart_tx_clear_waiting(&u->tx);
 		u->empty_interrupt = TRUE; /* V07 */
 	}
 }
@@ -373,7 +410,7 @@ static void uart_16550_event_enable(Uart16550 *u, std_bool receiving, std_bool s
 	if (!sending) {
 		u->tx_enabled = FALSE;
 		u->empty_interrupt = FALSE;
-		uart_model_clear_transmit(&u->tx); /* V14 */
+		uart_16550_event_stop_transmit(u); /* V14 */
 	}
 	if (sending && !u->tx_enabled) {
 		u->tx_enabled = TRUE;
@@ -415,10 +452,10 @@ static uint32 uart_16550_event_read(Uart16550 *u, uint32 offset)
 
 	if (offset == UART_16550_LSR) {
 		word = (u->rx.count ? UART_16550_LSR_DR : 0U) |
-			(u->rx.overrun ? UART_16550_LSR_OE : 0U) |
-			(!u->tx.tx_count ? UART_16550_LSR_THRE : 0U) |
-			(!u->tx.tx_count && !u->tx.tx_due ? UART_16550_LSR_TEMT : 0U);
-		u->rx.overrun = FALSE; /* R04 */
+			(u->rx.lost ? UART_16550_LSR_OE : 0U) |
+			(!u->tx.count ? UART_16550_LSR_THRE : 0U) |
+			(!u->tx.count && !u->tx.sending ? UART_16550_LSR_TEMT : 0U);
+		(void)athrill_uart_rx_seen_loss(&u->rx); /* R04 */
 		return word;
 	}
 
@@ -449,9 +486,14 @@ static void uart_16550_event_write(Uart16550 *u, uint32 offset, uint32 word)
 
 	switch (uart_16550_regs_write(&u->regs, offset, word)) {
 	case UART_16550_THR:
-		if (u->tx_enabled && (u->tx.tx_count < uart_16550_depth(u))) {
+		if (u->tx_enabled && (u->tx.count < uart_16550_depth(u))) {
 			u->empty_interrupt = FALSE;
-			(void)uart_model_put(&u->tx, (uint8)uart_16550_data(word), uart_16550_depth(u), 0); /* V01 */
+			(void)athrill_uart_tx_put(&u->tx,
+				&uart_16550_fixed,
+				uart_16550_data(word),
+				uart_16550_depth(u),
+				0,
+				ATHRILL_UART_LOSE_NEW); /* V01 */
 		}
 		break;
 	case UART_16550_DLL:
@@ -461,7 +503,7 @@ static void uart_16550_event_write(Uart16550 *u, uint32 offset, uint32 word)
 		uart_16550_event_write_high(u, (uint8)word); /* V02 */
 		break;
 	case UART_16550_IER:
-		if ((uart_16550_empty_irq_enabled(u->regs.ier) && !old_empty_irq_enabled) && !u->tx.tx_count) {
+		if ((uart_16550_empty_irq_enabled(u->regs.ier) && !old_empty_irq_enabled) && !u->tx.count) {
 			u->empty_interrupt = TRUE; /* V03 */
 		}
 		break;

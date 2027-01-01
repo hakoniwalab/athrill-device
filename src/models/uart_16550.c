@@ -39,12 +39,7 @@ void uart_16550_update_irq(Uart16550 *u)
 
 void uart_16550_advance(Uart16550 *u, uint64 clock)
 {
-	uint64 finished;
-
-	while (uart_model_due(&u->tx, clock, &finished)) {
-		uart_16550_event_finish(u, finished);
-	}
-	uart_16550_event_timeout(u, clock);
+	uart_16550_event_advance(u, clock);
 }
 
 uint8 uart_16550_read(Uart16550 *u, unsigned reg)
@@ -124,6 +119,8 @@ sint32 uart_16550_connect(Uart16550 *u, const AthrillDeviceConnectArgs *args)
 	static const Uart16550FifoConfig standard = {16U, {1U, 4U, 8U, 14U}};
 	UartLine *line = &u->line;
 
+	u->rx.characters = u->rx_storage;
+	u->tx.characters = u->tx_storage;
 	if (!u->fifo) {
 		u->fifo = &standard;
 	}
@@ -154,7 +151,7 @@ void uart_16550_state(Uart16550 *u, const AthrillStateIo *io)
 	uint8 fcr = uart_16550_state_fields(u, io);
 	unsigned most = uart_16550_fifo_enabled(fcr) ? u->fifo->depth : 1U;
 
-	uart_model_queues_state(&u->rx, &u->tx, io, most);
+	athrill_uart_queues_state(&u->rx, &u->tx, &uart_16550_fixed, io, most);
 }
 
 void uart_16550_loaded(Uart16550 *u)

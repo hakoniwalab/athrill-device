@@ -69,7 +69,7 @@ DEVICE_HELPERS = {
 DELEGATED = {
     "Uart.regs": "Am1808UartRegs",
     "Uart.uart": "Uart16550", "Uart16550.regs": "Uart16550Regs",
-    "Uart16550.rx": "UartReceive", "Uart16550.tx": "UartTransmit", "Uart16550.line": "UartLine",
+    "Uart16550.line": "UartLine",
     "UartLine.flow": "UartFlow",
     "Pl011.regs": "Pl011Regs",
     "Pl011.rx": "UartReceive",

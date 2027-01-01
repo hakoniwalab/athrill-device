@@ -219,14 +219,16 @@ static void compare(const Wire *a, const Wire *b)
 	TEST_CHECK(u->rx_enabled == v->rx_enabled && u->tx_enabled == v->tx_enabled);
 	TEST_CHECK(u->oversampling == v->oversampling && u->divisor == v->divisor);
 	TEST_CHECK(u->line.irq_level == v->line.irq_level && u->empty_interrupt == v->empty_interrupt);
-	TEST_CHECK(u->shift == v->shift && u->tx.tx_due == v->tx.tx_due && u->rx.timeout_clock == v->rx.timeout_clock);
+	TEST_CHECK(u->shift == v->shift && u->tx.sending == v->tx.sending && u->rx.waiting == v->rx.waiting);
+	TEST_CHECK(!u->tx.sending || u->tx.ends_at == v->tx.ends_at);
+	TEST_CHECK(!u->rx.waiting || u->rx.timeout_at == v->rx.timeout_at);
 	TEST_CHECK(u->line.terminal.since == v->line.terminal.since && u->line.terminal.next_terminal == v->line.terminal.next_terminal && a->pending == b->pending);
-	TEST_CHECK(u->rx.count == v->rx.count && u->tx.tx_count == v->tx.tx_count);
+	TEST_CHECK(u->rx.count == v->rx.count && u->tx.count == v->tx.count);
 	for (unsigned i = 0; i < u->rx.count; i++) {
-		TEST_CHECK(u->rx.fifo[(u->rx.head + i) % 16] == v->rx.fifo[(v->rx.head + i) % 16]);
+		TEST_CHECK(u->rx.characters[(u->rx.head + i) % UART_16550_RX_CAPACITY] == v->rx.characters[(v->rx.head + i) % UART_16550_RX_CAPACITY]);
 	}
-	for (unsigned i = 0; i < u->tx.tx_count; i++) {
-		TEST_CHECK(u->tx.tx[(u->tx.tx_head + i) % 16] == v->tx.tx[(v->tx.tx_head + i) % 16]);
+	for (unsigned i = 0; i < u->tx.count; i++) {
+		TEST_CHECK(u->tx.characters[(u->tx.head + i) % UART_16550_TX_CAPACITY] == v->tx.characters[(v->tx.head + i) % UART_16550_TX_CAPACITY]);
 	}
 }
 

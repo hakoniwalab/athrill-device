@@ -408,15 +408,21 @@ am1808_uart.c UartLine.child_ops link made at start
 am1808_uart.c UartLine.console_read link made at start
 am1808_uart.c UartLine.child link made at start
 am1808_uart.c Uart16550.rate.hz set up from the clocks and line format
-am1808_uart.c UartReceive.head derived from the order of the live items
-am1808_uart.c UartTransmit.tx_head derived from the order of the live items
-am1808_uart.c UartReceive.fifo saved by uart_16550_state as Uart16550State.rx.bytes
-am1808_uart.c UartReceive.count saved by uart_16550_state as Uart16550State.rx.count
-am1808_uart.c UartReceive.timeout_clock saved by uart_16550_state as Uart16550State.rx_due
+am1808_uart.c Uart16550.rx.head derived from the order of the live items
+am1808_uart.c Uart16550.tx.head derived from the order of the live items
+am1808_uart.c Uart16550.rx.characters link to rx_storage made at start
+am1808_uart.c Uart16550.tx.characters link to tx_storage made at start
+am1808_uart.c Uart16550.rx_storage saved by uart_16550_state as AthrillUartQueueState.rx.bytes
+am1808_uart.c Uart16550.tx_storage saved by uart_16550_state as AthrillUartQueueState.tx.bytes
+am1808_uart.c Uart16550.rx.count saved by uart_16550_state as AthrillUartQueueState.rx.count
+am1808_uart.c Uart16550.tx.count saved by uart_16550_state as AthrillUartQueueState.tx.count
+am1808_uart.c Uart16550.rx.timeout_at saved by uart_16550_state as AthrillUartQueueState.rx_due
+am1808_uart.c Uart16550.rx.waiting derived from rx_due on loading
+am1808_uart.c Uart16550.rx.lost saved by uart_16550_state_fields as AthrillUartRxState.overrun
+am1808_uart.c Uart16550.tx.ends_at saved by uart_16550_state_fields as AthrillUartTxState.tx_due
+am1808_uart.c Uart16550.tx.sending derived from tx_due on loading
+am1808_uart.c Uart16550.tx.on_line a copy of shift, which is saved. Nobody reads it
 am1808_uart.c UartTerminal.next_terminal saved by uart_16550_state as Uart16550State.next_input
-am1808_uart.c UartTransmit.tx saved by uart_16550_state as Uart16550State.tx.bytes
-am1808_uart.c UartTransmit.tx_count saved by uart_16550_state as Uart16550State.tx.count
-am1808_uart.c UartReceive.timeout_armed derived from rx_due on loading
 am1808_uart.c UartTerminal.receiver_started unused by a 16550
 am1808_uart.c UartTerminal.terminal_pending unused by a 16550
 am1808_uart.c UartTerminal.terminal_byte unused by a 16550
@@ -453,15 +459,21 @@ bcm7271_uart.c UartLine.child_ops link made at start
 bcm7271_uart.c UartLine.console_read link made at start
 bcm7271_uart.c UartLine.child link made at start
 bcm7271_uart.c Uart16550.rate.hz set up from the clocks and line format
-bcm7271_uart.c UartReceive.head derived from the order of the live items
-bcm7271_uart.c UartTransmit.tx_head derived from the order of the live items
-bcm7271_uart.c UartReceive.fifo saved by uart_16550_state as Uart16550State.rx.bytes
-bcm7271_uart.c UartReceive.count saved by uart_16550_state as Uart16550State.rx.count
-bcm7271_uart.c UartReceive.timeout_clock saved by uart_16550_state as Uart16550State.rx_due
+bcm7271_uart.c Uart16550.rx.head derived from the order of the live items
+bcm7271_uart.c Uart16550.tx.head derived from the order of the live items
+bcm7271_uart.c Uart16550.rx.characters link to rx_storage made at start
+bcm7271_uart.c Uart16550.tx.characters link to tx_storage made at start
+bcm7271_uart.c Uart16550.rx_storage saved by uart_16550_state as AthrillUartQueueState.rx.bytes
+bcm7271_uart.c Uart16550.tx_storage saved by uart_16550_state as AthrillUartQueueState.tx.bytes
+bcm7271_uart.c Uart16550.rx.count saved by uart_16550_state as AthrillUartQueueState.rx.count
+bcm7271_uart.c Uart16550.tx.count saved by uart_16550_state as AthrillUartQueueState.tx.count
+bcm7271_uart.c Uart16550.rx.timeout_at saved by uart_16550_state as AthrillUartQueueState.rx_due
+bcm7271_uart.c Uart16550.rx.waiting derived from rx_due on loading
+bcm7271_uart.c Uart16550.rx.lost saved by uart_16550_state_fields as AthrillUartRxState.overrun
+bcm7271_uart.c Uart16550.tx.ends_at saved by uart_16550_state_fields as AthrillUartTxState.tx_due
+bcm7271_uart.c Uart16550.tx.sending derived from tx_due on loading
+bcm7271_uart.c Uart16550.tx.on_line a copy of shift, which is saved. Nobody reads it
 bcm7271_uart.c UartTerminal.next_terminal saved by uart_16550_state as Uart16550State.next_input
-bcm7271_uart.c UartTransmit.tx saved by uart_16550_state as Uart16550State.tx.bytes
-bcm7271_uart.c UartTransmit.tx_count saved by uart_16550_state as Uart16550State.tx.count
-bcm7271_uart.c UartReceive.timeout_armed derived from rx_due on loading
 bcm7271_uart.c UartTerminal.receiver_started unused by a 16550
 bcm7271_uart.c UartTerminal.terminal_pending unused by a 16550
 bcm7271_uart.c UartTerminal.terminal_byte unused by a 16550

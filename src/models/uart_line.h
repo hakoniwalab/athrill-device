@@ -437,6 +437,10 @@ static inline void uart_line_input_state(UartLine *line, const AthrillStateIo *i
 	}
 }
 
+typedef struct {
+	uint64 next_input;
+} Uart16550State;
+
 /* The terminal times in the format that calls the next deadline next_input. */
 static inline void uart_line_times_state(UartTerminal *terminal, const AthrillStateIo *io)
 {
