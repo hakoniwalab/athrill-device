@@ -80,12 +80,16 @@ static sint32 cell(void *context, const char *name, uint32 index, uint32 *value)
 {
 	World *w = context;
 	record(w, name, index);
+	if (!index && w->config.periph_id && !strcmp(name, "arm,primecell-periphid")) {
+		*value = w->config.periph_id;
+		return 0;
+	}
 	if (w->config.peer_line && !strcmp(name, "athrill,peer-line") && index < sizeof(peer_line) / 4) {
 		const uint8 *b = &peer_line[index * 4];
 		*value = (uint32)b[0] << 24 | (uint32)b[1] << 16 | (uint32)b[2] << 8 | b[3];
 		return 0;
 	}
-	*value = 1000000;
+	*value = w->config.own_clock ? 3000000 : 1000000;
 	return !index && !strcmp(name, "clock-frequency") ? 0 : -1;
 }
 
@@ -393,6 +397,9 @@ void step(World *w, Event e)
 		break;
 	case CTS:
 		w->flow->set_cts(w->flow->controller, e.value & 1U);
+		break;
+	case RESET:
+		record(w, "status", (uint32)part.model->reset(w->instance));
 		break;
 	case TICK: {
 		AthrillDeviceTickResult result = {0};

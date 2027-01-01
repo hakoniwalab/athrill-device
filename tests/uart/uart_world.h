@@ -19,6 +19,8 @@ typedef struct {
 
 typedef struct {
 	std_bool console, chip, bus, dma, file, prompt, fixed_clock, peer_line;
+	uint32 periph_id;
+	std_bool own_clock;	/* the part has a faster clock than the CPU */
 } Config;
 
 typedef struct {
@@ -77,7 +79,7 @@ typedef struct {
 	size_t count;
 } World;
 
-typedef enum { READ, WRITE, CHIP, BUS, KEY, TYPE, CTS, TICK } Action;
+typedef enum { READ, WRITE, CHIP, BUS, KEY, TYPE, CTS, TICK, RESET } Action;
 
 typedef struct {
 	Action action;

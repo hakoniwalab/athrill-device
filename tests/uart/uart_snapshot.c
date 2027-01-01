@@ -391,6 +391,34 @@ static void omit(size_t at, size_t element, size_t id)
 	close_world(&b);
 }
 
+/* The machine may be another one, where the input file is missing. Then a save of a part that still needs it is refused.
+ * One that is taken goes on as before. */
+static void without_file(void)
+{
+	Config config = a.config;
+	if (!config.file) {
+		return;
+	}
+	config.file = FALSE;
+	open_world(&b, a.config, &a.outside);
+	open_world(&probe, config, &a.outside);
+	if (!restore(&b, &saved, SIZE_MAX)) {
+		fail("restore refused", part.model->model_name);
+	}
+	if (restore(&probe, &saved, SIZE_MAX)) {
+		for (unsigned i = 0; i < FOLLOW; i++) {
+			Event e = event(&b);
+			apply(&b, e);
+			step(&probe, e);
+			if (difference(&b, &probe)) {
+				fail("taken without its input file", part.model->model_name);
+			}
+		}
+	}
+	close_world(&probe);
+	close_world(&b);
+}
+
 static void fill(void)
 {
 	size_t count = slot(part.field_count);
@@ -407,6 +435,7 @@ static void fill(void)
 static void try_omissions(void)
 {
 	save(&a, &saved);
+	without_file();
 	size_t element = 0;
 	for (size_t j = 0; j < saved.count; j++) {
 		unsigned field = saved.values[j].field;
