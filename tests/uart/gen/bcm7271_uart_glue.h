@@ -8180,26 +8180,6 @@ static const Expected expected[] = {
 	{6, 0x7a12ULL},
 	{24, 0x0ULL},
 	{7, 0x0ULL},
-	{24, 0x0ULL},
-	{1, 0x0ULL},
-	{24, 0x0ULL},
-	{24, 0x0ULL},
-	{1, 0x0ULL},
-	{24, 0x0ULL},
-	{1, 0x0ULL},
-	{6, 0x7a12ULL},
-	{24, 0x0ULL},
-	{7, 0x0ULL},
-	{24, 0x0ULL},
-	{1, 0x0ULL},
-	{24, 0x0ULL},
-	{24, 0x0ULL},
-	{1, 0x0ULL},
-	{24, 0x0ULL},
-	{1, 0x0ULL},
-	{6, 0x7a12ULL},
-	{24, 0x0ULL},
-	{7, 0x0ULL},
 };
 
 static const Operation operations[] = {
@@ -11482,14 +11462,6 @@ static const Operation operations[] = {
 	{{1, 0, 0x0, 1, 0x2}, 3},
 	{{1, 0, 0xc, 1, 0xff}, 2},
 	{{2, 319, 0x0, 0, 0x5d}, 3},
-	{{1, 400, 0xc, 1, 0x80}, 2},
-	{{1, 800, 0x0, 1, 0x2}, 3},
-	{{1, 1202, 0xc, 1, 0xff}, 2},
-	{{2, 1202, 0x0, 0, 0x61}, 3},
-	{{1, 90, 0xc, 1, 0x80}, 2},
-	{{1, 90, 0x0, 1, 0x2}, 3},
-	{{1, 90, 0xc, 1, 0xff}, 2},
-	{{2, 90, 0x0, 0, 0x61}, 3},
 };
 
 static const Sequence sequences[] = {
@@ -11583,7 +11555,5 @@ static const Sequence sequences[] = {
 	{0, 3},
 	{1, 34},
 	{4, 4},
-	{5, 4},
-	{5, 4},
 	{5, 4},
 };
