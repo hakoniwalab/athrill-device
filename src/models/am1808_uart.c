@@ -30,7 +30,7 @@ static sint32 uart_read(void *instance, uint64 address, uint32 size, uint64 *val
 	if (!value || !am1808_uart_regs_access(u->device.base, address, size, &access)) {
 		return -1;
 	}
-	uart_16550_advance(&u->uart, u->device.target_ops->time_now(u->device.target));
+	uart_16550_advance(&u->uart, uart_line_now(&u->uart.line));
 	if (access.shift && !am1808_uart_regs_upper_bytes(access.offset)) {
 		*value = 0U;
 		return 0;
@@ -51,7 +51,7 @@ static sint32 uart_write(void *instance, uint64 address, uint32 size, uint64 val
 	if (!am1808_uart_regs_access(u->device.base, address, size, &access)) {
 		return -1;
 	}
-	uart_16550_advance(&u->uart, u->device.target_ops->time_now(u->device.target));
+	uart_16550_advance(&u->uart, uart_line_now(&u->uart.line));
 	if (access.offset < UART_16550_SIZE && !access.shift) {
 		uint32 word = am1808_uart_base_write(access.offset, (uint32)value);
 		uart_16550_write(&u->uart, access.offset / 4U, (uint8)word);

@@ -218,7 +218,7 @@ static void compare(const Wire *a, const Wire *b)
 	TEST_CHECK(u->line.flow.baud == v->line.flow.baud && u->line.flow.rts == v->line.flow.rts);
 	TEST_CHECK(u->rx_enabled == v->rx_enabled && u->tx_enabled == v->tx_enabled);
 	TEST_CHECK(u->oversampling == v->oversampling && u->divisor == v->divisor);
-	TEST_CHECK(u->irq_level == v->irq_level && u->empty_interrupt == v->empty_interrupt);
+	TEST_CHECK(u->line.irq_level == v->line.irq_level && u->empty_interrupt == v->empty_interrupt);
 	TEST_CHECK(u->shift == v->shift && u->tx.tx_due == v->tx.tx_due && u->rx.timeout_clock == v->rx.timeout_clock);
 	TEST_CHECK(u->line.terminal.since == v->line.terminal.since && u->line.terminal.next_terminal == v->line.terminal.next_terminal && a->pending == b->pending);
 	TEST_CHECK(u->rx.count == v->rx.count && u->tx.tx_count == v->tx.tx_count);

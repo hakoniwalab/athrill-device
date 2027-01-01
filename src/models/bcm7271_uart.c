@@ -28,7 +28,7 @@ static sint32 read_register(void *instance, uint64 address, uint32 size, uint64 
 		return -1;
 	}
 	Uart16550 *u = &port->uart;
-	uart_16550_advance(u, u->line.target_ops->time_now(u->line.target));
+	uart_16550_advance(u, uart_line_now(&u->line));
 	*value = access.shift ? 0U : uart_16550_read(u, access.offset / 4U);
 	uart_16550_update_irq(u);
 	return 0;
@@ -43,7 +43,7 @@ static sint32 write_register(void *instance, uint64 address, uint32 size, uint64
 		return -1;
 	}
 	Uart16550 *u = &port->uart;
-	uart_16550_advance(u, u->line.target_ops->time_now(u->line.target));
+	uart_16550_advance(u, uart_line_now(&u->line));
 	if (!access.shift) {
 		uart_16550_write(u, access.offset / 4U, (uint8)value);
 		uart_16550_finish_write(u);

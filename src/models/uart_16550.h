@@ -2,7 +2,6 @@
 #ifndef UART_16550_H
 #define UART_16550_H
 
-#include "athrill_clock_rate.h"
 #include "uart_line.h"
 #include "gen/uart_16550_regs.h"
 
@@ -23,8 +22,7 @@ typedef struct {
 	void (*dma_request)(void *context, std_bool transmit);
 	void *dma_context;
 
-	AthrillDeviceIrqLine irq;
-	std_bool irq_level, empty_interrupt, timeout;
+	std_bool empty_interrupt, timeout;
 	uint8 shift;
 	uint16 divisor;
 	AthrillClockRate rate;

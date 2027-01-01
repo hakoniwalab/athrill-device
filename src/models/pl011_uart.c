@@ -38,7 +38,6 @@
  */
 #include "models.h"
 #include "gen/pl011_regs.h"
-#include "athrill_clock_rate.h"
 #include "uart_line.h"
 
 #include <stdio.h>
@@ -54,8 +53,6 @@ typedef struct {
 	UartLine line;
 	const AthrillDeviceNode *node;
 	uint64 base;
-	AthrillDeviceIrqLine irq;
-	std_bool irq_level;
 	uint32 periph_id;
 	uint32 fifo_size;
 	Pl011Regs regs;
@@ -64,43 +61,23 @@ typedef struct {
 	uint64 uart_clock_hz;
 } Pl011;
 
-static uint64 now(const Pl011 *u)
-{
-	return u->line.target_ops->time_now(u->line.target);
-}
-
-static AthrillClockRate cpu_rate(const Pl011 *u)
-{
-	return (AthrillClockRate){ u->line.target_ops->time_frequency_hz(u->line.target) };
-}
-
-static void pl011_set_interrupt(Pl011 *u, std_bool level)
-{
-	if (level != u->irq_level) {
-		u->irq_level = level;
-		(void)u->line.target_ops->irq_set(u->line.target, u->irq, level);
-	}
-}
-
-static void pl011_request_tick(Pl011 *u)
-{
-	u->line.resources->request_tick(u->line.context);
-}
-
-static void pl011_end_batch(Pl011 *u)
-{
-	u->line.target_ops->end_batch(u->line.target);	/* the next event may be another one now */
-}
-
-static void pl011_write_console(Pl011 *u, uint8 data)
-{
-	(void)u->line.target_ops->console_write(u->line.target, 0U, data);
-}
-
 static void bus_submit(Pl011 *u, uint8 data);
 static void pl011_transmitted(Pl011 *u, uint8 data);
+static uint64 pl011_next_input(const Pl011 *u, uint64 clock);
+
+/* The input file and prompt use this part's own configuration keys. */
+static std_bool pl011_reset_line(UartLine *line)
+{
+	return uart_line_reset(line, &pl011_input) != 0;
+}
 
 #include "gen/pl011_events.h"
+
+/* The expression for the next input needs the full 64-bit clock. */
+static uint64 pl011_next_input(const Pl011 *u, uint64 clock)
+{
+	return clock + pl011_input_clocks(u);
+}
 
 /* The line as the registers set it, for a bus between machines; baud 0: no divisor yet */
 static AthrillDeviceBusSerial line_settings(const Pl011 *u)
@@ -123,13 +100,13 @@ static void bus_submit(Pl011 *u, uint8 data)
 	}
 	data = (uint8)pl011_character(u, data);
 	uint64 clocks = pl011_bus_clocks(u);
-	uart_line_submit(&u->line, settings, data, now(u), clocks);
+	uart_line_submit(&u->line, settings, data, uart_line_now(&u->line), clocks);
 }
 
 static void pl011_transmitted(Pl011 *u, uint8 data)
 {
 	if (uart_line_transmitted(&u->line, data)) {
-		u->line.typing.next_character = now(u) + pl011_input_clocks(u);
+		u->line.typing.next_character = pl011_next_input(u, uart_line_now(&u->line));
 	}
 }
 
@@ -165,7 +142,7 @@ static sint32 pl011_read(void *instance, uint64 address, uint32 size, uint64 *re
 	word = pl011_event_read(u, access.offset);
 	*result = pl011_regs_extract(&access, word);
 	if (access.offset == PL011_DR) {
-		pl011_end_batch(u);	/* there is room for the next character */
+		uart_line_end_batch(&u->line);	/* there is room for the next character */
 	}
 	return 0;
 }
@@ -189,51 +166,15 @@ static const AthrillDeviceMmioOps pl011_mmio = {
 	sizeof(AthrillDeviceMmioOps), pl011_read, pl011_write
 };
 
-static void type_from_file(Pl011 *u, uint64 clock)
-{
-	uint8 data;
-
-	if (uart_line_character_due(&u->line, clock) && pl011_can_receive(u) &&
-	    uart_line_take_character(&u->line, &data)) {
-		(void)pl011_event_receive(u, data);
-		uart_line_typed(&u->line, data, clock + pl011_input_clocks(u));
-	}
-}
-
-static void read_terminal(Pl011 *u, uint64 clock)
-{
-	uint8 data;
-
-	if (uart_line_key_due(&u->line, clock) && pl011_can_receive(u) &&
-	    uart_line_take_key(&u->line, 0U, clock, &data)) {
-		(void)pl011_event_receive(u, data);
-		u->line.terminal.next_terminal = clock + pl011_input_clocks(u);
-	}
-}
-
 static sint32 pl011_tick(void *instance, uint64 clock, AthrillDeviceTickResult *result)
 {
 	Pl011 *u = instance;
-	uint64 interval = ATHRILL_DEVICE_NO_EVENT;
 
 	if (u->line.child) {
 		result->contract = ATHRILL_DEVICE_TICK_DEADLINE;
-		if (u->tx.tx_due && clock >= u->tx.tx_due) {
-			pl011_event_finish(u);
-		}
 	}
-	type_from_file(u, clock);
-	read_terminal(u, clock);
-	if (uart_model_timeout(&u->rx, clock)) {
-		u->regs.ris |= PL011_RIS_RT;
-		pl011_event_interrupt(u);
-	}
-	if (u->rx.timeout_armed) {
-		interval = uart_model_earliest(clock, interval, u->rx.timeout_clock);
-	}
-	if (u->tx.tx_due) {
-		interval = uart_model_earliest(clock, interval, u->tx.tx_due);
-	}
+	pl011_event_tick(u, clock);
+	uint64 interval = pl011_next_event(u, clock);
 	result->next_event_interval = uart_line_earliest(&u->line, pl011_can_receive(u), clock, interval);
 	return 0;
 }
@@ -315,7 +256,7 @@ static sint32 pl011_connect(void *instance, const AthrillDeviceConnectArgs *args
 	Pl011 *u = instance;
 	const AthrillDeviceUartPeripheralOps *child_ops;
 
-	if (args->resources->get_interrupt(args->context, NULL, 0U, &u->irq) != 0) {
+	if (args->resources->get_interrupt(args->context, NULL, 0U, &u->line.irq) != 0) {
 		return -1;
 	}
 	if (connect_bus(u, args) != 0) {
@@ -338,27 +279,15 @@ static sint32 pl011_connect(void *instance, const AthrillDeviceConnectArgs *args
 
 static sint32 pl011_reset(void *instance)
 {
-	Pl011 *u = instance;
-
-	pl011_regs_reset(&u->regs);
-	u->rx.overrun = FALSE;
-	u->tx.tx_head = 0U;
-	uart_model_clear_transmit(&u->tx);
-	uart_model_clear_receive(&u->rx);
-	u->regs.ris &= ~(PL011_RIS_RX | PL011_RIS_RT);
-	if (uart_line_reset(&u->line, &pl011_input) != 0) {
-		return -1;
-	}
-	u->irq_level = FALSE;
-	(void)u->line.target_ops->irq_set(u->line.target, u->irq, FALSE);
-	return 0;
+	return pl011_event_reset(instance);
 }
 
 static void pl011_fields(void *instance, const AthrillStateIo *io)
 {
 	Pl011 *u = instance;
+	UartLine *line = &u->line;
 
-	ATHRILL_STATE_BOOL(io, u, irq_level);
+	ATHRILL_STATE_BOOL(io, line, irq_level);
 	pl011_regs_state(&u->regs, io);
 	uart_model_receive_state(&u->rx, io, u->fifo_size, PL011_DR_MASK);
 	uart_line_terminal_state(&u->line.terminal, io);

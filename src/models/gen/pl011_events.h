@@ -64,7 +64,7 @@ static uint64 pl011_bus_clocks(const Pl011 *u)
 {
 	/* T03 */
 	uint64 counts = (uint64)pl011_frame_bits(u) * pl011_divisor(u);
-	return athrill_clocks_of_counts(cpu_rate(u), counts, pl011_scaled_hz(u));
+	return athrill_clocks_of_counts(uart_line_cpu_rate(&u->line), counts, pl011_scaled_hz(u));
 }
 
 static std_bool pl011_timed(const Pl011 *u)
@@ -76,7 +76,7 @@ static std_bool pl011_timed(const Pl011 *u)
 static uint64 pl011_fixed_input(const Pl011 *u)
 {
 	/* C02 */
-	return athrill_clocks_of_counts(cpu_rate(u), PL011_BITS_PER_CHARACTER, PL011_BAUD);
+	return athrill_clocks_of_counts(uart_line_cpu_rate(&u->line), PL011_BITS_PER_CHARACTER, PL011_BAUD);
 }
 
 static uint64 pl011_input_clocks(const Pl011 *u)
@@ -86,7 +86,7 @@ static uint64 pl011_input_clocks(const Pl011 *u)
 		return pl011_fixed_input(u);
 	}
 	uint64 counts = (uint64)PL011_BITS_PER_CHARACTER * pl011_divisor(u);
-	return athrill_clocks_of_counts_up(cpu_rate(u), counts, pl011_scaled_hz(u));
+	return athrill_clocks_of_counts_up(uart_line_cpu_rate(&u->line), counts, pl011_scaled_hz(u));
 }
 
 static uint32 pl011_character(const Pl011 *u, uint32 data)
@@ -98,7 +98,8 @@ static uint32 pl011_character(const Pl011 *u, uint32 data)
 static std_bool pl011_rts_wanted(const Pl011 *u)
 {
 	/* S01 */
-	return (pl011_automatic_rts(u->regs.cr) && (u->rx.count < pl011_receive_level(u))) || (!pl011_automatic_rts(u->regs.cr) && pl011_rts(u->regs.cr));
+	return (pl011_automatic_rts(u->regs.cr) && (u->rx.count < pl011_receive_level(u))) ||
+	    (!pl011_automatic_rts(u->regs.cr) && pl011_rts(u->regs.cr));
 }
 
 static std_bool pl011_rts_level(const Pl011 *u)
@@ -110,7 +111,7 @@ static std_bool pl011_rts_level(const Pl011 *u)
 static uint64 pl011_fixed_timeout(const Pl011 *u)
 {
 	/* C02 */
-	return athrill_clocks_of_counts(cpu_rate(u), PL011_TIMEOUT_BITS, PL011_BAUD);
+	return athrill_clocks_of_counts(uart_line_cpu_rate(&u->line), PL011_TIMEOUT_BITS, PL011_BAUD);
 }
 
 static uint64 pl011_timeout_clocks(const Pl011 *u)
@@ -120,7 +121,7 @@ static uint64 pl011_timeout_clocks(const Pl011 *u)
 		return pl011_fixed_timeout(u);
 	}
 	uint64 counts = (uint64)PL011_TIMEOUT_BITS * pl011_divisor(u);
-	return athrill_clocks_of_counts_up(cpu_rate(u), counts, pl011_scaled_hz(u));
+	return athrill_clocks_of_counts_up(uart_line_cpu_rate(&u->line), counts, pl011_scaled_hz(u));
 }
 
 static uint32 pl011_receive_errors(const Pl011 *u, uint32 word)
@@ -148,7 +149,7 @@ static uint32 pl011_transmit_level(const Pl011 *u)
 static uint64 pl011_fixed_character(const Pl011 *u)
 {
 	/* C02 */
-	return athrill_clocks_of_counts(cpu_rate(u), pl011_frame_bits(u), PL011_BAUD);
+	return athrill_clocks_of_counts(uart_line_cpu_rate(&u->line), pl011_frame_bits(u), PL011_BAUD);
 }
 
 static uint64 pl011_character_clocks(const Pl011 *u)
@@ -158,10 +159,29 @@ static uint64 pl011_character_clocks(const Pl011 *u)
 		return pl011_fixed_character(u);
 	}
 	uint64 counts = (uint64)pl011_frame_bits(u) * pl011_divisor(u);
-	return athrill_clocks_of_counts_up(cpu_rate(u), counts, pl011_scaled_hz(u));
+	return athrill_clocks_of_counts_up(uart_line_cpu_rate(&u->line), counts, pl011_scaled_hz(u));
 }
 
+static uint64 pl011_next_event(const Pl011 *u, uint64 clock)
+{
+	uint64 interval = ATHRILL_DEVICE_NO_EVENT;
+
+	if (u->rx.timeout_armed) {
+		interval = uart_model_earliest(clock, interval, u->rx.timeout_clock); /* D01 */
+	}
+	if (u->tx.tx_due) {
+		interval = uart_model_earliest(clock, interval, u->tx.tx_due); /* D01 */
+	}
+	return interval;
+}
+
+static sint32 pl011_event_reset(Pl011 *u);
+static void pl011_event_tick(Pl011 *u, uint64 clock);
+static void pl011_event_type_from_file(Pl011 *u, uint64 clock);
+static void pl011_event_read_terminal(Pl011 *u, uint64 clock);
+static void pl011_event_timeout(Pl011 *u, uint64 clock);
 static sint32 pl011_event_receive(void *instance, uint8 data);
+static sint32 pl011_event_arrive(Pl011 *u, uint8 data);
 static uint32 pl011_event_take(Pl011 *u);
 static void pl011_event_transmit(Pl011 *u, uint8 data);
 static void pl011_event_transmit_to_chip(Pl011 *u, uint8 data);
@@ -171,14 +191,81 @@ static void pl011_event_cts(void *instance, std_bool ready);
 static void pl011_event_interrupt(Pl011 *u);
 static void pl011_event_rts(Pl011 *u);
 
+static sint32 pl011_event_reset(Pl011 *u)
+{
+	pl011_regs_reset(&u->regs); /* Z01 */
+	u->rx.overrun = FALSE; /* Z01 */
+	u->tx.tx_head = 0; /* Z01 */
+	uart_model_clear_transmit(&u->tx); /* Z01 */
+	uart_model_clear_receive(&u->rx); /* Z01 */
+	u->regs.ris &= ~PL011_RIS_RX;
+	u->regs.ris &= ~PL011_RIS_RT; /* Z01 */
+	std_bool failed = pl011_reset_line(&u->line); /* Z01 */
+	if (failed) {
+		return -1; /* Z01 */
+	}
+	u->line.irq_level = FALSE;
+	uart_line_drive_interrupt(&u->line);
+	return 0; /* Z01 */
+}
+
+static void pl011_event_tick(Pl011 *u, uint64 clock)
+{
+	if (u->line.child && u->tx.tx_due && (u->tx.tx_due <= clock)) {
+		pl011_event_finish(u); /* T09 */
+	}
+	if (u->line.typing.typing && (u->line.typing.next_character <= clock) && pl011_can_receive(u)) {
+		pl011_event_type_from_file(u, clock); /* P03 */
+	}
+	if (u->line.console_read && !u->line.typing.typing && (u->line.terminal.next_terminal <= clock) &&
+	    pl011_can_receive(u)) {
+		pl011_event_read_terminal(u, clock); /* K01 */
+	}
+	pl011_event_timeout(u, clock); /* R08 */
+}
+
+static void pl011_event_type_from_file(Pl011 *u, uint64 clock)
+{
+	UartInputResult result = uart_line_take_character(&u->line); /* P03, P05 */
+	if (!result.taken) {
+		return; /* P03 */
+	}
+	(void)pl011_event_arrive(u, result.data); /* P03 */
+	uart_line_typed(&u->line, result.data, pl011_next_input(u, clock)); /* P03, P04 */
+}
+
+static void pl011_event_read_terminal(Pl011 *u, uint64 clock)
+{
+	UartInputResult result = uart_line_take_key(&u->line, 0, clock); /* K01, K02 */
+	if (!result.taken) {
+		return; /* K01 */
+	}
+	(void)pl011_event_arrive(u, result.data); /* K01 */
+	u->line.terminal.next_terminal = pl011_next_input(u, clock); /* K01 */
+}
+
+static void pl011_event_timeout(Pl011 *u, uint64 clock)
+{
+	UartTimeoutResult result = uart_model_timeout(&u->rx, clock); /* R08 */
+	if (result.over) {
+		u->regs.ris |= PL011_RIS_RT;
+		pl011_event_interrupt(u); /* R08, I01 */
+	}
+}
+
 static sint32 pl011_event_receive(void *instance, uint8 data)
 {
 	Pl011 *u = instance;
 
+	return pl011_event_arrive(u, data); /* R01 */
+}
+
+static sint32 pl011_event_arrive(Pl011 *u, uint8 data)
+{
 	if (!pl011_receiver_on(u)) {
 		return -1; /* R01 */
 	}
-	uint64 clock = now(u);
+	uint64 clock = uart_line_now(&u->line);
 	uint64 clocks = pl011_timeout_clocks(u);
 	UartReceiveResult result = uart_model_receive(&u->rx, data, pl011_depth(u), pl011_receive_level(u), PL011_DR_OE, clock, clocks); /* R02, R03, R05 */
 	if (result.lost) {
@@ -191,7 +278,7 @@ static sint32 pl011_event_receive(void *instance, uint8 data)
 		u->regs.ris |= PL011_RIS_RX; /* R04 */
 	}
 	if (u->line.child) {
-		pl011_request_tick(u);
+		uart_line_request_tick(&u->line);
 		pl011_event_rts(u); /* R05, S01 */
 	}
 	pl011_event_interrupt(u);
@@ -229,7 +316,7 @@ static void pl011_event_transmit(Pl011 *u, uint8 data)
 		bus_submit(u, data); /* T03 */
 	}
 	if (!u->line.on_bus && !u->line.private_uart) {
-		pl011_write_console(u, data); /* T02 */
+		uart_line_write_console(&u->line, data); /* T02 */
 	}
 	u->regs.ris |= PL011_RIS_TX;
 	pl011_event_interrupt(u); /* T04, I01 */
@@ -263,10 +350,10 @@ static void pl011_event_start(Pl011 *u)
 	if (pl011_automatic_cts(u->regs.cr) && !u->line.cts) {
 		return; /* T08 */
 	}
-	uint64 clock = now(u);
+	uint64 clock = uart_line_now(&u->line);
 	uint64 clocks = pl011_character_clocks(u);
 	uart_model_start(&u->tx, clock, clocks);
-	pl011_request_tick(u); /* T08 */
+	uart_line_request_tick(&u->line); /* T08 */
 }
 
 static void pl011_event_finish(Pl011 *u)
@@ -295,7 +382,7 @@ static void pl011_event_cts(void *instance, std_bool ready)
 
 static void pl011_event_interrupt(Pl011 *u)
 {
-	pl011_set_interrupt(u, (u->regs.ris & u->regs.imsc) != 0U); /* I01, C01 */
+	uart_line_set_interrupt(&u->line, (u->regs.ris & u->regs.imsc) != 0U); /* I01, C01 */
 }
 
 static void pl011_event_rts(Pl011 *u)
@@ -357,13 +444,14 @@ static void pl011_event_write(Pl011 *u, uint32 offset, uint32 word)
 		}
 		break;
 	case PL011_IMSC:
-		if (u->line.child && !u->tx.tx_count && (pl011_transmit_irq_enabled(u->regs.imsc) && !old_transmit_irq_enabled)) {
+		if (u->line.child && !u->tx.tx_count &&
+		    (pl011_transmit_irq_enabled(u->regs.imsc) && !old_transmit_irq_enabled)) {
 			u->regs.ris |= PL011_RIS_TX; /* W07 */
 		}
 		break;
 	case PL011_CR:
 		if (pl011_receiver_on(u) && !u->line.terminal.receiver_started) {
-			uint64 clock = now(u);
+			uint64 clock = uart_line_now(&u->line);
 			uart_line_start_receiver(&u->line.terminal, clock); /* W05 */
 		}
 		uart_line_tell_bus(&u->line, pl011_receiver_on(u)); /* W05, B03 */
@@ -374,5 +462,5 @@ static void pl011_event_write(Pl011 *u, uint32 offset, uint32 word)
 	}
 	pl011_event_rts(u); /* W08, S01 */
 	pl011_event_interrupt(u); /* W08, I01 */
-	pl011_end_batch(u); /* A03 */
+	uart_line_end_batch(&u->line); /* A03 */
 }

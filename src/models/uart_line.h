@@ -2,6 +2,7 @@
 #ifndef UART_LINE_H
 #define UART_LINE_H
 
+#include "athrill_clock_rate.h"
 #include "input_file.h"
 #include "serial_line.h"
 #include "uart_flow.h"
@@ -22,6 +23,8 @@ typedef struct {
 	UartConsoleRead console_read;
 	const AthrillDeviceUartPeripheralOps *child_ops;
 	void *child;
+	AthrillDeviceIrqLine irq;
+	std_bool irq_level;
 	UartFlow flow;
 	std_bool cts;
 	std_bool on_bus;
@@ -50,6 +53,53 @@ typedef struct {
 	name ": cannot open DEVICE_CONFIG_" name "_RX_FILE %s\n", \
 	"DEVICE_CONFIG_" name "_RX_FILE: what was read of it has to be the same, the rest can differ", \
 	"DEVICE_CONFIG_" name "_RX_FILE is missing" \
+}
+
+static inline uint64 uart_line_now(const UartLine *line)
+{
+	return line->target_ops->time_now(line->target);
+}
+
+static inline AthrillClockRate uart_line_cpu_rate(const UartLine *line)
+{
+	return (AthrillClockRate){ line->target_ops->time_frequency_hz(line->target) };
+}
+
+static inline void uart_line_request_tick(const UartLine *line)
+{
+	line->resources->request_tick(line->context);
+}
+
+/* The 16550 also works with resources that offer no tick request. */
+static inline void uart_line_request_tick_if_available(const UartLine *line)
+{
+	if (line->resources->request_tick) {
+		uart_line_request_tick(line);
+	}
+}
+
+/* Reset drives the line even if it was already low. */
+static inline void uart_line_drive_interrupt(const UartLine *line)
+{
+	(void)line->target_ops->irq_set(line->target, line->irq, line->irq_level);
+}
+
+static inline void uart_line_set_interrupt(UartLine *line, std_bool level)
+{
+	if (level != line->irq_level) {
+		line->irq_level = level;
+		uart_line_drive_interrupt(line);
+	}
+}
+
+static inline void uart_line_write_console(const UartLine *line, uint8 data)
+{
+	(void)line->target_ops->console_write(line->target, 0U, data);
+}
+
+static inline void uart_line_end_batch(const UartLine *line)
+{
+	line->target_ops->end_batch(line->target);
 }
 
 /* Keys with a time stamp, from targets that have them */
@@ -81,31 +131,29 @@ static inline void uart_line_start_receiver(UartTerminal *terminal, uint64 clock
 	terminal->since = clock;
 }
 
-/* Ask this before looking for room: most ticks end here. */
-static inline std_bool uart_line_key_due(const UartLine *line, uint64 clock)
-{
-	return line->console_read != NULL && !line->typing.typing && clock >= line->terminal.next_terminal;
-}
+typedef struct {
+	std_bool taken;
+	uint8 data;
+} UartInputResult;
 
 /* Only with room for it: until then the byte stays with the host. */
-static inline std_bool uart_line_take_key(UartLine *line, uint32 channel, uint64 clock, uint8 *data)
+static inline UartInputResult uart_line_take_key(UartLine *line, uint32 channel, uint64 clock)
 {
 	const uint64 after = line->typing.next_character;
 	UartTerminal *terminal = &line->terminal;
 
 	if (!terminal->terminal_pending &&
 	    !line->console_read(line->target, channel, terminal->since, &terminal->terminal_byte)) {
-		return FALSE;
+		return (UartInputResult){ FALSE, 0U };
 	}
 	/* After a file line, only a waiting byte needs a deadline. */
 	if (clock < after) {
 		terminal->terminal_pending = TRUE;
 		terminal->next_terminal = after;
-		return FALSE;
+		return (UartInputResult){ FALSE, 0U };
 	}
 	terminal->terminal_pending = FALSE;
-	*data = terminal->terminal_byte;
-	return TRUE;
+	return (UartInputResult){ TRUE, terminal->terminal_byte };
 }
 
 static inline const char *uart_line_host_text(const UartLine *line, const char *key)
@@ -207,24 +255,17 @@ static inline std_bool uart_line_transmitted(UartLine *line, uint8 data)
 	return TRUE;
 }
 
-/* Whether the time of the file's next character has come */
-static inline std_bool uart_line_character_due(const UartLine *line, uint64 clock)
-{
-	return line->typing.typing && clock >= line->typing.next_character;
-}
-
-/* Only with room for it. FALSE: that was the end of the file. */
-static inline std_bool uart_line_take_character(UartLine *line, uint8 *data)
+/* Only with room for it. At the end of the file there is no character. */
+static inline UartInputResult uart_line_take_character(UartLine *line)
 {
 	int c = fgetc(line->file);
 
 	if (c == EOF) {
 		uart_line_close_input(line);
 		line->typing.typing = FALSE;
-		return FALSE;
+		return (UartInputResult){ FALSE, 0U };
 	}
-	*data = (uint8)c;
-	return TRUE;
+	return (UartInputResult){ TRUE, (uint8)c };
 }
 
 /* The last character of a line still takes its time on the wire. */

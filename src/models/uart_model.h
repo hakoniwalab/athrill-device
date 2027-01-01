@@ -84,14 +84,18 @@ static inline UartTakeResult uart_model_take(UartReceive *rx, uint32 level)
 	return (UartTakeResult){ word, FALSE, rx->count < level, !rx->count };
 }
 
+typedef struct {
+	std_bool over;
+} UartTimeoutResult;
+
 /* R08: a wait expires only once, even if the characters stay. */
-static inline std_bool uart_model_timeout(UartReceive *rx, uint64 clock)
+static inline UartTimeoutResult uart_model_timeout(UartReceive *rx, uint64 clock)
 {
 	if (!rx->timeout_armed || clock < rx->timeout_clock) {
-		return FALSE;
+		return (UartTimeoutResult){ FALSE };
 	}
 	rx->timeout_armed = FALSE;
-	return TRUE;
+	return (UartTimeoutResult){ TRUE };
 }
 
 /* W03: the next character still reports a loss across a change of depth. */

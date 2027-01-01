@@ -3,19 +3,6 @@
  */
 #include "uart_16550.h"
 
-static uint64 now(const Uart16550 *u)
-{
-	return u->line.target_ops->time_now(u->line.target);
-}
-
-static void uart_16550_set_interrupt(Uart16550 *u, std_bool active)
-{
-	if (active != u->irq_level) {
-		u->irq_level = active;
-		u->line.target_ops->irq_set(u->line.target, u->irq, active);
-	}
-}
-
 static void dma_event(Uart16550 *u, std_bool transmit)
 {
 	uint8 fcr = u->regs.fcr;
@@ -35,19 +22,15 @@ static void uart_16550_dma_transmit(Uart16550 *u)
 	dma_event(u, TRUE);
 }
 
-static void uart_16550_request_tick(Uart16550 *u)
-{
-	if (u->line.resources->request_tick) {
-		u->line.resources->request_tick(u->line.context);
-	}
-}
-
-static void uart_16550_write_console(Uart16550 *u, uint8 data)
-{
-	u->line.target_ops->console_write(u->line.target, 0, data);
-}
+static uint64 uart_16550_next_input(const Uart16550 *u, uint64 clock);
 
 #include "gen/uart_16550_events.h"
+
+/* The expression for the next input needs the full 64-bit clock. */
+static uint64 uart_16550_next_input(const Uart16550 *u, uint64 clock)
+{
+	return clock + uart_16550_frame_clocks(u);
+}
 
 void uart_16550_update_irq(Uart16550 *u)
 {
@@ -61,9 +44,7 @@ void uart_16550_advance(Uart16550 *u, uint64 clock)
 	while (uart_model_due(&u->tx, clock, &finished)) {
 		uart_16550_event_finish(u, finished);
 	}
-	if (uart_model_timeout(&u->rx, clock)) {
-		uart_16550_event_timeout(u);
-	}
+	uart_16550_event_timeout(u, clock);
 }
 
 uint8 uart_16550_read(Uart16550 *u, unsigned reg)
@@ -109,32 +90,15 @@ void uart_16550_finish_write(Uart16550 *u)
 	uart_16550_event_written(u);
 }
 
-static void read_console(Uart16550 *u, uint64 clock)
-{
-	uint8 data;
-
-	if (uart_line_key_due(&u->line, clock) && u->rx_enabled && !uart_16550_loop(u->regs.mcr) &&
-	    u->rx.count < uart_16550_depth(u) && uart_line_take_key(&u->line, 0, clock, &data)) {
-		uart_16550_event_accept(u, data, clock);
-		u->line.terminal.next_terminal = clock + uart_16550_frame_clocks(u);
-	}
-}
-
 void uart_16550_tick(Uart16550 *u, uint64 clock, AthrillDeviceTickResult *result)
 {
 	uart_16550_advance(u, clock);
 	if (u->console) {
-		read_console(u, clock);
+		uart_16550_event_read_console(u, clock);
 	}
 	result->contract = ATHRILL_DEVICE_TICK_DEADLINE;
 	result->can_skip = TRUE;
-	uint64 interval = ATHRILL_DEVICE_NO_EVENT;
-	if (u->tx.tx_due) {
-		interval = uart_model_earliest(clock, interval, u->tx.tx_due);
-	}
-	if (u->rx.timeout_armed) {
-		interval = uart_model_earliest(clock, interval, u->rx.timeout_clock);
-	}
+	uint64 interval = uart_16550_next_event(u, clock);
 	result->next_event_interval = uart_line_earliest(&u->line, TRUE, clock, interval);
 }
 
@@ -166,7 +130,7 @@ sint32 uart_16550_connect(Uart16550 *u, const AthrillDeviceConnectArgs *args)
 	line->resources = args->resources;
 	line->context = args->context;
 	if (!u->hz || (u->console && !line->target_ops->console_write) ||
-	    args->resources->get_interrupt(args->context, NULL, 0, &u->irq) != 0) {
+	    args->resources->get_interrupt(args->context, NULL, 0, &line->irq) != 0) {
 		return -1;
 	}
 	if (!bind_child(u, args)) {
@@ -180,20 +144,7 @@ sint32 uart_16550_connect(Uart16550 *u, const AthrillDeviceConnectArgs *args)
 
 sint32 uart_16550_reset(Uart16550 *u)
 {
-	UartLine *line = &u->line;
-
-	u->rate.hz = line->target_ops->time_frequency_hz(line->target);
-	uart_16550_regs_reset(&u->regs);
-	u->line.flow.baud = uart_16550_baud(u);
-	u->empty_interrupt = FALSE;
-	line->cts = FALSE;
-	uart_model_clear_transmit(&u->tx);
-	line->terminal.next_terminal = 0;
-	uart_16550_event_clear_receive(u);
-	uart_16550_event_rts(u);
-	u->irq_level = FALSE;
-	line->target_ops->irq_set(line->target, u->irq, FALSE);
-	return u->rate.hz ? 0 : -1;
+	return uart_16550_event_reset(u);
 }
 
 /* What a snapshot holds in another form than the shared parts */
@@ -222,7 +173,7 @@ void uart_16550_state(Uart16550 *u, const AthrillStateIo *io)
 	ATHRILL_STATE_U64(io, terminal, since);
 	ATHRILL_STATE_U64(io, &saved, next_input);
 	ATHRILL_STATE_BOOL(io, line, cts);
-	ATHRILL_STATE_BOOL(io, u, irq_level);
+	ATHRILL_STATE_BOOL(io, line, irq_level);
 	ATHRILL_STATE_BOOL(io, u, empty_interrupt);
 	ATHRILL_STATE_BOOL(io, u, timeout);
 	ATHRILL_STATE_BOOL(io, rx, overrun);
