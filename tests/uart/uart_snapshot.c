@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: MIT */
 #include "uart_world.h"
+#ifdef SNAPSHOT
 #include SNAPSHOT
+#endif
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -36,6 +38,17 @@ static uint32 seed = 0x6d2b79f5;
 static unsigned events, restores, trials, accepted;
 static std_bool seen[MAX_VALUES];
 
+/* Lists before it can have another length than in the reset state. */
+static uint64 at_reset(Value v, size_t element)
+{
+	for (size_t i = 0; i < reset.count; i++) {
+		if (reset.values[i].field == v.field) {
+			return reset.values[i + element].bits;
+		}
+	}
+	return 0;		/* of a list, which is empty */
+}
+
 static uint32 pick(uint32 n)
 {
 	return (uint32)(((uint64)random32(&seed) * n) >> 32);
@@ -62,7 +75,7 @@ static const Field *next(Pass *p)
 			return f;
 		}
 		/* Omitting a count leaves the reset list empty. Skip its old contents in the input. */
-		if (p->omit != SIZE_MAX && f->repeat == p->omit + 1) {
+		if (p->omit != SIZE_MAX && f->repeat == p->image->values[p->omit].field + 1) {
 			p->at += (size_t)p->image->values[p->omit].bits;
 		}
 		p->element = 0;
@@ -125,7 +138,7 @@ static uint64 value(void *context, const char *name, AthrillStateType type, void
 		bits = v->bits;
 	}
 	if (at == p->omit) {
-		bits = f->repeat ? 0 : reset.values[at].bits;
+		bits = at_reset(*v, f->repeat ? 0 : p->element);
 	}
 	if (bits > most) {
 		p->refused = TRUE;
@@ -242,8 +255,11 @@ static Event event(const World *w)
 	} else {
 		e.action = WRITE;
 		if (choice == 12) {
+			for (reg = part.registers; reg->offset != part.tx || !(reg->mask & 1U); reg++) {
+			}
 			e.offset = part.tx;
-		} else if (reg->choices && pick(4)) {
+		}
+		if (reg->choices && pick(4)) {
 			e.value = reg->often[pick((uint32)reg->choices)];
 		} else if (pick(2)) {
 			e.value &= reg->mask;
@@ -264,7 +280,7 @@ static void begin_run(Config c)
 	save(&a, &reset);
 	for (size_t i = 0; i < part.start_count; i++) {
 		Write s = part.start[i];
-		apply(&a, (Event){WRITE, 0, s.offset, s.width, s.value});
+		apply(&a, (Event){WRITE, 1, s.offset, s.width, s.value});
 	}
 }
 
@@ -321,12 +337,13 @@ static void round_trip(void)
 	}
 }
 
+/* Each place of a list has to make a difference, a block as a whole. */
 static size_t slot(size_t index)
 {
 	size_t n = 0;
 	for (size_t i = 0; i < index; i++) {
 		const Field *f = &part.fields[i];
-		n += length(f, NULL);
+		n += f->block ? 1 : length(f, NULL);
 	}
 	return n;
 }
@@ -344,11 +361,11 @@ static Event follow(const Field *f, unsigned i)
 	return e;
 }
 
-static void omit(size_t at, size_t id)
+static void omit(size_t at, size_t element, size_t id)
 {
 	const Field *f = &part.fields[saved.values[at].field];
 	uint64 original = saved.values[at].bits;
-	if (seen[id] || original == (f->repeat ? 0 : reset.values[at].bits)) {
+	if (seen[id] || original == at_reset(saved.values[at], f->repeat ? 0 : element)) {
 		return;
 	}
 	trials++;
@@ -367,6 +384,8 @@ static void omit(size_t at, size_t id)
 				break;
 			}
 		}
+	} else {
+		seen[id] = TRUE;	/* it is missed at once */
 	}
 	close_world(&probe);
 	close_world(&b);
@@ -388,12 +407,11 @@ static void fill(void)
 static void try_omissions(void)
 {
 	save(&a, &saved);
-	size_t id = 0;
+	size_t element = 0;
 	for (size_t j = 0; j < saved.count; j++) {
-		if (!j || saved.values[j].field != saved.values[j - 1].field) {
-			id = slot(saved.values[j].field);
-		}
-		omit(j, id++);
+		unsigned field = saved.values[j].field;
+		element = j && field == saved.values[j - 1].field ? element + 1 : 0;
+		omit(j, element, slot(field) + (part.fields[field].block ? 0 : element));
 	}
 }
 

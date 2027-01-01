@@ -72,6 +72,7 @@ static sint32 property(void *context, const char *name, const void **data, uint3
 	*data = "";
 	*size = 0;
 	return (w->config.console && !strcmp(name, "athrill,console")) ||
+		(w->config.chip && !strcmp(name, "athrill,private-uart")) ||
 		(w->config.dma && !strcmp(name, "dmas")) ? 0 : -1;
 }
 
@@ -95,7 +96,14 @@ static sint32 fixed(void *context, uint32 index, uint64 *value)
 	return index ? -1 : 0;
 }
 
-static const char input_path[] = "uart-input.txt";
+#ifdef BROKEN
+#define INPUT_NAME "broken"
+#else
+#define INPUT_NAME "input"
+#endif
+
+/* One for each test: they run at the same time. */
+static char input_path[64];
 
 static void remove_input(void)
 {
@@ -108,6 +116,7 @@ static void prepare_input(void)
 	if (ready) {
 		return;
 	}
+	(void)snprintf(input_path, sizeof(input_path), "%s-%s.txt", part.model->model_name, INPUT_NAME);
 	FILE *file = fopen(input_path, "wbx");
 	if (!file || atexit(remove_input)) {
 		fail("creating input", input_path);
@@ -120,8 +129,13 @@ static void prepare_input(void)
 
 static sint32 host(void *context, const char *key, const char **value)
 {
+	World *w = context;
 	std_bool file = strstr(key, "FILE") != NULL;
-	record(context, "host value", file);
+	record(w, "host value", file);
+	if (w->config.prompt && strstr(key, "PROMPT")) {
+		*value = "aa";		/* two, so that the first one has to be remembered */
+		return 0;
+	}
 	if (!file) {
 		return -1;
 	}

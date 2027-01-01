@@ -18,7 +18,7 @@ typedef struct {
 } Write;
 
 typedef struct {
-	std_bool console, chip, bus, dma, file, fixed_clock, peer_line;
+	std_bool console, chip, bus, dma, file, prompt, fixed_clock, peer_line;
 } Config;
 
 typedef struct {
