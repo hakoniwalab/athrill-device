@@ -6,8 +6,10 @@
 #include "bus_config.h"
 
 #include <cstdio>
+#include <filesystem>
 #include <memory>
 #include <set>
+#include <utility>
 
 #include <yaml.h>
 
@@ -37,7 +39,11 @@ private:
 	bool fail(const yaml_node_t *node, const std::string &reason) const;
 	yaml_node_t *node(int id) { return yaml_document_get_node(&document, id); }
 	static std::string text(const yaml_node_t *node);
-	bool read_number(const std::string &key, const yaml_node_t *value, uint64_t least, uint64_t &number) const;
+	yaml_node_t *read_list(const std::string &name);
+	bool read_key(const Pair &pair, std::set<std::string> &keys, std::string &key);
+	bool read_number(const std::string &key, const yaml_node_t *value, uint64_t least, uint64_t &number,
+		uint64_t most = LARGEST_NUMBER) const;
+	bool read_faults(std::vector<Fault> &faults);
 	bool read_kind(const yaml_node_t *value, AthrillDeviceBusKind &kind) const;
 	bool read_entry(const std::string &key, const yaml_node_t *value, BusConfig &bus) const;
 	bool read_bus(yaml_node_t *mapping, BusConfig &bus);
@@ -88,18 +94,80 @@ std::string Reader::text(const yaml_node_t *scalar)
 	return {reinterpret_cast<const char *>(scalar->data.scalar.value), scalar->data.scalar.length};
 }
 
-bool Reader::read_number(const std::string &key, const yaml_node_t *value, uint64_t least, uint64_t &number) const
+bool Reader::read_number(const std::string &key, const yaml_node_t *value, uint64_t least, uint64_t &number,
+	uint64_t most) const
 {
 	const std::string digits = text(value);
 
 	if (!digits.empty() && digits.size() <= 10U && digits.find_first_not_of("0123456789") == std::string::npos) {
 		number = std::stoull(digits);
-		if (number >= least && number <= LARGEST_NUMBER) {
+		if (number >= least && number <= most) {
 			return true;
 		}
 	}
 	return fail(value, key + " needs a whole number from " + std::to_string(least) + " to " +
-		std::to_string(LARGEST_NUMBER));
+		std::to_string(most));
+}
+
+bool Reader::read_key(const Pair &pair, std::set<std::string> &keys, std::string &key)
+{
+	key = text(node(pair.key));
+	return keys.insert(key).second || fail(node(pair.key), "\"" + key + "\" is there twice");
+}
+
+bool Reader::read_faults(std::vector<Fault> &faults)
+{
+	yaml_node_t *list = read_list("faults");
+	if (list == nullptr) {
+		return false;
+	}
+	for (yaml_node_item_t *item = list->data.sequence.items.start; item < list->data.sequence.items.top; item++) {
+		yaml_node_t *mapping = node(*item);
+		std::set<std::string> keys;
+		Fault fault{0, 3, false};
+
+		if (mapping->type != YAML_MAPPING_NODE) {
+			return fail(mapping, "a fault needs { }");
+		}
+		for (Pair *pair = mapping->data.mapping.pairs.start; pair < mapping->data.mapping.pairs.top; pair++) {
+			std::string key;
+			const yaml_node_t *value = node(pair->value);
+			if (!read_key(*pair, keys, key)) {
+				return false;
+			}
+			if (key == "at_us") {
+				if (!read_number(key, value, 0U, fault.time)) {
+					return false;
+				}
+				fault.time *= 1000U;
+				if (!faults.empty() && fault.time < faults.back().time) {
+					return fail(value, "faults must be in order of time");
+				}
+			}
+			else if (key == "action") {
+				const std::string action = text(value);
+				if (action != "cut" && action != "join") {
+					return fail(value, "action needs cut or join");
+				}
+				fault.cut = action == "cut";
+			}
+			else if (key == "from_port") {
+				uint64_t port;
+				if (!read_number(key, value, 0U, port, 1U)) {
+					return false;
+				}
+				fault.ports = 1U << port;
+			}
+			else {
+				return fail(node(pair->key), "a fault has no entry \"" + key + "\"");
+			}
+		}
+		if (keys.count("at_us") == 0U || keys.count("action") == 0U) {
+			return fail(mapping, "a fault needs at_us and action");
+		}
+		faults.push_back(fault);
+	}
+	return true;
 }
 
 bool Reader::read_kind(const yaml_node_t *value, AthrillDeviceBusKind &kind) const
@@ -146,24 +214,28 @@ bool Reader::read_entry(const std::string &key, const yaml_node_t *value, BusCon
 	if (key == "speed_mbps") {
 		return read_number(key, value, 1U, bus.speed_mbps);
 	}
+	if (key == "faults") {
+		bus.faults_file = text(value);
+		return !bus.faults_file.empty() || fail(value, "faults needs a file name");
+	}
 	return fail(value, "a bus has no entry \"" + key + "\"");
 }
 
 bool Reader::read_bus(yaml_node_t *mapping, BusConfig &bus)
 {
 	std::set<std::string> keys;
+	const yaml_node_t *faults = nullptr;
 
 	if (mapping->type != YAML_MAPPING_NODE) {
 		return fail(mapping, "a bus needs { }");
 	}
 	for (Pair *pair = mapping->data.mapping.pairs.start; pair < mapping->data.mapping.pairs.top; pair++) {
-		const std::string key = text(node(pair->key));
-
-		if (!keys.insert(key).second) {
-			return fail(node(pair->key), "\"" + key + "\" is there twice");
-		}
-		if (!read_entry(key, node(pair->value), bus)) {
+		std::string key;
+		if (!read_key(*pair, keys, key) || !read_entry(key, node(pair->value), bus)) {
 			return false;
+		}
+		if (key == "faults") {
+			faults = node(pair->value);
 		}
 	}
 	if (keys.count("name") == 0U || keys.count("type") == 0U) {
@@ -174,6 +246,18 @@ bool Reader::read_bus(yaml_node_t *mapping, BusConfig &bus)
 	}
 	if (keys.count("speed_mbps") != 0U && bus.kind != ATHRILL_DEVICE_BUS_ETHERNET) {
 		return fail(mapping, "bus " + bus.name + ": speed_mbps is for ethernet only");
+	}
+	if (faults != nullptr) {
+		if (bus.kind != ATHRILL_DEVICE_BUS_SERIAL) {
+			return fail(faults, "bus " + bus.name + ": faults is for serial only");
+		}
+		if (window_ns == 0U) {
+			return fail(faults, "bus " + bus.name + ": faults needs a common time, not --max-delay-usec 0");
+		}
+		const auto file = (std::filesystem::path(path).parent_path() / bus.faults_file).string();
+		if (!Reader(file.c_str(), window_ns).read_faults(bus.faults)) {
+			return false;
+		}
 	}
 	if (bus.kind == ATHRILL_DEVICE_BUS_RADIO) {
 		if (keys.count("delay_us") == 0U) {
@@ -194,22 +278,42 @@ bool Reader::read_bus(yaml_node_t *mapping, BusConfig &bus)
 	return true;
 }
 
+yaml_node_t *Reader::read_list(const std::string &name)
+{
+	if (!load()) {
+		return nullptr;
+	}
+	yaml_node_t *root = yaml_document_get_root_node(&document);
+	if (root == nullptr || root->type != YAML_MAPPING_NODE || root->data.mapping.pairs.start == root->data.mapping.pairs.top) {
+		fail(root, "needs { \"" + name + "\": [ ... ] }");
+		return nullptr;
+	}
+	std::set<std::string> keys;
+	yaml_node_t *list = nullptr;
+	for (Pair *pair = root->data.mapping.pairs.start; pair < root->data.mapping.pairs.top; pair++) {
+		std::string key;
+		if (!read_key(*pair, keys, key)) {
+			return nullptr;
+		}
+		if (key != name) {
+			fail(node(pair->key), "needs { \"" + name + "\": [ ... ] }");
+			return nullptr;
+		}
+		list = node(pair->value);
+	}
+	if (list->type != YAML_SEQUENCE_NODE) {
+		fail(list, name + " needs [ ]");
+		return nullptr;
+	}
+	return list;
+}
+
 bool Reader::read(std::vector<BusConfig> &buses)
 {
 	std::set<std::string> names;
-
-	if (!load()) {
+	yaml_node_t *list = read_list("buses");
+	if (list == nullptr) {
 		return false;
-	}
-	yaml_node_t *root = yaml_document_get_root_node(&document);
-	if (root == nullptr || root->type != YAML_MAPPING_NODE ||
-	    root->data.mapping.pairs.top - root->data.mapping.pairs.start != 1 ||
-	    text(node(root->data.mapping.pairs.start->key)) != "buses") {
-		return fail(root, "needs { \"buses\": [ ... ] }");
-	}
-	yaml_node_t *list = node(root->data.mapping.pairs.start->value);
-	if (list->type != YAML_SEQUENCE_NODE) {
-		return fail(list, "buses needs [ ]");
 	}
 	for (yaml_node_item_t *item = list->data.sequence.items.start; item < list->data.sequence.items.top; item++) {
 		BusConfig bus;
@@ -220,7 +324,7 @@ bool Reader::read(std::vector<BusConfig> &buses)
 		if (!names.insert(bus.name).second) {
 			return fail(node(*item), "bus " + bus.name + " is there twice");
 		}
-		buses.push_back(bus);
+		buses.push_back(std::move(bus));
 	}
 	return true;
 }

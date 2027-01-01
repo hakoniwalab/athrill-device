@@ -6,6 +6,7 @@
 #include <condition_variable>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <map>
 #include <mutex>
 #include <random>
@@ -16,6 +17,7 @@
 #include <dlfcn.h>
 
 #include "athrill_device_bus.h"
+#include "athrill_state.h"
 #include "test_check.h"
 
 namespace {
@@ -23,24 +25,31 @@ constexpr uint64_t US = 1000;
 constexpr uint64_t NEVER = UINT64_MAX;
 constexpr uint32_t RECEIVES = ATHRILL_DEVICE_BUS_CAN_RECEIVE;
 const AthrillDeviceBusModule *module;
+AthrillDeviceBusState save_bus;
 std::string scratch;			// the JSON file of this case
 
-AthrillDeviceBus *create(const std::string &json, uint32_t machines = 2, uint64_t window_us = 10)
+void write_file(const std::string &name, const std::string &json)
 {
-	std::FILE *file = std::fopen(scratch.c_str(), "wb");
+	std::FILE *file = std::fopen(name.c_str(), "wb");
 
 	TEST_CHECK(file != nullptr);
 	std::fputs(json.c_str(), file);
 	std::fclose(file);
+}
+
+AthrillDeviceBus *create(const std::string &json, uint32_t machines = 2, uint64_t window_us = 10)
+{
+	write_file(scratch, json);
 	AthrillDeviceBus *bus = module->create(scratch.c_str(), machines, window_us * US);
 	std::remove(scratch.c_str());
 	return bus;
 }
 
-std::string serial(uint64_t cycle_us, uint64_t delay_us)
+std::string serial(uint64_t cycle_us, uint64_t delay_us, const std::string &faults = "")
 {
 	return "{\"buses\": [{\"name\": \"line\", \"type\": \"serial\", \"cycle_us\": " + std::to_string(cycle_us) +
-		", \"delay_us\": " + std::to_string(delay_us) + "}]}";
+		", \"delay_us\": " + std::to_string(delay_us) +
+		(faults.empty() ? "" : ", \"faults\": \"" + faults + "\"") + "}]}";
 }
 
 struct Seen {
@@ -102,8 +111,8 @@ struct Line {
 	Port a;
 	Port b;
 
-	explicit Line(uint64_t cycle_us = 10, uint64_t delay_us = 0, uint64_t window_us = 10)
-		: bus(create(serial(cycle_us, delay_us), 2, window_us)), a(bus, 0), b(bus, 1)
+	explicit Line(uint64_t cycle_us = 10, uint64_t delay_us = 0, uint64_t window_us = 10, const std::string &faults = "")
+		: bus(create(serial(cycle_us, delay_us, faults), 2, window_us)), a(bus, 0), b(bus, 1)
 	{
 		TEST_CHECK(module->ready(bus) == 1);
 		a.state(0, RECEIVES);
@@ -908,6 +917,163 @@ void can_random()
 	}
 }
 
+std::string fault_file(const std::string &entries)
+{
+	const std::string name = scratch + ".faults";
+	write_file(name, "{\"faults\":[" + entries + "]}");
+	return name;
+}
+
+std::vector<uint64_t> counts(AthrillDeviceBus *bus)
+{
+	std::vector<uint64_t> values;
+	AthrillStateIo io{};
+	io.mode = ATHRILL_STATE_SAVE;
+	io.context = &values;
+	io.value = [](void *context, const char *name, AthrillStateType type, void *field, uint64_t) -> uint64_t {
+		if (std::strncmp(name, "count.", 6) == 0) {
+			static_cast<std::vector<uint64_t> *>(context)->push_back(*static_cast<uint64_t *>(field));
+		}
+		return type == ATHRILL_STATE_TYPE_U64 ? *static_cast<uint64_t *>(field) : 0U;
+	};
+	AthrillStateParts parts{};
+	parts.abi = ATHRILL_STATE_ABI;
+	parts.mode = io.mode;
+	parts.context = &io;
+	parts.begin = [](void *context, const char *, const char *, const char *, uint32_t) -> const AthrillStateIo * {
+		return static_cast<AthrillStateIo *>(context);
+	};
+	parts.end = [](void *) {};
+	save_bus(bus, &parts);
+	return values;
+}
+
+std::string cut_run(unsigned cycle, const std::string &file, bool reverse)
+{
+	Line line(cycle, 13, 10, file);
+	std::mt19937 random(48);
+	std::string record;
+	for (unsigned t = 0; t < 10000; t += 10) {
+		if (t != 0 && t % cycle == 0) {
+			line.work(t);
+		}
+		const unsigned lengths[] = {1U + random() % 21U, 1U + random() % 21U};
+		for (unsigned i = 0; i < 2; i++) {
+			const unsigned n = reverse ? 1U - i : i;
+			(n == 0 ? line.a : line.b).submit(t, t, lengths[n], std::string(1, static_cast<char>(t / 10)));
+		}
+	}
+	for (unsigned t = 10000; t <= 22000; t += cycle) {
+		line.work(t);
+	}
+	for (const Port *port : {&line.a, &line.b}) {
+		while (port->next_ns() != NEVER) {
+			const Seen seen = port->take(22000);
+			const auto &e = seen.event;
+			record += std::to_string(e.kind) + " " + std::to_string(e.sender) + " " + std::to_string(e.request) +
+				" " + std::to_string(e.start.ns) + " " + std::to_string(e.end.ns) + " " +
+				std::to_string(e.time.ns) + " " + seen.data + "\n";
+		}
+	}
+	const auto saved = counts(line.bus);
+	TEST_CHECK(saved.size() == 24U && saved[11] > 0U && saved[23] > 0U);
+	for (auto value : saved) {
+		record += std::to_string(value) + " ";
+	}
+	return record;
+}
+
+void db_48()
+{
+	const auto file = fault_file(R"({"at_us":10,"action":"cut"},{"at_us":20,"action":"join","from_port":0})");
+	for (bool reverse : {false, true}) {
+		Line line(10, 1, 10, file);
+		for (unsigned t : {0U, 10U, 20U}) {
+			(reverse ? line.b : line.a).submit(t, t, 5);
+			(reverse ? line.a : line.b).submit(t, t, 5);
+			line.work(t + 10);
+		}
+		for (const Port *port : {&line.a, &line.b}) {
+			expect(port->take(30), ATHRILL_DEVICE_BUS_SENT, 5, 0);
+			expect(port->take(30), ATHRILL_DEVICE_BUS_RECEIVED, 6, 0);
+			expect(port->take(30), ATHRILL_DEVICE_BUS_SENT, 15, 1);
+		}
+		expect(line.a.take(30), ATHRILL_DEVICE_BUS_SENT, 25, 2);
+		expect(line.b.take(30), ATHRILL_DEVICE_BUS_SENT, 25, 2);
+		expect(line.b.take(30), ATHRILL_DEVICE_BUS_RECEIVED, 26, 2);
+		TEST_CHECK(line.a.nothing(30) && line.b.nothing(30));
+	}
+	std::mt19937 random(48);
+	std::string entries;
+	for (unsigned t = 0; t < 12000; t += 1U + random() % 100U) {
+		if (!entries.empty()) {
+			entries += ",";
+		}
+		entries += "{\"at_us\":" + std::to_string(t) + ",\"action\":\"" + (random() % 2 ? "cut" : "join") +
+			"\",\"from_port\":" + std::to_string(random() % 2) + "}";
+	}
+	fault_file(entries);
+	const auto reference = cut_run(10, file, false);
+	TEST_CHECK(cut_run(10, file, true) == reference);
+	TEST_CHECK(cut_run(1000, file, true) == reference);
+	std::remove(file.c_str());
+}
+
+void db_49()
+{
+	const auto file = fault_file(R"({"at_us":10,"action":"cut"},{"at_us":20,"action":"join"})");
+	Line line(10, 3, 10, file);
+	std::remove(file.c_str());
+	line.a.submit(9, 9, 10, "a");
+	line.a.submit(9, 9, 10, "b");
+	line.a.submit(9, 9, 10, "c");
+	for (unsigned t : {10U, 20U, 30U}) {
+		line.work(t);
+	}
+	expect(line.a.take(40), ATHRILL_DEVICE_BUS_SENT, 19, 0);
+	expect(line.a.take(40), ATHRILL_DEVICE_BUS_SENT, 29, 1);
+	expect(line.a.take(40), ATHRILL_DEVICE_BUS_SENT, 39, 2);
+	const auto first = line.b.take(40);
+	expect(first, ATHRILL_DEVICE_BUS_RECEIVED, 22, 0);
+	TEST_CHECK(first.data == "a");
+	expect(line.b.take(42), ATHRILL_DEVICE_BUS_RECEIVED, 42, 2);
+	TEST_CHECK(line.b.nothing(42));
+}
+
+void db_50()
+{
+	const auto file = fault_file(R"({"at_us":0,"action":"cut"},{"at_us":10,"action":"join"})");
+	Line line(10, 0, 10, file);
+	std::remove(file.c_str());
+	line.b.state(0, 0);
+	line.a.submit(0, 0, 5);
+	line.b.close(5);
+	line.a.submit(5, 5, 10);
+	line.a.submit(5, 5, 1);
+	line.work(10);
+	line.work(20);
+	expect(line.a.take(20), ATHRILL_DEVICE_BUS_SENT, 5, 0);
+	expect(line.a.take(20), ATHRILL_DEVICE_BUS_SENT, 15, 1);
+	expect(line.a.take(20), ATHRILL_DEVICE_BUS_SENT, 16, 2);
+	TEST_CHECK(line.a.nothing(20) && line.b.nothing(20));
+	const auto saved = counts(line.bus);
+	TEST_CHECK(saved.size() == 24U && saved[2] == 1U && saved[3] == 0U && saved[11] == 2U);
+}
+
+void db_51()
+{
+	const auto file = fault_file(R"({"at_us":0,"action":"join"},{"at_us":0,"action":"cut"},
+		{"at_us":0,"action":"cut"},{"at_us":5,"action":"join"},{"at_us":5,"action":"join"})");
+	TEST_CHECK(create(serial(10, 0, file), 2, 0) == nullptr);
+	Line line(10, 0, 10, file);
+	std::remove(file.c_str());
+	line.a.submit(0, 0, 5);
+	line.a.submit(0, 0, 5);
+	line.work(10);
+	expect(line.b.take(10), ATHRILL_DEVICE_BUS_RECEIVED, 10, 1);
+	TEST_CHECK(line.b.nothing(10));
+}
+
 void config()
 {
 	const char *const wrong[] = {
@@ -927,6 +1093,10 @@ void config()
 		"{\"buses\": [{\"name\": \"a\", \"type\": \"serial\", \"delay_us\": 1, \"delay_us\": 2}]}",
 		"{\"buses\": [{\"name\": \"a\", \"type\": \"ethernet\", \"bits_per_second\": 10}]}",
 		"{\"buses\": [{\"name\": \"a\", \"type\": \"serial\", \"speed_mbps\": 10}]}",
+		"{\"buses\": [{\"name\": \"a\", \"type\": \"serial\", \"faults\": \"\"}]}",
+		"{\"buses\": [{\"name\": \"a\", \"type\": \"serial\", \"faults\": []}]}",
+		"{\"buses\": [{\"name\": \"a\", \"type\": \"serial\", \"faults\": \"no-such-file.json\"}]}",
+		"{\"buses\": [{\"name\": \"a\", \"type\": \"serial\", \"faults\": \"x\", \"faults\": \"y\"}]}",
 		"{\"buses\": [{\"name\": \"a\", \"type\": \"serial\"}, {\"name\": \"a\", \"type\": \"serial\"}]}",
 	};
 
@@ -937,6 +1107,41 @@ void config()
 		}
 	}
 	TEST_CHECK(module->create("no-such-file.json", 2, 10 * US) == nullptr);
+	const std::string file = fault_file("");
+	for (const std::string type : {"can", "ethernet", "radio"}) {
+		TEST_CHECK(create("{\"buses\":[{\"name\":\"a\",\"type\":\"" + type + "\",\"faults\":\"" + file + "\"}]}") == nullptr);
+	}
+	const char *const bad_faults[] = {
+		R"({})", R"({"faults":{}})", R"({"faults":[],"faults":[]})", R"({"faults":[],"other":1})",
+		R"({"faults":[1]})", R"({"faults":[{"action":"cut"}]})", R"({"faults":[{"at_us":0}]})",
+		R"({"faults":[{"at_us":0,"action":"stop"}]})", R"({"faults":[{"at_us":-1,"action":"cut"}]})",
+		R"({"faults":[{"at_us":1000000001,"action":"cut"}]})", R"({"faults":[{"at_us":1.5,"action":"cut"}]})",
+		R"({"faults":[{"at_us":0,"action":"cut","from_port":2}]})", R"({"faults":[{"at_us":0,"action":"cut","from_port":-1}]})",
+		R"({"faults":[{"at_us":0,"action":"cut","port":0}]})", R"({"faults":[{"at_us":0,"at_us":1,"action":"cut"}]})",
+		R"({"faults":[{"at_us":0,"action":"cut","action":"join"}]})",
+		R"({"faults":[{"at_us":0,"action":"cut","from_port":0,"from_port":1}]})",
+		R"({"faults":[{"at_us":10,"action":"cut"},{"at_us":9,"action":"join"}]})"
+	};
+	for (const auto json : bad_faults) {
+		write_file(file, json);
+		TEST_CHECK(create(serial(10, 0, file)) == nullptr);
+	}
+	fault_file("");
+	const auto directory = std::filesystem::path("device-bus-config");
+	const std::string before = scratch;
+	std::filesystem::create_directory(directory);
+	scratch = (directory / "buses.json").string();
+	{
+		Line line(10, 0, 10, std::filesystem::absolute(file).generic_string());
+	}
+	std::remove(file.c_str());
+	write_file((directory / file).string(), R"({"faults":[{"at_us":1000000000,"action":"cut"}]})");
+	{
+		Line line(10, 0, 10, file);
+	}
+	std::filesystem::remove(directory / file);
+	std::filesystem::remove(directory);
+	scratch = before;
 	AthrillDeviceBus *empty = create("{\"buses\": []}");
 	TEST_CHECK(empty != nullptr);
 	module->destroy(empty);
@@ -952,6 +1157,7 @@ int main(int argc, char **argv)
 		{"DB-24-ethernet", db_24_ethernet}, {"DB-17-ethernet", db_17_ethernet},
 		{"DB-41", db_41}, {"DB-42", db_42}, {"DB-43", db_43}, {"DB-44", db_44}, {"DB-45", db_45},
 		{"DB-46", db_46}, {"DB-47", db_47},
+		{"DB-48", db_48}, {"DB-49", db_49}, {"DB-50", db_50}, {"DB-51", db_51},
 		{"can-life", can_life}, {"can-immediate", can_immediate}, {"can-random", can_random},
 		{"cycle", cycle}, {"ports", ports}, {"config", config},
 	};
@@ -966,6 +1172,8 @@ int main(int argc, char **argv)
 		dlsym(library, ATHRILL_DEVICE_BUS_MODULE_SYMBOL));
 	TEST_CHECK(get != nullptr);
 	module = get();
+	save_bus = reinterpret_cast<AthrillDeviceBusState>(dlsym(library, ATHRILL_DEVICE_BUS_STATE_SYMBOL));
+	TEST_CHECK(save_bus != nullptr);
 	TEST_CHECK(module->magic == ATHRILL_DEVICE_BUS_MODULE_MAGIC && module->abi == ATHRILL_DEVICE_BUS_MODULE_ABI);
 	TEST_CHECK(cases.count(argv[2]) == 1U);
 	scratch = std::string("device-bus-") + argv[2] + ".json";

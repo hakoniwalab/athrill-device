@@ -523,6 +523,25 @@ bus/athrill-device-bus 1
 	AthrillDeviceBusPort.count.cancelled AthrillDeviceBusPort.count.overflow AthrillDeviceBusPort.count.late
 	AthrillDeviceBusPort.count.lost AthrillDeviceBusPort.count.ties AthrillDeviceBusPort.count.unacknowledged
 	AthrillDeviceBusPort.count.short_frames @addresses.count Address.mac Address.port
+bus/athrill-device-bus 2
+	Bus.can_free Bus.worked Bus.cut @requests.count Request.number Request.from Request.length AthrillDeviceBusFrame.size
+	AthrillDeviceBusFrame.as.serial.baud AthrillDeviceBusFrame.as.serial.data_bits AthrillDeviceBusFrame.as.serial.parity
+	AthrillDeviceBusFrame.as.serial.stop_half_bits AthrillDeviceBusFrame.as.serial.is_break
+	AthrillDeviceBusFrame.as.can.id AthrillDeviceBusFrame.as.can.extended AthrillDeviceBusFrame.as.can.remote
+	AthrillDeviceBusFrame.as.can.fd AthrillDeviceBusFrame.as.can.bit_rate_switch AthrillDeviceBusFrame.as.can.single_shot
+	AthrillDeviceBusFrame.as.can.length @bytes @notices.count Notice.kind Notice.time Notice.value
+	AthrillDeviceBusPort.next_request AthrillDeviceBusPort.life_start AthrillDeviceBusPort.last_reset
+	AthrillDeviceBusPort.state AthrillDeviceBusPort.closed AthrillDeviceBusPort.line_free @events.count Event.event.kind
+	Event.event.time.ns Event.event.start.ns Event.event.end.ns Event.event.sender Event.event.request
+	AthrillDeviceBusFrame.size AthrillDeviceBusFrame.as.serial.baud AthrillDeviceBusFrame.as.serial.data_bits
+	AthrillDeviceBusFrame.as.serial.parity AthrillDeviceBusFrame.as.serial.stop_half_bits
+	AthrillDeviceBusFrame.as.serial.is_break AthrillDeviceBusFrame.as.can.id AthrillDeviceBusFrame.as.can.extended
+	AthrillDeviceBusFrame.as.can.remote AthrillDeviceBusFrame.as.can.fd AthrillDeviceBusFrame.as.can.bit_rate_switch
+	AthrillDeviceBusFrame.as.can.single_shot AthrillDeviceBusFrame.as.can.length @bytes AthrillDeviceBusPort.count.sent
+	AthrillDeviceBusPort.count.received AthrillDeviceBusPort.count.nobody AthrillDeviceBusPort.count.deaf
+	AthrillDeviceBusPort.count.cancelled AthrillDeviceBusPort.count.overflow AthrillDeviceBusPort.count.late
+	AthrillDeviceBusPort.count.lost AthrillDeviceBusPort.count.ties AthrillDeviceBusPort.count.unacknowledged
+	AthrillDeviceBusPort.count.short_frames AthrillDeviceBusPort.count.cut @addresses.count Address.mac Address.port
 athrill,virtio-block 1
 	VirtioMmio.irq_level VirtioMmio.device_features_sel VirtioMmio.driver_features_sel VirtioMmio.driver_features
 	VirtioMmio.queue_sel VirtioMmio.interrupts VirtioMmio.status VirtioMmio.generation VirtioQueue.num VirtioQueue.ready
