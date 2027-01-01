@@ -189,6 +189,31 @@ static inline AthrillUartTxEnd athrill_uart_tx_end(AthrillUartTx *tx, const Athr
 
 #undef ATHRILL_UART_TX_ACTIVE
 
+typedef struct {
+	uint32 head;
+	uint32 count;
+	uint8 characters[1024];
+} AthrillUartWaiting;
+
+static inline sint32 athrill_uart_waiting_put(AthrillUartWaiting *waiting, uint8 data)
+{
+	if (waiting->count == sizeof(waiting->characters)) {
+		return -1;
+	}
+	waiting->characters[(waiting->head + waiting->count) % sizeof(waiting->characters)] = data;
+	waiting->count++;
+	return 0;
+}
+
+static inline uint8 athrill_uart_waiting_take(AthrillUartWaiting *waiting)
+{
+	uint8 data = waiting->characters[waiting->head];
+
+	waiting->head = (waiting->head + 1U) % sizeof(waiting->characters);
+	waiting->count--;
+	return data;
+}
+
 struct AthrillUartLine {
 	const AthrillUartFixed *fixed;
 	const AthrillDeviceTargetOps *target_ops;
@@ -201,7 +226,7 @@ struct AthrillUartLine {
 	uint64 own_hz;
 	AthrillDeviceIrqLine irq;
 	std_bool has_irq;
-	std_bool irq_high;
+	uint32 causes;
 	std_bool rx_dma;
 	std_bool tx_dma;
 	const AthrillDeviceUartPeripheralOps *chip_ops;
@@ -212,6 +237,13 @@ struct AthrillUartLine {
 	std_bool bus;
 	std_bool warned;
 	AthrillDeviceBusSerial serial;
+	AthrillDeviceBusSerial peer;
+	std_bool inverted;
+	std_bool peer_inverted;
+	uint64 clocks;
+	std_bool arriving;
+	uint8 on_line;
+	uint64 ends_at;
 	std_bool listening;
 	std_bool console;
 	uint32 channel;
@@ -226,6 +258,8 @@ struct AthrillUartLine {
 	uint32 prompt_length;
 	uint32 sent_length;
 	std_bool waiting_prompt;
+	AthrillUartWaiting from_chip;
+	AthrillUartWaiting typed;
 };
 
 #define ATHRILL_UART_FIELD(ops, type, member) \
@@ -273,6 +307,8 @@ static inline void athrill_uart_line_format(AthrillUartLine *line, const Athrill
 		.stop_half_bits = format->stop_half_bits
 	};
 	line->flow.baud = format->baud;
+	line->inverted = format->inverted;
+	line->clocks = format->clocks;
 }
 
 static inline void athrill_uart_line_listen(AthrillUartLine *line, std_bool on, uint64 now)
@@ -283,6 +319,9 @@ static inline void athrill_uart_line_listen(AthrillUartLine *line, std_bool on, 
 	line->listening = on;
 	if (on) {
 		line->since = now;
+	} else {
+		line->arriving = FALSE;
+		line->from_chip.count = 0U;
 	}
 	if (line->bus && ATHRILL_UART_HAS(line->resources, AthrillDeviceResourceOps, bus_set_state, 27U)) {
 		line->resources->bus_set_state(line->context, on ? ATHRILL_DEVICE_BUS_CAN_RECEIVE : 0U);
@@ -299,12 +338,79 @@ static inline sint32 athrill_uart_receive_byte(void *context, uint8 data)
 	return line->entries.receive(line->instance, data, athrill_uart_line_now(line)) ? 0 : -1;
 }
 
+static inline sint32 athrill_uart_receive_typed(void *context, uint8 data)
+{
+	AthrillUartLine *line = context;
+
+	if (line->fixed->typed == ATHRILL_UART_AT_ONCE) {
+		return athrill_uart_receive_byte(line, data);
+	}
+	if (athrill_uart_waiting_put(&line->typed, data) != 0) {
+		return -1;
+	}
+	athrill_uart_line_request_tick(line);
+	return 0;
+}
+
+static inline void athrill_uart_begin_arrival(AthrillUartLine *line, uint8 data, uint64 now)
+{
+	line->arriving = TRUE;
+	line->on_line = data;
+	line->ends_at = athrill_uart_after(now, line->clocks);
+}
+
+static inline sint32 athrill_uart_receive_chip(void *context, uint8 data)
+{
+	AthrillUartLine *line = context;
+
+	if (!line->listening || (line->peer.baud &&
+	    (!serial_line_matches(&line->serial, &line->peer) ||
+	     line->serial.stop_half_bits != line->peer.stop_half_bits || line->inverted != line->peer_inverted))) {
+		return 0;
+	}
+	if (line->fixed->chip_sends == ATHRILL_UART_AT_ONCE) {
+		return athrill_uart_receive_byte(line, data);
+	}
+	if (line->arriving) {
+		return athrill_uart_waiting_put(&line->from_chip, data);
+	}
+	athrill_uart_begin_arrival(line, data, athrill_uart_line_now(line));
+	athrill_uart_line_request_tick(line);
+	return 0;
+}
+
+static inline std_bool athrill_uart_line_arriving(const AthrillUartLine *line)
+{
+	return line->arriving;
+}
+
+static inline AthrillUartInput athrill_uart_line_arrived(AthrillUartLine *line, uint64 now)
+{
+	if (!line->arriving || now < line->ends_at) {
+		return (AthrillUartInput){0};
+	}
+	AthrillUartInput input = { TRUE, line->on_line, line->ends_at };
+
+	line->arriving = FALSE;
+	if (line->from_chip.count) {
+		athrill_uart_begin_arrival(line, athrill_uart_waiting_take(&line->from_chip), input.at);
+	}
+	return input;
+}
+
 static inline void athrill_uart_receive_bus(void *context, uint64 now, const AthrillDeviceBusFrame *frame)
 {
 	AthrillUartLine *line = context;
 
 	if (!line->listening || !line->serial.baud || !line->entries.receive || !frame->size) {
 		return;
+	}
+	if (ATHRILL_UART_HAS(line->resources, AthrillDeviceResourceOps, bus_frame_start, 32U)) {
+		uint64 start = line->resources->bus_frame_start(line->context);
+
+		if (start != ATHRILL_DEVICE_NO_EVENT && start < line->since) {
+			return;
+		}
 	}
 	if (!serial_line_matches(&line->serial, &frame->as.serial)) {
 		serial_line_warn(&line->warned, line->fixed->name, &line->serial, &frame->as.serial);
@@ -379,6 +485,10 @@ static inline AthrillUartInput athrill_uart_line_take(AthrillUartLine *line, uin
 	if (!line->listening || now < line->next_character) {
 		return (AthrillUartInput){0};
 	}
+	if (line->typed.count) {
+		line->next_character = athrill_uart_after(now, clocks);
+		return (AthrillUartInput){ TRUE, athrill_uart_waiting_take(&line->typed), now };
+	}
 	if (line->file && !line->waiting_prompt && now >= line->poll_at) {
 		int c = fgetc(line->file);
 
@@ -395,7 +505,7 @@ static inline AthrillUartInput athrill_uart_line_take(AthrillUartLine *line, uin
 					line->sent_length = 0U;
 				}
 			}
-			return (AthrillUartInput){ TRUE, (uint8)c };
+			return (AthrillUartInput){ TRUE, (uint8)c, now };
 		}
 		if (ferror(line->file)) {
 			fprintf(stderr, "%s: cannot read input file\n", line->fixed->name);
@@ -409,7 +519,7 @@ static inline AthrillUartInput athrill_uart_line_take(AthrillUartLine *line, uin
 	}
 	if (line->console_read && line->console_read(line->target, line->channel, line->since, &data)) {
 		line->next_character = athrill_uart_after(now, clocks);
-		return (AthrillUartInput){ TRUE, data };
+		return (AthrillUartInput){ TRUE, data, now };
 	}
 	return (AthrillUartInput){0};
 }
@@ -447,18 +557,28 @@ static inline std_bool athrill_uart_line_cts(const AthrillUartLine *line)
 	return line->cts;
 }
 
-static inline void athrill_uart_line_interrupt(AthrillUartLine *line, std_bool high)
+static inline void athrill_uart_line_interrupt(AthrillUartLine *line, uint32 causes)
 {
+	uint32 previous = line->causes;
+	std_bool high = causes != 0U;
+
+	line->causes = causes;
 	if (!line->has_irq) {
 		return;
 	}
-	if (line->irq_high == high) {
-		if (!high || line->fixed->interrupt != ATHRILL_UART_AGAIN_WHILE_HIGH ||
-		    !line->target_ops->irq_is_active || line->target_ops->irq_is_active(line->target, line->irq)) {
+	if (line->fixed->interrupt == ATHRILL_UART_ON_CHANGE) {
+		if (high == (previous != 0U)) {
+			return;
+		}
+	} else {
+		if (!high) {
+			return;
+		}
+		if (!(causes & ~previous) &&
+		    (!line->target_ops->irq_is_active || line->target_ops->irq_is_active(line->target, line->irq))) {
 			return;
 		}
 	}
-	line->irq_high = high;
 	(void)line->target_ops->irq_set(line->target, line->irq, high);
 }
 
@@ -505,10 +625,13 @@ static inline uint64 athrill_uart_next_event(const AthrillUartRx *rx, const Athr
 	if (rx->waiting) {
 		interval = athrill_uart_earlier(interval, now, rx->timeout_at);
 	}
+	if (line->arriving) {
+		interval = athrill_uart_earlier(interval, now, line->ends_at);
+	}
 	if (can_receive && line->listening) {
 		uint64 next = line->next_character;
 
-		if (line->console_read && now < next) {
+		if (line->typed.count || (line->console_read && now < next)) {
 			interval = athrill_uart_earlier(interval, now, next);
 		}
 		if (line->file && !line->waiting_prompt) {
@@ -519,6 +642,61 @@ static inline uint64 athrill_uart_next_event(const AthrillUartRx *rx, const Athr
 		}
 	}
 	return interval;
+}
+
+static inline sint32 athrill_uart_peer_line(AthrillUartLine *line)
+{
+	const AthrillDeviceNode *node = line->node;
+	const char *name = "athrill,peer-line";
+	uint32 cells[5];
+	const void *data = NULL;
+	uint32 size;
+
+	if (!node) {
+		return 0;
+	}
+	const AthrillDeviceNodeOps *ops = node->ops;
+	std_bool has_size = ATHRILL_UART_FIELD(ops, AthrillDeviceNodeOps, get_property);
+
+	if (has_size) {
+		if (ops->get_property(node->context, name, &data, &size) != 0) {
+			return 0;
+		}
+		if (size != sizeof(cells)) {
+			return -1;
+		}
+	}
+	if (ATHRILL_UART_FIELD(ops, AthrillDeviceNodeOps, get_u32)) {
+		for (uint32 i = 0U; i < 5U; i++) {
+			if (ops->get_u32(node->context, name, i, &cells[i]) != 0) {
+				return !has_size && i == 0U ? 0 : -1;
+			}
+		}
+		uint32 extra;
+		if (!has_size && ops->get_u32(node->context, name, 5U, &extra) == 0) {
+			return -1;
+		}
+	} else if (data) {
+		const uint8 *bytes = data;
+
+		for (uint32 i = 0U; i < 5U; i++, bytes += 4U) {
+			cells[i] = (uint32)bytes[0] << 24U | (uint32)bytes[1] << 16U | (uint32)bytes[2] << 8U | bytes[3];
+		}
+	} else {
+		return has_size ? -1 : 0;
+	}
+	if (!cells[0] || (cells[1] != 7U && cells[1] != 8U) || cells[2] > ATHRILL_UART_EVEN ||
+	    (cells[3] != 1U && cells[3] != 2U) || cells[4] > 1U) {
+		return -1;
+	}
+	line->peer = (AthrillDeviceBusSerial){
+		.baud = cells[0],
+		.data_bits = (uint8)cells[1],
+		.parity = (uint8)cells[2],
+		.stop_half_bits = (uint8)(cells[3] * 2U)
+	};
+	line->peer_inverted = cells[4] != 0U;
+	return 0;
 }
 
 static inline sint32 athrill_uart_line_create(AthrillUartLine *line, const AthrillUartFixed *fixed,
@@ -532,6 +710,10 @@ static inline sint32 athrill_uart_line_create(AthrillUartLine *line, const Athri
 	    !ops->time_now || !ops->time_frequency_hz ||
 	    (fixed->needs_interrupt == ATHRILL_UART_REQUIRED && !ops->irq_set)) {
 		fprintf(stderr, "%s: missing target operation\n", fixed->name);
+		return -1;
+	}
+	if (athrill_uart_peer_line(line) != 0) {
+		fprintf(stderr, "%s: invalid athrill,peer-line\n", fixed->name);
 		return -1;
 	}
 	return 0;
@@ -566,7 +748,7 @@ static inline void athrill_uart_connect_console(AthrillUartLine *line, uint32 ch
 		return;
 	}
 	if (!ATHRILL_UART_HAS(line->resources, AthrillDeviceResourceOps, console_listen, 17U) ||
-	    line->resources->console_listen(line->context, channel, athrill_uart_receive_byte, line) != 0) {
+	    line->resources->console_listen(line->context, channel, athrill_uart_receive_typed, line) != 0) {
 		return;
 	}
 	line->console = TRUE;
@@ -581,7 +763,7 @@ static inline sint32 athrill_uart_connect_chip(AthrillUartLine *line)
 
 	if (ops->struct_size < sizeof(*ops) || !ops->receive_byte ||
 	    !ATHRILL_UART_HAS(line->resources, AthrillDeviceResourceOps, uart_listen, 13U) ||
-	    line->resources->uart_listen(line->context, athrill_uart_receive_byte, line) != 0) {
+	    line->resources->uart_listen(line->context, athrill_uart_receive_chip, line) != 0) {
 		fprintf(stderr, "%s: cannot connect chip\n", line->fixed->name);
 		return -1;
 	}
@@ -621,10 +803,18 @@ static inline sint32 athrill_uart_line_connect(AthrillUartLine *line, const Athr
 		return -1;
 	}
 	if (peers->chip != ATHRILL_UART_UNUSED &&
-	    ATHRILL_UART_HAS(ops, AthrillDeviceResourceOps, get_uart_peripheral, 13U) &&
-	    ops->get_uart_peripheral(line->context, 0U, &line->chip_ops, &line->chip) != 0) {
-		line->chip_ops = NULL;
-		line->chip = NULL;
+	    ATHRILL_UART_HAS(ops, AthrillDeviceResourceOps, get_uart_peripheral, 13U)) {
+		const AthrillDeviceUartPeripheralOps *other;
+		void *other_instance;
+
+		if (ops->get_uart_peripheral(line->context, 0U, &line->chip_ops, &line->chip) != 0) {
+			line->chip_ops = NULL;
+			line->chip = NULL;
+		}
+		if (ops->get_uart_peripheral(line->context, 1U, &other, &other_instance) == 0) {
+			fprintf(stderr, "%s: more than one chip\n", fixed->name);
+			return -1;
+		}
 	}
 	if (ATHRILL_UART_HAS(ops, AthrillDeviceResourceOps, bus_connect, 27U)) {
 		sint32 connected = ops->bus_connect(line->context, ATHRILL_DEVICE_BUS_SERIAL, &listener, line);
@@ -748,6 +938,11 @@ static inline sint32 athrill_uart_line_reset(AthrillUartLine *line)
 {
 	athrill_uart_line_close_file(line);
 	line->serial = (AthrillDeviceBusSerial){0};
+	line->inverted = FALSE;
+	line->clocks = 0U;
+	line->arriving = FALSE;
+	line->from_chip.count = 0U;
+	line->typed.count = 0U;
 	line->listening = FALSE;
 	line->warned = FALSE;
 	line->since = 0U;
@@ -758,10 +953,10 @@ static inline sint32 athrill_uart_line_reset(AthrillUartLine *line)
 	line->cts = TRUE;
 	line->rx_dma = FALSE;
 	line->tx_dma = FALSE;
-	line->irq_high = FALSE;
+	line->causes = 0U;
 	sint32 result = athrill_uart_open_file(line);
 
-	if (line->has_irq) {
+	if (line->has_irq && line->fixed->interrupt == ATHRILL_UART_ON_CHANGE) {
 		(void)line->target_ops->irq_set(line->target, line->irq, FALSE);
 	}
 	return result;

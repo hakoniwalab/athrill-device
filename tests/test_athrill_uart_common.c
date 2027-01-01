@@ -38,6 +38,10 @@ static struct {
 	uint32 got_count;
 	std_bool refuse, cts;
 	sint32 cts_calls;
+	const uint32 *peer_line;
+	uint32 peer_cells;
+	std_bool two_chips;
+	uint64 frame_start;
 } world;
 
 static uint64 time_now(void *target) { (void)target; return world.now; }
@@ -92,6 +96,10 @@ static sint32 host_value(void *target, const char *key, const char **value)
 static sint32 get_u32(void *context, const char *name, uint32 index, uint32 *value)
 {
 	(void)context;
+	if (strcmp(name, "athrill,peer-line") == 0 && index < world.peer_cells) {
+		*value = world.peer_line[index];
+		return 0;
+	}
 	if (strcmp(name, "clock-frequency") != 0 || index != 0U || world.own_hz == 0U) {
 		return -1;
 	}
@@ -137,7 +145,7 @@ static const AthrillDeviceUartPeripheralOps plain_chip = {
 static sint32 get_chip(void *context, uint32 index, const AthrillDeviceUartPeripheralOps **ops, void **instance)
 {
 	(void)context;
-	if (!world.chip || index != 0U) {
+	if (!world.chip || index > (world.two_chips ? 1U : 0U)) {
 		return -1;
 	}
 	*ops = world.flow_chip ? &flow_chip.uart : &plain_chip;
@@ -192,6 +200,12 @@ static uint64 bus_submit(void *context, uint64 from, uint64 length, const Athril
 	return 1U;
 }
 
+static uint64 bus_frame_start(void *context)
+{
+	(void)context;
+	return world.frame_start;
+}
+
 static void bus_set_state(void *context, uint32 state)
 {
 	(void)context;
@@ -226,6 +240,7 @@ static void new_world(void)
 	world.hz = 1000000U;
 	world.own_hz = 48000000U;
 	world.interrupt = TRUE;
+	world.frame_start = ATHRILL_DEVICE_NO_EVENT;
 	fixed = (AthrillUartFixed){ .rx_capacity = PLACES, .tx_capacity = PLACES, .console = ATHRILL_UART_WRITTEN,
 		.chip = ATHRILL_UART_ENDS, .bus = ATHRILL_UART_BEGINS, .dma = TRUE, .flow = TRUE,
 		.needs_interrupt = ATHRILL_UART_REQUIRED, .needs_clock = ATHRILL_UART_OPTIONAL, .name = "TEST" };
@@ -237,7 +252,8 @@ static void new_world(void)
 		.abi_minor = ATHRILL_DEVICE_ABI_MINOR, .struct_size = sizeof(resources), .get_interrupt = get_interrupt,
 		.get_uart_peripheral = get_chip, .uart_listen = chip_listen, .console_listen = console_listen,
 		.request_tick = request_tick, .dma_request = dma_request, .bus_connect = bus_connect,
-		.bus_submit = bus_submit, .bus_set_state = bus_set_state };
+		.bus_submit = bus_submit, .bus_set_state = bus_set_state,
+		.bus_frame_start = bus_frame_start };
 }
 
 static sint32 try_connect(AthrillUartLine *line, AthrillUartNeed console, AthrillUartNeed chip)
@@ -591,7 +607,7 @@ static void who_is_there(void)
 static void moments(void)
 {
 	AthrillUartLine line;
-	const AthrillUartFormat format = { 9600U, 8U, ATHRILL_UART_EVEN, 2U };
+	const AthrillUartFormat format = { 9600U, 8U, ATHRILL_UART_EVEN, 2U, FALSE, 100U };
 
 	new_world();
 	world.chip = TRUE;
@@ -630,7 +646,7 @@ static void moments(void)
 static void from_outside(void)
 {
 	AthrillUartLine line;
-	const AthrillUartFormat format = { 9600U, 8U, ATHRILL_UART_NO_PARITY, 2U };
+	const AthrillUartFormat format = { 9600U, 8U, ATHRILL_UART_NO_PARITY, 2U, FALSE, 100U };
 	AthrillDeviceBusFrame frame = {0};
 	uint8 data = 'x';
 
@@ -833,6 +849,234 @@ static void flow(void)
 	athrill_uart_line_destroy(&line);
 }
 
+static const AthrillUartFormat chip_format = { 9600U, 8U, ATHRILL_UART_NO_PARITY, 2U, FALSE, 100U };
+
+static void chip_in_turn(void)
+{
+	AthrillUartLine line;
+	AthrillUartFormat format = chip_format;
+	AthrillUartRx rx = {0};
+	AthrillUartTx tx = {0};
+	AthrillUartInput input;
+
+	new_world();
+	fixed.chip_sends = ATHRILL_UART_IN_TURN;
+	world.chip = TRUE;
+	start(&line, ATHRILL_UART_UNUSED, ATHRILL_UART_REQUIRED);
+	athrill_uart_line_format(&line, &format);
+	TEST_CHECK(world.chip_receive(world.chip_context, 'x') == 0 && !athrill_uart_line_arriving(&line));
+	athrill_uart_line_listen(&line, TRUE, 0U);
+	TEST_CHECK(!athrill_uart_line_arrived(&line, 5000U).taken);		/* the receiver was off */
+	world.now = 1000U;
+	world.ticks = 0;
+	TEST_CHECK(world.chip_receive(world.chip_context, 0xfeU) == 0 && world.ticks >= 1);
+	TEST_CHECK(athrill_uart_line_arriving(&line) && world.got_count == 0U);
+	TEST_CHECK(athrill_uart_next_event(&rx, &tx, &line, FALSE, FALSE, 1000U) == 100U);
+	world.now = 1030U;
+	TEST_CHECK(world.chip_receive(world.chip_context, 'b') == 0);
+	TEST_CHECK(!athrill_uart_line_arrived(&line, 1099U).taken);
+	input = athrill_uart_line_arrived(&line, 1100U);
+	TEST_CHECK(input.taken && input.word == 0xfeU && input.at == 1100U);
+	TEST_CHECK(athrill_uart_line_arriving(&line) && !athrill_uart_line_arrived(&line, 1199U).taken);
+	format.clocks = 50U;				/* for those that begin later */
+	athrill_uart_line_format(&line, &format);
+	world.now = 1250U;				/* the end of 'b' is over and not taken yet */
+	TEST_CHECK(world.chip_receive(world.chip_context, 'c') == 0);
+	input = athrill_uart_line_arrived(&line, 1400U);
+	TEST_CHECK(input.taken && input.word == 'b' && input.at == 1200U);
+	input = athrill_uart_line_arrived(&line, 1400U);
+	TEST_CHECK(input.taken && input.word == 'c' && input.at >= 1250U && input.at <= 1300U);
+	TEST_CHECK(!athrill_uart_line_arrived(&line, 1400U).taken && !athrill_uart_line_arriving(&line));
+	TEST_CHECK(athrill_uart_next_event(&rx, &tx, &line, TRUE, TRUE, 1400U) == ATHRILL_DEVICE_NO_EVENT);
+
+	world.now = 2000U;				/* one on the line and 1024 behind it, twice around */
+	for (uint32 turn = 0U; turn < 2U; turn++) {
+		for (uint32 i = 0U; i < 1025U; i++) {
+			TEST_CHECK(world.chip_receive(world.chip_context, (uint8)(i * 7U)) == 0);
+		}
+		TEST_CHECK(world.chip_receive(world.chip_context, 1U) == -1);
+		for (uint32 i = 0U; i < 1025U; i++) {
+			input = athrill_uart_line_arrived(&line, UINT64_MAX - 1U);
+			TEST_CHECK(input.taken && input.word == (uint8)(i * 7U) && input.at == world.now + (50U * (i + 1U)));
+		}
+		TEST_CHECK(!athrill_uart_line_arrived(&line, UINT64_MAX - 1U).taken);
+		world.now += 100000U;
+	}
+	(void)world.chip_receive(world.chip_context, 1U);
+	(void)world.chip_receive(world.chip_context, 2U);
+	athrill_uart_line_listen(&line, FALSE, world.now);		/* also what is on its way */
+	athrill_uart_line_listen(&line, TRUE, world.now);
+	TEST_CHECK(!athrill_uart_line_arriving(&line) && !athrill_uart_line_arrived(&line, UINT64_MAX - 1U).taken);
+	(void)world.chip_receive(world.chip_context, 3U);
+	TEST_CHECK(athrill_uart_line_arrived(&line, UINT64_MAX - 1U).word == 3U);
+	TEST_CHECK(!athrill_uart_line_arrived(&line, UINT64_MAX - 1U).taken);
+	(void)world.chip_receive(world.chip_context, 1U);
+	TEST_CHECK(athrill_uart_line_reset(&line) == 0 && !athrill_uart_line_arriving(&line));
+	athrill_uart_line_destroy(&line);
+}
+
+static sint32 get_property(void *context, const char *name, const void **data, uint32 *size)
+{
+	(void)context;
+	if (strcmp(name, "athrill,peer-line") != 0 || world.peer_line == NULL) {
+		return -1;
+	}
+	*data = world.peer_line;
+	*size = world.peer_cells * 4U;
+	return 0;
+}
+
+static sint32 create_with(const uint32 *cells, uint32 count, std_bool sized)
+{
+	AthrillUartLine line = {0};
+	const AthrillDeviceNodeOps node_ops = { .abi_major = ATHRILL_DEVICE_ABI_MAJOR,
+		.abi_minor = ATHRILL_DEVICE_ABI_MINOR, .struct_size = sizeof(node_ops),
+		.get_property = sized ? get_property : NULL, .get_u32 = get_u32 };
+	const AthrillDeviceNode node = { .path = "/uart", .ops = &node_ops };
+	const AthrillDeviceCreateArgs create = { .node = &node, .target_ops = &target };
+	sint32 result;
+
+	world.peer_line = cells;
+	world.peer_cells = count;
+	result = athrill_uart_line_create(&line, &fixed, &create);
+	athrill_uart_line_destroy(&line);
+	return result;
+}
+
+static void chip_with_a_line_of_its_own(void)
+{
+	static const uint32 good[] = { 420000U, 8U, 0U, 1U, 0U, 0U };
+	static const uint32 bad[][5] = { { 0U, 8U, 0U, 1U, 0U }, { 9600U, 9U, 0U, 1U, 0U }, { 9600U, 6U, 0U, 1U, 0U },
+		{ 9600U, 8U, 3U, 1U, 0U }, { 9600U, 8U, 0U, 3U, 0U }, { 9600U, 8U, 0U, 0U, 0U }, { 9600U, 8U, 0U, 1U, 2U } };
+	static const AthrillUartFormat right = { 420000U, 8U, ATHRILL_UART_NO_PARITY, 2U, FALSE, 10U };
+	AthrillUartFormat format;
+	AthrillUartLine line;
+
+	new_world();
+	for (uint32 sized = 0U; sized < 2U; sized++) {
+		TEST_CHECK(create_with(good, 5U, sized) == 0 && create_with(NULL, 0U, sized) == 0);
+		TEST_CHECK(create_with(good, 4U, sized) == -1 && create_with(good, 6U, sized) == -1);
+	}
+	TEST_CHECK(create_with(good, 0U, TRUE) == -1);
+	for (uint32 i = 0U; i < sizeof(bad) / sizeof(bad[0]); i++) {
+		TEST_CHECK(create_with(bad[i], 5U, TRUE) == -1);
+	}
+	new_world();
+	world.peer_line = good;
+	world.peer_cells = 5U;
+	world.chip = TRUE;
+	start(&line, ATHRILL_UART_UNUSED, ATHRILL_UART_REQUIRED);
+	athrill_uart_line_listen(&line, TRUE, 0U);
+	for (uint32 i = 0U; i < 10U; i++) {
+		const std_bool arrives = i < 3U;
+		const uint32 before = world.got_count;
+
+		format = right;
+		format.baud = i == 1U ? 407400U : i == 2U ? 432600U : i == 3U ? 407399U : i == 4U ? 432601U :
+			i == 5U ? 0U : 420000U;
+		format.data_bits = i == 6U ? 7U : 8U;
+		format.parity = i == 7U ? ATHRILL_UART_EVEN : ATHRILL_UART_NO_PARITY;
+		format.stop_half_bits = i == 8U ? 4U : 2U;
+		format.inverted = i == 9U;
+		athrill_uart_line_format(&line, &format);
+		TEST_CHECK(world.chip_receive(world.chip_context, 'x') == 0);
+		TEST_CHECK(world.got_count - before == (arrives ? 1U : 0U));
+	}
+	athrill_uart_line_destroy(&line);
+
+	new_world();
+	world.chip = TRUE;
+	world.two_chips = TRUE;
+	TEST_CHECK(try_connect(&line, ATHRILL_UART_UNUSED, ATHRILL_UART_OPTIONAL) == -1);
+	athrill_uart_line_destroy(&line);
+	start(&line, ATHRILL_UART_UNUSED, ATHRILL_UART_UNUSED);
+	athrill_uart_line_destroy(&line);
+}
+
+static void bus_began_before(void)
+{
+	AthrillUartLine line;
+	AthrillDeviceBusFrame frame = {0};
+	uint8 data = 'x';
+
+	new_world();
+	world.bus = TRUE;
+	start(&line, ATHRILL_UART_UNUSED, ATHRILL_UART_UNUSED);
+	athrill_uart_line_format(&line, &chip_format);
+	athrill_uart_line_listen(&line, TRUE, 50U);
+	frame.data = &data;
+	frame.size = 1U;
+	frame.as.serial = (AthrillDeviceBusSerial){ .baud = 9600U, .data_bits = 8U, .stop_half_bits = 2U };
+	world.frame_start = 49U;
+	world.listener->received(world.bus_context, 70U, &frame);
+	TEST_CHECK(world.got_count == 0U);
+	world.frame_start = 50U;
+	world.listener->received(world.bus_context, 70U, &frame);
+	TEST_CHECK(world.got_count == 1U);
+	world.frame_start = ATHRILL_DEVICE_NO_EVENT;
+	world.listener->received(world.bus_context, 70U, &frame);
+	TEST_CHECK(world.got_count == 2U);
+	resources.struct_size = offsetof(AthrillDeviceResourceOps, bus_frame_start);
+	resources.abi_minor = 31U;
+	world.frame_start = 0U;
+	world.listener->received(world.bus_context, 70U, &frame);
+	TEST_CHECK(world.got_count == 3U);
+	resources.abi_minor = ATHRILL_DEVICE_ABI_MINOR;
+	resources.struct_size = sizeof(resources);
+	athrill_uart_line_destroy(&line);
+}
+
+static void debugger_in_turn(void)
+{
+	static const char path[] = "athrill_uart_common_typed";
+	AthrillUartLine line;
+	AthrillUartRx rx = {0};
+	AthrillUartTx tx = {0};
+
+	write_file(path, "wb", "f");
+	new_world();
+	fixed.typed = ATHRILL_UART_IN_TURN;
+	fixed.input_file = ATHRILL_UART_ONCE;
+	world.file = path;
+	start(&line, ATHRILL_UART_REQUIRED, ATHRILL_UART_UNUSED);
+	TEST_CHECK(world.console_receive(world.console_context, 'd') == 0);	/* before the receiver is on */
+	TEST_CHECK(!take(&line, 0U).taken);
+	athrill_uart_line_listen(&line, TRUE, 0U);
+	TEST_CHECK(athrill_uart_next_event(&rx, &tx, &line, TRUE, TRUE, 0U) == 1U);
+	world.typed = "t";
+	AthrillUartInput input = take(&line, 3U);
+	TEST_CHECK(input.taken && input.word == 'd' && input.at == 3U && world.got_count == 0U);
+	TEST_CHECK(!take(&line, 12U).taken && take(&line, 13U).word == 'f');
+	world.ticks = 0;
+	TEST_CHECK(world.console_receive(world.console_context, 'e') == 0 && world.ticks >= 1);
+	TEST_CHECK(athrill_uart_next_event(&rx, &tx, &line, TRUE, TRUE, 13U) == 10U);
+	TEST_CHECK(take(&line, 23U).word == 'e');
+	(void)remove(path);
+	athrill_uart_line_destroy(&line);
+
+	new_world();
+	fixed.typed = ATHRILL_UART_IN_TURN;
+	start(&line, ATHRILL_UART_REQUIRED, ATHRILL_UART_UNUSED);
+	for (uint32 i = 0U; i < 1024U; i++) {
+		TEST_CHECK(world.console_receive(world.console_context, (uint8)i) == 0);
+	}
+	TEST_CHECK(world.console_receive(world.console_context, 1U) == -1);
+	athrill_uart_line_listen(&line, TRUE, 0U);
+	athrill_uart_line_listen(&line, FALSE, 0U);
+	athrill_uart_line_listen(&line, TRUE, 0U);
+	TEST_CHECK(athrill_uart_next_event(&rx, &tx, &line, TRUE, TRUE, 0U) == 1U);
+	TEST_CHECK(athrill_uart_next_event(&rx, &tx, &line, TRUE, FALSE, 0U) == ATHRILL_DEVICE_NO_EVENT);
+	for (uint32 i = 0U; i < 1024U; i++) {
+		TEST_CHECK(take(&line, 10U * i).word == (uint8)i);
+	}
+	TEST_CHECK(!take(&line, 20000U).taken);
+	(void)world.console_receive(world.console_context, 1U);
+	TEST_CHECK(athrill_uart_line_reset(&line) == 0);
+	athrill_uart_line_listen(&line, TRUE, 0U);
+	TEST_CHECK(!take(&line, 0U).taken);
+	athrill_uart_line_destroy(&line);
+}
+
 /* ---- 6. What the machine is told ---- */
 
 static void told(void)
@@ -849,6 +1093,7 @@ static void told(void)
 	TEST_CHECK(world.irq_calls == 0);
 	athrill_uart_line_interrupt(&line, TRUE);
 	athrill_uart_line_interrupt(&line, TRUE);
+	athrill_uart_line_interrupt(&line, 6U);		/* the line is high already */
 	TEST_CHECK(world.irq_calls == 1 && world.irq);
 	athrill_uart_line_interrupt(&line, FALSE);
 	TEST_CHECK(world.irq_calls == 2 && !world.irq);
@@ -881,13 +1126,25 @@ static void told(void)
 	new_world();
 	fixed.interrupt = ATHRILL_UART_AGAIN_WHILE_HIGH;
 	start(&line, ATHRILL_UART_UNUSED, ATHRILL_UART_UNUSED);
-	world.irq_calls = 0;
-	athrill_uart_line_interrupt(&line, TRUE);
-	athrill_uart_line_interrupt(&line, TRUE);
+	TEST_CHECK(world.irq_calls == 0);
+	athrill_uart_line_interrupt(&line, 0U);
+	athrill_uart_line_interrupt(&line, 1U);
+	athrill_uart_line_interrupt(&line, 1U);
 	TEST_CHECK(world.irq_calls == 2);
 	world.active = TRUE;
-	athrill_uart_line_interrupt(&line, TRUE);
+	athrill_uart_line_interrupt(&line, 1U);
 	TEST_CHECK(world.irq_calls == 2);
+	athrill_uart_line_interrupt(&line, 5U);		/* a new cause */
+	TEST_CHECK(world.irq_calls == 3);
+	athrill_uart_line_interrupt(&line, 4U);
+	TEST_CHECK(world.irq_calls == 3);
+	athrill_uart_line_interrupt(&line, 1U);		/* gone, and there again */
+	TEST_CHECK(world.irq_calls == 4 && world.irq);
+	athrill_uart_line_interrupt(&line, 0U);
+	TEST_CHECK(world.irq_calls == 4 && world.irq);
+	TEST_CHECK(athrill_uart_line_reset(&line) == 0 && world.irq_calls == 4);
+	athrill_uart_line_interrupt(&line, 1U);
+	TEST_CHECK(world.irq_calls == 5);
 	athrill_uart_line_destroy(&line);
 }
 
@@ -906,6 +1163,10 @@ int main(void)
 	from_outside();
 	terminal();
 	files();
+	chip_in_turn();
+	chip_with_a_line_of_its_own();
+	bus_began_before();
+	debugger_in_turn();
 	flow();
 	told();
 	return 0;

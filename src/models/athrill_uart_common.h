@@ -29,6 +29,7 @@ typedef enum { ATHRILL_UART_APART, ATHRILL_UART_IN_QUEUE } AthrillUartOnTheLine;
 typedef enum { ATHRILL_UART_NEVER, ATHRILL_UART_WRITTEN, ATHRILL_UART_BEGINS, ATHRILL_UART_ENDS } AthrillUartMoment;
 typedef enum { ATHRILL_UART_NO_FILE, ATHRILL_UART_ONCE, ATHRILL_UART_GROWS } AthrillUartInputFile;
 typedef enum { ATHRILL_UART_ON_CHANGE, ATHRILL_UART_AGAIN_WHILE_HIGH } AthrillUartInterrupt;
+typedef enum { ATHRILL_UART_AT_ONCE, ATHRILL_UART_IN_TURN } AthrillUartArrives;
 typedef enum { ATHRILL_UART_NO_PARITY, ATHRILL_UART_ODD, ATHRILL_UART_EVEN } AthrillUartParity;
 typedef enum { ATHRILL_UART_UNUSED, ATHRILL_UART_OPTIONAL, ATHRILL_UART_REQUIRED } AthrillUartNeed;
 
@@ -41,6 +42,8 @@ typedef struct {
 	AthrillUartMoment console;
 	AthrillUartMoment chip;		/* begins, ends or never */
 	AthrillUartMoment bus;			/* written, begins or never */
+	AthrillUartArrives chip_sends;	/* a chip's characters arrive at once, or each takes its time */
+	AthrillUartArrives typed;	/* a debugger's characters arrive at once, or wait until there is room */
 	AthrillUartInputFile input_file;
 	uint32 file_poll;		/* clocks, 1 or more with grows */
 	AthrillUartInterrupt interrupt;
@@ -202,13 +205,18 @@ typedef struct AthrillUartLine AthrillUartLine;	/* in the code behind this heade
 
 /* How a character looks on the line. The part tells it when a register changes it, and after a restore. */
 typedef struct {
-	uint32 baud;		/* 0: no speed is set, a bus gets nothing and gives nothing */
+	uint32 baud;		/* 0: no speed is set. A bus gets and gives nothing, a chip with athrill,peer-line gives nothing */
 	uint8 data_bits;	/* 5 to 9 */
 	AthrillUartParity parity;
 	uint8 stop_half_bits;	/* 1 to 4 */
+	std_bool inverted;	/* the receiver's line is inverted. Only a chip with a line of its own looks at it */
+	uint64 clocks;		/* the time of a character, for a chip that sends in turn */
 } AthrillUartFormat;
 
-/* What comes from outside by itself: a chip, another machine, a debugger. Called from connect on, not before. */
+/*
+ * What comes from outside by itself: a chip, another machine, a debugger. Called from connect on, not before.
+ * What comes "in turn" is not given here, but waits for athrill_uart_line_arrived or athrill_uart_line_take.
+ */
 typedef struct {
 	/* FALSE: not taken. Only a sender that can wait looks at it. */
 	std_bool (*receive)(void *instance, uint16 word, uint64 now);
@@ -222,12 +230,16 @@ typedef struct {
 	 * required: with a bus it only shows what is sent. */
 	AthrillUartNeed console;
 	uint32 channel;			/* of the console */
-	AthrillUartNeed chip;		/* unused: a child in the Devicetree is not looked for */
+	/* unused: a child in the Devicetree is not looked for.  More than one is an error.
+	 * athrill,peer-line = <baud data-bits parity stop-bits inverted> at the UART says how the chip is set. Then what it
+	 * sends is lost while the format is another one, with 3 % for the speed. */
+	AthrillUartNeed chip;
 } AthrillUartPeers;
 
 typedef struct {
-	std_bool taken;
+	std_bool taken;		/* FALSE: there is nothing, the rest has no meaning */
 	uint16 word;
+	uint64 at;		/* its time, also when the tick is late */
 } AthrillUartInput;
 
 /* Who was found by connect. The time of a character can depend on it. */
@@ -235,9 +247,14 @@ static inline std_bool athrill_uart_line_has_chip(const AthrillUartLine *line);
 static inline std_bool athrill_uart_line_has_bus(const AthrillUartLine *line);
 static inline std_bool athrill_uart_line_has_console(const AthrillUartLine *line);
 
+/* It counts for the characters that begin later. */
 static inline void athrill_uart_line_format(AthrillUartLine *line, const AthrillUartFormat *format);
 
-/* The receiver goes on or off. On: keys typed before now are never read. The bus is told. No change: nothing. */
+/*
+ * The receiver goes on or off. The bus is told. No change: nothing.
+ * on   keys typed at the terminal before now are never read. A character of the bus that began before now is lost.
+ * off  what a chip sends is lost, also what is on its way. What a debugger sends in turn waits.
+ */
 static inline void athrill_uart_line_listen(AthrillUartLine *line, std_bool on, uint64 now);
 
 /*
@@ -249,7 +266,19 @@ static inline void athrill_uart_line_show(AthrillUartLine *line, AthrillUartMome
 	uint64 clocks);
 
 /*
- * The next typed character: from the input file first, then from the terminal.
+ * The next character of a chip that sends in turn, if its time is over.
+ * The line carries one after the other. Each begins when the one before it has ended, and takes the clocks that the
+ * format has then. 1024 can wait behind it, then the chip is told that it was not taken.
+ * before  the part calls it before it looks at what has arrived, until nothing is taken. It has to find room or a loss.
+ */
+static inline AthrillUartInput athrill_uart_line_arrived(AthrillUartLine *line, uint64 now);
+
+/* A character of such a chip is on the line now. */
+static inline std_bool athrill_uart_line_arriving(const AthrillUartLine *line);
+
+/*
+ * The next typed character: what a debugger sent in turn first, then from the input file, then from the terminal.
+ * 1024 characters of a debugger can wait, then it is told that one was not taken.
  * With a prompt (DEVICE_CONFIG_<name>_RX_PROMPT, only with "once") a line of the file waits until the console has shown
  * the prompt, and then for the clocks of its last character. While it waits the terminal can type.
  * "once": at its end the file is closed. "grows": it is looked at again after file_poll, and the terminal can type.
@@ -268,10 +297,13 @@ static inline std_bool athrill_uart_line_cts(const AthrillUartLine *line);
 /* ---- 6. What the machine is told ---------------------------------------------------------------------------- */
 
 /*
- * The level of the interrupt line.
- * on_change: the CPU is told of a change. again_while_high: also at each call while it is high and no handler runs.
+ * The interrupt line: high while there is a cause.
+ * causes  one bit for each, 0 is low. Which bit stands for what is up to the part.
+ * on_change: the CPU is told when the line changes.
+ * again_while_high: for a controller that keeps a request until a handler takes it. It is told of a high line at each
+ *   call with a cause that was not there at the last one, or while no handler runs. It is never told of a low line.
  */
-static inline void athrill_uart_line_interrupt(AthrillUartLine *line, std_bool high);
+static inline void athrill_uart_line_interrupt(AthrillUartLine *line, uint32 causes);
 
 /* A request to the DMA is told if it changes. The DMA may read and write registers of the part before this returns. */
 static inline void athrill_uart_line_dma(AthrillUartLine *line, std_bool receive, std_bool high);
@@ -284,7 +316,8 @@ static inline void athrill_uart_line_end_batch(AthrillUartLine *line);
 
 /*
  * The clocks until the part needs its next tick, 1 or more, or ATHRILL_DEVICE_NO_EVENT: with can_send the end
- * of a character, the timeout and, with can_receive, the next typed character.
+ * of a character, the timeout, the end of a character of a chip that sends in turn and, with can_receive, the next
+ * typed character.
  */
 static inline uint64 athrill_uart_next_event(const AthrillUartRx *rx, const AthrillUartTx *tx,
 	const AthrillUartLine *line, std_bool can_send,
@@ -294,10 +327,12 @@ static inline uint64 athrill_uart_next_event(const AthrillUartRx *rx, const Athr
 
 /*
  * These four do all that the operations of the model have to do for the line, with their messages.
- * create   the operations of the target that are needed are there. -1 if not. Nothing stays open.
+ * create   the operations of the target that are needed are there, and athrill,peer-line is right. -1 if not.
+ *          Nothing stays open.
  * connect  finds the interrupt, the clock, and who is at the other end: a bus, a chip or the console.
  *          -1 if something required is missing, or if two exclude each other.
- * reset    nothing has come and nothing is told, the interrupt line is low, the input file is read from its start.
+ * reset    nothing has come and nothing is told, the interrupt line is low, nothing waits, the input file
+ *          is read from its start.
  *          DEVICE_CONFIG_<name>_RX_FILE names the file. If it cannot be opened: -1 with "once", a warning with "grows".
  *          It does not touch the queues. The receiver is off until the part says that it listens.
  * destroy  files and connections are closed. Also after a create that failed.
