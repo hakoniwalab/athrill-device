@@ -85,6 +85,7 @@ New here? Read this page up to *How to read a formula*, then [the UART](uart-165
 | Specification | Part | Why it is hard |
 |---|---|---|
 | [IST8310](ist8310.md) | `ist8310.c`, `mount_rotation.c` | small: registers. A magnetometer that measures once for each command |
+| [Bosch BMI088](bosch-bmi088.md) | `bosch_bmi088_accel.c`, `bosch_bmi088_gyro.c`, `athrill_imu_impl.h` | two chips: registers, the samples in the FIFO, the transaction, and the filter |
 | [Bosch BMP388](bosch-bmp388.md) | `bosch_bmp388.c` | small: registers, and a measurement that runs |
 | [MS5611](ms5611.md) | `ms5611.c` | small: a barometer whose words depend on the temperature it measured before |
 | [FM25V02](fm25v02.md) | `fm25v02.c` | small: an F-RAM. All of its contents are saved |

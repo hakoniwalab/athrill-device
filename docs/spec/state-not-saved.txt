@@ -1385,6 +1385,70 @@ ina228.c Ina228.target link made by create
 ina228.c Ina228.target_ops link made by create
 ina228.c Ina228.temperature_mc set up by create from the target and node
 # Ist8310.registers[0] is the fixed WAI value set by reset.
+bosch_bmi088_accel.c AthrillImu.context link made by connect
+bosch_bmi088_accel.c AthrillImu.filter[].anchor saved by imu_filter_state as ImuFilterStream.anchor
+bosch_bmi088_accel.c AthrillImu.filter[].initialized saved by imu_filter_state as ImuFilterStream.initialized
+bosch_bmi088_accel.c AthrillImu.filter[].output derived from the last live section y1 on load
+bosch_bmi088_accel.c AthrillImu.filter[].period derived by filter configuration from the registers and clock frequency
+bosch_bmi088_accel.c AthrillImu.filter[].reached saved by imu_filter_state as ImuFilterStream.reached
+bosch_bmi088_accel.c AthrillImu.filter[].stage_count derived by filter configuration from the registers and clock frequency
+bosch_bmi088_accel.c AthrillImu.filter[].stages[].count derived by filter configuration from the registers and clock frequency
+bosch_bmi088_accel.c AthrillImu.filter[].stages[].sections[].a1 derived by filter configuration from the registers and clock frequency
+bosch_bmi088_accel.c AthrillImu.filter[].stages[].sections[].a2 derived by filter configuration from the registers and clock frequency
+bosch_bmi088_accel.c AthrillImu.filter[].stages[].sections[].b0 derived by filter configuration from the registers and clock frequency
+bosch_bmi088_accel.c AthrillImu.filter[].stages[].sections[].b1 derived by filter configuration from the registers and clock frequency
+bosch_bmi088_accel.c AthrillImu.filter[].stages[].sections[].b2 derived by filter configuration from the registers and clock frequency
+bosch_bmi088_accel.c AthrillImu.filter[].stages[].sections[].x1 saved by imu_filter_state as ImuFilterSection.x1
+bosch_bmi088_accel.c AthrillImu.filter[].stages[].sections[].x2 saved by imu_filter_state as ImuFilterSection.x2
+bosch_bmi088_accel.c AthrillImu.filter[].stages[].sections[].y1 saved by imu_filter_state as ImuFilterSection.y1
+bosch_bmi088_accel.c AthrillImu.filter[].stages[].sections[].y2 saved by imu_filter_state as ImuFilterSection.y2
+bosch_bmi088_accel.c AthrillImu.head the saved FIFO starts at its first place again
+bosch_bmi088_accel.c AthrillImu.hz clock of the target asked for by create
+bosch_bmi088_accel.c AthrillImu.ideal set up by create from the node
+bosch_bmi088_accel.c AthrillImu.layout fixed register layout
+bosch_bmi088_accel.c AthrillImu.node link made by create
+bosch_bmi088_accel.c AthrillImu.ops link made by create
+bosch_bmi088_accel.c AthrillImu.period_instance link made by connect
+bosch_bmi088_accel.c AthrillImu.period_ops link made by connect
+bosch_bmi088_accel.c AthrillImu.pin.value link made by connect
+bosch_bmi088_accel.c AthrillImu.resources link made by connect
+bosch_bmi088_accel.c AthrillImu.rotation.body_to_sensor derived at create from the mount rotation setting
+bosch_bmi088_accel.c AthrillImu.source.instance link made by connect
+bosch_bmi088_accel.c AthrillImu.source.ops link made by connect
+bosch_bmi088_accel.c AthrillImu.step derived from the registers and the clock
+bosch_bmi088_accel.c AthrillImu.target link made by create
+bosch_bmi088_gyro.c AthrillImu.context link made by connect
+bosch_bmi088_gyro.c AthrillImu.filter[].anchor saved by imu_filter_state as ImuFilterStream.anchor
+bosch_bmi088_gyro.c AthrillImu.filter[].initialized saved by imu_filter_state as ImuFilterStream.initialized
+bosch_bmi088_gyro.c AthrillImu.filter[].output derived from the last live section y1 on load
+bosch_bmi088_gyro.c AthrillImu.filter[].period derived by filter configuration from the registers and clock frequency
+bosch_bmi088_gyro.c AthrillImu.filter[].reached saved by imu_filter_state as ImuFilterStream.reached
+bosch_bmi088_gyro.c AthrillImu.filter[].stage_count derived by filter configuration from the registers and clock frequency
+bosch_bmi088_gyro.c AthrillImu.filter[].stages[].count derived by filter configuration from the registers and clock frequency
+bosch_bmi088_gyro.c AthrillImu.filter[].stages[].sections[].a1 derived by filter configuration from the registers and clock frequency
+bosch_bmi088_gyro.c AthrillImu.filter[].stages[].sections[].a2 derived by filter configuration from the registers and clock frequency
+bosch_bmi088_gyro.c AthrillImu.filter[].stages[].sections[].b0 derived by filter configuration from the registers and clock frequency
+bosch_bmi088_gyro.c AthrillImu.filter[].stages[].sections[].b1 derived by filter configuration from the registers and clock frequency
+bosch_bmi088_gyro.c AthrillImu.filter[].stages[].sections[].b2 derived by filter configuration from the registers and clock frequency
+bosch_bmi088_gyro.c AthrillImu.filter[].stages[].sections[].x1 saved by imu_filter_state as ImuFilterSection.x1
+bosch_bmi088_gyro.c AthrillImu.filter[].stages[].sections[].x2 saved by imu_filter_state as ImuFilterSection.x2
+bosch_bmi088_gyro.c AthrillImu.filter[].stages[].sections[].y1 saved by imu_filter_state as ImuFilterSection.y1
+bosch_bmi088_gyro.c AthrillImu.filter[].stages[].sections[].y2 saved by imu_filter_state as ImuFilterSection.y2
+bosch_bmi088_gyro.c AthrillImu.head the saved FIFO starts at its first place again
+bosch_bmi088_gyro.c AthrillImu.hz clock of the target asked for by create
+bosch_bmi088_gyro.c AthrillImu.ideal set up by create from the node
+bosch_bmi088_gyro.c AthrillImu.layout fixed register layout
+bosch_bmi088_gyro.c AthrillImu.node link made by create
+bosch_bmi088_gyro.c AthrillImu.ops link made by create
+bosch_bmi088_gyro.c AthrillImu.period_instance link made by connect
+bosch_bmi088_gyro.c AthrillImu.period_ops link made by connect
+bosch_bmi088_gyro.c AthrillImu.pin.value link made by connect
+bosch_bmi088_gyro.c AthrillImu.resources link made by connect
+bosch_bmi088_gyro.c AthrillImu.rotation.body_to_sensor derived at create from the mount rotation setting
+bosch_bmi088_gyro.c AthrillImu.source.instance link made by connect
+bosch_bmi088_gyro.c AthrillImu.source.ops link made by connect
+bosch_bmi088_gyro.c AthrillImu.step derived from the registers and the clock
+bosch_bmi088_gyro.c AthrillImu.target link made by create
 bosch_bmp388.c AthrillPressure.checksum worked out from the coefficients at start
 bosch_bmp388.c AthrillPressure.coefficients from the fixed table of the part
 bosch_bmp388.c AthrillPressure.layout fixed register layout
