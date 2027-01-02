@@ -96,6 +96,8 @@ New here? Read this page up to *How to read a formula*, then [the UART](uart-165
 | [IMU filter](imu-filter.md) | `imu_filter.c` | small: the filters in the three IMUs, worked out only when somebody reads |
 | [ICM-20689](icm20689.md) | `icm20689.c` | medium: an IMU with a FIFO. The frames are not there before they are read |
 | [ICM-42688-P, IIM-42652](icm42688p.md) | `icm42688p.c` | medium: the same with five banks, two stages of filters and frames of two sizes |
+| [INA228](ina228.md) | `ina228.c`, `battery_source.c` | small: a power monitor. It measures by itself, but only when somebody looks |
+| [ICM-45686](icm45686.md) | `icm45686.c` | medium: an IMU whose frames of 20 bytes are made when somebody looks |
 | [BMI055](bmi055.md) | `bmi055.c` | medium: two chips, each with a FIFO of whole frames |
 
 ### Raspberry Pi Zero 2 W
@@ -116,6 +118,7 @@ it, the board cannot be saved yet.
 | [SPI](bcm2835-spi.md) | `bcm2835_spi.c`, `spi_bus.c` | two FIFOs, one waits for the other, and a DMA that answers within a request |
 | [NXP LPUART](nxp-lpuart.md) | `nxp_lpuart.c` | two queues, a character on the line, idle detection and DMA requests |
 | [NXP i.MX eDMA](nxp-imx-edma.md) | `nxp_imx_edma.c` | 32 transfer descriptors, a request multiplexer, and 17 interrupt lines |
+| [NXP i.MX ADC](nxp-imx-adc.md) | `nxp_imx_adc.c` | a conversion or a calibration that runs, and its result |
 | [NXP FlexIO](nxp-flexio.md) | `nxp_flexio.c` | the word of each transmitter on its way out, and the pulse that the word before left open |
 | [NXP FlexCAN](nxp-flexcan.md) | `nxp_flexcan.c` | the frame that is at the bus or on the line, the locked mailbox and the frame that waits for it |
 | [NXP LPI2C](nxp-lpi2c.md) | `nxp_lpi2c.c` | what is on the wires and until when, commands that wait, and one DMA request for both directions |
