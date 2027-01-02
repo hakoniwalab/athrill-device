@@ -55,8 +55,10 @@ The field of the earth, in the same axes, and the air work in the same way. This
 `listener vehicle_attitude` the attitude after about 30 seconds. Keep the noise of the pressure: PX4 does not use a
 barometer whose value never changes.
 
-Without a GPS, PX4 counts the heading from where the compass points and not from true north. The field of the bench has a
-declination of -7.4 degrees, so a board that points to the north shows 7.4. `param set EKF2_MAG_DECL -7.42` makes it 0.
+The GPS of the bench stays where it is, 40 m above the sea. PX4 takes the declination of that place, so a board that points to
+the north shows a heading within a degree of 0, and `vehicle_air_data` follows its height, not the air. Without a GPS
+(`&gps1 { status = "disabled"; };`) PX4 counts the heading from where the compass points: the field of the bench has a
+declination of -7.4 degrees, and the north shows 7.4. `param set EKF2_MAG_DECL -7.42` makes it 0.
 
 Each chip is mounted as PX4's start script says: the ICM45686 `yaw-90` (`-R 2`), the IST8310 `roll-180-yaw-90` (`-R 10`).
 
