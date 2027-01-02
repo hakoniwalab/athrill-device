@@ -32,18 +32,18 @@ static sint32 imx_gpt_tick(void *instance, uint64 clock, AthrillDeviceTickResult
 static sint32 imx_gpt_create(const AthrillDeviceCreateArgs *args, void **instance)
 {
 	return athrill_timer_create(args, instance, sizeof(ImxGpt), IMX_GPT_MINIMUM_REGION,
-		offsetof(ImxGpt, timer), imx_gpt_init);
+		offsetof(ImxGpt, timer.base), imx_gpt_init);
 }
 
 static void imx_gpt_destroy(void *instance)
 {
-	free(instance);
+	athrill_timer_destroy(instance);
 }
 
 static sint32 imx_gpt_connect(void *instance, const AthrillDeviceConnectArgs *args)
 {
 	ImxGpt *u = instance;
-	return athrill_timer_connect(&u->timer, args);
+	return athrill_timer_connect(&u->timer.base, args);
 }
 
 static sint32 imx_gpt_reset(void *instance)

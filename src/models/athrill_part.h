@@ -37,4 +37,11 @@ static inline sint32 athrill_part_region(const AthrillDeviceNode *node, const ch
 	return 0;
 }
 
+static inline void athrill_part_check_bits(const AthrillStateIo *io, uint32 word, uint32 mask, const char *reason)
+{
+	if (word & ~mask) {
+		io->refuse(io->context, reason);
+	}
+}
+
 #endif

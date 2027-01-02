@@ -5,8 +5,6 @@
 
 #include "athrill_device_if.h"
 
-#include "../athrill_timer_common_impl.h"
-
 typedef enum {
 	IMX_GPT_CR = 0x0U,
 	IMX_GPT_PR = 0x4U,
@@ -98,21 +96,6 @@ typedef struct ImxGptRegs {
 	uint32 ocr3;
 	uint32 status;
 } ImxGptRegs;
-
-static inline void imx_gpt_regs_state(ImxGptRegs *regs, const AthrillStateIo *io, uint32 *saved_cr, uint32 *saved_pr)
-{
-	uint32 cr = ATHRILL_STATE_U32(io, regs, cr, 0x1FFF07FFU);
-	athrill_timer_check_bits(io, cr, 0x1FFF07FFU, "Invalid control bits");
-	uint32 pr = ATHRILL_STATE_U32(io, regs, pr, 0xFFFFU);
-	ATHRILL_STATE_U32(io, regs, ir, 0x3FU);
-	ATHRILL_STATE_U32(io, regs, ocr1, 0xFFFFFFFFU);
-	ATHRILL_STATE_U32(io, regs, ocr2, 0xFFFFFFFFU);
-	ATHRILL_STATE_U32(io, regs, ocr3, 0xFFFFFFFFU);
-	uint32 status = ATHRILL_STATE_U32(io, regs, status, 0x27U);
-	athrill_timer_check_bits(io, status, 0x27U, "Invalid status bits");
-	*saved_cr = cr;
-	*saved_pr = pr;
-}
 
 static inline void imx_gpt_regs_reset(ImxGptRegs *regs)
 {

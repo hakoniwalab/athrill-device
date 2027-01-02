@@ -185,6 +185,7 @@ MMIO_MODEL_COMPATIBLES = {
     "openhwgroup,shakti-uart-v1", "arm,pl011", "nxp,lpuart", "espressif,esp32c3-uart",
     "nxp,imx-gpio",
     "nxp,imx-gpt",
+    "nxp,imx-qtimer",
     "espressif,esp32c3-flash", "espressif,esp32c3-sha", "espressif,esp32c3-systimer", "espressif,esp32c3-timg",
     "espressif,esp32c3-rtc-cntl", "espressif,esp32c3-system",
     "espressif,esp32c3-gpio", "espressif,esp32s3-gpio",
