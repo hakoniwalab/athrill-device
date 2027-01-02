@@ -115,6 +115,7 @@ extern const AthrillDeviceModelOps athrill_device_nxp_lpuart_model;
 extern const AthrillDeviceModelOps athrill_device_nxp_imx_gpio_model;
 extern const AthrillDeviceModelOps athrill_device_nxp_imx_gpt_model;
 extern const AthrillDeviceModelOps athrill_device_nxp_imx_edma_model;
+extern const AthrillDeviceModelOps athrill_device_nxp_flexio_model;
 extern const AthrillDeviceModelOps athrill_device_nxp_lpi2c_model;
 extern const AthrillDeviceModelOps athrill_device_nxp_lpspi_model;
 extern const AthrillDeviceModelOps athrill_device_nxp_imx_qtimer_model;

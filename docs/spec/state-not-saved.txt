@@ -2603,6 +2603,25 @@ esp32_wifi.c WifiAp.now dead only used within a call
 esp32_wifi.c WifiAp.path set up from the device tree by create
 esp32_wifi.c WifiAp.present set up from the device tree by create
 esp32_wifi.c WifiAp.rate.hz set up from the clock by create
+nxp_flexio.c NxpFlexio.base from the region
+nxp_flexio.c NxpFlexio.clock_hz set up from the device tree
+nxp_flexio.c NxpFlexio.context resource link made at connection
+nxp_flexio.c NxpFlexio.irq_told derived from the flags and the enables by loaded
+nxp_flexio.c NxpFlexio.line.value interrupt handle from the node
+nxp_flexio.c NxpFlexio.ops link made by create
+nxp_flexio.c NxpFlexio.pins[].callback.enabled argument of the listener
+nxp_flexio.c NxpFlexio.pins[].callback.high_clocks argument of the listener
+nxp_flexio.c NxpFlexio.pins[].callback.period_clocks argument of the listener
+nxp_flexio.c NxpFlexio.pins[].listener link made by the other part at connection
+nxp_flexio.c NxpFlexio.resources resource operations made at connection
+nxp_flexio.c NxpFlexio.target link made by create
+nxp_flexio.c NxpFlexio.units[].begun saved unit by unit
+nxp_flexio.c NxpFlexio.units[].fall saved unit by unit
+nxp_flexio.c NxpFlexio.units[].level saved unit by unit
+nxp_flexio.c NxpFlexio.units[].regs saved unit by unit
+nxp_flexio.c NxpFlexio.units[].rise saved unit by unit
+nxp_flexio.c NxpFlexio.units[].shifting saved unit by unit
+nxp_flexio.c NxpFlexio.units[].word saved unit by unit
 nxp_imx_gpt.c AthrillTimer.base.asserted derived from status and interrupt enables on restore
 nxp_imx_gpt.c AthrillTimer.base.base from the first region
 nxp_imx_gpt.c AthrillTimer.compare links to the compare words
