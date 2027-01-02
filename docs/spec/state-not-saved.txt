@@ -2655,6 +2655,57 @@ nxp_imx_gpio.c ImxGpio.base from the first region
 nxp_imx_gpio.c ImxGpio.create.node node link set at creation
 nxp_imx_gpio.c ImxGpio.create.target target link set at creation
 nxp_imx_gpio.c ImxGpio.create.target_ops target operations set at creation
+nxp_lpspi.c AthrillChannel.config.burst set up by chip attachment
+nxp_lpspi.c AthrillChannel.config.capacity set up by chip attachment
+nxp_lpspi.c AthrillChannel.config.directions set up by chip attachment
+nxp_lpspi.c AthrillChannel.config.memory_width set up by chip attachment
+nxp_lpspi.c AthrillChannel.config.notifications set up by chip attachment
+nxp_lpspi.c AthrillChannel.config.notify link made at start
+nxp_lpspi.c AthrillChannel.config.notify_context link made at start
+nxp_lpspi.c AthrillChannel.config.peripheral_width set up by chip attachment
+nxp_lpspi.c AthrillChannel.config.protocol_context link made at start
+nxp_lpspi.c AthrillChannel.config.protocol_ops link made at start
+nxp_lpspi.c AthrillChannel.config.selection.kind set up by chip attachment
+nxp_lpspi.c AthrillChannel.config.selection.value set up by chip attachment
+nxp_lpspi.c AthrillChannel.config.threshold set up by chip attachment
+nxp_lpspi.c AthrillChannel.fifo[].head derived from live item order
+nxp_lpspi.c AthrillChannel.fifo[].ready derived from fill and threshold by loaded
+nxp_lpspi.c AthrillSpiFifo.base from the region
+nxp_lpspi.c AthrillSpiFifo.bus.chip_count saved by spi_bus_state as SpiBus.chip_count
+nxp_lpspi.c AthrillSpiFifo.bus.chips[].bus checked under SpiBus.chips[].bus
+nxp_lpspi.c AthrillSpiFifo.bus.chips[].channel checked under SpiBus.chips[].channel
+nxp_lpspi.c AthrillSpiFifo.bus.chips[].chip_select checked under SpiBus.chips[].chip_select
+nxp_lpspi.c AthrillSpiFifo.bus.chips[].gpio_select checked under SpiBus.chips[].gpio_select
+nxp_lpspi.c AthrillSpiFifo.bus.chips[].instance checked under SpiBus.chips[].instance
+nxp_lpspi.c AthrillSpiFifo.bus.chips[].line.value checked under SpiBus.chips[].line.value
+nxp_lpspi.c AthrillSpiFifo.bus.chips[].ops checked under SpiBus.chips[].ops
+nxp_lpspi.c AthrillSpiFifo.bus.chips[].protocol checked under SpiBus.chips[].protocol
+nxp_lpspi.c AthrillSpiFifo.bus.chips[].selected saved by spi_bus_state as SpiBus.chips[].selected
+nxp_lpspi.c AthrillSpiFifo.bus.target checked under SpiBus.target
+nxp_lpspi.c AthrillSpiFifo.bus.target_ops checked under SpiBus.target_ops
+nxp_lpspi.c AthrillSpiFifo.context resource link made at connection
+nxp_lpspi.c AthrillSpiFifo.irq_told derived from the flags and IER by loaded
+nxp_lpspi.c AthrillSpiFifo.layout fixed register layout
+nxp_lpspi.c AthrillSpiFifo.line.value interrupt handle from the node
+nxp_lpspi.c AthrillSpiFifo.resources resource operations made at connection
+nxp_lpspi.c AthrillSpiFifo.rx.commands only the transmit buffer has commands
+nxp_lpspi.c AthrillSpiFifo.rx.head order of the live words, 0 after loading
+nxp_lpspi.c AthrillSpiFifo.rx_told derived from the flags and DER by loaded
+nxp_lpspi.c AthrillSpiFifo.tx.head order of the live words, 0 after loading
+nxp_lpspi.c AthrillSpiFifo.tx_told derived from the flags and DER by loaded
+nxp_lpspi.c AthrillSpiProtocol.channel link made at start
+nxp_lpspi.c AthrillSpiProtocol.child_context link made at start
+nxp_lpspi.c AthrillSpiProtocol.child_ops link made at start
+nxp_lpspi.c SpiBus.chips[].bus link made at start
+nxp_lpspi.c SpiBus.chips[].channel link made at start
+nxp_lpspi.c SpiBus.chips[].chip_select set up from the device tree
+nxp_lpspi.c SpiBus.chips[].gpio_select set up from the device tree
+nxp_lpspi.c SpiBus.chips[].instance link made at start
+nxp_lpspi.c SpiBus.chips[].line.value link made at start
+nxp_lpspi.c SpiBus.chips[].ops link made at start
+nxp_lpspi.c SpiBus.chips[].protocol link made at start
+nxp_lpspi.c SpiBus.target link made at start
+nxp_lpspi.c SpiBus.target_ops link made at start
 nxp_lpuart.c Lpuart.base set up from the device tree and connections
 nxp_lpuart.c Lpuart.frame_time derived from BAUD and CTRL by loaded
 nxp_lpuart.c Lpuart.line.arriving unused by this part

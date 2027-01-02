@@ -90,6 +90,7 @@ add_library(athrill_device STATIC
   src/models/nxp_imx_gpio.c
   src/models/nxp_imx_gpt.c
   src/models/nxp_imx_edma.c
+  src/models/nxp_lpspi.c
   src/models/nxp_imx_qtimer.c
   src/models/bcm2835_aux.c
   src/models/esp32c3_uart.c
@@ -670,6 +671,17 @@ if(BUILD_TESTING)
     endforeach()
     add_test(NAME state-spec-${model} COMMAND test_dma_snapshot_${model})
     add_test(NAME dma-glue-${model} COMMAND test_dma_glue_${model})
+  endforeach()
+  foreach(model IN ITEMS nxp_lpspi)
+    foreach(suite IN ITEMS glue snapshot)
+      add_executable(test_spi_${suite}_${model} tests/spi/spi_${suite}.c)
+      target_compile_definitions(test_spi_${suite}_${model} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES
+        GLUE="gen/${model}_glue.h" SNAPSHOT="gen/${model}_snapshot.h")
+      target_include_directories(test_spi_${suite}_${model} PRIVATE src/models)
+      target_link_libraries(test_spi_${suite}_${model} PRIVATE athrill_device)
+    endforeach()
+    add_test(NAME state-spec-${model} COMMAND test_spi_snapshot_${model})
+    add_test(NAME spi-glue-${model} COMMAND test_spi_glue_${model})
   endforeach()
   foreach(model IN ITEMS nxp_imx_qtimer)
     add_executable(test_timer_snapshot_${model} tests/timer/reload_snapshot.c)
@@ -1435,6 +1447,10 @@ if(BUILD_TESTING)
   target_include_directories(test_bench_sensor_tilt PRIVATE src/models)
   target_link_libraries(test_bench_sensor_tilt PRIVATE athrill_device)
   add_test(NAME bench-sensor-tilt COMMAND test_bench_sensor_tilt)
+  add_executable(test_athrill_spi_fifo_common tests/test_athrill_spi_fifo_common.c)
+  target_compile_definitions(test_athrill_spi_fifo_common PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_include_directories(test_athrill_spi_fifo_common PRIVATE src/models include)
+  add_test(NAME athrill-spi-fifo-common COMMAND test_athrill_spi_fifo_common)
   add_executable(test_athrill_timer_common tests/test_athrill_timer_common.c)
   target_compile_definitions(test_athrill_timer_common PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
   target_include_directories(test_athrill_timer_common PRIVATE src/models include)

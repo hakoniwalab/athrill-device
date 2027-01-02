@@ -577,6 +577,7 @@ static const char *const pl011_uart_compatibles[] = { "arm,pl011" };
 static const char *const bcm7271_uart_compatibles[] = { "brcm,bcm7271-uart" };
 static const char *const nxp_lpuart_compatibles[] = { "nxp,lpuart" };
 static const char *const nxp_imx_edma_compatibles[] = { "nxp,imx-edma" };
+static const char *const nxp_lpspi_compatibles[] = { "nxp,lpspi" };
 static const char *const nxp_imx_gpio_compatibles[] = { "nxp,imx-gpio" };
 static const char *const nxp_imx_gpt_compatibles[] = { "nxp,imx-gpt" };
 static const char *const nxp_imx_qtimer_compatibles[] = { "nxp,imx-qtimer" };
@@ -727,6 +728,7 @@ static const AthrillDeviceModelRegistration builtin_models[] = {
 	{ bcm7271_uart_compatibles, 1U, &athrill_device_bcm7271_uart_model },
 	{ nxp_lpuart_compatibles, 1U, &athrill_device_nxp_lpuart_model },
 	{ nxp_imx_edma_compatibles, 1U, &athrill_device_nxp_imx_edma_model },
+	{ nxp_lpspi_compatibles, 1U, &athrill_device_nxp_lpspi_model },
 	{ nxp_imx_gpio_compatibles, 1U, &athrill_device_nxp_imx_gpio_model },
 	{ nxp_imx_gpt_compatibles, 1U, &athrill_device_nxp_imx_gpt_model },
 	{ nxp_imx_qtimer_compatibles, 1U, &athrill_device_nxp_imx_qtimer_model },
@@ -3108,6 +3110,7 @@ static int is_spi_controller(const NodeRecord *node)
 		node_has_compatible(node, "brcm,bcm2835-spi") ||
 		node_has_compatible(node, "snps,dw-apb-ssi") ||
 		node_has_compatible(node, "ti,da830-spi") ||
+		node_has_compatible(node, "nxp,lpspi") ||
 		node_has_compatible(node, "athrill,test-spi-controller");
 }
 

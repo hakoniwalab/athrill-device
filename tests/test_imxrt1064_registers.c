@@ -37,10 +37,6 @@ static const Answer answers[] = {
 	{0x402e0140U, 0U, 1U << 1},		/* USB 1: reset running */
 	{0x402e01b0U, 0U, UINT32_MAX},		/* USB 1: endpoints being prepared, emptied */
 	{0x402e01b4U, 0U, UINT32_MAX},
-	{0x40394014U, 3U, 0U},			/* LPSPI1 to 4 SR: room to send, data received */
-	{0x40398014U, 3U, 0U},
-	{0x4039c014U, 3U, 0U},
-	{0x403a0014U, 3U, 0U},
 	{0x402c002cU, 0U, 0xfU << 24},		/* USDHC1: reset running */
 	{0x402c0024U, 1U << 3, 0U},		/* USDHC1: clock stable */
 };

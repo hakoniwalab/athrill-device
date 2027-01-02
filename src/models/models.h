@@ -114,6 +114,7 @@ extern const AthrillDeviceModelOps athrill_device_nxp_lpuart_model;
 extern const AthrillDeviceModelOps athrill_device_nxp_imx_gpio_model;
 extern const AthrillDeviceModelOps athrill_device_nxp_imx_gpt_model;
 extern const AthrillDeviceModelOps athrill_device_nxp_imx_edma_model;
+extern const AthrillDeviceModelOps athrill_device_nxp_lpspi_model;
 extern const AthrillDeviceModelOps athrill_device_nxp_imx_qtimer_model;
 void athrill_device_pl011_release_console(void *instance);
 extern const AthrillDeviceModelOps athrill_device_virtio_net_model;

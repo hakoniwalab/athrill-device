@@ -36,7 +36,7 @@ typedef struct {
 	void *instance;
 	std_bool selected;
 	uint64 native_base;	/* nonzero: a child of this native SPI controller */
-	uint32 native_kind;	/* 0 F7, 1 H7, 2 AM1808 */
+	uint32 native_kind;	/* 0 F7, 1 H7, 2 AM1808, 3 LPSPI */
 	uint64 cs_gpio_base;
 	uint32 cs_pin;
 	std_bool cs_active_low;
@@ -649,6 +649,12 @@ static int native_spi_select(const Binding *binding, std_bool selected)
 		    mmio_read32(pair + 0x10U, &moder) != 0) return -1;
 		return ((moder & bit) != 0U) == high ? 0 : -1;
 	}
+	if (binding->native_kind == 3U) {
+		uint32 bit = 1U << binding->cs_pin;
+		if (mmio_read32(binding->cs_gpio_base + 4U, &moder) != 0 ||
+		    mmio_write32(binding->cs_gpio_base + 4U, moder | bit) != 0) return -1;
+		return mmio_write32(binding->cs_gpio_base + (high ? 0x84U : 0x88U), bit);
+	}
 	if (mmio_read32(binding->cs_gpio_base, &moder) != 0 ||
 	    mmio_write32(binding->cs_gpio_base, (moder & ~(3U << (2U * binding->cs_pin))) |
 		(1U << (2U * binding->cs_pin))) != 0) return -1;
@@ -665,6 +671,11 @@ static int native_spi_byte(const Binding *binding, uint8 mosi, uint8 *miso)
 		    mmio_write32(base + 0x00U, (1U << 6) | (1U << 2)) != 0 ||
 		    mmio_write8(base + 0x0CU, mosi) != 0) return -1;
 		return mmio_read8(base + 0x0CU, miso);
+	}
+	if (binding->native_kind == 3U) {
+		if (mmio_write32(base + 0x24U, 1U) != 0 || mmio_write32(base + 0x60U, 7U) != 0 ||
+		    mmio_write32(base + 0x10U, 1U) != 0 || mmio_write8(base + 0x64U, mosi) != 0) return -1;
+		return mmio_read8(base + 0x74U, miso);
 	}
 	if (mmio_write32(base + 0x00U, 1U) != 0 || mmio_write8(base + 0x20U, mosi) != 0) return -1;
 	return mmio_read8(base + 0x30U, miso);
