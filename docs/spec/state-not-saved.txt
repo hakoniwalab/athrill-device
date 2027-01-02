@@ -1561,6 +1561,7 @@ bench_sensor.c BenchSensor.target_ops link made by create
 bench_sensor.c BenchSensor.target link made by create
 bench_sensor.c BenchSensor.rate.hz set up by reset from the clock and bench setting
 bench_sensor.c BenchSensor.bench set up by reset from the clock and bench setting
+bench_sensor.c BenchSensor.acceleration set up from the device tree at start
 pwm_actuator.c PwmActuator.target_ops unused after create
 pwm_actuator.c PwmActuator.target unused after create
 pwm_actuator.c PwmActuator.node link made by create

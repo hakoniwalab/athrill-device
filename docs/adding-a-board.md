@@ -133,7 +133,9 @@ explicit plugin, or a target-owned architectural device.
 Sensor chips and the ordered PWM output read and write physical values
 through an explicit `value-source` phandle; nothing reaches them through the
 target. The base board declares two sources at board scope: an
-`athrill,bench-sensor-source` node, which the sensor chips and the
+`athrill,bench-sensor-source` node (a board at rest and level, or with the
+acceleration of `athrill,acceleration-mm-per-s2 = <x y z>`, forward, right and
+down), which the sensor chips and the
 `athrill,pwm-actuator-map` node point at, and a `hakoniwa,sensor-device` node
 with `status = "disabled"`. A second DTS (`<board>-hakoniwa.dts`) includes
 the base, enables the Hakoniwa node, and points the same consumers at it. Each
