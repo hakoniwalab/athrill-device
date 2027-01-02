@@ -141,16 +141,36 @@
       "uart_controllers_with_dmas": 3
     },
     {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "chip_compatibles": {},
+      "chip_nodes": 0,
+      "dma_controllers": 1,
+      "dma_references": 28,
+      "dt_boards": 1,
+      "dt_irq_nodes": 32,
+      "dt_mmio_nodes": 62,
+      "dt_negative_nodes": 1,
+      "dt_nodes": 73,
+      "gpio_chip_selects": 0,
+      "gpio_interrupt_consumers": 0,
+      "pwm_entries": 0,
+      "pwm_maps": 0,
+      "sd_cards": 0,
+      "uart_children": 0,
+      "uart_controllers": 0,
+      "uart_controllers_with_dmas": 0
+    },
+    {
       "board": "mr-tropic/mr-tropic.dtb",
       "chip_compatibles": {},
       "chip_nodes": 0,
       "dma_controllers": 1,
       "dma_references": 28,
       "dt_boards": 1,
-      "dt_irq_nodes": 31,
+      "dt_irq_nodes": 32,
       "dt_mmio_nodes": 62,
       "dt_negative_nodes": 1,
-      "dt_nodes": 69,
+      "dt_nodes": 72,
       "gpio_chip_selects": 0,
       "gpio_interrupt_consumers": 0,
       "pwm_entries": 0,
@@ -7154,6 +7174,2409 @@
       "will_fail": false
     },
     {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "mutated_property": "compatible",
+        "negative_dtb": "${ATHRILL_TRACE_BUILD_DIR}/mr_tropic__mr_tropic_hakoniwa__unknown-compatible.dtb"
+      },
+      "item_id": "ADV-DT-001",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__cpus__cpu@0__ADV-DT-001.T1",
+      "node_path": "/cpus/cpu@0",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-001.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "enabled_compatible_nodes": [
+          "/",
+          "/clock-uart",
+          "/soc",
+          "/soc/regulator@40080000",
+          "/soc/pinctrl@400a8000",
+          "/soc/syscon@400ac000",
+          "/soc/syscon@400b0000",
+          "/soc/watchdog@400b8000",
+          "/soc/watchdog@400bc000",
+          "/soc/gpio@400c0000",
+          "/soc/watchdog@400d0000",
+          "/soc/snvs@400d4000",
+          "/soc/clock-controller@400d8000",
+          "/soc/power-controller@400f4000",
+          "/soc/reset-controller@400f8000",
+          "/soc/clock-controller@400fc000",
+          "/soc/dma-controller@400e8000",
+          "/soc/serial@40184000",
+          "/soc/serial@40188000",
+          "/soc/serial@40188000/gnss",
+          "/soc/serial@4018c000",
+          "/soc/serial@40190000",
+          "/soc/serial@40194000",
+          "/soc/serial@40198000",
+          "/soc/serial@4019c000",
+          "/soc/serial@401a0000",
+          "/soc/gpio@401b8000",
+          "/soc/gpio@401bc000",
+          "/soc/gpio@401c0000",
+          "/soc/gpio@401c4000",
+          "/soc/timer@401dc000",
+          "/soc/timer@401e0000",
+          "/soc/timer@401e4000",
+          "/soc/timer@401e8000",
+          "/soc/mux@403bc000",
+          "/soc/usb@402e0000",
+          "/soc/usb-phy@400d9000",
+          "/soc/i2c@403f0000",
+          "/soc/i2c@403f0000/magnetometer@e",
+          "/soc/i2c@403f4000",
+          "/soc/i2c@403f8000",
+          "/soc/i2c@403f8000/power-monitor@45",
+          "/soc/i2c@403fc000",
+          "/soc/i2c@403fc000/barometer@76",
+          "/soc/spi@40394000",
+          "/soc/spi@40398000",
+          "/soc/spi@4039c000",
+          "/soc/spi@4039c000/imu@0",
+          "/soc/spi@403a0000",
+          "/soc/mmc@402c0000",
+          "/soc/ethernet@402d8000",
+          "/soc/can@401d8000",
+          "/soc/spi@402a4000",
+          "/soc/spi@402a8000",
+          "/soc/pwm@403dc000",
+          "/soc/pwm@403e0000",
+          "/soc/pwm@403e4000",
+          "/soc/pwm@403e8000",
+          "/soc/efuse@401f4000",
+          "/soc/flexio@401ac000",
+          "/soc/flexio@401b0000",
+          "/soc/adc@400c4000",
+          "/soc/adc@400c8000",
+          "/soc/rng@400cc000",
+          "/soc/timer@401ec000",
+          "/soc/pinctrl@401f8000",
+          "/soc/gpio@42000000",
+          "/soc/gpio@42004000",
+          "/soc/gpio@42008000",
+          "/soc/gpio@4200c000",
+          "/sensor-device",
+          "/bench-sensor-source",
+          "/dshot-esc"
+        ]
+      },
+      "item_id": "ADV-DT-002",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__root__ADV-DT-002.T1",
+      "node_path": "/",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-002.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1074266112,
+            "size": 16384
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__regulator@40080000__ADV-DT-003.T1",
+      "node_path": "/soc/regulator@40080000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1074429952,
+            "size": 16384
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__pinctrl@400a8000__ADV-DT-003.T1",
+      "node_path": "/soc/pinctrl@400a8000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1074446336,
+            "size": 16384
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__syscon@400ac000__ADV-DT-003.T1",
+      "node_path": "/soc/syscon@400ac000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1074462720,
+            "size": 16384
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__syscon@400b0000__ADV-DT-003.T1",
+      "node_path": "/soc/syscon@400b0000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1074495488,
+            "size": 16
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__watchdog@400b8000__ADV-DT-003.T1",
+      "node_path": "/soc/watchdog@400b8000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1074511872,
+            "size": 16
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__watchdog@400bc000__ADV-DT-003.T1",
+      "node_path": "/soc/watchdog@400bc000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1074528256,
+            "size": 16384
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__gpio@400c0000__ADV-DT-003.T1",
+      "node_path": "/soc/gpio@400c0000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1074593792,
+            "size": 16
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__watchdog@400d0000__ADV-DT-003.T1",
+      "node_path": "/soc/watchdog@400d0000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1074610176,
+            "size": 16384
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__snvs@400d4000__ADV-DT-003.T1",
+      "node_path": "/soc/snvs@400d4000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1074626560,
+            "size": 4096
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__clock-controller@400d8000__ADV-DT-003.T1",
+      "node_path": "/soc/clock-controller@400d8000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1074741248,
+            "size": 16384
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__power-controller@400f4000__ADV-DT-003.T1",
+      "node_path": "/soc/power-controller@400f4000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1074757632,
+            "size": 16384
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__reset-controller@400f8000__ADV-DT-003.T1",
+      "node_path": "/soc/reset-controller@400f8000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1074774016,
+            "size": 16384
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__clock-controller@400fc000__ADV-DT-003.T1",
+      "node_path": "/soc/clock-controller@400fc000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1074692096,
+            "size": 16384
+          },
+          {
+            "address": 1074708480,
+            "size": 16384
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__dma-controller@400e8000__ADV-DT-003.T1",
+      "node_path": "/soc/dma-controller@400e8000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1075331072,
+            "size": 16384
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__serial@40184000__ADV-DT-003.T1",
+      "node_path": "/soc/serial@40184000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1075347456,
+            "size": 16384
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__serial@40188000__ADV-DT-003.T1",
+      "node_path": "/soc/serial@40188000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1075363840,
+            "size": 16384
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__serial@4018c000__ADV-DT-003.T1",
+      "node_path": "/soc/serial@4018c000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1075380224,
+            "size": 16384
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__serial@40190000__ADV-DT-003.T1",
+      "node_path": "/soc/serial@40190000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1075396608,
+            "size": 16384
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__serial@40194000__ADV-DT-003.T1",
+      "node_path": "/soc/serial@40194000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1075412992,
+            "size": 16384
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__serial@40198000__ADV-DT-003.T1",
+      "node_path": "/soc/serial@40198000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1075429376,
+            "size": 16384
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__serial@4019c000__ADV-DT-003.T1",
+      "node_path": "/soc/serial@4019c000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1075445760,
+            "size": 16384
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__serial@401a0000__ADV-DT-003.T1",
+      "node_path": "/soc/serial@401a0000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1075544064,
+            "size": 16384
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__gpio@401b8000__ADV-DT-003.T1",
+      "node_path": "/soc/gpio@401b8000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1075560448,
+            "size": 16384
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__gpio@401bc000__ADV-DT-003.T1",
+      "node_path": "/soc/gpio@401bc000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1075576832,
+            "size": 16384
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__gpio@401c0000__ADV-DT-003.T1",
+      "node_path": "/soc/gpio@401c0000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1075593216,
+            "size": 16384
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__gpio@401c4000__ADV-DT-003.T1",
+      "node_path": "/soc/gpio@401c4000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1075691520,
+            "size": 16384
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__timer@401dc000__ADV-DT-003.T1",
+      "node_path": "/soc/timer@401dc000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1075707904,
+            "size": 16384
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__timer@401e0000__ADV-DT-003.T1",
+      "node_path": "/soc/timer@401e0000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1075724288,
+            "size": 16384
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__timer@401e4000__ADV-DT-003.T1",
+      "node_path": "/soc/timer@401e4000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1075740672,
+            "size": 16384
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__timer@401e8000__ADV-DT-003.T1",
+      "node_path": "/soc/timer@401e8000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1077657600,
+            "size": 16384
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__mux@403bc000__ADV-DT-003.T1",
+      "node_path": "/soc/mux@403bc000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1076756480,
+            "size": 16384
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__usb@402e0000__ADV-DT-003.T1",
+      "node_path": "/soc/usb@402e0000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1074630656,
+            "size": 4096
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__usb-phy@400d9000__ADV-DT-003.T1",
+      "node_path": "/soc/usb-phy@400d9000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1077870592,
+            "size": 16384
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__i2c@403f0000__ADV-DT-003.T1",
+      "node_path": "/soc/i2c@403f0000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1077886976,
+            "size": 16384
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__i2c@403f4000__ADV-DT-003.T1",
+      "node_path": "/soc/i2c@403f4000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1077903360,
+            "size": 16384
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__i2c@403f8000__ADV-DT-003.T1",
+      "node_path": "/soc/i2c@403f8000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1077919744,
+            "size": 16384
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__i2c@403fc000__ADV-DT-003.T1",
+      "node_path": "/soc/i2c@403fc000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1077493760,
+            "size": 16384
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__spi@40394000__ADV-DT-003.T1",
+      "node_path": "/soc/spi@40394000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1077510144,
+            "size": 16384
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__spi@40398000__ADV-DT-003.T1",
+      "node_path": "/soc/spi@40398000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1077526528,
+            "size": 16384
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__spi@4039c000__ADV-DT-003.T1",
+      "node_path": "/soc/spi@4039c000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1077542912,
+            "size": 16384
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__spi@403a0000__ADV-DT-003.T1",
+      "node_path": "/soc/spi@403a0000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1076625408,
+            "size": 16384
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__mmc@402c0000__ADV-DT-003.T1",
+      "node_path": "/soc/mmc@402c0000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1076723712,
+            "size": 16384
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__ethernet@402d8000__ADV-DT-003.T1",
+      "node_path": "/soc/ethernet@402d8000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1075675136,
+            "size": 16384
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__can@401d8000__ADV-DT-003.T1",
+      "node_path": "/soc/can@401d8000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1076510720,
+            "size": 16384
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__spi@402a4000__ADV-DT-003.T1",
+      "node_path": "/soc/spi@402a4000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1076527104,
+            "size": 16384
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__spi@402a8000__ADV-DT-003.T1",
+      "node_path": "/soc/spi@402a8000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1077788672,
+            "size": 16384
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__pwm@403dc000__ADV-DT-003.T1",
+      "node_path": "/soc/pwm@403dc000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1077805056,
+            "size": 16384
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__pwm@403e0000__ADV-DT-003.T1",
+      "node_path": "/soc/pwm@403e0000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1077821440,
+            "size": 16384
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__pwm@403e4000__ADV-DT-003.T1",
+      "node_path": "/soc/pwm@403e4000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1077837824,
+            "size": 16384
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__pwm@403e8000__ADV-DT-003.T1",
+      "node_path": "/soc/pwm@403e8000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1075789824,
+            "size": 16384
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__efuse@401f4000__ADV-DT-003.T1",
+      "node_path": "/soc/efuse@401f4000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1075494912,
+            "size": 16384
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__flexio@401ac000__ADV-DT-003.T1",
+      "node_path": "/soc/flexio@401ac000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1075511296,
+            "size": 16384
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__flexio@401b0000__ADV-DT-003.T1",
+      "node_path": "/soc/flexio@401b0000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1074544640,
+            "size": 16384
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__adc@400c4000__ADV-DT-003.T1",
+      "node_path": "/soc/adc@400c4000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1074561024,
+            "size": 16384
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__adc@400c8000__ADV-DT-003.T1",
+      "node_path": "/soc/adc@400c8000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1074577408,
+            "size": 16384
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__rng@400cc000__ADV-DT-003.T1",
+      "node_path": "/soc/rng@400cc000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1075757056,
+            "size": 16384
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__timer@401ec000__ADV-DT-003.T1",
+      "node_path": "/soc/timer@401ec000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1075806208,
+            "size": 16384
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__pinctrl@401f8000__ADV-DT-003.T1",
+      "node_path": "/soc/pinctrl@401f8000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1107296256,
+            "size": 16384
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__gpio@42000000__ADV-DT-003.T1",
+      "node_path": "/soc/gpio@42000000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1107312640,
+            "size": 16384
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__gpio@42004000__ADV-DT-003.T1",
+      "node_path": "/soc/gpio@42004000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1107329024,
+            "size": 16384
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__gpio@42008000__ADV-DT-003.T1",
+      "node_path": "/soc/gpio@42008000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "reg": [
+          {
+            "address": 1107345408,
+            "size": 16384
+          }
+        ]
+      },
+      "item_id": "ADV-DT-003",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__gpio@4200c000__ADV-DT-003.T1",
+      "node_path": "/soc/gpio@4200c000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-003.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              88,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          },
+          {
+            "cells": [
+              89,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__gpio@400c0000__ADV-DT-004.T1",
+      "node_path": "/soc/gpio@400c0000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              0,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          },
+          {
+            "cells": [
+              1,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          },
+          {
+            "cells": [
+              2,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          },
+          {
+            "cells": [
+              3,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          },
+          {
+            "cells": [
+              4,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          },
+          {
+            "cells": [
+              5,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          },
+          {
+            "cells": [
+              6,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          },
+          {
+            "cells": [
+              7,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          },
+          {
+            "cells": [
+              8,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          },
+          {
+            "cells": [
+              9,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          },
+          {
+            "cells": [
+              10,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          },
+          {
+            "cells": [
+              11,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          },
+          {
+            "cells": [
+              12,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          },
+          {
+            "cells": [
+              13,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          },
+          {
+            "cells": [
+              14,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          },
+          {
+            "cells": [
+              15,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          },
+          {
+            "cells": [
+              16,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__dma-controller@400e8000__ADV-DT-004.T1",
+      "node_path": "/soc/dma-controller@400e8000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              20,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__serial@40184000__ADV-DT-004.T1",
+      "node_path": "/soc/serial@40184000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              21,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__serial@40188000__ADV-DT-004.T1",
+      "node_path": "/soc/serial@40188000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              22,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__serial@4018c000__ADV-DT-004.T1",
+      "node_path": "/soc/serial@4018c000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              23,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__serial@40190000__ADV-DT-004.T1",
+      "node_path": "/soc/serial@40190000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              24,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__serial@40194000__ADV-DT-004.T1",
+      "node_path": "/soc/serial@40194000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              25,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__serial@40198000__ADV-DT-004.T1",
+      "node_path": "/soc/serial@40198000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              26,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__serial@4019c000__ADV-DT-004.T1",
+      "node_path": "/soc/serial@4019c000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              27,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__serial@401a0000__ADV-DT-004.T1",
+      "node_path": "/soc/serial@401a0000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              80,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          },
+          {
+            "cells": [
+              81,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__gpio@401b8000__ADV-DT-004.T1",
+      "node_path": "/soc/gpio@401b8000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              82,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          },
+          {
+            "cells": [
+              83,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__gpio@401bc000__ADV-DT-004.T1",
+      "node_path": "/soc/gpio@401bc000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              84,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          },
+          {
+            "cells": [
+              85,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__gpio@401c0000__ADV-DT-004.T1",
+      "node_path": "/soc/gpio@401c0000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              86,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          },
+          {
+            "cells": [
+              87,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__gpio@401c4000__ADV-DT-004.T1",
+      "node_path": "/soc/gpio@401c4000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              133,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__timer@401dc000__ADV-DT-004.T1",
+      "node_path": "/soc/timer@401dc000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              134,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__timer@401e0000__ADV-DT-004.T1",
+      "node_path": "/soc/timer@401e0000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              135,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__timer@401e4000__ADV-DT-004.T1",
+      "node_path": "/soc/timer@401e4000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              136,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__timer@401e8000__ADV-DT-004.T1",
+      "node_path": "/soc/timer@401e8000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              28,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__i2c@403f0000__ADV-DT-004.T1",
+      "node_path": "/soc/i2c@403f0000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              29,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__i2c@403f4000__ADV-DT-004.T1",
+      "node_path": "/soc/i2c@403f4000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              30,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__i2c@403f8000__ADV-DT-004.T1",
+      "node_path": "/soc/i2c@403f8000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              31,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__i2c@403fc000__ADV-DT-004.T1",
+      "node_path": "/soc/i2c@403fc000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              32,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__spi@40394000__ADV-DT-004.T1",
+      "node_path": "/soc/spi@40394000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              33,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__spi@40398000__ADV-DT-004.T1",
+      "node_path": "/soc/spi@40398000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              34,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__spi@4039c000__ADV-DT-004.T1",
+      "node_path": "/soc/spi@4039c000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              35,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__spi@403a0000__ADV-DT-004.T1",
+      "node_path": "/soc/spi@403a0000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              90,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__flexio@401ac000__ADV-DT-004.T1",
+      "node_path": "/soc/flexio@401ac000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              100,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__timer@401ec000__ADV-DT-004.T1",
+      "node_path": "/soc/timer@401ec000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              157,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__gpio@42000000__ADV-DT-004.T1",
+      "node_path": "/soc/gpio@42000000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              157,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__gpio@42004000__ADV-DT-004.T1",
+      "node_path": "/soc/gpio@42004000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              157,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__gpio@42008000__ADV-DT-004.T1",
+      "node_path": "/soc/gpio@42008000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              157,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__gpio@4200c000__ADV-DT-004.T1",
+      "node_path": "/soc/gpio@4200c000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "dtb_size": 13296
+      },
+      "item_id": "ADV-DT-005",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__root__ADV-DT-005.T1",
+      "node_path": "/",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DT-005.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
+      "derived_properties": {
+        "references": [
+          {
+            "consumer_path": "/soc/serial@40184000",
+            "index": 0,
+            "name": "rx",
+            "provider": {
+              "cells": [
+                3
+              ],
+              "provider_compatible": "nxp,imx-edma",
+              "provider_path": "/soc/dma-controller@400e8000"
+            }
+          },
+          {
+            "consumer_path": "/soc/serial@40184000",
+            "index": 1,
+            "name": "tx",
+            "provider": {
+              "cells": [
+                2
+              ],
+              "provider_compatible": "nxp,imx-edma",
+              "provider_path": "/soc/dma-controller@400e8000"
+            }
+          },
+          {
+            "consumer_path": "/soc/serial@40188000",
+            "index": 0,
+            "name": "rx",
+            "provider": {
+              "cells": [
+                67
+              ],
+              "provider_compatible": "nxp,imx-edma",
+              "provider_path": "/soc/dma-controller@400e8000"
+            }
+          },
+          {
+            "consumer_path": "/soc/serial@40188000",
+            "index": 1,
+            "name": "tx",
+            "provider": {
+              "cells": [
+                66
+              ],
+              "provider_compatible": "nxp,imx-edma",
+              "provider_path": "/soc/dma-controller@400e8000"
+            }
+          },
+          {
+            "consumer_path": "/soc/serial@4018c000",
+            "index": 0,
+            "name": "rx",
+            "provider": {
+              "cells": [
+                5
+              ],
+              "provider_compatible": "nxp,imx-edma",
+              "provider_path": "/soc/dma-controller@400e8000"
+            }
+          },
+          {
+            "consumer_path": "/soc/serial@4018c000",
+            "index": 1,
+            "name": "tx",
+            "provider": {
+              "cells": [
+                4
+              ],
+              "provider_compatible": "nxp,imx-edma",
+              "provider_path": "/soc/dma-controller@400e8000"
+            }
+          },
+          {
+            "consumer_path": "/soc/serial@40190000",
+            "index": 0,
+            "name": "rx",
+            "provider": {
+              "cells": [
+                69
+              ],
+              "provider_compatible": "nxp,imx-edma",
+              "provider_path": "/soc/dma-controller@400e8000"
+            }
+          },
+          {
+            "consumer_path": "/soc/serial@40190000",
+            "index": 1,
+            "name": "tx",
+            "provider": {
+              "cells": [
+                68
+              ],
+              "provider_compatible": "nxp,imx-edma",
+              "provider_path": "/soc/dma-controller@400e8000"
+            }
+          },
+          {
+            "consumer_path": "/soc/serial@40194000",
+            "index": 0,
+            "name": "rx",
+            "provider": {
+              "cells": [
+                7
+              ],
+              "provider_compatible": "nxp,imx-edma",
+              "provider_path": "/soc/dma-controller@400e8000"
+            }
+          },
+          {
+            "consumer_path": "/soc/serial@40194000",
+            "index": 1,
+            "name": "tx",
+            "provider": {
+              "cells": [
+                6
+              ],
+              "provider_compatible": "nxp,imx-edma",
+              "provider_path": "/soc/dma-controller@400e8000"
+            }
+          },
+          {
+            "consumer_path": "/soc/serial@40198000",
+            "index": 0,
+            "name": "rx",
+            "provider": {
+              "cells": [
+                71
+              ],
+              "provider_compatible": "nxp,imx-edma",
+              "provider_path": "/soc/dma-controller@400e8000"
+            }
+          },
+          {
+            "consumer_path": "/soc/serial@40198000",
+            "index": 1,
+            "name": "tx",
+            "provider": {
+              "cells": [
+                70
+              ],
+              "provider_compatible": "nxp,imx-edma",
+              "provider_path": "/soc/dma-controller@400e8000"
+            }
+          },
+          {
+            "consumer_path": "/soc/serial@4019c000",
+            "index": 0,
+            "name": "rx",
+            "provider": {
+              "cells": [
+                9
+              ],
+              "provider_compatible": "nxp,imx-edma",
+              "provider_path": "/soc/dma-controller@400e8000"
+            }
+          },
+          {
+            "consumer_path": "/soc/serial@4019c000",
+            "index": 1,
+            "name": "tx",
+            "provider": {
+              "cells": [
+                8
+              ],
+              "provider_compatible": "nxp,imx-edma",
+              "provider_path": "/soc/dma-controller@400e8000"
+            }
+          },
+          {
+            "consumer_path": "/soc/serial@401a0000",
+            "index": 0,
+            "name": "rx",
+            "provider": {
+              "cells": [
+                73
+              ],
+              "provider_compatible": "nxp,imx-edma",
+              "provider_path": "/soc/dma-controller@400e8000"
+            }
+          },
+          {
+            "consumer_path": "/soc/serial@401a0000",
+            "index": 1,
+            "name": "tx",
+            "provider": {
+              "cells": [
+                72
+              ],
+              "provider_compatible": "nxp,imx-edma",
+              "provider_path": "/soc/dma-controller@400e8000"
+            }
+          },
+          {
+            "consumer_path": "/soc/i2c@403f0000",
+            "index": 0,
+            "name": "rx-tx",
+            "provider": {
+              "cells": [
+                17
+              ],
+              "provider_compatible": "nxp,imx-edma",
+              "provider_path": "/soc/dma-controller@400e8000"
+            }
+          },
+          {
+            "consumer_path": "/soc/i2c@403f4000",
+            "index": 0,
+            "name": "rx-tx",
+            "provider": {
+              "cells": [
+                81
+              ],
+              "provider_compatible": "nxp,imx-edma",
+              "provider_path": "/soc/dma-controller@400e8000"
+            }
+          },
+          {
+            "consumer_path": "/soc/i2c@403f8000",
+            "index": 0,
+            "name": "rx-tx",
+            "provider": {
+              "cells": [
+                18
+              ],
+              "provider_compatible": "nxp,imx-edma",
+              "provider_path": "/soc/dma-controller@400e8000"
+            }
+          },
+          {
+            "consumer_path": "/soc/i2c@403fc000",
+            "index": 0,
+            "name": "rx-tx",
+            "provider": {
+              "cells": [
+                82
+              ],
+              "provider_compatible": "nxp,imx-edma",
+              "provider_path": "/soc/dma-controller@400e8000"
+            }
+          },
+          {
+            "consumer_path": "/soc/spi@40394000",
+            "index": 0,
+            "name": "rx",
+            "provider": {
+              "cells": [
+                13
+              ],
+              "provider_compatible": "nxp,imx-edma",
+              "provider_path": "/soc/dma-controller@400e8000"
+            }
+          },
+          {
+            "consumer_path": "/soc/spi@40394000",
+            "index": 1,
+            "name": "tx",
+            "provider": {
+              "cells": [
+                14
+              ],
+              "provider_compatible": "nxp,imx-edma",
+              "provider_path": "/soc/dma-controller@400e8000"
+            }
+          },
+          {
+            "consumer_path": "/soc/spi@40398000",
+            "index": 0,
+            "name": "rx",
+            "provider": {
+              "cells": [
+                77
+              ],
+              "provider_compatible": "nxp,imx-edma",
+              "provider_path": "/soc/dma-controller@400e8000"
+            }
+          },
+          {
+            "consumer_path": "/soc/spi@40398000",
+            "index": 1,
+            "name": "tx",
+            "provider": {
+              "cells": [
+                78
+              ],
+              "provider_compatible": "nxp,imx-edma",
+              "provider_path": "/soc/dma-controller@400e8000"
+            }
+          },
+          {
+            "consumer_path": "/soc/spi@4039c000",
+            "index": 0,
+            "name": "rx",
+            "provider": {
+              "cells": [
+                15
+              ],
+              "provider_compatible": "nxp,imx-edma",
+              "provider_path": "/soc/dma-controller@400e8000"
+            }
+          },
+          {
+            "consumer_path": "/soc/spi@4039c000",
+            "index": 1,
+            "name": "tx",
+            "provider": {
+              "cells": [
+                16
+              ],
+              "provider_compatible": "nxp,imx-edma",
+              "provider_path": "/soc/dma-controller@400e8000"
+            }
+          },
+          {
+            "consumer_path": "/soc/spi@403a0000",
+            "index": 0,
+            "name": "rx",
+            "provider": {
+              "cells": [
+                79
+              ],
+              "provider_compatible": "nxp,imx-edma",
+              "provider_path": "/soc/dma-controller@400e8000"
+            }
+          },
+          {
+            "consumer_path": "/soc/spi@403a0000",
+            "index": 1,
+            "name": "tx",
+            "provider": {
+              "cells": [
+                80
+              ],
+              "provider_compatible": "nxp,imx-edma",
+              "provider_path": "/soc/dma-controller@400e8000"
+            }
+          }
+        ]
+      },
+      "item_id": "ADV-DMA-005",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic-hakoniwa__soc__dma-controller@400e8000__ADV-DMA-005.T1",
+      "node_path": "/soc/dma-controller@400e8000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic_hakoniwa.c",
+      "test_spec_id": "ADV-DMA-005.T1",
+      "will_fail": false
+    },
+    {
       "board": "mr-tropic/mr-tropic.dtb",
       "derived_properties": {
         "mutated_property": "compatible",
@@ -7190,6 +9613,7 @@
           "/soc/dma-controller@400e8000",
           "/soc/serial@40184000",
           "/soc/serial@40188000",
+          "/soc/serial@40188000/gnss",
           "/soc/serial@4018c000",
           "/soc/serial@40190000",
           "/soc/serial@40194000",
@@ -7211,6 +9635,7 @@
           "/soc/i2c@403f0000/magnetometer@e",
           "/soc/i2c@403f4000",
           "/soc/i2c@403f8000",
+          "/soc/i2c@403f8000/power-monitor@45",
           "/soc/i2c@403fc000",
           "/soc/i2c@403fc000/barometer@76",
           "/soc/spi@40394000",
@@ -7239,7 +9664,8 @@
           "/soc/gpio@42004000",
           "/soc/gpio@42008000",
           "/soc/gpio@4200c000",
-          "/bench-sensor-source"
+          "/bench-sensor-source",
+          "/dshot-esc"
         ]
       },
       "item_id": "ADV-DT-002",
@@ -9069,6 +11495,27 @@
         "interrupts": [
           {
             "cells": [
+              90,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic__soc__flexio@401ac000__ADV-DT-004.T1",
+      "node_path": "/soc/flexio@401ac000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
               100,
               0
             ],
@@ -9171,7 +11618,7 @@
     {
       "board": "mr-tropic/mr-tropic.dtb",
       "derived_properties": {
-        "dtb_size": 12568
+        "dtb_size": 13191
       },
       "item_id": "ADV-DT-005",
       "known_defect": null,

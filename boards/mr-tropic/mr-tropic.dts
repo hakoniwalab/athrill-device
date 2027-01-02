@@ -1,18 +1,53 @@
 /* SPDX-License-Identifier: MIT */
 /* NXP MR-Tropic with PX4: an i.MX RT1064, the console on LPUART6, an ICM-45686 on LPSPI3,
- * an IST8310 on LPI2C1 and a BMP388 on LPI2C4. */
+ * an IST8310 on LPI2C1, a BMP388 on LPI2C4, a u-blox GPS on LPUART2, a power monitor on LPI2C3 and
+ * eight ESCs on FlexIO1. mr-tropic-hakoniwa.dts gives the same board an aircraft. */
 /dts-v1/;
 #include "../nxp-imxrt/imxrt1064.dtsi"
 
 / {
+	hakoniwa_sensor: sensor-device {
+		compatible = "hakoniwa,sensor-device";
+		status = "disabled";
+	};
+
 	bench_sensor: bench-sensor-source {
 		compatible = "athrill,bench-sensor-source";
 		/* 1 Pa: PX4 does not use a barometer whose value never changes. */
 		athrill,pressure-noise-millipascal = <1000>;
 	};
+
+	/* PX4's timer_config.cpp: outputs 1 to 8 on these pins of FlexIO1. */
+	dshot_esc: dshot-esc {
+		compatible = "athrill,dshot-esc";
+		pwms = <&flexio1 6>, <&flexio1 7>, <&flexio1 8>, <&flexio1 9>,
+		       <&flexio1 2>, <&flexio1 3>, <&flexio1 4>, <&flexio1 5>;
+		value-source = <&bench_sensor>;
+	};
 };
 
 &lpuart6 { athrill,console; };
+
+/* The port GPS 1 of PX4 is /dev/ttyS1. NuttX counts the console as 0 and then the others by their number. */
+&lpuart2 {
+	gps1: gnss {
+		compatible = "u-blox,m8";
+		initial-baudrate = <9600>;
+		fix-rate = <200>;
+		value-source = <&bench_sensor>;
+	};
+};
+
+/* rc.board_sensors looks for an INA226, INA228 or INA238 on -b 3. */
+&lpi2c3 {
+	power_monitor: power-monitor@45 {
+		compatible = "ti,ina228";
+		reg = <0x45>;
+		shunt-resistor-micro-ohms = <500>;
+		athrill,bus-microvolt = <16000000>;
+		athrill,current-microamp = <500000>;
+	};
+};
 
 /* PX4's spi.cpp and rc.board_sensors: chip select GPIO1_28, data ready GPIO3_18, -R 2. */
 &lpspi3 {

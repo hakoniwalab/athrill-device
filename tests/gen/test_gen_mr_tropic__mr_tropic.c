@@ -431,12 +431,14 @@ static const char *const target_compatibles[] = {
 	"arm,cortex-m7",
 	"arm,v7m-nvic",
 	"athrill,bench-sensor-source",
+	"athrill,dshot-esc",
 	"athrill,register-block",
 	"bosch,bmp388",
 	"fixed-clock",
 	"invensense,icm45686",
 	"isentek,ist8310",
 	"nxp,imx-edma",
+	"nxp,imx-flexio",
 	"nxp,imx-gpio",
 	"nxp,imx-gpt",
 	"nxp,imx-qtimer",
@@ -445,6 +447,8 @@ static const char *const target_compatibles[] = {
 	"nxp,lpspi",
 	"nxp,lpuart",
 	"simple-bus",
+	"ti,ina228",
+	"u-blox,m8",
 };
 
 static void destroy_board(void)
@@ -1316,7 +1320,7 @@ static int case_mr_tropic__mr_tropic__root__ADV_DT_002_T1(void)
 {
 	uint32 index;
 	CHECK(build_board() == 0);
-	CHECK(count_lines(captured_stderr, "DEVICE_MODEL path=") == 69U);
+	CHECK(count_lines(captured_stderr, "DEVICE_MODEL path=") == 72U);
 	CHECK(count_model_path(captured_stderr, "/") == 1U);
 	CHECK(count_model_path(captured_stderr, "/clock-uart") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc") == 1U);
@@ -1336,6 +1340,7 @@ static int case_mr_tropic__mr_tropic__root__ADV_DT_002_T1(void)
 	CHECK(count_model_path(captured_stderr, "/soc/dma-controller@400e8000") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc/serial@40184000") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc/serial@40188000") == 1U);
+	CHECK(count_model_path(captured_stderr, "/soc/serial@40188000/gnss") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc/serial@4018c000") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc/serial@40190000") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc/serial@40194000") == 1U);
@@ -1357,6 +1362,7 @@ static int case_mr_tropic__mr_tropic__root__ADV_DT_002_T1(void)
 	CHECK(count_model_path(captured_stderr, "/soc/i2c@403f0000/magnetometer@e") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc/i2c@403f4000") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc/i2c@403f8000") == 1U);
+	CHECK(count_model_path(captured_stderr, "/soc/i2c@403f8000/power-monitor@45") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc/i2c@403fc000") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc/i2c@403fc000/barometer@76") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc/spi@40394000") == 1U);
@@ -1386,6 +1392,7 @@ static int case_mr_tropic__mr_tropic__root__ADV_DT_002_T1(void)
 	CHECK(count_model_path(captured_stderr, "/soc/gpio@42008000") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc/gpio@4200c000") == 1U);
 	CHECK(count_model_path(captured_stderr, "/bench-sensor-source") == 1U);
+	CHECK(count_model_path(captured_stderr, "/dshot-esc") == 1U);
 	destroy_board();
 	return 0;
 }
@@ -2374,6 +2381,16 @@ static int case_mr_tropic__mr_tropic__soc__spi_403a0000__ADV_DT_004_T1(void)
 	return 0;
 }
 
+static int case_mr_tropic__mr_tropic__soc__flexio_401ac000__ADV_DT_004_T1(void)
+{
+	uint32 index;
+	CHECK(build_board() == 0);
+	{ static const uint32 wanted[] = {90U, 0U};
+	  CHECK(find_irq("/soc/interrupt-controller@e000e100", wanted, 2U)); }
+	destroy_board();
+	return 0;
+}
+
 static int case_mr_tropic__mr_tropic__soc__timer_401ec000__ADV_DT_004_T1(void)
 {
 	uint32 index;
@@ -2630,6 +2647,7 @@ int main(int argc, char **argv)
 	if (strcmp(argv[1], "mr-tropic__mr-tropic__soc__spi@40398000__ADV-DT-004.T1") == 0) return case_mr_tropic__mr_tropic__soc__spi_40398000__ADV_DT_004_T1();
 	if (strcmp(argv[1], "mr-tropic__mr-tropic__soc__spi@4039c000__ADV-DT-004.T1") == 0) return case_mr_tropic__mr_tropic__soc__spi_4039c000__ADV_DT_004_T1();
 	if (strcmp(argv[1], "mr-tropic__mr-tropic__soc__spi@403a0000__ADV-DT-004.T1") == 0) return case_mr_tropic__mr_tropic__soc__spi_403a0000__ADV_DT_004_T1();
+	if (strcmp(argv[1], "mr-tropic__mr-tropic__soc__flexio@401ac000__ADV-DT-004.T1") == 0) return case_mr_tropic__mr_tropic__soc__flexio_401ac000__ADV_DT_004_T1();
 	if (strcmp(argv[1], "mr-tropic__mr-tropic__soc__timer@401ec000__ADV-DT-004.T1") == 0) return case_mr_tropic__mr_tropic__soc__timer_401ec000__ADV_DT_004_T1();
 	if (strcmp(argv[1], "mr-tropic__mr-tropic__soc__gpio@42000000__ADV-DT-004.T1") == 0) return case_mr_tropic__mr_tropic__soc__gpio_42000000__ADV_DT_004_T1();
 	if (strcmp(argv[1], "mr-tropic__mr-tropic__soc__gpio@42004000__ADV-DT-004.T1") == 0) return case_mr_tropic__mr_tropic__soc__gpio_42004000__ADV_DT_004_T1();

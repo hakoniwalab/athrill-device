@@ -2,7 +2,8 @@
 
 An i.MX RT1064 (`../nxp-imxrt`) with the console on LPUART6, 57600 baud. An unmodified PX4 v1.18.0 (`nxp_mr-tropic`)
 starts to `nsh>`, keeps its settings over a restart, and knows from its ICM45686, IST8310 and BMP388 how the board is tilted,
-where it points and how high it is. **It does not fly yet**: the GPS, the ADC and the SD card are missing.
+where it points and how high it is. On `mr-tropic-hakoniwa.dtb` it takes off, hovers and lands with the aircraft of a
+Hakoniwa sensor device. The ADC and the SD card are missing.
 
 ## Run PX4
 
@@ -59,12 +60,27 @@ declination of -7.4 degrees, so a board that points to the north shows 7.4. `par
 
 Each chip is mounted as PX4's start script says: the ICM45686 `yaw-90` (`-R 2`), the IST8310 `roll-180-yaw-90` (`-R 10`).
 
+## Motors and aircraft
+
+`mr-tropic.dtb` has eight ESCs on FlexIO1, where PX4 sends DShot: output 1 to 8 on the pins 6, 7, 8, 9, 2, 3, 4, 5. With
+`DEVICE_CONFIG_DSHOT_ESC_FILE esc.log` each frame that an ESC takes is a line of that file. In PX4, set
+`PWM_MAIN_FUNC1` to `101` and so on, `PWM_MAIN_TIM0` and `PWM_MAIN_TIM1` to `-3` for DShot600, and turn one motor with
+`actuator_test set -m 1 -v 0.1 -t 2`.
+
+The port GPS 1 is `/dev/ttyS1`, which is LPUART2, as NuttX counts the console first. It has a u-blox M8. LPI2C3 has the
+INA228 of a power module, with 16 V.
+
+`mr-tropic-hakoniwa.dtb` is the same board with all sensors, the GPS, the battery and the ESCs on a
+`hakoniwa,sensor-device`, loaded with `DEVICE_CONFIG_DEVICE_PLUGIN_0 hakoniwa%2Csensor-device=<library>`. A quadrotor needs its usual
+parameters, `CAL_ACC0_ID` and `CAL_GYRO0_ID` `3407898`, and `CAL_MAG0_ID` `396809`. Without an ADC, PX4 misses the 5 V of
+the board and does not arm. `param set CBRK_SUPPLY_CHK 894281` switches this check off. Do that in a simulation only.
+
 ## When all sensors stop
 
 After 20 to 60 seconds PX4 can lose every sensor at once. MAVLink on TEL1 (and the GPS driver) send from a ring, and when
 a transfer ends exactly at the end of the ring, NuttX adds a descriptor of length 0. This eDMA takes that for an error,
-and NuttX has told it to halt on an error. Whether the real part does the same is open. `mavlink stop -d /dev/ttyS2`
-avoids most of it.
+and NuttX has told it to halt on an error. Whether the real part does the same is open, see
+[#424](https://github.com/hakoniwalab/athrill-device/issues/424). `mavlink stop -d /dev/ttyS2` avoids it, also in the air.
 
 ## What PX4 says at the start
 
@@ -72,5 +88,5 @@ avoids most of it.
 |---|---|
 | no BMI088 on SPI bus 4 | no model yet: LPSPI4 has no chip, and a line without a chip reads 1 |
 | no BMM350 on I2C bus 4, and no other compass or barometer that the script looks for | no model, or not on this board. A chip that is not there gives no ACK |
-| `mount failed`, `format failed`, system power unavailable | no card, no ADC |
+| `mount failed`, `format failed`, `Missing FMU SD Card`, system power unavailable | no card, no ADC |
 | `dataman_client` timeout | its file is on the SD card |

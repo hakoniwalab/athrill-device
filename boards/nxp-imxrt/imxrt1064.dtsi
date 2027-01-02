@@ -510,9 +510,11 @@
 		};
 
 		flexio1: flexio@401ac000 {
-			compatible = "athrill,register-block";
+			compatible = "nxp,imx-flexio";
 			reg = <0x401ac000 0x4000>;
-			athrill,reset-values = <0x00 0x01010001>, <0x04 0x02100808>;
+			interrupts = <90 0>;
+			clock-frequency = <108000000>;
+			#pwm-cells = <1>;
 		};
 
 		flexio2: flexio@401b0000 {

@@ -35,7 +35,8 @@ What follows from this:
 - **I2C**: LPI2C1 to 4 work, also with DMA. A chip that is not there gives no ACK, so its driver gets an error at once.
 - **ADC**: the calibration never ends. PX4 stops waiting and reports an error.
 - **SD card**: there is no card.
-- **Ethernet, CAN, FlexPWM, FlexIO, USB**: nothing goes in or out.
+- **FlexIO1**: eight transmitters, as PX4 sends DShot. Other uses are refused.
+- **Ethernet, CAN, FlexPWM, FlexIO2, USB**: nothing goes in or out.
 - **Watchdogs**: they never reset the chip.
 - The addresses that set, clear or toggle bits of another register (CCM_ANALOG, USB PHY, OCOTP) do not change it.
 - The layout of FlexRAM (GPR16, GPR17) changes nothing. The memory map of the board gives the sizes that its software
