@@ -2212,6 +2212,12 @@ if(BUILD_TESTING)
     PIXHAWK6C_HAKONIWA_DTB="${CMAKE_CURRENT_SOURCE_DIR}/boards/pixhawk6c/pixhawk6c-hakoniwa.dtb"
     PIXHAWK6C_HAKONIWA_DSHOT_DTB="${CMAKE_CURRENT_SOURCE_DIR}/boards/pixhawk6c/pixhawk6c-hakoniwa-dshot.dtb")
 
+  add_executable(test_mr_tropic_dtb tests/test_mr_tropic_dtb.c third_party/libfdt/libfdt.c)
+  target_include_directories(test_mr_tropic_dtb PRIVATE third_party/libfdt)
+  target_compile_definitions(test_mr_tropic_dtb PRIVATE
+    MR_TROPIC_DTB="${CMAKE_CURRENT_SOURCE_DIR}/boards/mr-tropic/mr-tropic.dtb"
+    MR_TROPIC_HAKONIWA_DTB="${CMAKE_CURRENT_SOURCE_DIR}/boards/mr-tropic/mr-tropic-hakoniwa.dtb")
+
   add_executable(test_pixhawk6x_dtb tests/test_pixhawk6x_dtb.c
     third_party/libfdt/libfdt.c)
   target_include_directories(test_pixhawk6x_dtb PRIVATE third_party/libfdt)
@@ -2305,6 +2311,7 @@ if(BUILD_TESTING)
   add_test(NAME protocol-sd COMMAND test_sd_protocol)
   add_test(NAME pixhawk4-dtb COMMAND test_pixhawk4_dtb)
   add_test(NAME pixhawk6c-dtb COMMAND test_pixhawk6c_dtb)
+  add_test(NAME mr-tropic-dtb COMMAND test_mr_tropic_dtb)
   add_test(NAME pixhawk6x-dtb COMMAND test_pixhawk6x_dtb)
 endif()
 

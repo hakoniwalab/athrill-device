@@ -432,6 +432,7 @@ static const char *const target_compatibles[] = {
 	"arm,v7m-nvic",
 	"athrill,bench-sensor-source",
 	"athrill,dshot-esc",
+	"athrill,esc-fault-schedule",
 	"athrill,register-block",
 	"bosch,bmi088-accel",
 	"bosch,bmi088-gyro",
@@ -447,6 +448,7 @@ static const char *const target_compatibles[] = {
 	"nxp,imx-gpio",
 	"nxp,imx-gpt",
 	"nxp,imx-qtimer",
+	"nxp,imx-usdhc",
 	"nxp,imxrt1064",
 	"nxp,lpi2c",
 	"nxp,lpspi",
@@ -454,6 +456,7 @@ static const char *const target_compatibles[] = {
 	"simple-bus",
 	"ti,ina228",
 	"u-blox,m8",
+	"zephyr,sdmmc-disk",
 };
 
 static void destroy_board(void)
@@ -1336,7 +1339,7 @@ static int case_mr_tropic__mr_tropic_hakoniwa__root__ADV_DT_002_T1(void)
 {
 	uint32 index;
 	CHECK(build_board() == 0);
-	CHECK(count_lines(captured_stderr, "DEVICE_MODEL path=") == 75U);
+	CHECK(count_lines(captured_stderr, "DEVICE_MODEL path=") == 77U);
 	CHECK(count_model_path(captured_stderr, "/") == 1U);
 	CHECK(count_model_path(captured_stderr, "/clock-uart") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc") == 1U);
@@ -1362,6 +1365,7 @@ static int case_mr_tropic__mr_tropic_hakoniwa__root__ADV_DT_002_T1(void)
 	CHECK(count_model_path(captured_stderr, "/soc/serial@40194000") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc/serial@40198000") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc/serial@4019c000") == 1U);
+	CHECK(count_model_path(captured_stderr, "/soc/serial@4019c000/dshot-esc") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc/serial@401a0000") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc/gpio@401b8000") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc/gpio@401bc000") == 1U);
@@ -1389,6 +1393,7 @@ static int case_mr_tropic__mr_tropic_hakoniwa__root__ADV_DT_002_T1(void)
 	CHECK(count_model_path(captured_stderr, "/soc/spi@403a0000/gyroscope@0") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc/spi@403a0000/accelerometer@1") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc/mmc@402c0000") == 1U);
+	CHECK(count_model_path(captured_stderr, "/soc/mmc@402c0000/sd-card") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc/ethernet@402d8000") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc/can@401d8000") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc/spi@402a4000") == 1U);
@@ -1411,7 +1416,7 @@ static int case_mr_tropic__mr_tropic_hakoniwa__root__ADV_DT_002_T1(void)
 	CHECK(count_model_path(captured_stderr, "/soc/gpio@4200c000") == 1U);
 	CHECK(count_model_path(captured_stderr, "/sensor-device") == 1U);
 	CHECK(count_model_path(captured_stderr, "/bench-sensor-source") == 1U);
-	CHECK(count_model_path(captured_stderr, "/dshot-esc") == 1U);
+	CHECK(count_model_path(captured_stderr, "/esc-fault") == 1U);
 	destroy_board();
 	return 0;
 }
@@ -2400,6 +2405,16 @@ static int case_mr_tropic__mr_tropic_hakoniwa__soc__spi_403a0000__ADV_DT_004_T1(
 	return 0;
 }
 
+static int case_mr_tropic__mr_tropic_hakoniwa__soc__mmc_402c0000__ADV_DT_004_T1(void)
+{
+	uint32 index;
+	CHECK(build_board() == 0);
+	{ static const uint32 wanted[] = {110U, 0U};
+	  CHECK(find_irq("/soc/interrupt-controller@e000e100", wanted, 2U)); }
+	destroy_board();
+	return 0;
+}
+
 static int case_mr_tropic__mr_tropic_hakoniwa__soc__can_401d8000__ADV_DT_004_T1(void)
 {
 	uint32 index;
@@ -2600,6 +2615,15 @@ static int case_mr_tropic__mr_tropic_hakoniwa__soc__dma_controller_400e8000__ADV
 	return 0;
 }
 
+static int case_mr_tropic__mr_tropic_hakoniwa__soc__mmc_402c0000__sd_card__ADV_SD_004_T1(void)
+{
+	uint32 index;
+	CHECK(build_board() == 0);
+	CHECK(stderr_contains("DEVICE_SD_CARD controller=/soc/mmc@402c0000 card=/soc/mmc@402c0000/sd-card"));
+	destroy_board();
+	return 0;
+}
+
 int main(int argc, char **argv)
 {
 	if (argc < 2) { fprintf(stderr, "usage: %s CASE [PLUGIN]\n", argv[0]); return 2; }
@@ -2696,6 +2720,7 @@ int main(int argc, char **argv)
 	if (strcmp(argv[1], "mr-tropic__mr-tropic-hakoniwa__soc__spi@40398000__ADV-DT-004.T1") == 0) return case_mr_tropic__mr_tropic_hakoniwa__soc__spi_40398000__ADV_DT_004_T1();
 	if (strcmp(argv[1], "mr-tropic__mr-tropic-hakoniwa__soc__spi@4039c000__ADV-DT-004.T1") == 0) return case_mr_tropic__mr_tropic_hakoniwa__soc__spi_4039c000__ADV_DT_004_T1();
 	if (strcmp(argv[1], "mr-tropic__mr-tropic-hakoniwa__soc__spi@403a0000__ADV-DT-004.T1") == 0) return case_mr_tropic__mr_tropic_hakoniwa__soc__spi_403a0000__ADV_DT_004_T1();
+	if (strcmp(argv[1], "mr-tropic__mr-tropic-hakoniwa__soc__mmc@402c0000__ADV-DT-004.T1") == 0) return case_mr_tropic__mr_tropic_hakoniwa__soc__mmc_402c0000__ADV_DT_004_T1();
 	if (strcmp(argv[1], "mr-tropic__mr-tropic-hakoniwa__soc__can@401d8000__ADV-DT-004.T1") == 0) return case_mr_tropic__mr_tropic_hakoniwa__soc__can_401d8000__ADV_DT_004_T1();
 	if (strcmp(argv[1], "mr-tropic__mr-tropic-hakoniwa__soc__flexio@401ac000__ADV-DT-004.T1") == 0) return case_mr_tropic__mr_tropic_hakoniwa__soc__flexio_401ac000__ADV_DT_004_T1();
 	if (strcmp(argv[1], "mr-tropic__mr-tropic-hakoniwa__soc__adc@400c4000__ADV-DT-004.T1") == 0) return case_mr_tropic__mr_tropic_hakoniwa__soc__adc_400c4000__ADV_DT_004_T1();
@@ -2707,6 +2732,7 @@ int main(int argc, char **argv)
 	if (strcmp(argv[1], "mr-tropic__mr-tropic-hakoniwa__soc__gpio@4200c000__ADV-DT-004.T1") == 0) return case_mr_tropic__mr_tropic_hakoniwa__soc__gpio_4200c000__ADV_DT_004_T1();
 	if (strcmp(argv[1], "mr-tropic__mr-tropic-hakoniwa__root__ADV-DT-005.T1") == 0) return case_mr_tropic__mr_tropic_hakoniwa__root__ADV_DT_005_T1();
 	if (strcmp(argv[1], "mr-tropic__mr-tropic-hakoniwa__soc__dma-controller@400e8000__ADV-DMA-005.T1") == 0) return case_mr_tropic__mr_tropic_hakoniwa__soc__dma_controller_400e8000__ADV_DMA_005_T1();
+	if (strcmp(argv[1], "mr-tropic__mr-tropic-hakoniwa__soc__mmc@402c0000__sd-card__ADV-SD-004.T1") == 0) return case_mr_tropic__mr_tropic_hakoniwa__soc__mmc_402c0000__sd_card__ADV_SD_004_T1();
 	fprintf(stderr, "unknown generated trace case: %s\n", argv[1]);
 	return 2;
 }
