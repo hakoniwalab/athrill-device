@@ -1,0 +1,556 @@
+/* SPDX-License-Identifier: MIT */
+/*
+ * NXP i.MX RT1064. Addresses, interrupt inputs and reset values are those of
+ * NXP's device description (MIMXRT1064.svd, BSD-3-Clause).
+ *
+ * eDMA, GPIO, GPT, LPUART and QTimer are models. The other parts only keep
+ * what is written: README.md lists each answer they give without the work
+ * behind it. The clocks are those that PX4 and Zephyr choose: 80 MHz for the
+ * LPUARTs (PLL_USB1 / 6), 16 MHz for GPT1 and 144 MHz for the QTimers.
+ */
+/ {
+	#address-cells = <1>;
+	#size-cells = <1>;
+	compatible = "nxp,imxrt1064";
+	interrupt-parent = <&nvic>;
+
+	cpus {
+		#address-cells = <1>;
+		#size-cells = <0>;
+		cpu0: cpu@0 {
+			device_type = "cpu";
+			compatible = "arm,cortex-m7";
+			reg = <0>;
+		};
+	};
+
+	uart_clk: clock-uart {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <80000000>;
+	};
+
+	soc {
+		#address-cells = <1>;
+		#size-cells = <1>;
+		compatible = "simple-bus";
+		ranges;
+
+		nvic: interrupt-controller@e000e100 {
+			compatible = "arm,v7m-nvic";
+			reg = <0xe000e100 0xc00>;
+			interrupt-controller;
+			#interrupt-cells = <2>;
+			#address-cells = <1>;
+			arm,num-irq-priority-bits = <4>;
+			athrill,num-irqs = <160>;
+		};
+
+		dcdc: regulator@40080000 {
+			compatible = "athrill,register-block";
+			reg = <0x40080000 0x4000>;
+			athrill,reset-values = <0x00 0x14030111>, <0x04 0x111ba29c>, <0x08 0x00000002>,
+					       <0x0c 0x0000010e>;
+			athrill,read-set = <0x0 0x80000000>;	/* the voltage is there */
+		};
+
+		iomuxc_snvs: pinctrl@400a8000 {
+			compatible = "athrill,register-block";
+			reg = <0x400a8000 0x4000>;
+			athrill,reset-values = <0x00 0x00000005>, <0x0c 0x000030a0>, <0x10 0x0001b0a0>,
+					       <0x14 0x0001b0a0>, <0x18 0x0001b0a0>, <0x1c 0x0000b8a0>,
+					       <0x20 0x0000a0a0>;
+		};
+
+		iomuxcgpr: syscon@400ac000 {
+			compatible = "athrill,register-block";
+			reg = <0x400ac000 0x4000>;
+			athrill,reset-values = <0x0c 0x0000f0f0>, <0x28 0x00000007>, <0x3c 0xffffffff>,
+					       <0x40 0x00200003>, <0x84 0x00000007>;
+		};
+
+		flexram: syscon@400b0000 {
+			compatible = "athrill,register-block";
+			reg = <0x400b0000 0x4000>;
+		};
+
+		wdog1: watchdog@400b8000 {	/* does not count, nor reset */
+			compatible = "athrill,register-block";
+			reg = <0x400b8000 0x10>;
+			athrill,reset-values = <0x00 0x00000030>, <0x04 0x00040000>, <0x08 0x00000001>;
+		};
+
+		rtwdog: watchdog@400bc000 {
+			compatible = "athrill,register-block";
+			reg = <0x400bc000 0x10>;
+			athrill,reset-values = <0x00 0x00002980>, <0x08 0x00000400>;
+		};
+
+		gpio5: gpio@400c0000 {
+			compatible = "nxp,imx-gpio";
+			reg = <0x400c0000 0x4000>;
+			interrupts = <88 0>, <89 0>;
+			gpio-controller;
+			#gpio-cells = <2>;
+		};
+
+		wdog2: watchdog@400d0000 {
+			compatible = "athrill,register-block";
+			reg = <0x400d0000 0x10>;
+			athrill,reset-values = <0x00 0x00000030>, <0x04 0x00040000>, <0x08 0x00000001>;
+		};
+
+		snvs: snvs@400d4000 {
+			compatible = "athrill,register-block";
+			reg = <0x400d4000 0x4000>;
+			athrill,reset-values = <0x14 0x8000b000>, <0x18 0x80000000>, <0x38 0x00000020>,
+					       <0x4c 0x00000008>, <0xbf8 0x003e0104>, <0xbfc 0x06000000>;
+		};
+
+		/*
+		 * The boot ROM has started PLL_USB1 (480 MHz): nobody else does, and
+		 * the software computes the UART clock from it. The other PLLs have
+		 * their reset values. Each says that it has locked. The set, clear
+		 * and toggle addresses do not change the register they belong to.
+		 */
+		anatop: clock-controller@400d8000 {
+			compatible = "athrill,register-block";
+			reg = <0x400d8000 0x1000>;
+			athrill,reset-values = <0x00 0x00013063>, <0x10 0x00003040>, <0x20 0x00012000>,
+					       <0x30 0x00013001>, <0x60 0x00000012>, <0x70 0x00011006>,
+					       <0x80 0x05f5e100>, <0x90 0x2964619c>, <0xa0 0x0001100c>,
+					       <0xb0 0x05f5e100>, <0xc0 0x10a24447>, <0xe0 0x00011001>,
+					       <0xf0 0x1311100c>, <0x100 0x1018101b>, <0x110 0x00001073>,
+					       <0x120 0x00000f74>, <0x130 0x00001073>, <0x140 0x00482012>,
+					       <0x150 0x04000000>, <0x170 0x00272727>, <0x180 0x00000001>,
+					       <0x190 0x00000001>, <0x1a0 0x00100004>, <0x1f0 0x00000002>,
+					       <0x200 0x00100004>, <0x250 0x00000002>, <0x260 0x006c0000>,
+					       <0x270 0x00004001>, <0x2a0 0x00001020>, <0x2b0 0x000002ee>,
+					       <0x2c0 0x000102e2>;
+			athrill,read-set = <0x00 0x80000000>, <0x10 0x80000000>, <0x20 0x80000000>,
+					   <0x30 0x80000000>, <0x70 0x80000000>, <0xa0 0x80000000>,
+					   <0xe0 0x80000000>;
+		};
+
+		gpc: power-controller@400f4000 {
+			compatible = "athrill,register-block";
+			reg = <0x400f4000 0x4000>;
+			athrill,reset-values = <0x00 0x00520000>, <0x224 0x00000f01>, <0x228 0x00000101>,
+					       <0x2a4 0x00000f01>, <0x2a8 0x00000101>;
+		};
+
+		src: reset-controller@400f8000 {
+			compatible = "athrill,register-block";
+			reg = <0x400f8000 0x4000>;
+			athrill,reset-values = <0x00 0xa0480520>, <0x08 0x00000001>;
+		};
+
+		ccm: clock-controller@400fc000 {
+			compatible = "athrill,register-block";
+			reg = <0x400fc000 0x4000>;
+			athrill,reset-values = <0x00 0x0401107f>, <0x08 0x00000010>, <0x0c 0x00000100>,
+					       <0x10 0x00000001>, <0x14 0x000a8300>, <0x18 0x2dae8324>,
+					       <0x1c 0x04900000>, <0x20 0x13192f06>, <0x24 0x06490b00>,
+					       <0x28 0x0ec102c1>, <0x2c 0x007336c1>, <0x30 0x33f71f92>,
+					       <0x38 0x00029150>, <0x3c 0x00030841>, <0x54 0x00000079>,
+					       <0x5c 0xffffffff>, <0x60 0x000a0001>, <0x64 0x0000fe62>,
+					       <0x68 0xffffffff>, <0x6c 0xffffffff>, <0x70 0xfc3fffff>,
+					       <0x74 0xffffffcf>, <0x78 0xffffffff>, <0x7c 0xffffffff>,
+					       <0x80 0xffffffff>, <0x84 0xffffffff>, <0x88 0xffffffff>;
+			athrill,read-clear = <0x48 0xffffffff>;	/* each change of a clock is over at once */
+		};
+
+		edma0: dma-controller@400e8000 {
+			compatible = "nxp,imx-edma";
+			reg = <0x400e8000 0x4000>, <0x400ec000 0x4000>;
+			interrupts = <0 0>, <1 0>, <2 0>, <3 0>, <4 0>, <5 0>, <6 0>, <7 0>, <8 0>, <9 0>, <10 0>, <11 0>,
+				     <12 0>, <13 0>, <14 0>, <15 0>, <16 0>;
+			#dma-cells = <1>;
+		};
+
+		lpuart1: serial@40184000 {
+			compatible = "nxp,lpuart";
+			reg = <0x40184000 0x4000>;
+			interrupts = <20 0>;
+			clocks = <&uart_clk>;
+		};
+
+		lpuart2: serial@40188000 {
+			compatible = "nxp,lpuart";
+			reg = <0x40188000 0x4000>;
+			interrupts = <21 0>;
+			clocks = <&uart_clk>;
+		};
+
+		lpuart3: serial@4018c000 {
+			compatible = "nxp,lpuart";
+			reg = <0x4018c000 0x4000>;
+			interrupts = <22 0>;
+			clocks = <&uart_clk>;
+		};
+
+		lpuart4: serial@40190000 {
+			compatible = "nxp,lpuart";
+			reg = <0x40190000 0x4000>;
+			interrupts = <23 0>;
+			clocks = <&uart_clk>;
+		};
+
+		lpuart5: serial@40194000 {
+			compatible = "nxp,lpuart";
+			reg = <0x40194000 0x4000>;
+			interrupts = <24 0>;
+			clocks = <&uart_clk>;
+		};
+
+		lpuart6: serial@40198000 {
+			compatible = "nxp,lpuart";
+			reg = <0x40198000 0x4000>;
+			interrupts = <25 0>;
+			clocks = <&uart_clk>;
+		};
+
+		lpuart7: serial@4019c000 {
+			compatible = "nxp,lpuart";
+			reg = <0x4019c000 0x4000>;
+			interrupts = <26 0>;
+			clocks = <&uart_clk>;
+		};
+
+		lpuart8: serial@401a0000 {
+			compatible = "nxp,lpuart";
+			reg = <0x401a0000 0x4000>;
+			interrupts = <27 0>;
+			clocks = <&uart_clk>;
+		};
+
+		gpio1: gpio@401b8000 {
+			compatible = "nxp,imx-gpio";
+			reg = <0x401b8000 0x4000>;
+			interrupts = <80 0>, <81 0>;
+			gpio-controller;
+			#gpio-cells = <2>;
+		};
+
+		gpio2: gpio@401bc000 {
+			compatible = "nxp,imx-gpio";
+			reg = <0x401bc000 0x4000>;
+			interrupts = <82 0>, <83 0>;
+			gpio-controller;
+			#gpio-cells = <2>;
+		};
+
+		gpio3: gpio@401c0000 {
+			compatible = "nxp,imx-gpio";
+			reg = <0x401c0000 0x4000>;
+			interrupts = <84 0>, <85 0>;
+			gpio-controller;
+			#gpio-cells = <2>;
+		};
+
+		gpio4: gpio@401c4000 {
+			compatible = "nxp,imx-gpio";
+			reg = <0x401c4000 0x4000>;
+			interrupts = <86 0>, <87 0>;
+			gpio-controller;
+			#gpio-cells = <2>;
+		};
+
+		qtimer1: timer@401dc000 {
+			compatible = "nxp,imx-qtimer";
+			reg = <0x401dc000 0x4000>;
+			interrupts = <133 0>;
+			clock-frequency = <144000000>;
+			#pwm-cells = <1>;
+		};
+
+		qtimer2: timer@401e0000 {
+			compatible = "nxp,imx-qtimer";
+			reg = <0x401e0000 0x4000>;
+			interrupts = <134 0>;
+			clock-frequency = <144000000>;
+			#pwm-cells = <1>;
+		};
+
+		qtimer3: timer@401e4000 {
+			compatible = "nxp,imx-qtimer";
+			reg = <0x401e4000 0x4000>;
+			interrupts = <135 0>;
+			clock-frequency = <144000000>;
+			#pwm-cells = <1>;
+		};
+
+		qtimer4: timer@401e8000 {
+			compatible = "nxp,imx-qtimer";
+			reg = <0x401e8000 0x4000>;
+			interrupts = <136 0>;
+			clock-frequency = <144000000>;
+			#pwm-cells = <1>;
+		};
+
+		xbara1: mux@403bc000 {
+			compatible = "athrill,register-block";
+			reg = <0x403bc000 0x4000>;
+		};
+
+		usb1: usb@402e0000 {
+			compatible = "athrill,register-block";
+			reg = <0x402e0000 0x4000>;
+			athrill,reset-values = <0x00 0xe4a1fa05>, <0x04 0x00000035>, <0x08 0x10020001>,
+					       <0x0c 0x00000011>, <0x10 0x80080b08>, <0x14 0x00000808>,
+					       <0x90 0x00000002>, <0x100 0x01000040>, <0x104 0x00010011>,
+					       <0x108 0x00000006>, <0x120 0x00000001>, <0x124 0x00000188>,
+					       <0x140 0x00080000>, <0x160 0x00000808>, <0x180 0x00000001>,
+					       <0x184 0x10000000>, <0x1a4 0x00001120>, <0x1a8 0x00005000>,
+					       <0x1c0 0x00800080>, <0x800 0x30001000>;
+			athrill,read-clear = <0x140 0x2>, <0x1b0 0xffffffff>, <0x1b4 0xffffffff>;
+		};
+
+		usbphy1: usb-phy@400d9000 {
+			compatible = "athrill,register-block";
+			reg = <0x400d9000 0x1000>;
+			athrill,reset-values = <0x00 0x001e1c00>, <0x10 0x10060607>, <0x30 0xc0200000>,
+					       <0x50 0x7f180000>, <0x70 0x00001000>, <0x80 0x04030000>;
+			athrill,read-set = <0xa0 0x80000000>;
+		};
+
+		lpi2c1: i2c@403f0000 {
+			compatible = "athrill,register-block";
+			reg = <0x403f0000 0x4000>;
+			athrill,reset-values = <0x00 0x01000003>, <0x04 0x00000202>, <0x14 0x00000001>,
+					       <0x70 0x00004000>, <0x150 0x00004000>, <0x170 0x00004000>;
+		};
+
+		lpi2c2: i2c@403f4000 {
+			compatible = "athrill,register-block";
+			reg = <0x403f4000 0x4000>;
+			athrill,reset-values = <0x00 0x01000003>, <0x04 0x00000202>, <0x14 0x00000001>,
+					       <0x70 0x00004000>, <0x150 0x00004000>, <0x170 0x00004000>;
+		};
+
+		lpi2c3: i2c@403f8000 {
+			compatible = "athrill,register-block";
+			reg = <0x403f8000 0x4000>;
+			athrill,reset-values = <0x00 0x01000003>, <0x04 0x00000202>, <0x14 0x00000001>,
+					       <0x70 0x00004000>, <0x150 0x00004000>, <0x170 0x00004000>;
+		};
+
+		lpi2c4: i2c@403fc000 {
+			compatible = "athrill,register-block";
+			reg = <0x403fc000 0x4000>;
+			athrill,reset-values = <0x00 0x01000003>, <0x04 0x00000202>, <0x14 0x00000001>,
+					       <0x70 0x00004000>, <0x150 0x00004000>, <0x170 0x00004000>;
+		};
+
+		lpspi1: spi@40394000 {
+			compatible = "athrill,register-block";
+			reg = <0x40394000 0x4000>;
+			athrill,reset-values = <0x00 0x01020004>, <0x04 0x00040404>, <0x14 0x00000001>,
+					       <0x60 0x0000001f>, <0x70 0x00000002>;
+			athrill,read-set = <0x14 0x3>;
+		};
+
+		lpspi2: spi@40398000 {
+			compatible = "athrill,register-block";
+			reg = <0x40398000 0x4000>;
+			athrill,reset-values = <0x00 0x01020004>, <0x04 0x00040404>, <0x14 0x00000001>,
+					       <0x60 0x0000001f>, <0x70 0x00000002>;
+			athrill,read-set = <0x14 0x3>;
+		};
+
+		lpspi3: spi@4039c000 {
+			compatible = "athrill,register-block";
+			reg = <0x4039c000 0x4000>;
+			athrill,reset-values = <0x00 0x01020004>, <0x04 0x00040404>, <0x14 0x00000001>,
+					       <0x60 0x0000001f>, <0x70 0x00000002>;
+			athrill,read-set = <0x14 0x3>;
+		};
+
+		lpspi4: spi@403a0000 {
+			compatible = "athrill,register-block";
+			reg = <0x403a0000 0x4000>;
+			athrill,reset-values = <0x00 0x01020004>, <0x04 0x00040404>, <0x14 0x00000001>,
+					       <0x60 0x0000001f>, <0x70 0x00000002>;
+			athrill,read-set = <0x14 0x3>;
+		};
+
+		usdhc1: mmc@402c0000 {
+			compatible = "athrill,register-block";
+			reg = <0x402c0000 0x4000>;
+			athrill,reset-values = <0x04 0x00010000>, <0x24 0x00008080>, <0x28 0x08800020>,
+					       <0x2c 0x0080800f>, <0x40 0x07f3b407>, <0x44 0x08100810>,
+					       <0x48 0x80000000>, <0x64 0x00000200>, <0xc0 0x30007809>,
+					       <0xc8 0x00019006>, <0xcc 0x00212800>;
+			athrill,read-clear = <0x2c 0x0f000000>;
+			athrill,read-set = <0x24 0x8>;
+		};
+
+		enet: ethernet@402d8000 {
+			compatible = "athrill,register-block";
+			reg = <0x402d8000 0x4000>;
+			athrill,reset-values = <0x24 0x70000000>, <0x64 0xc0000000>, <0x84 0x05ee0001>,
+					       <0xe8 0x00008808>, <0xec 0x00010000>, <0x198 0x00000004>,
+					       <0x19c 0x00000004>, <0x1a4 0x00000004>, <0x1a8 0x00000008>,
+					       <0x1ac 0x0000000c>, <0x1b0 0x000007ff>, <0x40c 0x3b9aca00>;
+		};
+
+		flexcan3: can@401d8000 {
+			compatible = "athrill,register-block";
+			reg = <0x401d8000 0x4000>;
+			athrill,reset-values = <0x00 0x5980000f>, <0x34 0x00800000>, <0xc00 0x80000100>;
+		};
+
+		flexspi2: spi@402a4000 {
+			compatible = "athrill,register-block";
+			reg = <0x402a4000 0x4000>;
+			athrill,reset-values = <0x00 0xffff80c2>, <0x04 0xffffffff>, <0x08 0x200081f7>,
+					       <0x0c 0x00000018>, <0x18 0x5af05af0>, <0x1c 0x00000002>,
+					       <0x20 0x80000020>, <0x24 0x80010020>, <0x28 0x80020020>,
+					       <0x2c 0x80030020>, <0x60 0x00010000>, <0x64 0x00010000>,
+					       <0x68 0x00010000>, <0x6c 0x00010000>, <0x70 0x00000063>,
+					       <0x74 0x00000063>, <0x78 0x00000063>, <0x7c 0x00000063>,
+					       <0xc0 0x00000100>, <0xc4 0x00000100>, <0xe0 0x00000002>,
+					       <0xe8 0x01000100>;
+		};
+
+		flexspi1: spi@402a8000 {
+			compatible = "athrill,register-block";
+			reg = <0x402a8000 0x4000>;
+			athrill,reset-values = <0x00 0xffff80c2>, <0x04 0xffffffff>, <0x08 0x200081f7>,
+					       <0x0c 0x00000018>, <0x18 0x5af05af0>, <0x1c 0x00000002>,
+					       <0x20 0x80000020>, <0x24 0x80010020>, <0x28 0x80020020>,
+					       <0x2c 0x80030020>, <0x60 0x00010000>, <0x64 0x00010000>,
+					       <0x68 0x00010000>, <0x6c 0x00010000>, <0x70 0x00000063>,
+					       <0x74 0x00000063>, <0x78 0x00000063>, <0x7c 0x00000063>,
+					       <0xc0 0x00000100>, <0xc4 0x00000100>, <0xe0 0x00000002>,
+					       <0xe8 0x01000100>;
+		};
+
+		flexpwm1: pwm@403dc000 {
+			compatible = "athrill,register-block";
+			reg = <0x403dc000 0x4000>;
+			athrill,reset-values = <0x04 0x04000000>, <0x2c 0x0000ffff>, <0x30 0x07ff07ff>,
+					       <0x64 0x04000000>, <0x8c 0x0000ffff>, <0x90 0x07ff07ff>,
+					       <0xc4 0x04000000>, <0xec 0x0000ffff>, <0xf0 0x07ff07ff>,
+					       <0x124 0x04000000>, <0x14c 0x0000ffff>, <0x150 0x07ff07ff>;
+		};
+
+		flexpwm2: pwm@403e0000 {
+			compatible = "athrill,register-block";
+			reg = <0x403e0000 0x4000>;
+			athrill,reset-values = <0x04 0x04000000>, <0x2c 0x0000ffff>, <0x30 0x07ff07ff>,
+					       <0x64 0x04000000>, <0x8c 0x0000ffff>, <0x90 0x07ff07ff>,
+					       <0xc4 0x04000000>, <0xec 0x0000ffff>, <0xf0 0x07ff07ff>,
+					       <0x124 0x04000000>, <0x14c 0x0000ffff>, <0x150 0x07ff07ff>;
+		};
+
+		flexpwm3: pwm@403e4000 {
+			compatible = "athrill,register-block";
+			reg = <0x403e4000 0x4000>;
+			athrill,reset-values = <0x04 0x04000000>, <0x2c 0x0000ffff>, <0x30 0x07ff07ff>,
+					       <0x64 0x04000000>, <0x8c 0x0000ffff>, <0x90 0x07ff07ff>,
+					       <0xc4 0x04000000>, <0xec 0x0000ffff>, <0xf0 0x07ff07ff>,
+					       <0x124 0x04000000>, <0x14c 0x0000ffff>, <0x150 0x07ff07ff>;
+		};
+
+		flexpwm4: pwm@403e8000 {
+			compatible = "athrill,register-block";
+			reg = <0x403e8000 0x4000>;
+			athrill,reset-values = <0x04 0x04000000>, <0x2c 0x0000ffff>, <0x30 0x07ff07ff>,
+					       <0x64 0x04000000>, <0x8c 0x0000ffff>, <0x90 0x07ff07ff>,
+					       <0xc4 0x04000000>, <0xec 0x0000ffff>, <0xf0 0x07ff07ff>,
+					       <0x124 0x04000000>, <0x14c 0x0000ffff>, <0x150 0x07ff07ff>;
+		};
+
+		ocotp: efuse@401f4000 {
+			compatible = "athrill,register-block";
+			reg = <0x401f4000 0x4000>;
+			athrill,reset-values = <0x10 0x0c0d9755>, <0x90 0x03000000>, <0x100 0x01c30092>,
+					       <0x400 0x40128003>, <0x410 0x00000001>, <0x420 0x10640000>;
+		};
+
+		flexio1: flexio@401ac000 {
+			compatible = "athrill,register-block";
+			reg = <0x401ac000 0x4000>;
+			athrill,reset-values = <0x00 0x01010001>, <0x04 0x02100808>;
+		};
+
+		flexio2: flexio@401b0000 {
+			compatible = "athrill,register-block";
+			reg = <0x401b0000 0x4000>;
+			athrill,reset-values = <0x00 0x01010001>, <0x04 0x02200808>;
+		};
+
+		adc1: adc@400c4000 {
+			compatible = "athrill,register-block";
+			reg = <0x400c4000 0x4000>;
+			athrill,reset-values = <0x00 0x0000001f>, <0x04 0x0000001f>, <0x08 0x0000001f>,
+					       <0x0c 0x0000001f>, <0x10 0x0000001f>, <0x14 0x0000001f>,
+					       <0x18 0x0000001f>, <0x1c 0x0000001f>, <0x44 0x00000200>;
+		};
+
+		adc2: adc@400c8000 {
+			compatible = "athrill,register-block";
+			reg = <0x400c8000 0x4000>;
+			athrill,reset-values = <0x00 0x0000001f>, <0x04 0x0000001f>, <0x08 0x0000001f>,
+					       <0x0c 0x0000001f>, <0x10 0x0000001f>, <0x14 0x0000001f>,
+					       <0x18 0x0000001f>, <0x1c 0x0000001f>, <0x44 0x00000200>;
+		};
+
+		trng: rng@400cc000 {
+			compatible = "athrill,register-block";
+			reg = <0x400cc000 0x4000>;
+			athrill,reset-values = <0x00 0x00012001>, <0x04 0x00010022>, <0x08 0x000009a3>,
+					       <0x0c 0x00006920>, <0x10 0x0c8009c4>, <0x14 0x0000003f>,
+					       <0x18 0x00000640>, <0x1c 0x00006400>, <0x20 0x010c0568>,
+					       <0x24 0x00b20195>, <0x28 0x007a00dc>, <0x2c 0x0058007d>,
+					       <0x30 0x0040004b>, <0x34 0x002e002f>, <0x38 0x002e002f>,
+					       <0xa4 0x00000007>, <0xf0 0x00300301>;
+		};
+
+		gpt1: timer@401ec000 {
+			compatible = "nxp,imx-gpt";
+			reg = <0x401ec000 0x4000>;
+			interrupts = <100 0>;
+			clock-frequency = <16000000>;
+		};
+
+		iomuxc: pinctrl@401f8000 {
+			compatible = "athrill,register-block";
+			reg = <0x401f8000 0x4000>;
+			athrill,reset-values = <0x67c 0x00000010>;	/* the pin of the flash inside, as the boot ROM leaves it */
+		};
+
+		gpio6: gpio@42000000 {
+			compatible = "nxp,imx-gpio";
+			reg = <0x42000000 0x4000>;
+			interrupts = <157 0>;
+			gpio-controller;
+			#gpio-cells = <2>;
+		};
+
+		gpio7: gpio@42004000 {
+			compatible = "nxp,imx-gpio";
+			reg = <0x42004000 0x4000>;
+			interrupts = <157 0>;
+			gpio-controller;
+			#gpio-cells = <2>;
+		};
+
+		gpio8: gpio@42008000 {
+			compatible = "nxp,imx-gpio";
+			reg = <0x42008000 0x4000>;
+			interrupts = <157 0>;
+			gpio-controller;
+			#gpio-cells = <2>;
+		};
+
+		gpio9: gpio@4200c000 {
+			compatible = "nxp,imx-gpio";
+			reg = <0x4200c000 0x4000>;
+			interrupts = <157 0>;
+			gpio-controller;
+			#gpio-cells = <2>;
+		};
+	};
+};

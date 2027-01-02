@@ -495,7 +495,7 @@ static const char *const structural_compatibles[] = {
 	"st,stm32f767zi-nucleo", "st,stm32h743zi-nucleo",
 	/* the SoC nodes: their blocks are their children's models */
 	"st,stm32f765", "st,stm32f767", "st,stm32f7", "st,stm32h743", "st,stm32h7",
-	"espressif,esp32c3", "espressif,esp32s3"
+	"espressif,esp32c3", "espressif,esp32s3", "nxp,imxrt1064"
 };
 
 /* FMUv5 registrations are deliberately per model; there is no catch-all. */

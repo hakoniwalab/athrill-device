@@ -1,0 +1,6 @@
+/* SPDX-License-Identifier: MIT */
+/* NXP MR-Tropic with PX4: an i.MX RT1064, the console on LPUART6. */
+/dts-v1/;
+#include "../nxp-imxrt/imxrt1064.dtsi"
+
+&lpuart6 { athrill,console; };
