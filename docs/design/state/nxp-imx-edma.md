@@ -1,0 +1,110 @@
+# NXP i.MX eDMA and DMAMUX
+
+The DMA controller of the i.MX RT1064 (`nxp,imx-edma`): 32 channels, each with a transfer descriptor (TCD) of 32 bytes, and a multiplexer that gives each channel one of 128 requests.
+Code in `src/models/nxp_imx_edma.c`.
+
+Sources are the NXP RT1064 register description (`MIMXRT1064.xml`, BSD-3-Clause) and NuttX's driver (`imxrt_edma.c`, `imxrt_edma.h`, `imxrt_dmamux.h`, and its LPUART, LPSPI and LPI2C users, Apache-2.0).
+The reference manual was not used. What these leave open is in chapter 4. What is left out is in chapter 5.
+
+## 1. Connections P
+
+| Name | From | Meaning |
+|---|---|---|
+| P01 `dma` | `reg` 0 | starts on a word boundary, a window of 0x4000 bytes, at least 0x1400 |
+| P02 `mux` | `reg` 1 | starts on a word boundary, a window of 0x4000 bytes, at least 0x80 |
+| P03 `irq` | `interrupts` | 17: index n from 0 to 15 for the channels n and n + 16, index 16 for errors. All required |
+| P04 requests | `#dma-cells` | 1 cell: the source. 2 cells: a channel, which is not used, and the source. A source is 0 to 127 |
+| P05 memory | the target | reads and writes of 1, 2 and 4 bytes, each once, as the CPU would do them. So a register of another part can be the source or the destination |
+
+## 2. Hidden state X
+
+| Name | Type | Meaning |
+|---|---|---|
+| `cr` `es` `erq` `eei` `int` `err` `ears` | u32 | what the registers keep |
+| `dchpri` | 32 x u8 | CHPRI, DPA and ECP of each channel |
+| `tcd` | 32 x 8 x u32 | the descriptors, as they lie in the window. START, ACTIVE and DONE are in CSR |
+| `chcfg` | 32 x u32 | the multiplexer |
+| `requested` | 128 bits | the level of each source, as it was told last |
+| `channel` | 0 to 32 | the one that is being served. 32 : none |
+| `left` `from` `to` | u32 | of its minor loop: the bytes that are missing, and the next addresses |
+
+| Condition | |
+|---|---|
+| C01 | line n, 0 to 15, is asked for exactly while INT has bit n or n + 16. Line 16 while ERR and EEI have a bit in common |
+| C02 | ACTIVE is 1 in the CSR of `channel` only. An image that breaks it is refused, and so is one with `left` 0 or not a multiple of both sizes |
+| C03 | channel n has a request if CHCFG n has ENBL 1 and `requested` has its SOURCE |
+| C04 | channel n waits for service if HALT is 0 and either START is 1, or ERQ has bit n, ERR has not, and C03 holds |
+| C05 | the priority of a channel : GRP1PRI for 16 to 31, else GRP0PRI. Then CHPRI. The higher one is served first |
+
+## 3. Behaviour F
+
+```text
+Z01  reset : every register := its value in the register description, CHPRI n := n modulo 16.  The descriptors and CHCFG := 0.  channel := 32.
+     `requested` stays : it belongs to the other parts.  I01
+A01  eDMA : aligned accesses of 1, 2 and 4 bytes inside the window.  DMAMUX : aligned accesses of 4 bytes.  Others return -1 and change nothing
+A02  an address without a register reads as 0.  A write there has no effect
+A03  a write of 1 or 2 bytes to CR, ERQ, EEI, EARS, DCHPRI or a descriptor leaves the other bytes as they are.
+     In INT and ERR the other bytes count as 0.  0x18 to 0x1f are eight registers of one byte : a longer write is one write to each, lowest address first
+W01  write CR : keep EDBG, HOE, HALT, GRP0PRI, GRP1PRI.  ACTIVE reads as 1 while channel < 32.  U10 for the others
+W02  write ERQ, EEI, EARS : keep the word.  Write INT, ERR : a 1 clears its bit.  ES and HRS cannot be written
+W03  write CEEI, SEEI, CERQ, SERQ, CDNE, SSRT, CERR, CINT : with bit 7 nothing.  With bit 6 for all channels, else for the one in bits 0 to 4 :
+     EEI := 0, EEI := 1, ERQ := 0, ERQ := 1, DONE := 0, START := 1, ERR := 0, INT := 0.  They read as 0
+W04  write DCHPRI : keep CHPRI, DPA, ECP.  The byte of channel n is at 0x100 + (n xor 3).  Its bits 4 and 5 read as the priority of its group
+W05  write a descriptor : keep the bytes.  CSR : ACTIVE cannot be written, DONE stays 1 only if the word has a 1 there, bit 13 reads as 0.
+     While DONE is 1 before the write, ESG and MAJORELINK become 0
+W06  write CHCFG : keep SOURCE and ENBL.  U10 for the others
+W07  read ES : VLD is 1 while ERR is not 0.  Read HRS : bit n is C03
+W08  after each write : I01, and a tick is asked for.  So what a write starts does not happen inside it
+R01  a request is told : `requested` changes.  If it is now 1, a tick is asked for.  Nothing is moved inside the call
+I01  each line follows C01 at once.  While it is high, it is raised again on each tick when no handler is active
+S01  a tick : while there is work and the tick has moved less than its share, M01 if channel < 32, else S02
+S02  the waiting channel with the highest priority by C05 begins.  START := 0.  E01.  If nothing is wrong : DONE := 0, ACTIVE := 1, channel := n,
+     left := NBYTES, from := SADDR, to := DADDR
+E01  what is wrong, all that applies : GPE  both groups have the same priority.  CPE  another channel of its group has its CHPRI.
+     SAE, DAE  the address is not a multiple of its size.  SOE, DOE  the offset is not.
+     NCE  NBYTES is 0 or not a multiple of both sizes, CITER counts 0, or ELINK differs between CITER and BITER
+E02  an error : ES := what is wrong and ERRCHN, ERR := 1 for the channel, ACTIVE := 0, channel := 32.  With HOE also HALT := 1.  I01
+M01  one unit, as long as the larger of both sizes : it is read in pieces of SSIZE, `from` moves by SOFF after each.
+     Then it is written in pieces of DSIZE, `to` moves by DOFF after each.  left := left - the unit.  When it is 0 : M03
+M02  a read fails : E02 with SBE.  A write fails : E02 with DBE.  The descriptor stays as it was at S02, what has been written stays
+M03  the minor loop is over : ACTIVE := 0, channel := 32, SADDR := from, DADDR := to, CITER := CITER - 1.  If it counts 0 : J01
+     Else : with INTHALF, if CITER counts BITER / 2, rounded down, INT := 1.  With ELINK START := 1 for LINKCH.  I01
+J01  the major loop is over : SADDR := SADDR + SLAST, CITER := BITER, DONE := 1.  With INTMAJOR INT := 1.  With DREQ ERQ := 0 for it.
+     With MAJORELINK START := 1 for MAJORLINKCH.  Without ESG DADDR := DADDR + DLASTSGA.  With ESG G01.  I01
+G01  the 32 bytes at DLASTSGA become the descriptor, with ACTIVE and DONE 0.  If DLASTSGA is not a multiple of 32, or ATTR there is not
+     supported (U10) : E02 with SGE.  If they cannot be read : E02 with SBE.  Then the old descriptor stays, with DONE 1
+D01  the next event of a tick : 1 while a channel is being served or waits by C04, or a line is high.  Else none.  The contract is a deadline
+D02  the share of a tick : 4096 units.  A channel that begins and a descriptor that is read count as one unit each
+B01  restore : the words of X.  Nothing happens at the restore itself
+```
+
+An interrupt handler of NuttX reads DONE after it has cleared INT. DONE 1 ends the transfer. DONE 0 is a half, or a descriptor that was followed by another one: G01 has cleared it.
+A receiver that goes round has no DREQ and DONE 1 after each round. DONE goes when the next character is served.
+
+## 4. What the sources leave open
+
+| | Open point | Choice |
+|---|---|---|
+| U1 | How long a transfer takes | No time. What is ready is moved in the next tick, at most the share of D02, and the rest one clock later |
+| U2 | When SADDR and DADDR of the channel being served change | At the end of the minor loop |
+| U3 | What a hardware request does while the channel has an error | It waits until ERR is cleared. Else the same error would come back for ever |
+| U4 | What START does on an error | It is cleared |
+| U5 | Which errors are reported together, and ES after the next one | All that are found at the same time. The next error replaces ES |
+| U6 | NBYTES 0 | An error, as no driver uses it |
+| U7 | INTHALF with an odd count, or a count of 1 | Rounded down. With 1 it does not come |
+| U8 | DONE when a descriptor is followed by another one | 0. NuttX's handler depends on it |
+| U9 | ESG and MAJORELINK while DONE is 1 | Cannot be set. NuttX writes 0 first and says so |
+| U10 | Settings that are not supported (chapter 5) | The write returns -1 and changes nothing, so the program stops there instead of going on with another result |
+| U11 | The descriptors after a reset | 0. The register description gives no value |
+| U12 | CERQ or CSR 0 during a minor loop that takes more than one tick | The loop goes to its end, with the descriptor as it is then. CITER 0 counts as 1 at M03 |
+| U13 | The order of channels with the same request | By priority, each time anew |
+
+## 5. Left out
+
+| | |
+|---|---|
+| round robin (ERCA, ERGA), CLM, minor loop mapping (EMLM), cancelling (CX, ECX) | no driver here sets them. U10 |
+| sizes of 8 and 32 bytes, address modulo (SMOD, DMOD) | no driver here uses them. U10 |
+| A_ON and TRIG of the multiplexer | no driver here uses them. U10 |
+| bandwidth control (BWC), preemption (ECP, DPA), EARS, EDBG | kept. They only change the time |
+| the data cache | the CPU has none, so cleaning and invalidating it changes nothing |
