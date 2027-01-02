@@ -38,7 +38,7 @@ static void reset_words(void *ctx)
 	((Counter *)ctx)->status = 0;
 }
 
-static void write(Counter *c, uint32 offset, uint32 value)
+static void counter_write(Counter *c, uint32 offset, uint32 value)
 {
 	TEST_CHECK(!athrill_timer_write(&c->timer, offset, 4, value, c, write_word, reset_words));
 }
@@ -55,9 +55,9 @@ static sint32 irq(void *ctx, AthrillDeviceIrqLine line, std_bool high)
 		TEST_CHECK(!athrill_timer_read(&c->timer, 4, 4, &status, c, read_word));
 		TEST_CHECK(count == 3 && status == 1 && c->timer.phase == 1 && c->timer.last == 7);
 		if (c->action == MOVE) {
-			write(c, 0, 9);
+			counter_write(c, 0, 9);
 		}
-		write(c, 4, 1);
+		counter_write(c, 4, 1);
 		TEST_CHECK(!c->high);
 	}
 	return 0;
@@ -78,7 +78,7 @@ static void request(void *ctx)
 	if (c->action == CHANGE_ON_REQUEST) {
 		c->action = IDLE;
 		TEST_CHECK(c->matches[0] == 3);
-		write(c, 0, 7);
+		counter_write(c, 0, 7);
 	}
 }
 
@@ -132,7 +132,7 @@ static void distances(void)
 	TEST_CHECK(tick(&c, 0) == (1ULL << 32));
 	TEST_CHECK(tick(&c, UINT32_MAX) == 1 && c.status == 14 && !c.high);
 	TEST_CHECK(tick(&c, 1ULL << 32) == 1 && c.status == 31 && c.high && !c.timer.count);
-	write(&c, 4, 31);
+	counter_write(&c, 4, 31);
 	TEST_CHECK(!c.high && tick(&c, 1ULL << 32) == (1ULL << 32));
 	TEST_CHECK(tick(&c, (3ULL << 32) + 2) == 1 && c.timer.count == 2 && c.status == 31);
 	init(&c, 1);
@@ -191,9 +191,9 @@ static void boundaries(void)
 	init(&c, 1);
 	c.clock = 3;
 	c.enable = 1;
-	write(&c, 0, 8);
+	counter_write(&c, 0, 8);
 	TEST_CHECK(c.timer.count == 3 && c.high && c.status == 1);
-	write(&c, 8, 4);
+	counter_write(&c, 8, 4);
 	TEST_CHECK(!c.high && !c.status && !c.timer.count && c.timer.last == 3);
 	c.timer.rate.hz = 25;
 	c.timer.hz = 16;
@@ -227,7 +227,7 @@ static void callbacks(void)
 	init(&c, 1);
 	c.enable = 1;
 	c.action = CHANGE_ON_REQUEST;
-	write(&c, 0, 3);
+	counter_write(&c, 0, 3);
 	TEST_CHECK(c.requests == 2 && tick(&c, 0) == 7);
 	init(&c, 1);
 	c.divider = 1;
