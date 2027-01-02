@@ -113,7 +113,8 @@ it, the board cannot be saved yet.
 | [PWM](bcm2835-pwm.md) | `bcm2835_pwm.c`, `mark_space.c` | edges between two clocks, which must not drift |
 | [I2C](bcm2835-i2c.md) | `bcm2835_i2c.c` | a STOP that waits, and the chip under way |
 | [SPI](bcm2835-spi.md) | `bcm2835_spi.c`, `spi_bus.c` | two FIFOs, one waits for the other, and a DMA that answers within a request |
-| [NXP LPUART](nxp-lpuart.md) | `nxp_lpuart.c` | two queues, a character on the line, and a line that becomes quiet |
+| [NXP LPUART](nxp-lpuart.md) | `nxp_lpuart.c` | two queues, a character on the line, idle detection and DMA requests |
+| [NXP i.MX eDMA](nxp-imx-edma.md) | `nxp_imx_edma.c` | 32 transfer descriptors, a request multiplexer, and 17 interrupt lines |
 | [NXP i.MX GPT](nxp-imx-gpt.md) | `nxp_imx_gpt.c` | a free-running 32-bit counter, three compares and a rollover interrupt |
 | [NXP i.MX QTimer](nxp-imx-qtimer.md) | `nxp_imx_qtimer.c` | four 16-bit counters with alternating compares, reload and PWM samples |
 | [NXP i.MX GPIO](nxp-imx-gpio.md) | `nxp_imx_gpio.c` | 32 pins, a latch, sampled inputs, detection modes and pending interrupts |

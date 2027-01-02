@@ -264,7 +264,7 @@ struct AthrillUartLine {
 	uint32 causes;
 	std_bool rx_dma;
 	std_bool tx_dma;
-	std_bool asks_dma;
+	std_bool asks_dma, dma_raised;
 	std_bool rx_pulse, rx_again;
 	std_bool tx_pulse, tx_again;
 	const AthrillDeviceUartPeripheralOps *chip_ops;
@@ -751,6 +751,9 @@ static inline void athrill_uart_line_dma(AthrillUartLine *line, const AthrillUar
 		return;
 	}
 	*level = high;
+	if (high) {
+		line->dma_raised = TRUE;
+	}
 	if (ATHRILL_UART_HAS(line->resources, AthrillDeviceResourceOps, dma_request, 14U)) {
 		(void)line->resources->dma_request(line->context, receive ? "rx" : "tx", high);
 	}
@@ -1179,6 +1182,7 @@ static inline sint32 athrill_uart_line_reset(AthrillUartLine *line)
 	line->poll_at = 0U;
 	line->flow.baud = 0U;
 	line->cts = TRUE;
+	line->dma_raised = FALSE;
 	line->rx_dma = FALSE;
 	line->tx_dma = FALSE;
 	line->causes = 0U;

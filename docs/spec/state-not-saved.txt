@@ -219,6 +219,7 @@ pl011_uart.c Pl011.line.flow.rts saved by the shared state functions
 pl011_uart.c Pl011.line.warned saved by the shared state functions
 pl011_uart.c Pl011.line.causes saved by the shared state functions
 pl011_uart.c Pl011.line.asks_dma set up from the device tree by connect
+pl011_uart.c Pl011.line.dma_raised unused by this part
 pl011_uart.c Pl011.line.rx_again unused without DMA
 pl011_uart.c Pl011.line.rx_pulse unused without DMA
 pl011_uart.c Pl011.line.tx_again unused without DMA
@@ -561,6 +562,7 @@ am1808_uart.c Uart16550.line.typed.characters unused by a 16550
 am1808_uart.c Uart.base set up from reg by create
 am1808_uart.c Uart.node link made at start
 am1808_uart.c Uart16550.line.asks_dma set up from the device tree by connect
+am1808_uart.c Uart16550.line.dma_raised unused by this part
 am1808_uart.c Uart16550.line.rx_again clear between DMA pulses
 am1808_uart.c Uart16550.line.rx_pulse clear between DMA pulses
 am1808_uart.c Uart16550.line.tx_again clear between DMA pulses
@@ -658,6 +660,7 @@ bcm7271_uart.c Uart16550.line.typed.count unused by a 16550
 bcm7271_uart.c Uart16550.line.typed.characters unused by a 16550
 bcm7271_uart.c Uart.node link made at start
 bcm7271_uart.c Uart16550.line.asks_dma set up from the device tree by connect
+bcm7271_uart.c Uart16550.line.dma_raised unused by this part
 bcm7271_uart.c Uart16550.line.rx_again unused without DMA
 bcm7271_uart.c Uart16550.line.rx_pulse unused without DMA
 bcm7271_uart.c Uart16550.line.tx_again unused without DMA
@@ -2634,6 +2637,19 @@ nxp_imx_gpio.c AthrillGpioBank.triggers.high derived from ICR1, ICR2 and EDGE_SE
 nxp_imx_gpio.c AthrillGpioBank.triggers.low derived from ICR1, ICR2 and EDGE_SEL on restore
 nxp_imx_gpio.c AthrillGpioBank.triggers.rising derived from ICR1, ICR2 and EDGE_SEL on restore
 nxp_imx_gpio.c AthrillGpioBank.valid fixed pin mask
+nxp_imx_edma.c AthrillDmaDescriptor.asserted derived from interrupt and error flags
+nxp_imx_edma.c AthrillDmaDescriptor.base from the first region
+nxp_imx_edma.c AthrillDmaDescriptor.connection.context resource link made at connection
+nxp_imx_edma.c AthrillDmaDescriptor.connection.resources resource operations made at connection
+nxp_imx_edma.c AthrillDmaDescriptor.layout fixed register layout
+nxp_imx_edma.c AthrillDmaDescriptor.lines[].value interrupt handles from the node
+nxp_imx_edma.c AthrillDmaDescriptor.mux from the second region
+nxp_imx_edma.c AthrillDmaDescriptor.ops target operations set at creation
+nxp_imx_edma.c AthrillDmaDescriptor.priorities derived from channel priorities
+nxp_imx_edma.c AthrillDmaDescriptor.routed derived from multiplexer settings
+nxp_imx_edma.c AthrillDmaDescriptor.routes derived from multiplexer settings
+nxp_imx_edma.c AthrillDmaDescriptor.starts derived from descriptors
+nxp_imx_edma.c AthrillDmaDescriptor.target target link set at creation
 nxp_imx_gpio.c ImxGpio.base from the first region
 nxp_imx_gpio.c ImxGpio.create.node node link set at creation
 nxp_imx_gpio.c ImxGpio.create.target target link set at creation
@@ -2653,6 +2669,7 @@ nxp_lpuart.c Lpuart.line.console_read link made by create or connect
 nxp_lpuart.c Lpuart.line.context link made by create or connect
 nxp_lpuart.c Lpuart.line.cts unused by this part
 nxp_lpuart.c Lpuart.line.end_batch link made at start
+nxp_lpuart.c Lpuart.line.dma_raised cleared at the start of every tick
 nxp_lpuart.c Lpuart.line.ends_at unused by this part
 nxp_lpuart.c Lpuart.line.entries.cts link made at start
 nxp_lpuart.c Lpuart.line.entries.receive link made at start
@@ -2692,7 +2709,7 @@ nxp_lpuart.c Lpuart.line.prompt_length unused by this part
 nxp_lpuart.c Lpuart.line.request_tick link made at start
 nxp_lpuart.c Lpuart.line.resources link made by create or connect
 nxp_lpuart.c Lpuart.line.rx_again unused without DMA
-nxp_lpuart.c Lpuart.line.rx_dma unused by this part
+nxp_lpuart.c Lpuart.line.rx_dma derived from the receiver and BAUD by loaded
 nxp_lpuart.c Lpuart.line.rx_pulse unused without DMA
 nxp_lpuart.c Lpuart.line.sent unused by this part
 nxp_lpuart.c Lpuart.line.serial.baud set up from the clocks and line format
@@ -2705,7 +2722,7 @@ nxp_lpuart.c Lpuart.line.started unused by this part
 nxp_lpuart.c Lpuart.line.target link made by create or connect
 nxp_lpuart.c Lpuart.line.target_ops link made by create or connect
 nxp_lpuart.c Lpuart.line.tx_again unused without DMA
-nxp_lpuart.c Lpuart.line.tx_dma unused by this part
+nxp_lpuart.c Lpuart.line.tx_dma derived from the transmitter and BAUD by loaded
 nxp_lpuart.c Lpuart.line.tx_pulse unused without DMA
 nxp_lpuart.c Lpuart.line.typed.characters unused by this part
 nxp_lpuart.c Lpuart.line.typed.count unused by this part

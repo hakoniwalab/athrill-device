@@ -79,7 +79,8 @@ W04  write FIFO : RXFLUSH or another RXFE : rx := empty.  TXFLUSH or another TXF
 W05  after each write : T03, S01, I01
 I01  the interrupt = TIE and TDRE, TCIE and TC, RIE and RDRF, ILIE and IDLE, ORIE and OR, RXUFE and RXUF, or TXOFE and TXOF.
      -> irq high when it begins, and again on each tick while it holds and no handler is active
-M01  with TDMAE the request `tx` is high while TDRE is 1, with RDMAE `rx` while RDRF is 1, else low.  It is told when it changes, where I01 is worked out, after it
+M01  with TDMAE the request `tx` is high while TDRE is 1, with RDMAE `rx` while RDRF is 1, else low.  It is told when it changes, where I01 is worked out, after it.
+     If a tick has made one of them high, its next event is 1 clock later : then the controller has its turn
 K01  a key comes at most once in a character's time, if the receiver is on, rx has room and it is not T05.  What a chip or a debugger sends is R01 at once
 D01  the next event : tx_end, quiet_end, the next key.  While I01 holds, the next clock : nobody says when a handler has ended
 B01  after a restore : V04 is worked out again, the line gets its format.  M01 is known and not told : the DMA controller has its own memory of it

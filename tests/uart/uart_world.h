@@ -83,11 +83,13 @@ typedef struct {
 	sint32 (*type)(void *, uint8);
 	std_bool restoring, saving, in_dma;
 	std_bool alone;		/* the chip, which goes before its UART, and the bus are no more */
+	uint64 image[64];
+	size_t cursor;
 	Output output[512];
 	size_t count;
 } World;
 
-typedef enum { READ, WRITE, CHIP, BUS, KEY, TYPE, CTS, TICK, RESET } Action;
+typedef enum { READ, WRITE, CHIP, BUS, KEY, TYPE, CTS, TICK, RESET, SAVE, LOAD } Action;
 
 typedef struct {
 	Action action;
