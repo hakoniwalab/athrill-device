@@ -4,7 +4,8 @@ The DMA controller of the i.MX RT1064 (`nxp,imx-edma`): 32 channels, each with a
 Code in `src/models/nxp_imx_edma.c`.
 
 Sources are the NXP RT1064 register description (`MIMXRT1064.xml`, BSD-3-Clause) and NuttX's driver (`imxrt_edma.c`, `imxrt_edma.h`, `imxrt_dmamux.h`, and its LPUART, LPSPI and LPI2C users, Apache-2.0).
-The reference manual was not used. What these leave open is in chapter 4. What is left out is in chapter 5.
+The reference manual was not used. What HALT does after an error (E03) comes from a record of a real board, see chapter 4.
+What the sources leave open is in chapter 4 too. What is left out is in chapter 5.
 
 ## 1. Connections P
 
@@ -65,6 +66,7 @@ E01  what is wrong, all that applies : GPE  both groups have the same priority. 
      SAE, DAE  the address is not a multiple of its size.  SOE, DOE  the offset is not.
      NCE  NBYTES is 0 or not a multiple of both sizes, CITER counts 0, or ELINK differs between CITER and BITER
 E02  an error : ES := what is wrong and ERRCHN, ERR := 1 for the channel, ACTIVE := 0, channel := 32.  With HOE also HALT := 1.  I01
+E03  a write to CERR or ERR that clears the last bit of ERR : with HOE also HALT := 0.  While a bit of ERR is left, HALT stays. If ERR was 0 already, HALT stays.  U16
 M01  one unit, as long as the larger of both sizes : it is read in pieces of SSIZE, `from` moves by SOFF after each.
      Then it is written in pieces of DSIZE, `to` moves by DOFF after each.  left := left - the unit, but not below 0.  When it is 0 : M03
 M02  a read fails : E02 with SBE.  A write fails : E02 with DBE.  The descriptor stays as it was at S02, what has been written stays
@@ -102,6 +104,25 @@ A receiver that goes round has no DREQ and DONE 1 after each round. DONE goes wh
 | U12 | CERQ or CSR 0 during a minor loop that takes more than one tick | The loop goes to its end, with the descriptor as it is then. CITER 0 counts as 1 at M03. With other sizes the last unit may be longer than what is left |
 | U13 | The order of channels with the same request | By priority, each time anew |
 | U15 | Two parts with the same source | The level that was told last counts |
+| U16 | What takes HALT back after an error | E03. **Inferred from a record of a real board, not from a manual**, see below |
+| U17 | HALT that the program has set itself | It stays until the program clears it, also when CERR is written while ERR is 0. If there is an error as well, E03 clears it with the last error when HOE is 1, as there is only one bit. With HOE 0 an error never touches HALT. Inferred, no record shows it |
+
+### HALT after an error
+
+NuttX sets HOE and never writes CR again. [apache/nuttx#20881](https://github.com/apache/nuttx/issues/20881) has the record of 888 errors on a real i.MX RT1176 that runs PX4:
+a UART sends a descriptor with CITER 0 (NCE), and after each error the controller goes on without a write to CR. E03 is the rule that explains what was seen there:
+
+| Seen on the RT1176 | With E03 |
+|---|---|
+| The errors come in pairs on one channel | The handler writes CERR, CEEI, CERQ and CSR 0, in this order. CERR ends the halt while ERQ is still set and CITER is still 0, so the channel fails again at once |
+| CR is 0x432 in each error interrupt and 0x412 later | HALT is set by each error, and cleared with the last bit of ERR |
+| 425 of 444 pairs within the same millisecond, the second with CSR 0 | The second error comes before CEEI. Its interrupt is taken after the first handler, which has cleared CSR |
+| 19 pairs 1 to 269 ms apart, the second sometimes with another CITER, and the IMU stands still for that time | The second error comes between CEEI and CERQ, so nobody is told. ERR and HALT stay until the driver uses the channel again and writes SEEI |
+
+The reference manual of the RT1170, as it is quoted there, says something else: the requests are ignored until the program writes 0 to HALT. The record does not agree with that, and its author has asked NXP.
+It is not known whether the RT1064 does the same as the RT1176. CITER 0 is an error in any case: the register description of the RT1064 names it under ES.NCE.
+
+Here the second error always comes before CEEI, because a tick follows each write (W08). So the long halts of the record do not come up by themselves.
 
 ## 5. Left out
 

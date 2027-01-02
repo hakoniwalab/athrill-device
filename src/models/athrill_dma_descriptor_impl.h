@@ -635,6 +635,16 @@ static inline sint32 athrill_dma_read(AthrillDmaDescriptor *d, uint64 address, u
 	return 0;
 }
 
+/* E03 : the halt of an error ends with the last error. */
+static inline void athrill_dma_clear_errors(AthrillDmaDescriptor *d, uint32 bits)
+{
+	uint32 before = d->err;
+	d->err &= ~bits;
+	if (before && !d->err && (d->cr & d->layout->hoe)) {
+		d->cr &= ~d->layout->halt;
+	}
+}
+
 static inline void athrill_dma_command(AthrillDmaDescriptor *d, uint32 offset, uint32 byte)
 {
 	const AthrillDmaLayout *l = d->layout;
@@ -651,7 +661,7 @@ static inline void athrill_dma_command(AthrillDmaDescriptor *d, uint32 offset, u
 	} else if (offset == l->serq) {
 		d->erq |= bits;
 	} else if (offset == l->cerr) {
-		d->err &= ~bits;
+		athrill_dma_clear_errors(d, bits);
 	} else if (offset == l->cint) {
 		d->irq_bits &= ~bits;
 	} else if (offset == l->cdne || offset == l->ssrt) {
@@ -711,7 +721,7 @@ static inline sint32 athrill_dma_control(AthrillDmaDescriptor *d, uint32 offset,
 	} else if (reg == l->irq_bits) {
 		d->irq_bits &= ~(value & l->irq_bits_keep);
 	} else if (reg == l->err) {
-		d->err &= ~(value & l->err_keep);
+		athrill_dma_clear_errors(d, value & l->err_keep);
 	} else if (offset - l->dchpri < l->channels) {
 		for (uint32 i = 0; i < size; i++) {
 			uint32 n = (offset - l->dchpri + i) ^ l->priority_xor;

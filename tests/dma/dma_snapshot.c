@@ -151,6 +151,32 @@ static void derived(DmaWorld *w)
 	w->writes = 0;
 }
 
+static void halted(DmaWorld *w)
+{
+	/* E03 after a restore: the error that halts is not told, until SEEI. */
+	uint32 error = 1U << (TEST_INTERRUPTS - 1U);
+	Image image = {0};
+	TEST_CHECK(!model->reset(w->instance));
+	set_reg(w, REG_CR, 0, TEST_GRP1PRI | TEST_HOE);
+	configure(w, 11, 1, TEST_START);
+	set_reg(w, REG_CITER, 11, 0);
+	TEST_CHECK(tick(w) == 1 && get_reg(w, REG_ERR, 0) == 1U << 11);
+	configure(w, 5, 1, TEST_START);
+	TEST_CHECK(pass(w, &image, ATHRILL_STATE_SAVE));
+	TEST_CHECK(!model->reset(w->instance));
+	TEST_CHECK(pass(w, &image, ATHRILL_STATE_LOAD));
+	(void)tick(w);
+	TEST_CHECK((get_reg(w, REG_CR, 0) & TEST_HALT) && (get_reg(w, REG_CSR, 5) & TEST_START) && !w->high);
+	set_reg(w, REG_SEEI, 0, 11);
+	TEST_CHECK(w->high == error);
+	set_reg(w, REG_CERR, 0, 11);
+	TEST_CHECK(!w->high && !(get_reg(w, REG_CR, 0) & TEST_HALT));
+	TEST_CHECK(tick(w) == 1 && (get_reg(w, REG_CSR, 5) & TEST_DONE));
+	TEST_CHECK(!model->reset(w->instance));
+	w->reads = 0;
+	w->writes = 0;
+}
+
 static void resume(DmaWorld *w)
 {
 	uint32 n = ACTIVE_CHANNEL;
@@ -186,6 +212,7 @@ int main(void)
 	TEST_CHECK(model->state->version == VERSION && !strcmp(model->state->type, kind));
 	bits(&w, FALSE);
 	derived(&w);
+	halted(&w);
 	resume(&w);
 	model->destroy(w.instance);
 	return 0;
