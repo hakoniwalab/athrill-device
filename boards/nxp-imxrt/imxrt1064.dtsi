@@ -524,19 +524,17 @@
 		};
 
 		adc1: adc@400c4000 {
-			compatible = "athrill,register-block";
+			compatible = "nxp,imx-adc";
 			reg = <0x400c4000 0x4000>;
-			athrill,reset-values = <0x00 0x0000001f>, <0x04 0x0000001f>, <0x08 0x0000001f>,
-					       <0x0c 0x0000001f>, <0x10 0x0000001f>, <0x14 0x0000001f>,
-					       <0x18 0x0000001f>, <0x1c 0x0000001f>, <0x44 0x00000200>;
+			interrupts = <67 0>;
+			clock-frequency = <144000000>;
 		};
 
 		adc2: adc@400c8000 {
-			compatible = "athrill,register-block";
+			compatible = "nxp,imx-adc";
 			reg = <0x400c8000 0x4000>;
-			athrill,reset-values = <0x00 0x0000001f>, <0x04 0x0000001f>, <0x08 0x0000001f>,
-					       <0x0c 0x0000001f>, <0x10 0x0000001f>, <0x14 0x0000001f>,
-					       <0x18 0x0000001f>, <0x1c 0x0000001f>, <0x44 0x00000200>;
+			interrupts = <68 0>;
+			clock-frequency = <144000000>;
 		};
 
 		trng: rng@400cc000 {

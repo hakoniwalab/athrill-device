@@ -3,7 +3,7 @@
 An i.MX RT1064 (`../nxp-imxrt`) with the console on LPUART6, 57600 baud. An unmodified PX4 v1.18.0 (`nxp_mr-tropic`)
 starts to `nsh>`, keeps its settings over a restart, and knows from its ICM45686, IST8310 and BMP388 how the board is tilted,
 where it points and how high it is. On `mr-tropic-hakoniwa.dtb` it takes off, hovers and lands with the aircraft of a
-Hakoniwa sensor device. The ADC and the SD card are missing.
+Hakoniwa sensor device. The SD card is missing.
 
 ## Run PX4
 
@@ -74,8 +74,12 @@ INA228 of a power module, with 16 V.
 
 `mr-tropic-hakoniwa.dtb` is the same board with all sensors, the GPS, the battery and the ESCs on a
 `hakoniwa,sensor-device`, loaded with `DEVICE_CONFIG_DEVICE_PLUGIN_0 hakoniwa%2Csensor-device=<library>`. A quadrotor needs its usual
-parameters, `CAL_ACC0_ID` and `CAL_GYRO0_ID` `3407898`, and `CAL_MAG0_ID` `396809`. Without an ADC, PX4 misses the 5 V of
-the board and does not arm. `param set CBRK_SUPPLY_CHK 894281` switches this check off. Do that in a simulation only.
+parameters, `CAL_ACC0_ID` and `CAL_GYRO0_ID` `3407898`, and `CAL_MAG0_ID` `396809`. PX4 reads the
+5 V of the board with ADC1, channel 13, behind a divider by two. Below 4.7 V it does not arm. This is a board with 4.5 V:
+
+```dts
+&adc1 { athrill,adc-channel-microvolts = <13 2250000>; };
+```
 
 ## When all sensors stop
 
@@ -90,5 +94,5 @@ and NuttX has told it to halt on an error. Whether the real part does the same i
 |---|---|
 | no BMI088 on SPI bus 4 | no model yet: LPSPI4 has no chip, and a line without a chip reads 1 |
 | no BMM350 on I2C bus 4, and no other compass or barometer that the script looks for | no model, or not on this board. A chip that is not there gives no ACK |
-| `mount failed`, `format failed`, `Missing FMU SD Card`, system power unavailable | no card, no ADC |
+| `mount failed`, `format failed`, `Missing FMU SD Card` | no card |
 | `dataman_client` timeout | its file is on the SD card |

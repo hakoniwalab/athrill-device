@@ -21,7 +21,7 @@ The reference manual was not used. What these leave open is in chapter 4. What i
 | Name | Type | Meaning |
 |---|---|---|
 | `hc` | 8 x u32 | HC0 to HC7 |
-| `cfg` `gc` `cv` `ofs` `cal` | u32 | what the registers keep. `gc` is without the bit CAL |
+| `cfg` `gc` `cv` `cal` | u32 | what the registers keep. `gc` is without the bit CAL |
 | `calf` `coco` | bool | GS.CALF and HS.COCO0 |
 | `data` | u32, 0 to 4095 | R0 |
 | `busy` | 0 to 2 | 0 nothing, 1 a conversion, 2 a calibration |
@@ -29,7 +29,7 @@ The reference manual was not used. What these leave open is in chapter 4. What i
 
 | Condition | |
 |---|---|
-| C01 | CFG has ADICLK 0 or 1, MODE 0 to 2, REFSEL 0 and ADTRG 0. GC has DMAEN, ACFE and ADCO 0. OFS is 0. HC0 has ADCH 0 to 15, 25 or 31 |
+| C01 | CFG has ADICLK 0 or 1, MODE 0 to 2, REFSEL 0 and ADTRG 0. GC has DMAEN, ACFE and ADCO 0. HC0 has ADCH 0 to 15, 25 or 31 |
 | C02 | refused in an image: a bit that the table of chapter 3 does not keep, CAL in `gc`, a register that breaks C01, `coco` while `busy` is not 0, and `busy` 1 with ADCH 31 |
 | C03 | the interrupt line is high exactly while `coco` and HC0.AIEN are both 1 |
 
@@ -45,7 +45,7 @@ The reference manual was not used. What these leave open is in chapter 4. What i
 | GC | 0x48 | ADACKEN 0, DMAEN 1, ACREN 2, ACFGT 3, ACFE 4, AVGE 5, ADCO 6. CAL 7 reads as 1 while a calibration runs |
 | GS | 0x4c | reads ADACT 0, 1 while `busy` is not 0, and CALF 1. AWKST 2 reads as 0 |
 | CV | 0x50 | 0 to 11, 16 to 27 |
-| OFS | 0x54 | 0 to 12 |
+| OFS | 0x54 | nothing, reads as 0 |
 | CAL | 0x58 | 0 to 3 |
 
 The numbers after a name are its bits. Other bits of a write are ignored. After a reset HC0 to HC7 are 0x1f, CFG is 0x200, and everything else is 0.
@@ -62,7 +62,7 @@ W03  write CFG : if C01 would not hold, it returns -1 and changes nothing.  Else
 W04  write GC : if C01 would not hold, it returns -1 and changes nothing.  Else E01 and keep the bits but CAL,
      and with CAL a calibration begins : `coco` := 0, `busy` := 2, `due` := now + T02
 W05  write GS : a 1 in bit 1 clears CALF.  What runs goes on
-W06  write OFS : another value than 0 in the bits that it keeps returns -1 and changes nothing
+W06  write OFS : a 1 in the bits 0 to 12 returns -1 and changes nothing
 E01  what runs is given up : `busy` := 0.  A calibration that is given up sets CALF.  R0 and `coco` stay
 T01  a conversion takes 3 + n * (b + s) clocks of the converter.  n is 4, 8, 16, 32 for AVGS 0 to 3 with AVGE 1, and 1 with AVGE 0.
      b is 17, 21, 25 for MODE 0 to 2.  s is 3, 5, 7, 9 for ADSTS 0 to 3 with ADLSMP 0, and 13, 17, 21, 25 with ADLSMP 1

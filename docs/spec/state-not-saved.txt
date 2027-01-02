@@ -2622,6 +2622,16 @@ nxp_flexio.c NxpFlexio.units[].regs saved unit by unit
 nxp_flexio.c NxpFlexio.units[].rise saved unit by unit
 nxp_flexio.c NxpFlexio.units[].shifting saved unit by unit
 nxp_flexio.c NxpFlexio.units[].word saved unit by unit
+nxp_imx_adc.c NxpImxAdc.base from the region
+nxp_imx_adc.c NxpImxAdc.clock_hz set up from the device tree
+nxp_imx_adc.c NxpImxAdc.context resource link made at connection
+nxp_imx_adc.c NxpImxAdc.irq_told derived from the result and the interrupt enable by loaded
+nxp_imx_adc.c NxpImxAdc.line.value interrupt handle from the node
+nxp_imx_adc.c NxpImxAdc.microvolts set up from the device tree
+nxp_imx_adc.c NxpImxAdc.ops link made by create
+nxp_imx_adc.c NxpImxAdc.reference set up from the device tree
+nxp_imx_adc.c NxpImxAdc.resources resource operations made at connection
+nxp_imx_adc.c NxpImxAdc.target link made by create
 nxp_imx_gpt.c AthrillTimer.base.asserted derived from status and interrupt enables on restore
 nxp_imx_gpt.c AthrillTimer.base.base from the first region
 nxp_imx_gpt.c AthrillTimer.compare links to the compare words
