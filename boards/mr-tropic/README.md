@@ -134,10 +134,16 @@ the receiver of LPUART7.
 
 ## When all sensors stop
 
-After 20 to 60 seconds PX4 can lose every sensor at once. MAVLink on TEL1 (and the GPS driver) send from a ring, and when
-a transfer ends exactly at the end of the ring, NuttX adds a descriptor of length 0. This eDMA takes that for an error,
-and NuttX has told it to halt on an error. Whether the real part does the same is open, see
-[#424](https://github.com/hakoniwalab/athrill-device/issues/424). `mavlink stop -d /dev/ttyS2` avoids it, also in the air.
+All sensors can stand still for a moment, as all of them use the eDMA. This is a mistake in the NuttX of PX4 v1.18.0. A UART sends from a ring,
+and when the data ends exactly at the end of the ring, NuttX adds a descriptor of length 0. That is an error for the eDMA, and NuttX has told it to halt on an error.
+On TEL1 with MAVLink it happens every few minutes, with a ground station or without one.
+
+It goes on by itself. The errors come two at a time, and the halt ends with the second one, after some microseconds here. A real board with an i.MX RT1176 does
+the same, and there 19 of 444 halts took longer, up to 269 ms ([apache/nuttx#20881](https://github.com/apache/nuttx/issues/20881)). It is not known for the RT1064 of this board.
+See [the eDMA](../../docs/design/state/nxp-imx-edma.md#halt-after-an-error).
+
+MAVLink can stay on. NuttX has [corrected it](https://github.com/apache/nuttx/pull/20893), and so has the main branch of PX4
+([PX4-Autopilot#29901](https://github.com/PX4/PX4-Autopilot/pull/29901)), but not v1.18.0.
 
 ## What PX4 says at the start
 
