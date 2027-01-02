@@ -94,6 +94,7 @@ add_library(athrill_device STATIC
   src/models/nxp_flexio.c
   src/models/nxp_lpi2c.c
   src/models/nxp_lpspi.c
+  src/models/nxp_usdhc.c
   src/models/nxp_imx_qtimer.c
   src/models/bcm2835_aux.c
   src/models/esp32c3_uart.c
@@ -685,6 +686,17 @@ if(BUILD_TESTING)
     endforeach()
     add_test(NAME state-spec-${model} COMMAND test_spi_snapshot_${model})
     add_test(NAME spi-glue-${model} COMMAND test_spi_glue_${model})
+  endforeach()
+  foreach(model IN ITEMS nxp_usdhc)
+    foreach(suite IN ITEMS glue snapshot)
+      add_executable(test_sdhci_${suite}_${model} tests/sdhci/sdhci_${suite}.c)
+      target_compile_definitions(test_sdhci_${suite}_${model} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES
+        GLUE="gen/${model}_glue.h" SNAPSHOT="gen/${model}_snapshot.h")
+      target_include_directories(test_sdhci_${suite}_${model} PRIVATE src/models)
+      target_link_libraries(test_sdhci_${suite}_${model} PRIVATE athrill_device)
+    endforeach()
+    add_test(NAME state-spec-${model} COMMAND test_sdhci_snapshot_${model})
+    add_test(NAME sdhci-glue-${model} COMMAND test_sdhci_glue_${model})
   endforeach()
   foreach(model IN ITEMS nxp_lpi2c)
     foreach(suite IN ITEMS glue snapshot)
@@ -1481,6 +1493,10 @@ if(BUILD_TESTING)
   target_compile_definitions(test_athrill_spi_fifo_common PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
   target_include_directories(test_athrill_spi_fifo_common PRIVATE src/models include)
   add_test(NAME athrill-spi-fifo-common COMMAND test_athrill_spi_fifo_common)
+  add_executable(test_athrill_sdhci_common tests/test_athrill_sdhci_common.c src/protocol_sd.c)
+  target_compile_definitions(test_athrill_sdhci_common PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_include_directories(test_athrill_sdhci_common PRIVATE src/models include)
+  add_test(NAME athrill-sdhci-common COMMAND test_athrill_sdhci_common)
   add_executable(test_athrill_i2c_fifo_common tests/test_athrill_i2c_fifo_common.c)
   target_compile_definitions(test_athrill_i2c_fifo_common PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
   target_include_directories(test_athrill_i2c_fifo_common PRIVATE src/models include)

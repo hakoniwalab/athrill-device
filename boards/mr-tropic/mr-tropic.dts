@@ -49,6 +49,14 @@
 	};
 };
 
+/* The detect pin of USDHC1 is not wired: PX4 is built with CONFIG_IMXRT_USDHC1_INVERT_CD, and reads "no card" as a card. */
+&usdhc1 {
+	sdcard: sd-card {
+		compatible = "zephyr,sdmmc-disk";
+		disk-name = "SD";
+	};
+};
+
 /* PX4's spi.cpp and rc.board_sensors: chip select GPIO1_28, data ready GPIO3_18, -R 2. */
 &lpspi3 {
 	cs-gpios = <&gpio1 28 1>;

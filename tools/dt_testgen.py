@@ -620,7 +620,7 @@ def find_sd_cards(fdt: Fdt) -> list[SdCard]:
     for node in fdt.nodes:
         if not enabled(node) or "zephyr,sdmmc-disk" not in compatible(node):
             continue
-        if node.parent is None or not {"st,stm32-sdmmc", "ti,da830-mmc"}.intersection(compatible(node.parent)):
+        if node.parent is None or not {"st,stm32-sdmmc", "ti,da830-mmc", "nxp,imx-usdhc"}.intersection(compatible(node.parent)):
             raise ValueError(f"{node.path}: SD card is not below a supported SD controller")
         result.append(SdCard(node, node.parent))
     return result
