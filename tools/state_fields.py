@@ -77,6 +77,7 @@ DELEGATED = {
     "Pl011.line": "UartLine",
     "UartLine.terminal": "UartTerminal",
     "Lpuart.regs": "LpuartRegs",
+    "ImxGpt.regs": "ImxGptRegs", "ImxGpt.timer": "AthrillTimer",
     "ImxGpio.regs": "ImxGpioRegs", "ImxGpio.bank": "AthrillGpioBank",
     "UartLine.typing": "UartTyping",
     "UartLine.bus": "UartBus",
