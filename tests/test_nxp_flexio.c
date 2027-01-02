@@ -478,6 +478,13 @@ static void run_out(World *w)
 	}
 }
 
+/* Each value by itself: what lies between the members has no value. */
+static void same_pulse(const Pulse *a, const Pulse *b)
+{
+	TEST_CHECK(a->channel == b->channel && a->time == b->time && a->period == b->period && a->high == b->high);
+	TEST_CHECK(a->enabled == b->enabled);
+}
+
 /* C02 B01: saved in the middle of a pulse, the copy goes on as the original. */
 static void saved(void)
 {
@@ -504,7 +511,10 @@ static void saved(void)
 		b.calls = a.calls = a.count = b.count = b.ticks = a.ticks = 0U;
 		run_out(&a);
 		run_out(&b);
-		TEST_CHECK(a.count > 1U && a.count == b.count && !memcmp(a.pulses, b.pulses, a.count * sizeof(Pulse)));
+		TEST_CHECK(a.count > 1U && a.count == b.count);
+		for (uint32 n = 0; n < a.count; n++) {
+			same_pulse(&a.pulses[n], &b.pulses[n]);
+		}
 		TEST_CHECK(a.calls == b.calls && a.irq == b.irq && a.ticks == b.ticks && get(&a, TIMSTAT) == get(&b, TIMSTAT));
 		stop(&b);
 	}
