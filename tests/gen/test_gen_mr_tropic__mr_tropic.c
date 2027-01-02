@@ -438,6 +438,7 @@ static const char *const target_compatibles[] = {
 	"invensense,icm45686",
 	"isentek,ist8310",
 	"nxp,imx-edma",
+	"nxp,imx-flexcan",
 	"nxp,imx-flexio",
 	"nxp,imx-gpio",
 	"nxp,imx-gpt",
@@ -2381,6 +2382,16 @@ static int case_mr_tropic__mr_tropic__soc__spi_403a0000__ADV_DT_004_T1(void)
 	return 0;
 }
 
+static int case_mr_tropic__mr_tropic__soc__can_401d8000__ADV_DT_004_T1(void)
+{
+	uint32 index;
+	CHECK(build_board() == 0);
+	{ static const uint32 wanted[] = {154U, 0U};
+	  CHECK(find_irq("/soc/interrupt-controller@e000e100", wanted, 2U)); }
+	destroy_board();
+	return 0;
+}
+
 static int case_mr_tropic__mr_tropic__soc__flexio_401ac000__ADV_DT_004_T1(void)
 {
 	uint32 index;
@@ -2647,6 +2658,7 @@ int main(int argc, char **argv)
 	if (strcmp(argv[1], "mr-tropic__mr-tropic__soc__spi@40398000__ADV-DT-004.T1") == 0) return case_mr_tropic__mr_tropic__soc__spi_40398000__ADV_DT_004_T1();
 	if (strcmp(argv[1], "mr-tropic__mr-tropic__soc__spi@4039c000__ADV-DT-004.T1") == 0) return case_mr_tropic__mr_tropic__soc__spi_4039c000__ADV_DT_004_T1();
 	if (strcmp(argv[1], "mr-tropic__mr-tropic__soc__spi@403a0000__ADV-DT-004.T1") == 0) return case_mr_tropic__mr_tropic__soc__spi_403a0000__ADV_DT_004_T1();
+	if (strcmp(argv[1], "mr-tropic__mr-tropic__soc__can@401d8000__ADV-DT-004.T1") == 0) return case_mr_tropic__mr_tropic__soc__can_401d8000__ADV_DT_004_T1();
 	if (strcmp(argv[1], "mr-tropic__mr-tropic__soc__flexio@401ac000__ADV-DT-004.T1") == 0) return case_mr_tropic__mr_tropic__soc__flexio_401ac000__ADV_DT_004_T1();
 	if (strcmp(argv[1], "mr-tropic__mr-tropic__soc__timer@401ec000__ADV-DT-004.T1") == 0) return case_mr_tropic__mr_tropic__soc__timer_401ec000__ADV_DT_004_T1();
 	if (strcmp(argv[1], "mr-tropic__mr-tropic__soc__gpio@42000000__ADV-DT-004.T1") == 0) return case_mr_tropic__mr_tropic__soc__gpio_42000000__ADV_DT_004_T1();

@@ -435,9 +435,10 @@
 		};
 
 		flexcan3: can@401d8000 {
-			compatible = "athrill,register-block";
+			compatible = "nxp,imx-flexcan";
 			reg = <0x401d8000 0x4000>;
-			athrill,reset-values = <0x00 0x5980000f>, <0x34 0x00800000>, <0xc00 0x80000100>;
+			interrupts = <154 0>;
+			clock-frequency = <80000000>;
 		};
 
 		flexspi2: spi@402a4000 {

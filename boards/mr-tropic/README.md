@@ -77,6 +77,22 @@ INA228 of a power module, with 16 V.
 parameters, `CAL_ACC0_ID` and `CAL_GYRO0_ID` `3407898`, and `CAL_MAG0_ID` `396809`. Without an ADC, PX4 misses the 5 V of
 the board and does not arm. `param set CBRK_SUPPLY_CHK 894281` switches this check off. Do that in a simulation only.
 
+## CAN
+
+FlexCAN3 is the CAN port of the board, and DroneCAN works on it. Put it on a [bus between machines](../../docs/device-bus.md)
+in a tree of your own, and give the same name in the file of `--bus-config`:
+
+```dts
+#include "mr-tropic.dts"
+&flexcan3 { athrill,bus = "can1"; };
+```
+
+In PX4, set `UAVCAN_ENABLE` to `1` and `UAVCAN_NODE_ID` to a number that no other node has, save and restart.
+`uavcan status` then lists the other nodes. PX4 uses classic frames at 1 Mbit/s here.
+With the default `cycle_us` of 1000 the port sends about one frame in each cycle. With 47 or less it is as fast as the line.
+Without `athrill,bus` the port is there, but nobody acknowledges. After 16 tries a frame waits until the program looks at the
+errors, or for ever.
+
 ## When all sensors stop
 
 After 20 to 60 seconds PX4 can lose every sensor at once. MAVLink on TEL1 (and the GPS driver) send from a ring, and when

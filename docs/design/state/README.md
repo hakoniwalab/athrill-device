@@ -117,6 +117,7 @@ it, the board cannot be saved yet.
 | [NXP LPUART](nxp-lpuart.md) | `nxp_lpuart.c` | two queues, a character on the line, idle detection and DMA requests |
 | [NXP i.MX eDMA](nxp-imx-edma.md) | `nxp_imx_edma.c` | 32 transfer descriptors, a request multiplexer, and 17 interrupt lines |
 | [NXP FlexIO](nxp-flexio.md) | `nxp_flexio.c` | the word of each transmitter on its way out, and the pulse that the word before left open |
+| [NXP FlexCAN](nxp-flexcan.md) | `nxp_flexcan.c` | the frame that is at the bus or on the line, the locked mailbox and the frame that waits for it |
 | [NXP LPI2C](nxp-lpi2c.md) | `nxp_lpi2c.c` | what is on the wires and until when, commands that wait, and one DMA request for both directions |
 | [NXP LPSPI](nxp-lpspi.md) | `nxp_lpspi.c`, `spi_bus.c` | two FIFOs of words and commands, one waits for the other, and DMA requests that are answered within the call |
 | [NXP i.MX GPT](nxp-imx-gpt.md) | `nxp_imx_gpt.c` | a free-running 32-bit counter, three compares and a rollover interrupt |

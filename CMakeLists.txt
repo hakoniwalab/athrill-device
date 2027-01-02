@@ -92,6 +92,7 @@ add_library(athrill_device STATIC
   src/models/nxp_imx_gpt.c
   src/models/nxp_imx_edma.c
   src/models/nxp_flexio.c
+  src/models/nxp_flexcan.c
   src/models/nxp_lpi2c.c
   src/models/nxp_lpspi.c
   src/models/nxp_imx_qtimer.c
@@ -420,6 +421,20 @@ if(BUILD_TESTING)
       set_tests_properties(stm32-${_model}-bus-${_case} PROPERTIES TIMEOUT 60
         FAIL_REGULAR_EXPRESSION "told late [1-9]")
     endforeach()
+    add_executable(test_nxp_flexcan_bus tests/test_nxp_flexcan_bus.cpp)
+    target_compile_features(test_nxp_flexcan_bus PRIVATE cxx_std_17)
+    target_compile_definitions(test_nxp_flexcan_bus PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+    target_include_directories(test_nxp_flexcan_bus PRIVATE src)
+    if(WIN32)
+      target_include_directories(test_nxp_flexcan_bus BEFORE PRIVATE compat/windows)
+    endif()
+    target_link_libraries(test_nxp_flexcan_bus PRIVATE athrill_device ${CMAKE_DL_LIBS})
+    add_dependencies(test_nxp_flexcan_bus athrill_device_bus)
+    foreach(_case IN ITEMS two fd late bxcan repeat)
+      add_test(NAME nxp-flexcan-bus-${_case}
+        COMMAND test_nxp_flexcan_bus $<TARGET_FILE:athrill_device_bus> ${_case})
+      set_tests_properties(nxp-flexcan-bus-${_case} PROPERTIES TIMEOUT 60 FAIL_REGULAR_EXPRESSION "told late [1-9]")
+    endforeach()
     foreach(_case IN ITEMS ethernet ethernet-loss ethernet-alone)
       add_test(NAME device-bus-${_case} COMMAND test_device_bus_uart $<TARGET_FILE:athrill_device_bus> ${_case})
       set_tests_properties(device-bus-${_case} PROPERTIES TIMEOUT 60 FAIL_REGULAR_EXPRESSION "told late [1-9]")
@@ -696,6 +711,17 @@ if(BUILD_TESTING)
     endforeach()
     add_test(NAME state-spec-${model} COMMAND test_i2c_snapshot_${model})
     add_test(NAME i2c-glue-${model} COMMAND test_i2c_glue_${model})
+  endforeach()
+  foreach(model IN ITEMS nxp_flexcan)
+    foreach(suite IN ITEMS glue snapshot)
+      add_executable(test_can_${suite}_${model} tests/can/can_${suite}.c)
+      target_compile_definitions(test_can_${suite}_${model} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES
+        GLUE="gen/${model}_glue.h" SNAPSHOT="gen/${model}_snapshot.h")
+      target_include_directories(test_can_${suite}_${model} PRIVATE src/models)
+      target_link_libraries(test_can_${suite}_${model} PRIVATE athrill_device)
+    endforeach()
+    add_test(NAME state-spec-${model} COMMAND test_can_snapshot_${model})
+    add_test(NAME can-glue-${model} COMMAND test_can_glue_${model})
   endforeach()
   foreach(model IN ITEMS bosch_bmp388)
     foreach(suite IN ITEMS glue snapshot)
@@ -1297,6 +1323,11 @@ if(BUILD_TESTING)
   target_include_directories(test_nxp_flexio PRIVATE src/models)
   target_link_libraries(test_nxp_flexio PRIVATE athrill_device)
   add_test(NAME state-spec-nxp_flexio COMMAND test_nxp_flexio)
+  add_executable(test_nxp_flexcan tests/test_nxp_flexcan.c)
+  target_compile_definitions(test_nxp_flexcan PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_include_directories(test_nxp_flexcan PRIVATE src/models)
+  target_link_libraries(test_nxp_flexcan PRIVATE athrill_device)
+  add_test(NAME nxp-flexcan COMMAND test_nxp_flexcan)
   add_executable(test_bcm2835_gpio tests/test_bcm2835_gpio.c)
   target_compile_definitions(test_bcm2835_gpio PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
   target_include_directories(test_bcm2835_gpio PRIVATE src/models)
