@@ -85,7 +85,7 @@ typedef struct {
 	std_bool alone;		/* the chip, which goes before its UART, and the bus are no more */
 	uint64 image[64];
 	size_t cursor;
-	Output output[512];
+	Output output[8192];	/* a tick can take all that a chip has sent */
 	size_t count;
 } World;
 

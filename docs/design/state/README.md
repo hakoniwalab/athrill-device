@@ -85,6 +85,7 @@ New here? Read this page up to *How to read a formula*, then [the UART](uart-165
 | Specification | Part | Why it is hard |
 |---|---|---|
 | [IST8310](ist8310.md) | `ist8310.c`, `mount_rotation.c` | small: registers. A magnetometer that measures once for each command |
+| [Bosch BMP388](bosch-bmp388.md) | `bosch_bmp388.c` | small: registers, and a measurement that runs |
 | [MS5611](ms5611.md) | `ms5611.c` | small: a barometer whose words depend on the temperature it measured before |
 | [FM25V02](fm25v02.md) | `fm25v02.c` | small: an F-RAM. All of its contents are saved |
 | [24LC64](eeprom-24lc64.md) | `eeprom_24lc64.c` | small: an EEPROM with a page that waits for the stop |
@@ -115,6 +116,8 @@ it, the board cannot be saved yet.
 | [SPI](bcm2835-spi.md) | `bcm2835_spi.c`, `spi_bus.c` | two FIFOs, one waits for the other, and a DMA that answers within a request |
 | [NXP LPUART](nxp-lpuart.md) | `nxp_lpuart.c` | two queues, a character on the line, idle detection and DMA requests |
 | [NXP i.MX eDMA](nxp-imx-edma.md) | `nxp_imx_edma.c` | 32 transfer descriptors, a request multiplexer, and 17 interrupt lines |
+| [NXP FlexIO](nxp-flexio.md) | `nxp_flexio.c` | the word of each transmitter on its way out, and the pulse that the word before left open |
+| [NXP LPI2C](nxp-lpi2c.md) | `nxp_lpi2c.c` | what is on the wires and until when, commands that wait, and one DMA request for both directions |
 | [NXP LPSPI](nxp-lpspi.md) | `nxp_lpspi.c`, `spi_bus.c` | two FIFOs of words and commands, one waits for the other, and DMA requests that are answered within the call |
 | [NXP i.MX GPT](nxp-imx-gpt.md) | `nxp_imx_gpt.c` | a free-running 32-bit counter, three compares and a rollover interrupt |
 | [NXP i.MX QTimer](nxp-imx-qtimer.md) | `nxp_imx_qtimer.c` | four 16-bit counters with alternating compares, reload and PWM samples |

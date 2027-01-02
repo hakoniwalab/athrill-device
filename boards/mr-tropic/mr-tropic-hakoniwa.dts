@@ -1,0 +1,26 @@
+/* SPDX-License-Identifier: MIT */
+/* The MR-Tropic with an aircraft: the sensors, the GPS and the ESCs belong to the Hakoniwa sensor device. */
+#include "mr-tropic.dts"
+
+&hakoniwa_sensor { status = "okay"; };
+&dshot_esc {
+	value-source = <&hakoniwa_sensor>;
+	athrill,tick-before-value-source;
+};
+&icm45686 {
+	value-source = <&hakoniwa_sensor>;
+	athrill,tick-before-value-source;
+};
+&ist8310 {
+	value-source = <&hakoniwa_sensor>;
+	athrill,tick-before-value-source;
+};
+&bmp388 {
+	value-source = <&hakoniwa_sensor>;
+	athrill,tick-before-value-source;
+};
+&gps1 {
+	value-source = <&hakoniwa_sensor>;
+	athrill,tick-before-value-source;
+};
+&power_monitor { value-source = <&hakoniwa_sensor>; };

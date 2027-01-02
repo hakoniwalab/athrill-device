@@ -183,7 +183,8 @@ MMIO_MODEL_COMPATIBLES = {
     "zephyr,entropy", "st,stm32-otgfs", "st,stm32-watchdog", "zephyr,crc",
     "openhwgroup,erbium-mram-controller", "riscv,machine-timer",
     "openhwgroup,shakti-uart-v1", "arm,pl011", "nxp,lpuart", "espressif,esp32c3-uart",
-    "nxp,imx-edma",
+    "nxp,imx-edma", "nxp,imx-flexio",
+    "nxp,lpi2c",
     "nxp,lpspi",
     "nxp,imx-gpio",
     "nxp,imx-gpt",
@@ -214,7 +215,8 @@ MMIO_MODEL_COMPATIBLES = {
 # I2C controllers that are athrill-device models: their children are bound to
 # the controller, not to the target, so the harness finds them by driving the
 # controller's registers (START to each address, ACK or NACKF).
-NATIVE_I2C_COMPATIBLES = {"st,stm32-i2c-v2"}
+# Kind 0: STM32 I2C v2, where a step is over at once. 1: LPI2C, where it takes time.
+NATIVE_I2C_COMPATIBLES = {"st,stm32-i2c-v2": 0, "nxp,lpi2c": 1}
 # SPI controllers that are athrill-device models: the runtime logs each child
 # it binds to them (DEVICE_SPI_CHILD); the harness selects a child with its
 # cs-gpios line through the GPIO model's registers and exchanges bytes
@@ -716,6 +718,7 @@ CHIP_TESTS = {
     "isentek,ist8310": ("ADV-CHIP-IST8310-001", "i2c-register", 0x00, 0x10),
     "microchip,24lc64": ("ADV-CHIP-24LC64-001", "eeprom-byte", 0x00, 0xA5),
     "bosch,bmm150": ("ADV-CHIP-BMM150-001", "bmm150-id", 0x40, 0x32),
+    "bosch,bmp388": ("ADV-CHIP-BMP388-001", "i2c-register", 0x00, 0x50),
     "meas,ms5611": ("ADV-CHIP-MS5611-001", "ms5611-prom", None, None),
     "invensense,icp201xx": ("ADV-CHIP-ICP201XX-001", "i2c-register", 0x0C, 0x63),
 }
@@ -1452,6 +1455,33 @@ def render_case(case: dict[str, object]) -> str:
     return "\n".join(lines)
 
 
+LPI2C_HELPERS = '''/* Writes, and then reads, in one transfer, with the time that it takes: 1 if every byte was taken, 0 if not. */
+static int lpi2c_word(uint64 base, uint32 word)
+{
+	if (mmio_write32(base + 0x60U, word) != 0) return -1;
+	target.now += time_frequency(&target) / 1000U;
+	return 0;
+}
+
+static int lpi2c_transfer(uint64 base, uint16 address, const uint8 *out, uint32 size, uint8 *in, uint32 count)
+{
+	uint32 status, at, value;
+	if (mmio_write32(base + 0x10U, 2U) != 0 || mmio_write32(base + 0x10U, 0U) != 0 ||
+	    mmio_write32(base + 0x48U, 0x0505U) != 0 || mmio_write32(base + 0x10U, 1U) != 0 ||
+	    lpi2c_word(base, 0x400U | (uint32)address << 1) != 0) return -1;
+	for (at = 0U; at < size; at++) if (lpi2c_word(base, out[at]) != 0) return -1;
+	if (count != 0U && (lpi2c_word(base, 0x401U | (uint32)address << 1) != 0 || lpi2c_word(base, 0x100U | (count - 1U)) != 0))
+		return -1;
+	for (at = 0U; at < count; at++) {
+		if (mmio_read32(base + 0x70U, &value) != 0) return -1;
+		in[at] = (uint8)value;
+		target.now += time_frequency(&target) / 1000U;
+	}
+	if (lpi2c_word(base, 0x200U) != 0 || mmio_read32(base + 0x14U, &status) != 0) return -1;
+	return (status & (1U << 10)) == 0U ? 1 : 0;
+}
+'''
+
 EEPROM_HELPERS = """
 /* [ADV-CHIP-24LC64-001] The controller owns the native binding. */
 static sint32 native_eeprom_transfer(const I2cBinding *binding,
@@ -1542,10 +1572,10 @@ def render_source(dtb: Path, fdt: Fdt, cases: list[dict[str, object]],
 \t\toptions.plugin_count = sizeof(plugins) / sizeof(plugins[0]);
 \t}}
 """ if use_plugin and plugin_compatibles else "\t(void)plugin_path;\n"
-    native_i2c = [(node.path, cells(node.properties["reg"])[0]) for node in fdt.nodes
-                  if enabled(node) and NATIVE_I2C_COMPATIBLES.intersection(compatible(node))]
+    native_i2c = [(node.path, cells(node.properties["reg"])[0], NATIVE_I2C_COMPATIBLES[c]) for node in fdt.nodes
+                  if enabled(node) for c in compatible(node) if c in NATIVE_I2C_COMPATIBLES]
     native_i2c_lines = "\n".join(
-        f"\t{{ {c_string(path)}, 0x{base:08x}U }}," for path, base in native_i2c) or "\t{ NULL, 0U },"
+        f"\t{{ {c_string(path)}, 0x{base:08x}U, {kind}U }}," for path, base, kind in native_i2c) or "\t{ NULL, 0U, 0U },"
     native_i2c_count = len(native_i2c)
     native_spi = []
     for node in fdt.nodes:
@@ -1561,8 +1591,18 @@ def render_source(dtb: Path, fdt: Fdt, cases: list[dict[str, object]],
         time_frequency_hz = cells(node_at(fdt, "/cpus/cpu@0").properties["clock-frequency"])[0]
     has_eeprom = any(case["kind"] == "chip" and case["chip"].operation == "eeprom-byte"
                      for case in cases)
-    clock_field = "\tuint64 now;\n" if has_eeprom else ""
-    clock_read = "return ((TestTarget *)context)->now;" if has_eeprom else "(void)context; return 0U;"
+    has_lpi2c = any(kind == 1 for _, _, kind in native_i2c)
+    has_clock = has_eeprom or has_lpi2c
+    clock_field = "\tuint64 now;\n" if has_clock else ""
+    clock_read = "return ((TestTarget *)context)->now;" if has_clock else "(void)context; return 0U;"
+    lpi2c_helpers = LPI2C_HELPERS + "\n" if has_lpi2c else ""
+    lpi2c_probe = "\tif (kind == 1U) return lpi2c_transfer(base, address, NULL, 0U, NULL, 0U);\n" if has_lpi2c else ""
+    lpi2c_enable = "if (native_i2c[c].kind == 0U && " if has_lpi2c else "if ("
+    lpi2c_read = ("\tif (binding->native_kind == 1U) return lpi2c_transfer(base, binding->address, &command, 1U, data, count)"
+                  " == 1 ? 0 : -1;\n") if has_lpi2c else ""
+    lpi2c_write = ("\tif (binding->native_kind == 1U) {\n\t\tuint8 pair[2] = { address, value };\n"
+                   "\t\treturn lpi2c_transfer(binding->native_base, binding->address, pair, 2U, NULL, 0U) == 1 ? 0 : -1;\n"
+                   "\t}\n") if has_lpi2c else ""
     eeprom_helpers = EEPROM_HELPERS + "\n" if has_eeprom else ""
     return f'''/* Generated by tools/dt_testgen.py; do not edit. */
 #include "athrill_device_if.h"
@@ -1610,6 +1650,7 @@ typedef struct {{
 \tconst AthrillDeviceI2cPeripheralOps *ops;
 \tvoid *instance;
 \tuint64 native_base;	/* nonzero: found through this native controller's registers */
+\tuint32 native_kind;
 }} I2cBinding;
 
 typedef struct {{
@@ -2052,8 +2093,8 @@ static void free_capture(Capture *capture)
 static int mmio_write32(uint64 address, uint32 value);
 static int mmio_read32(uint64 address, uint32 *value);
 
-/* I2C controllers that are athrill-device models (STM32 I2C v2 registers). */
-static const struct {{ const char *path; uint64 base; }} native_i2c[] = {{
+/* I2C controllers that are athrill-device models. Kind 0: STM32 I2C v2 registers, 1: LPI2C. */
+static const struct {{ const char *path; uint64 base; uint32 kind; }} native_i2c[] = {{
 {native_i2c_lines}
 }};
 #define NATIVE_I2C_COUNT {native_i2c_count}U
@@ -2065,10 +2106,11 @@ static const struct {{ const char *path; uint64 base; }} native_i2c[] = {{
 #define NI2C_TXDR 0x28U
 
 /* START (write, no bytes, AUTOEND) to an address: 1 for ACK, 0 for NACKF. */
-static int native_i2c_probe(uint64 base, uint16 address)
+{lpi2c_helpers}static int native_i2c_probe(uint64 base, uint32 kind, uint16 address)
 {{
 \tuint32 isr = 0U;
-\tif (mmio_write32(base + NI2C_CR2, ((uint32)address << 1) | (1U << 25) | (1U << 13)) != 0 ||
+\t(void)kind;
+{lpi2c_probe}\tif (mmio_write32(base + NI2C_CR2, ((uint32)address << 1) | (1U << 25) | (1U << 13)) != 0 ||
 \t    mmio_read32(base + NI2C_ISR, &isr) != 0) return -1;
 \t(void)mmio_write32(base + NI2C_ICR, 0x3F38U);
 \treturn (isr & (1U << 4)) == 0U ? 1 : 0;
@@ -2080,9 +2122,9 @@ static int native_i2c_bind(void)
 \tuint32 c;
 \tuint16 address;
 \tfor (c = 0U; c < NATIVE_I2C_COUNT; c++) {{
-\t\tif (mmio_write32(native_i2c[c].base + NI2C_CR1, 1U) != 0) return -1;
+\t\t{lpi2c_enable}mmio_write32(native_i2c[c].base + NI2C_CR1, 1U) != 0) return -1;
 \t\tfor (address = 0U; address <= 0x7FU; address++) {{
-\t\t\tint ack = native_i2c_probe(native_i2c[c].base, address);
+\t\t\tint ack = native_i2c_probe(native_i2c[c].base, native_i2c[c].kind, address);
 \t\t\tI2cBinding *binding;
 \t\t\tif (ack < 0) return -1;
 \t\t\tif (ack == 0) continue;
@@ -2092,6 +2134,7 @@ static int native_i2c_bind(void)
 \t\t\tcopy_text(binding->controller, sizeof(binding->controller), native_i2c[c].path);
 \t\t\tbinding->address = address;
 \t\t\tbinding->native_base = native_i2c[c].base;
+\t\t\tbinding->native_kind = native_i2c[c].kind;
 \t\t}}
 \t}}
 \treturn 0;
@@ -2103,7 +2146,7 @@ static sint32 native_i2c_command_read(const I2cBinding *binding, uint8 command,
 {{
 \tuint64 base = binding->native_base;
 \tuint32 sadd = (uint32)binding->address << 1, isr = 0U, value, at;
-\tif (mmio_write32(base + NI2C_CR2, sadd | (1U << 16) | (1U << 13)) != 0 ||
+{lpi2c_read}\tif (mmio_write32(base + NI2C_CR2, sadd | (1U << 16) | (1U << 13)) != 0 ||
 \t    mmio_read32(base + NI2C_ISR, &isr) != 0 || (isr & (1U << 1)) == 0U ||
 \t    mmio_write32(base + NI2C_TXDR, command) != 0) return -1;
 \tif (count == 0U) {{
@@ -2559,7 +2602,7 @@ static sint32 i2c_register_write(uint32 index, uint8 address, uint8 value)
 
 \tif (index >= target.i2c_binding_count) return -1;
 \tbinding = &target.i2c_bindings[index];
-\tif (binding->native_base != 0U) {{
+{lpi2c_write}\tif (binding->native_base != 0U) {{
 \t\tsadd = (uint32)binding->address << 1;
 \t\tif (mmio_write32(binding->native_base + NI2C_CR2,
 \t\t    sadd | (2U << 16) | (1U << 25) | (1U << 13)) != 0 ||

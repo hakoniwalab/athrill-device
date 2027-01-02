@@ -12,7 +12,7 @@
 #define BROKEN 0
 #endif
 
-enum { RUNS = 200, STEPS = 400, FOLLOW = 256, MAX_FIELDS = 128, MAX_VALUES = 2304 };
+enum { RUNS = 200, STEPS = 400, FOLLOW = 256, PLACES = 64, MAX_FIELDS = 128, MAX_VALUES = 2304 };
 
 typedef struct {
 	uint64 bits;
@@ -337,20 +337,26 @@ static void round_trip(void)
 	}
 }
 
-/* Each place of a list has to make a difference, a block as a whole. */
+/* Each place of a list has to make a difference, a block as a whole. Of a longer list, the first ones:
+ * that its other places are saved is a matter of the shared code, test_athrill_uart_common. */
+static size_t places(const Field *f)
+{
+	size_t n = length(f, NULL);
+	return f->block ? 1 : f->repeat && n > PLACES ? PLACES : n;
+}
+
 static size_t slot(size_t index)
 {
 	size_t n = 0;
 	for (size_t i = 0; i < index; i++) {
-		const Field *f = &part.fields[i];
-		n += f->block ? 1 : length(f, NULL);
+		n += places(&part.fields[i]);
 	}
 	return n;
 }
 
 static Event follow(const Field *f, unsigned i)
 {
-	if (!f->repeat || i >= 2 * length(f, NULL)) {
+	if (!f->repeat || i >= 2 * places(f)) {
 		return event(&b);
 	}
 	Event e = {READ, b.outside.clock, part.rx, 1, 0};
@@ -440,6 +446,9 @@ static void try_omissions(void)
 	for (size_t j = 0; j < saved.count; j++) {
 		unsigned field = saved.values[j].field;
 		element = j && field == saved.values[j - 1].field ? element + 1 : 0;
+		if (!part.fields[field].block && element >= places(&part.fields[field])) {
+			continue;
+		}
 		omit(j, element, slot(field) + (part.fields[field].block ? 0 : element));
 	}
 }

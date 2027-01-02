@@ -61,6 +61,7 @@ add_library(athrill_device STATIC
   src/models/ist8310.c
   src/models/mount_rotation.c
   src/models/ms5611.c
+  src/models/bosch_bmp388.c
   src/models/pwm_actuator.c
   src/models/pwm_beeper.c
   src/models/pwm_beeper_speaker.c
@@ -90,6 +91,8 @@ add_library(athrill_device STATIC
   src/models/nxp_imx_gpio.c
   src/models/nxp_imx_gpt.c
   src/models/nxp_imx_edma.c
+  src/models/nxp_flexio.c
+  src/models/nxp_lpi2c.c
   src/models/nxp_lpspi.c
   src/models/nxp_imx_qtimer.c
   src/models/bcm2835_aux.c
@@ -683,6 +686,28 @@ if(BUILD_TESTING)
     add_test(NAME state-spec-${model} COMMAND test_spi_snapshot_${model})
     add_test(NAME spi-glue-${model} COMMAND test_spi_glue_${model})
   endforeach()
+  foreach(model IN ITEMS nxp_lpi2c)
+    foreach(suite IN ITEMS glue snapshot)
+      add_executable(test_i2c_${suite}_${model} tests/i2c/i2c_${suite}.c)
+      target_compile_definitions(test_i2c_${suite}_${model} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES
+        GLUE="gen/${model}_glue.h" SNAPSHOT="gen/${model}_snapshot.h")
+      target_include_directories(test_i2c_${suite}_${model} PRIVATE src/models)
+      target_link_libraries(test_i2c_${suite}_${model} PRIVATE athrill_device)
+    endforeach()
+    add_test(NAME state-spec-${model} COMMAND test_i2c_snapshot_${model})
+    add_test(NAME i2c-glue-${model} COMMAND test_i2c_glue_${model})
+  endforeach()
+  foreach(model IN ITEMS bosch_bmp388)
+    foreach(suite IN ITEMS glue snapshot)
+      add_executable(test_pressure_${suite}_${model} tests/pressure/pressure_${suite}.c)
+      target_compile_definitions(test_pressure_${suite}_${model} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES
+        GLUE="gen/${model}_glue.h" SNAPSHOT="gen/${model}_snapshot.h")
+      target_include_directories(test_pressure_${suite}_${model} PRIVATE src/models)
+      target_link_libraries(test_pressure_${suite}_${model} PRIVATE athrill_device)
+    endforeach()
+    add_test(NAME state-spec-${model} COMMAND test_pressure_snapshot_${model})
+    add_test(NAME pressure-glue-${model} COMMAND test_pressure_glue_${model})
+  endforeach()
   foreach(model IN ITEMS nxp_imx_qtimer)
     add_executable(test_timer_snapshot_${model} tests/timer/reload_snapshot.c)
     target_compile_definitions(test_timer_snapshot_${model} PRIVATE
@@ -1267,6 +1292,11 @@ if(BUILD_TESTING)
   target_include_directories(test_sdcard_large PRIVATE src/models)
   target_link_libraries(test_sdcard_large PRIVATE athrill_device)
   add_test(NAME sdcard-large COMMAND test_sdcard_large)
+  add_executable(test_nxp_flexio tests/test_nxp_flexio.c)
+  target_compile_definitions(test_nxp_flexio PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_include_directories(test_nxp_flexio PRIVATE src/models)
+  target_link_libraries(test_nxp_flexio PRIVATE athrill_device)
+  add_test(NAME state-spec-nxp_flexio COMMAND test_nxp_flexio)
   add_executable(test_bcm2835_gpio tests/test_bcm2835_gpio.c)
   target_compile_definitions(test_bcm2835_gpio PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
   target_include_directories(test_bcm2835_gpio PRIVATE src/models)
@@ -1451,6 +1481,17 @@ if(BUILD_TESTING)
   target_compile_definitions(test_athrill_spi_fifo_common PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
   target_include_directories(test_athrill_spi_fifo_common PRIVATE src/models include)
   add_test(NAME athrill-spi-fifo-common COMMAND test_athrill_spi_fifo_common)
+  add_executable(test_athrill_i2c_fifo_common tests/test_athrill_i2c_fifo_common.c)
+  target_compile_definitions(test_athrill_i2c_fifo_common PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_include_directories(test_athrill_i2c_fifo_common PRIVATE src/models include)
+  add_test(NAME athrill-i2c-fifo-common COMMAND test_athrill_i2c_fifo_common)
+  add_executable(test_athrill_pressure_common tests/test_athrill_pressure_common.c)
+  target_compile_definitions(test_athrill_pressure_common PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_include_directories(test_athrill_pressure_common PRIVATE src/models include)
+  if(NOT WIN32)
+    target_link_libraries(test_athrill_pressure_common PRIVATE m)
+  endif()
+  add_test(NAME athrill-pressure-common COMMAND test_athrill_pressure_common)
   add_executable(test_athrill_timer_common tests/test_athrill_timer_common.c)
   target_compile_definitions(test_athrill_timer_common PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
   target_include_directories(test_athrill_timer_common PRIVATE src/models include)

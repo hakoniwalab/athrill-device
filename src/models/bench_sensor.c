@@ -20,6 +20,11 @@
  * athrill,acceleration-mm-per-s2 = <x y z> sets another acceleration, as an
  * accelerometer of the vehicle at rest shows it (body axes: forward, right,
  * down), so that the vehicle is tilted. The field stays as it is.
+ * athrill,magnetic-field-microgauss = <x y z> sets another field, in the same
+ * axes, athrill,pressure-pa = <p> another pressure and
+ * athrill,temperature-millicelsius = <t> another temperature.
+ * athrill,pressure-noise-millipascal = <rms> gives the pressure of the bench
+ * a noise too; without it the pressure is constant.
  *
  * What changed with the move: a Devicetree node the chips name as their
  * value-source (before, the chips fell back to the target's sensor
@@ -49,6 +54,10 @@ typedef struct {
 	AthrillClockRate rate;
 	std_bool bench;
 	float32 acceleration[3];
+	std_bool has_field, has_pressure, has_temperature;	/* the node says them */
+	float32 field[3], pressure_hpa, temperature_c;
+	float32 pressure_noise_hpa;
+	std_bool has_pressure_noise;
 	uint64 noise_state;
 } BenchSensor;
 
@@ -71,6 +80,20 @@ static float32 bench_noise(BenchSensor *b)
 	return (float32)(((long long)sum - (6LL << 16)) / 65536.0);
 }
 
+/* What the node says in place of the values of the bench. */
+static void bench_replace(const BenchSensor *b, AthrillDeviceSensorSample *sample)
+{
+	if (b->has_field) {
+		memcpy(sample->magnetic_field, b->field, sizeof(b->field));
+	}
+	if (b->has_pressure) {
+		sample->pressure_hpa = b->pressure_hpa;
+	}
+	if (b->has_temperature) {
+		sample->temperature_c = b->temperature_c;
+	}
+}
+
 static sint32 sensor_sample(void *instance, AthrillDeviceSensorSample *sample)
 {
 	BenchSensor *b = instance;
@@ -86,18 +109,23 @@ static sint32 sensor_sample(void *instance, AthrillDeviceSensorSample *sample)
 		sample->magnetic_field[2] = 0.43F;
 		sample->pressure_hpa = 1013.25F;
 		sample->temperature_c = 20.0F;
+		bench_replace(b, sample);
 		return 0;
 	}
 	sample->magnetic_field[0] = 0.307F;
 	sample->magnetic_field[1] = -0.040F;
 	sample->magnetic_field[2] = 0.355F;
+	sample->pressure_hpa = 1012.77F;	/* 40 m above sea level */
+	sample->temperature_c = 20.0F;
+	bench_replace(b, sample);
 	for (k = 0U; k < 3U; k++) {
 		sample->acceleration[k] += BENCH_ACC_NOISE * bench_noise(b);
 		sample->angular_velocity[k] = BENCH_GYRO_NOISE * bench_noise(b);
 		sample->magnetic_field[k] += BENCH_MAG_NOISE * bench_noise(b);
 	}
-	sample->pressure_hpa = 1012.77F;	/* 40 m above sea level */
-	sample->temperature_c = 20.0F;
+	if (b->has_pressure_noise) {
+		sample->pressure_hpa += b->pressure_noise_hpa * bench_noise(b);
+	}
 	return 0;
 }
 
@@ -133,25 +161,36 @@ static const AthrillDeviceValueProviderOps bench_values = {
 	sizeof(AthrillDeviceValueProviderOps), sensor_sample, gps_sample, actuator_output
 };
 
-/* Level if the node says nothing. */
-static sint32 bench_acceleration(const AthrillDeviceNode *node, float32 *acceleration)
+/* The numbers of a property, each divided by over. there: the node has the property. -1: it has too few numbers. */
+static sint32 bench_numbers(const AthrillDeviceNode *node, const char *property, uint32 count, float32 over, float32 *values,
+	std_bool *there)
 {
-	static const char property[] = "athrill,acceleration-mm-per-s2";
 	uint32 value;
 
-	acceleration[0] = 0.0F;
-	acceleration[1] = 0.0F;
-	acceleration[2] = -9.80665F;
-	if (node == NULL || node->ops->get_u32 == NULL || node->ops->get_u32(node->context, property, 0U, &value) != 0) {
-		return 0;
-	}
-	for (uint32 k = 0U; k < 3U; k++) {
+	*there = node != NULL && node->ops->get_u32 != NULL && node->ops->get_u32(node->context, property, 0U, &value) == 0;
+	for (uint32 k = 0U; *there && k < count; k++) {
 		if (node->ops->get_u32(node->context, property, k, &value) != 0) {
 			return -1;
 		}
-		acceleration[k] = (float32)(sint32)value / 1000.0F;
+		values[k] = (float32)(sint32)value / over;
 	}
 	return 0;
+}
+
+/* Level if the node says nothing. */
+static sint32 bench_node(BenchSensor *b, const AthrillDeviceNode *node)
+{
+	std_bool tilted;
+
+	b->acceleration[2] = -9.80665F;
+	if (bench_numbers(node, "athrill,acceleration-mm-per-s2", 3U, 1000.0F, b->acceleration, &tilted) != 0 ||
+	    bench_numbers(node, "athrill,magnetic-field-microgauss", 3U, 1000000.0F, b->field, &b->has_field) != 0 ||
+	    bench_numbers(node, "athrill,pressure-pa", 1U, 100.0F, &b->pressure_hpa, &b->has_pressure) != 0 ||
+	    bench_numbers(node, "athrill,pressure-noise-millipascal", 1U, 100000.0F, &b->pressure_noise_hpa,
+		    &b->has_pressure_noise) != 0) {
+		return -1;
+	}
+	return bench_numbers(node, "athrill,temperature-millicelsius", 1U, 1000.0F, &b->temperature_c, &b->has_temperature);
 }
 
 static sint32 bench_create(const AthrillDeviceCreateArgs *args, void **instance)
@@ -160,7 +199,7 @@ static sint32 bench_create(const AthrillDeviceCreateArgs *args, void **instance)
 
 	if (b == NULL || args->target_ops == NULL || args->target_ops->time_now == NULL ||
 	    args->target_ops->time_frequency_hz == NULL ||
-	    bench_acceleration(args->node, b->acceleration) != 0) {
+	    bench_node(b, args->node) != 0) {
 		free(b);
 		return -1;
 	}

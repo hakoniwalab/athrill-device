@@ -577,6 +577,8 @@ static const char *const pl011_uart_compatibles[] = { "arm,pl011" };
 static const char *const bcm7271_uart_compatibles[] = { "brcm,bcm7271-uart" };
 static const char *const nxp_lpuart_compatibles[] = { "nxp,lpuart" };
 static const char *const nxp_imx_edma_compatibles[] = { "nxp,imx-edma" };
+static const char *const nxp_flexio_compatibles[] = { "nxp,imx-flexio" };
+static const char *const nxp_lpi2c_compatibles[] = { "nxp,lpi2c" };
 static const char *const nxp_lpspi_compatibles[] = { "nxp,lpspi" };
 static const char *const nxp_imx_gpio_compatibles[] = { "nxp,imx-gpio" };
 static const char *const nxp_imx_gpt_compatibles[] = { "nxp,imx-gpt" };
@@ -634,6 +636,7 @@ static const char *const eeprom_24lc64_compatibles[] = { "microchip,24lc64" };
 static const char *const ina228_compatibles[] = { "ti,ina228" };
 static const char *const ist8310_compatibles[] = { "isentek,ist8310" };
 static const char *const bmm150_compatibles[] = { "bosch,bmm150" };
+static const char *const bosch_bmp388_compatibles[] = { "bosch,bmp388" };
 static const char *const ms5611_compatibles[] = { "meas,ms5611" };
 static const char *const icp201xx_compatibles[] = { "invensense,icp201xx" };
 static const char *const ublox_m8_compatibles[] = { "u-blox,m8" };
@@ -728,6 +731,8 @@ static const AthrillDeviceModelRegistration builtin_models[] = {
 	{ bcm7271_uart_compatibles, 1U, &athrill_device_bcm7271_uart_model },
 	{ nxp_lpuart_compatibles, 1U, &athrill_device_nxp_lpuart_model },
 	{ nxp_imx_edma_compatibles, 1U, &athrill_device_nxp_imx_edma_model },
+	{ nxp_flexio_compatibles, 1U, &athrill_device_nxp_flexio_model },
+	{ nxp_lpi2c_compatibles, 1U, &athrill_device_nxp_lpi2c_model },
 	{ nxp_lpspi_compatibles, 1U, &athrill_device_nxp_lpspi_model },
 	{ nxp_imx_gpio_compatibles, 1U, &athrill_device_nxp_imx_gpio_model },
 	{ nxp_imx_gpt_compatibles, 1U, &athrill_device_nxp_imx_gpt_model },
@@ -782,6 +787,7 @@ static const AthrillDeviceModelRegistration builtin_models[] = {
 	{ ina228_compatibles, 1U, &athrill_device_ina228_model },
 	{ ist8310_compatibles, 1U, &athrill_device_ist8310_model },
 	{ bmm150_compatibles, 1U, &athrill_device_bmm150_model },
+	{ bosch_bmp388_compatibles, 1U, &athrill_device_bosch_bmp388_model },
 	{ ms5611_compatibles, 1U, &athrill_device_ms5611_model },
 	{ icp201xx_compatibles, 1U, &athrill_device_icp201xx_model },
 	{ ublox_m8_compatibles, 1U, &athrill_device_ublox_m8_model },
@@ -1354,6 +1360,7 @@ static int sensor_chip_model(const AthrillDeviceModelOps *model)
 		model == &athrill_device_ist8310_model ||
 		model == &athrill_device_bmm150_model ||
 		model == &athrill_device_ms5611_model ||
+		model == &athrill_device_bosch_bmp388_model ||
 		model == &athrill_device_icp201xx_model ||
 		model == &athrill_device_ublox_m8_model;
 }
@@ -3120,6 +3127,7 @@ static int is_i2c_controller(const NodeRecord *node)
 		node_has_compatible(node, "brcm,bcm2835-i2c") ||
 		node_has_compatible(node, "snps,designware-i2c") ||
 		node_has_compatible(node, "espressif,esp32c3-i2c") ||
+		node_has_compatible(node, "nxp,lpi2c") ||
 		node_has_compatible(node, "athrill,test-i2c-controller");
 }
 

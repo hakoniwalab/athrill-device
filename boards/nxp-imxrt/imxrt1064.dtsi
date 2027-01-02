@@ -173,6 +173,8 @@
 			reg = <0x40184000 0x4000>;
 			interrupts = <20 0>;
 			clocks = <&uart_clk>;
+			dmas = <&edma0 3>, <&edma0 2>;
+			dma-names = "rx", "tx";
 		};
 
 		lpuart2: serial@40188000 {
@@ -180,6 +182,8 @@
 			reg = <0x40188000 0x4000>;
 			interrupts = <21 0>;
 			clocks = <&uart_clk>;
+			dmas = <&edma0 67>, <&edma0 66>;
+			dma-names = "rx", "tx";
 		};
 
 		lpuart3: serial@4018c000 {
@@ -187,6 +191,8 @@
 			reg = <0x4018c000 0x4000>;
 			interrupts = <22 0>;
 			clocks = <&uart_clk>;
+			dmas = <&edma0 5>, <&edma0 4>;
+			dma-names = "rx", "tx";
 		};
 
 		lpuart4: serial@40190000 {
@@ -194,6 +200,8 @@
 			reg = <0x40190000 0x4000>;
 			interrupts = <23 0>;
 			clocks = <&uart_clk>;
+			dmas = <&edma0 69>, <&edma0 68>;
+			dma-names = "rx", "tx";
 		};
 
 		lpuart5: serial@40194000 {
@@ -201,6 +209,8 @@
 			reg = <0x40194000 0x4000>;
 			interrupts = <24 0>;
 			clocks = <&uart_clk>;
+			dmas = <&edma0 7>, <&edma0 6>;
+			dma-names = "rx", "tx";
 		};
 
 		lpuart6: serial@40198000 {
@@ -208,6 +218,8 @@
 			reg = <0x40198000 0x4000>;
 			interrupts = <25 0>;
 			clocks = <&uart_clk>;
+			dmas = <&edma0 71>, <&edma0 70>;
+			dma-names = "rx", "tx";
 		};
 
 		lpuart7: serial@4019c000 {
@@ -215,6 +227,8 @@
 			reg = <0x4019c000 0x4000>;
 			interrupts = <26 0>;
 			clocks = <&uart_clk>;
+			dmas = <&edma0 9>, <&edma0 8>;
+			dma-names = "rx", "tx";
 		};
 
 		lpuart8: serial@401a0000 {
@@ -222,6 +236,8 @@
 			reg = <0x401a0000 0x4000>;
 			interrupts = <27 0>;
 			clocks = <&uart_clk>;
+			dmas = <&edma0 73>, <&edma0 72>;
+			dma-names = "rx", "tx";
 		};
 
 		gpio1: gpio@401b8000 {
@@ -315,31 +331,47 @@
 		};
 
 		lpi2c1: i2c@403f0000 {
-			compatible = "athrill,register-block";
+			compatible = "nxp,lpi2c";
 			reg = <0x403f0000 0x4000>;
-			athrill,reset-values = <0x00 0x01000003>, <0x04 0x00000202>, <0x14 0x00000001>,
-					       <0x70 0x00004000>, <0x150 0x00004000>, <0x170 0x00004000>;
+			interrupts = <28 0>;
+			clock-frequency = <12000000>;
+			dmas = <&edma0 17>;
+			dma-names = "rx-tx";
+			#address-cells = <1>;
+			#size-cells = <0>;
 		};
 
 		lpi2c2: i2c@403f4000 {
-			compatible = "athrill,register-block";
+			compatible = "nxp,lpi2c";
 			reg = <0x403f4000 0x4000>;
-			athrill,reset-values = <0x00 0x01000003>, <0x04 0x00000202>, <0x14 0x00000001>,
-					       <0x70 0x00004000>, <0x150 0x00004000>, <0x170 0x00004000>;
+			interrupts = <29 0>;
+			clock-frequency = <12000000>;
+			dmas = <&edma0 81>;
+			dma-names = "rx-tx";
+			#address-cells = <1>;
+			#size-cells = <0>;
 		};
 
 		lpi2c3: i2c@403f8000 {
-			compatible = "athrill,register-block";
+			compatible = "nxp,lpi2c";
 			reg = <0x403f8000 0x4000>;
-			athrill,reset-values = <0x00 0x01000003>, <0x04 0x00000202>, <0x14 0x00000001>,
-					       <0x70 0x00004000>, <0x150 0x00004000>, <0x170 0x00004000>;
+			interrupts = <30 0>;
+			clock-frequency = <12000000>;
+			dmas = <&edma0 18>;
+			dma-names = "rx-tx";
+			#address-cells = <1>;
+			#size-cells = <0>;
 		};
 
 		lpi2c4: i2c@403fc000 {
-			compatible = "athrill,register-block";
+			compatible = "nxp,lpi2c";
 			reg = <0x403fc000 0x4000>;
-			athrill,reset-values = <0x00 0x01000003>, <0x04 0x00000202>, <0x14 0x00000001>,
-					       <0x70 0x00004000>, <0x150 0x00004000>, <0x170 0x00004000>;
+			interrupts = <31 0>;
+			clock-frequency = <12000000>;
+			dmas = <&edma0 82>;
+			dma-names = "rx-tx";
+			#address-cells = <1>;
+			#size-cells = <0>;
 		};
 
 		lpspi1: spi@40394000 {
@@ -478,9 +510,11 @@
 		};
 
 		flexio1: flexio@401ac000 {
-			compatible = "athrill,register-block";
+			compatible = "nxp,imx-flexio";
 			reg = <0x401ac000 0x4000>;
-			athrill,reset-values = <0x00 0x01010001>, <0x04 0x02100808>;
+			interrupts = <90 0>;
+			clock-frequency = <108000000>;
+			#pwm-cells = <1>;
 		};
 
 		flexio2: flexio@401b0000 {
