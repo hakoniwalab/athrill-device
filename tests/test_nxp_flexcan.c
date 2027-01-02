@@ -1168,6 +1168,12 @@ static void forgotten(void)
 	tell(&w, ATHRILL_DEVICE_BUS_STARTED);
 	tell(&w, ATHRILL_DEVICE_BUS_SENT);
 	TEST_CHECK((get(&w, cs(5)) & 0x0f00ffffU) == 0x0800000bU);	/* the time stamp takes the place of what was there */
+	w.now += 9U * BIT_CLOCKS;
+	put(&w, cs(5), DATA | 0xffffU);
+	(void)tick(&w);
+	tell(&w, ATHRILL_DEVICE_BUS_STARTED);
+	tell(&w, ATHRILL_DEVICE_BUS_SENT);
+	TEST_CHECK((get(&w, cs(5)) & 0x0f00ffffU) == 0x08000014U);	/* the bits that were 1 before, now 0 */
 	put(&w, IFLAG1, ~0U);
 	put(&w, cs(6), ABORT);					/* nothing to abort */
 	TEST_CHECK(!get(&w, IFLAG1) && !w.irq);
