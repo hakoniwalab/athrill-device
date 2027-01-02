@@ -578,6 +578,7 @@ if(BUILD_TESTING)
   set(state_link_stm32_fdcan athrill_device) # for the clock rates
   set(state_model_ist8310 ist8310 mount_rotation)
   set(state_model_ms5611 ms5611)
+  set(state_model_ina228 ina228 battery_source)
   set(state_model_fm25v02 fm25v02)
   set(state_model_eeprom_24lc64 eeprom_24lc64)
   set(state_model_bench_sensor bench_sensor)
@@ -587,6 +588,7 @@ if(BUILD_TESTING)
   set(state_model_imu_filter imu_filter)
   set(state_model_icm20689 icm20689 imu_filter chip_rates mount_rotation)
   set(state_model_icm42688p icm42688p imu_filter chip_rates mount_rotation)
+  set(state_model_icm45686 icm45686 imu_filter chip_rates mount_rotation)
   set(state_model_bmi055 bmi055 imu_filter chip_rates mount_rotation)
   set(state_model_stm32_sdmmc stm32_sdmmc stm32h7_sdmmc ../protocol_sd)
   set(state_model_stm32_tim stm32_tim)
@@ -606,8 +608,8 @@ if(BUILD_TESTING)
       channel st7586s spi_bus am1808_spi am1808_pruss
       am1808_gpio gpio_keys am1808_control register_block pwm_beeper am1808_mcasp ev3_ports ev3_uart_sensor
       stm32_iwdg stm32_gpio stm32_exti stm32_syscfg stm32_adc stm32_i2c stm32_spi stm32h7_spi stm32_tim stm32_uart stm32_dma
-      stm32_dmamux stm32_sdmmc stm32_fdcan ist8310 ms5611 fm25v02 eeprom_24lc64
-      bench_sensor pwm_actuator ublox_m8 dshot_esc imu_filter icm20689 icm42688p bmi055
+      stm32_dmamux stm32_sdmmc stm32_fdcan ist8310 ms5611 ina228 fm25v02 eeprom_24lc64
+      bench_sensor pwm_actuator ublox_m8 dshot_esc imu_filter icm20689 icm42688p icm45686 bmi055
       bcm2835_pm bcm2835_gpio bcm2835_dma bcm2835_sdhost bcm2835_mailbox pl011_uart bcm2835_pwm bcm2835_i2c bcm2835_spi bcm2835_aux mcp2515 w5500 virtio_block virtio_net cadence_gem bcm2835_usb usb_acm xhci bcm2835_sdhci sdio_card bcm_bt bcm2711_emmc2
       mcp3204 raspimouse_light_sensors raspimouse_pulse_counter brcmstb_gpio esp32c3_uart brcmstb_rescal brcmstb_reset bcm2712_mip
       rp1_gpio esp32c3_flash esp32c3_sha esp32c3_systimer esp32c3_rtc_cntl esp32c3_system esp32c3_timg esp32c3_intmtx esp32_gpio esp32_spi esp32_gdma esp32_adc esp32_ledc esp32_i2c

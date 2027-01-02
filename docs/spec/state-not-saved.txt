@@ -839,6 +839,54 @@ icm42688p.c Icm42688p.source.ops link made by connect
 icm42688p.c Icm42688p.target link made by create
 icm42688p.c Icm42688p.target_ops link made by create
 icm42688p.c Icm42688p.who_am_i set up by create from the target and node
+icm45686.c Icm45686.accel_filter.anchor never used: all stages have order 0, so the filter has no section and no state
+icm45686.c Icm45686.accel_filter.initialized never used: all stages have order 0, so the filter has no section and no state
+icm45686.c Icm45686.accel_filter.output never used: all stages have order 0, so the filter has no section and no state
+icm45686.c Icm45686.accel_filter.period never used: all stages have order 0, so the filter has no section and no state
+icm45686.c Icm45686.accel_filter.reached never used: all stages have order 0, so the filter has no section and no state
+icm45686.c Icm45686.accel_filter.stage_count never used: all stages have order 0, so the filter has no section and no state
+icm45686.c Icm45686.accel_filter.stages[].count never used: all stages have order 0, so the filter has no section and no state
+icm45686.c Icm45686.accel_filter.stages[].sections[].a1 never used: all stages have order 0, so the filter has no section and no state
+icm45686.c Icm45686.accel_filter.stages[].sections[].a2 never used: all stages have order 0, so the filter has no section and no state
+icm45686.c Icm45686.accel_filter.stages[].sections[].b0 never used: all stages have order 0, so the filter has no section and no state
+icm45686.c Icm45686.accel_filter.stages[].sections[].b1 never used: all stages have order 0, so the filter has no section and no state
+icm45686.c Icm45686.accel_filter.stages[].sections[].b2 never used: all stages have order 0, so the filter has no section and no state
+icm45686.c Icm45686.accel_filter.stages[].sections[].x1 never used: all stages have order 0, so the filter has no section and no state
+icm45686.c Icm45686.accel_filter.stages[].sections[].x2 never used: all stages have order 0, so the filter has no section and no state
+icm45686.c Icm45686.accel_filter.stages[].sections[].y1 never used: all stages have order 0, so the filter has no section and no state
+icm45686.c Icm45686.accel_filter.stages[].sections[].y2 never used: all stages have order 0, so the filter has no section and no state
+icm45686.c Icm45686.clocks_per_sample derived from the saved GYRO_CONFIG0 on load
+icm45686.c Icm45686.data_ready.value link made by connect
+icm45686.c Icm45686.data_ready_resolved link made by connect
+icm45686.c Icm45686.fifo_head the packets are saved with the oldest first, 0 on load
+icm45686.c Icm45686.frequency_hz set up by create from the target and node
+icm45686.c Icm45686.gpio_context link made by connect
+icm45686.c Icm45686.gpio_resources link made by connect
+icm45686.c Icm45686.gyro_filter.anchor never used: all stages have order 0, so the filter has no section and no state
+icm45686.c Icm45686.gyro_filter.initialized never used: all stages have order 0, so the filter has no section and no state
+icm45686.c Icm45686.gyro_filter.output never used: all stages have order 0, so the filter has no section and no state
+icm45686.c Icm45686.gyro_filter.period never used: all stages have order 0, so the filter has no section and no state
+icm45686.c Icm45686.gyro_filter.reached never used: all stages have order 0, so the filter has no section and no state
+icm45686.c Icm45686.gyro_filter.stage_count never used: all stages have order 0, so the filter has no section and no state
+icm45686.c Icm45686.gyro_filter.stages[].count never used: all stages have order 0, so the filter has no section and no state
+icm45686.c Icm45686.gyro_filter.stages[].sections[].a1 never used: all stages have order 0, so the filter has no section and no state
+icm45686.c Icm45686.gyro_filter.stages[].sections[].a2 never used: all stages have order 0, so the filter has no section and no state
+icm45686.c Icm45686.gyro_filter.stages[].sections[].b0 never used: all stages have order 0, so the filter has no section and no state
+icm45686.c Icm45686.gyro_filter.stages[].sections[].b1 never used: all stages have order 0, so the filter has no section and no state
+icm45686.c Icm45686.gyro_filter.stages[].sections[].b2 never used: all stages have order 0, so the filter has no section and no state
+icm45686.c Icm45686.gyro_filter.stages[].sections[].x1 never used: all stages have order 0, so the filter has no section and no state
+icm45686.c Icm45686.gyro_filter.stages[].sections[].x2 never used: all stages have order 0, so the filter has no section and no state
+icm45686.c Icm45686.gyro_filter.stages[].sections[].y1 never used: all stages have order 0, so the filter has no section and no state
+icm45686.c Icm45686.gyro_filter.stages[].sections[].y2 never used: all stages have order 0, so the filter has no section and no state
+icm45686.c Icm45686.ideal_filters set up by create from the target and node
+icm45686.c Icm45686.mount_rotation.body_to_sensor derived at create from the mount rotation setting
+icm45686.c Icm45686.node set up by create from the target and node
+icm45686.c Icm45686.period_instance link made by connect
+icm45686.c Icm45686.period_ops link made by connect
+icm45686.c Icm45686.source.instance link made by connect
+icm45686.c Icm45686.source.ops link made by connect
+icm45686.c Icm45686.target link made by create
+icm45686.c Icm45686.target_ops link made by create
 icm20689.c Icm20689.accel_filter.anchor saved by imu_filter_state as ImuFilterStream.anchor
 icm20689.c Icm20689.accel_filter.initialized saved by imu_filter_state as ImuFilterStream.initialized
 icm20689.c Icm20689.accel_filter.output derived from the last live section y1 on load
@@ -1325,6 +1373,17 @@ ist8310.c Ist8310.node link made by create
 ist8310.c Ist8310.source.ops link made by connect
 ist8310.c Ist8310.source.instance link made by connect
 ist8310.c Ist8310.mount_rotation.body_to_sensor derived at create from athrill,mount-rotation
+ina228.c Ina228.battery.bus_uv set up by create from the node
+ina228.c Ina228.battery.current_ua set up by create from the node
+ina228.c Ina228.battery.motor_instance link made by connect
+ina228.c Ina228.battery.motor_state link made by connect
+ina228.c Ina228.frequency set up by create from the target and node
+ina228.c Ina228.node link made by create
+ina228.c Ina228.period derived from the saved ADC_CONFIG on load
+ina228.c Ina228.shunt_uohm set up by create from the target and node
+ina228.c Ina228.target link made by create
+ina228.c Ina228.target_ops link made by create
+ina228.c Ina228.temperature_mc set up by create from the target and node
 # Ist8310.registers[0] is the fixed WAI value set by reset.
 bosch_bmp388.c AthrillPressure.checksum worked out from the coefficients at start
 bosch_bmp388.c AthrillPressure.coefficients from the fixed table of the part
