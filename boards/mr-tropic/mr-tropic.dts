@@ -17,12 +17,21 @@
 		athrill,pressure-noise-millipascal = <1000>;
 	};
 
-	/* PX4's timer_config.cpp: outputs 1 to 8 on these pins of FlexIO1. */
+	/* Stops no motor by itself. DEVICE_CONFIG_ESC_MOTOR_STOP motor@time-ms names one, 0 being output 1. */
+	esc_fault: esc-fault { compatible = "athrill,esc-fault-schedule"; };
+};
+
+/*
+ * The ESCs answer on /dev/ttyS5, where rc.board_defaults reads them.
+ * PX4's timer_config.cpp: outputs 1 to 8 on these pins of FlexIO1.
+ */
+&lpuart7 {
 	dshot_esc: dshot-esc {
 		compatible = "athrill,dshot-esc";
 		pwms = <&flexio1 6>, <&flexio1 7>, <&flexio1 8>, <&flexio1 9>,
 		       <&flexio1 2>, <&flexio1 3>, <&flexio1 4>, <&flexio1 5>;
 		value-source = <&bench_sensor>;
+		fault-model = <&esc_fault>;
 	};
 };
 

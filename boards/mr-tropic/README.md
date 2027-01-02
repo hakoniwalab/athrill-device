@@ -72,10 +72,34 @@ Each chip is mounted as PX4's start script says: the ICM45686 `yaw-90` (`-R 2`),
 The port GPS 1 is `/dev/ttyS1`, which is LPUART2, as NuttX counts the console first. It has a u-blox M8. LPI2C3 has the
 INA228 of a power module, with 16 V.
 
+The ESCs answer on LPUART7, which is `/dev/ttyS5`. PX4's start script reads them there, and `listener esc_status` shows the
+speed, current and voltage of each motor that PX4 drives.
+
 `mr-tropic-hakoniwa.dtb` is the same board with all sensors, the GPS, the battery and the ESCs on a
 `hakoniwa,sensor-device`, loaded with `DEVICE_CONFIG_DEVICE_PLUGIN_0 hakoniwa%2Csensor-device=<library>`. A quadrotor needs its usual
 parameters, `CAL_ACC0_ID` and `CAL_GYRO0_ID` `3407898`, and `CAL_MAG0_ID` `396809`. Without an ADC, PX4 misses the 5 V of
 the board and does not arm. `param set CBRK_SUPPLY_CHK 894281` switches this check off. Do that in a simulation only.
+
+## Stop a motor
+
+`DEVICE_CONFIG_ESC_MOTOR_STOP 2@60000` stops the third motor 60 seconds after power-on: 0 is output 1, and `+` joins more
+of them. Its ESC goes on answering, with the speed and current of the motor that runs down. PX4 v1.18.0 looks for a failed
+motor only with `FD_ACT_EN 1`, and the limits have to fit the aircraft:
+
+```
+param set FD_ACT_EN 1
+param set MOTFAIL_C2T 18.9
+param set MOTFAIL_OFF 5
+param set MOTFAIL_TIME 0.1
+```
+
+`MOTFAIL_C2T` is the current of a motor at full thrust, here that of the x500 of Hakoniwa. In a hover at 2.5 m PX4 says
+`Motor failure: Motor 3 undercurrent detected` after 0.2 seconds, and the aircraft is on the ground after 0.8 seconds. With
+only `FD_ACT_EN 1` PX4 did not name the motor: by default it waits for a second.
+
+On a real board it is open whether the answers arrive. PX4 asks for its two lines to be swapped (`-x`), but NuttX's driver
+for this chip has no such request, and the board gives the pin of the transmitter for both. Here the ESCs are connected to
+the receiver of LPUART7.
 
 ## When all sensors stop
 

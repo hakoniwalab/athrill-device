@@ -150,7 +150,7 @@
       "dt_irq_nodes": 32,
       "dt_mmio_nodes": 62,
       "dt_negative_nodes": 1,
-      "dt_nodes": 73,
+      "dt_nodes": 74,
       "gpio_chip_selects": 0,
       "gpio_interrupt_consumers": 0,
       "pwm_entries": 0,
@@ -170,7 +170,7 @@
       "dt_irq_nodes": 32,
       "dt_mmio_nodes": 62,
       "dt_negative_nodes": 1,
-      "dt_nodes": 72,
+      "dt_nodes": 73,
       "gpio_chip_selects": 0,
       "gpio_interrupt_consumers": 0,
       "pwm_entries": 0,
@@ -7216,6 +7216,7 @@
           "/soc/serial@40194000",
           "/soc/serial@40198000",
           "/soc/serial@4019c000",
+          "/soc/serial@4019c000/dshot-esc",
           "/soc/serial@401a0000",
           "/soc/gpio@401b8000",
           "/soc/gpio@401bc000",
@@ -7263,7 +7264,7 @@
           "/soc/gpio@4200c000",
           "/sensor-device",
           "/bench-sensor-source",
-          "/dshot-esc"
+          "/esc-fault"
         ]
       },
       "item_id": "ADV-DT-002",
@@ -9216,7 +9217,7 @@
     {
       "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
       "derived_properties": {
-        "dtb_size": 13296
+        "dtb_size": 13400
       },
       "item_id": "ADV-DT-005",
       "known_defect": null,
@@ -9619,6 +9620,7 @@
           "/soc/serial@40194000",
           "/soc/serial@40198000",
           "/soc/serial@4019c000",
+          "/soc/serial@4019c000/dshot-esc",
           "/soc/serial@401a0000",
           "/soc/gpio@401b8000",
           "/soc/gpio@401bc000",
@@ -9665,7 +9667,7 @@
           "/soc/gpio@42008000",
           "/soc/gpio@4200c000",
           "/bench-sensor-source",
-          "/dshot-esc"
+          "/esc-fault"
         ]
       },
       "item_id": "ADV-DT-002",
@@ -11618,7 +11620,7 @@
     {
       "board": "mr-tropic/mr-tropic.dtb",
       "derived_properties": {
-        "dtb_size": 13191
+        "dtb_size": 13295
       },
       "item_id": "ADV-DT-005",
       "known_defect": null,

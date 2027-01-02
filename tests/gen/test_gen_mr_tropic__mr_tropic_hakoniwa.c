@@ -432,6 +432,7 @@ static const char *const target_compatibles[] = {
 	"arm,v7m-nvic",
 	"athrill,bench-sensor-source",
 	"athrill,dshot-esc",
+	"athrill,esc-fault-schedule",
 	"athrill,register-block",
 	"bosch,bmp388",
 	"fixed-clock",
@@ -1332,7 +1333,7 @@ static int case_mr_tropic__mr_tropic_hakoniwa__root__ADV_DT_002_T1(void)
 {
 	uint32 index;
 	CHECK(build_board() == 0);
-	CHECK(count_lines(captured_stderr, "DEVICE_MODEL path=") == 73U);
+	CHECK(count_lines(captured_stderr, "DEVICE_MODEL path=") == 74U);
 	CHECK(count_model_path(captured_stderr, "/") == 1U);
 	CHECK(count_model_path(captured_stderr, "/clock-uart") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc") == 1U);
@@ -1358,6 +1359,7 @@ static int case_mr_tropic__mr_tropic_hakoniwa__root__ADV_DT_002_T1(void)
 	CHECK(count_model_path(captured_stderr, "/soc/serial@40194000") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc/serial@40198000") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc/serial@4019c000") == 1U);
+	CHECK(count_model_path(captured_stderr, "/soc/serial@4019c000/dshot-esc") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc/serial@401a0000") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc/gpio@401b8000") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc/gpio@401bc000") == 1U);
@@ -1405,7 +1407,7 @@ static int case_mr_tropic__mr_tropic_hakoniwa__root__ADV_DT_002_T1(void)
 	CHECK(count_model_path(captured_stderr, "/soc/gpio@4200c000") == 1U);
 	CHECK(count_model_path(captured_stderr, "/sensor-device") == 1U);
 	CHECK(count_model_path(captured_stderr, "/bench-sensor-source") == 1U);
-	CHECK(count_model_path(captured_stderr, "/dshot-esc") == 1U);
+	CHECK(count_model_path(captured_stderr, "/esc-fault") == 1U);
 	destroy_board();
 	return 0;
 }
