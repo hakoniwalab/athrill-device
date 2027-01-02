@@ -36,7 +36,8 @@ What follows from this:
 - **ADC**: software starts each conversion, and the board gives the voltages. Other uses are refused.
 - **SD card**: there is no card.
 - **FlexIO1**: eight transmitters, as PX4 sends DShot. Other uses are refused.
-- **Ethernet, CAN, FlexPWM, FlexIO2, USB**: nothing goes in or out.
+- **FlexCAN3**: CAN frames from and to mailboxes, on a bus between machines or alone.
+- **Ethernet, FlexCAN1 and 2, FlexPWM, FlexIO2, USB**: nothing goes in or out.
 - **Watchdogs**: they never reset the chip.
 - The addresses that set, clear or toggle bits of another register (CCM_ANALOG, USB PHY, OCOTP) do not change it.
 - The layout of FlexRAM (GPR16, GPR17) changes nothing. The memory map of the board gives the sizes that its software
