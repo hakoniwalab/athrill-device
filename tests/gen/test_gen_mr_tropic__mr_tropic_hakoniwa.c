@@ -438,6 +438,7 @@ static const char *const target_compatibles[] = {
 	"hakoniwa,sensor-device",
 	"invensense,icm45686",
 	"isentek,ist8310",
+	"nxp,imx-adc",
 	"nxp,imx-edma",
 	"nxp,imx-flexio",
 	"nxp,imx-gpio",
@@ -2406,6 +2407,26 @@ static int case_mr_tropic__mr_tropic_hakoniwa__soc__flexio_401ac000__ADV_DT_004_
 	return 0;
 }
 
+static int case_mr_tropic__mr_tropic_hakoniwa__soc__adc_400c4000__ADV_DT_004_T1(void)
+{
+	uint32 index;
+	CHECK(build_board() == 0);
+	{ static const uint32 wanted[] = {67U, 0U};
+	  CHECK(find_irq("/soc/interrupt-controller@e000e100", wanted, 2U)); }
+	destroy_board();
+	return 0;
+}
+
+static int case_mr_tropic__mr_tropic_hakoniwa__soc__adc_400c8000__ADV_DT_004_T1(void)
+{
+	uint32 index;
+	CHECK(build_board() == 0);
+	{ static const uint32 wanted[] = {68U, 0U};
+	  CHECK(find_irq("/soc/interrupt-controller@e000e100", wanted, 2U)); }
+	destroy_board();
+	return 0;
+}
+
 static int case_mr_tropic__mr_tropic_hakoniwa__soc__timer_401ec000__ADV_DT_004_T1(void)
 {
 	uint32 index;
@@ -2672,6 +2693,8 @@ int main(int argc, char **argv)
 	if (strcmp(argv[1], "mr-tropic__mr-tropic-hakoniwa__soc__spi@403a0000__ADV-DT-004.T1") == 0) return case_mr_tropic__mr_tropic_hakoniwa__soc__spi_403a0000__ADV_DT_004_T1();
 	if (strcmp(argv[1], "mr-tropic__mr-tropic-hakoniwa__soc__mmc@402c0000__ADV-DT-004.T1") == 0) return case_mr_tropic__mr_tropic_hakoniwa__soc__mmc_402c0000__ADV_DT_004_T1();
 	if (strcmp(argv[1], "mr-tropic__mr-tropic-hakoniwa__soc__flexio@401ac000__ADV-DT-004.T1") == 0) return case_mr_tropic__mr_tropic_hakoniwa__soc__flexio_401ac000__ADV_DT_004_T1();
+	if (strcmp(argv[1], "mr-tropic__mr-tropic-hakoniwa__soc__adc@400c4000__ADV-DT-004.T1") == 0) return case_mr_tropic__mr_tropic_hakoniwa__soc__adc_400c4000__ADV_DT_004_T1();
+	if (strcmp(argv[1], "mr-tropic__mr-tropic-hakoniwa__soc__adc@400c8000__ADV-DT-004.T1") == 0) return case_mr_tropic__mr_tropic_hakoniwa__soc__adc_400c8000__ADV_DT_004_T1();
 	if (strcmp(argv[1], "mr-tropic__mr-tropic-hakoniwa__soc__timer@401ec000__ADV-DT-004.T1") == 0) return case_mr_tropic__mr_tropic_hakoniwa__soc__timer_401ec000__ADV_DT_004_T1();
 	if (strcmp(argv[1], "mr-tropic__mr-tropic-hakoniwa__soc__gpio@42000000__ADV-DT-004.T1") == 0) return case_mr_tropic__mr_tropic_hakoniwa__soc__gpio_42000000__ADV_DT_004_T1();
 	if (strcmp(argv[1], "mr-tropic__mr-tropic-hakoniwa__soc__gpio@42004000__ADV-DT-004.T1") == 0) return case_mr_tropic__mr_tropic_hakoniwa__soc__gpio_42004000__ADV_DT_004_T1();

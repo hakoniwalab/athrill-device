@@ -28,6 +28,9 @@
 
 &lpuart6 { athrill,console; };
 
+/* PX4's board_config.h: channel 13 is the 5 V of the board, divided by two. */
+&adc1 { athrill,adc-channel-microvolts = <13 2500000>; };
+
 /* The port GPS 1 of PX4 is /dev/ttyS1. NuttX counts the console as 0 and then the others by their number. */
 &lpuart2 {
 	gps1: gnss {
