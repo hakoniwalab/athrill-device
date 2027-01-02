@@ -189,7 +189,7 @@ static void run(World *w)
 	w->started = w->now;			/* of the frames that arrive */
 }
 
-static void tell(World *w, AthrillDeviceBusEventKind event)
+static void tell_chip(World *w, AthrillDeviceBusEventKind event)
 {
 	w->listener->send_event(w->instance, w->now, REQUEST + w->submits - 1U, event);
 }
@@ -369,14 +369,14 @@ static void sent(void)
 	TEST_CHECK(w.last.length >= (67U + 56U) * BIT_CLOCKS && w.last.length <= 150U * BIT_CLOCKS);
 	TEST_CHECK(get(&w, ESR1) == 0x40080U && tick(&w) == ATHRILL_DEVICE_NO_EVENT);
 	w.now += 10U * BIT_CLOCKS;
-	tell(&w, ATHRILL_DEVICE_BUS_ARBITRATION_LOST);
+	tell_chip(&w, ATHRILL_DEVICE_BUS_ARBITRATION_LOST);
 	w.now += 10U * BIT_CLOCKS;
-	tell(&w, ATHRILL_DEVICE_BUS_STARTED);
+	tell_chip(&w, ATHRILL_DEVICE_BUS_STARTED);
 	TEST_CHECK(get(&w, ESR1) == 0x40040U && !w.irq && code(&w, 11) == 12U);
 	w.now += 120U * BIT_CLOCKS;
 	w.listener->send_event(w.instance, w.now, 7, ATHRILL_DEVICE_BUS_SENT);	/* of no frame of this part */
 	TEST_CHECK(!get(&w, IFLAG1));
-	tell(&w, ATHRILL_DEVICE_BUS_SENT);
+	tell_chip(&w, ATHRILL_DEVICE_BUS_SENT);
 	TEST_CHECK(w.irq && w.calls == 1U && get(&w, IFLAG1) == 0x800U && !get(&w, IFLAG2));
 	TEST_CHECK(get(&w, cs(11)) == (INACTIVE | EXTENDED | 7U << 16 | 31U) && w.submits == 1U);	/* 11 + 10 + 10 bits */
 	TEST_CHECK(tick(&w) == 1U && w.calls == 2U);		/* I02 */
@@ -390,16 +390,16 @@ static void sent(void)
 	put(&w, id(11), 0x123U << 18 | 0x3ffffU);
 	put(&w, cs(11), DATA);
 	TEST_CHECK(w.submits == 2U && w.last.frame.as.can.id == 0x123U && !w.last.frame.as.can.extended && !w.last.frame.size);
-	tell(&w, ATHRILL_DEVICE_BUS_STARTED);
-	tell(&w, ATHRILL_DEVICE_BUS_SENT);
+	tell_chip(&w, ATHRILL_DEVICE_BUS_STARTED);
+	tell_chip(&w, ATHRILL_DEVICE_BUS_SENT);
 	put(&w, cs(11), DATA | 15U << 16);
 	TEST_CHECK(w.last.frame.size == 8U && w.last.data[7] == 8U);
-	tell(&w, ATHRILL_DEVICE_BUS_STARTED);
-	tell(&w, ATHRILL_DEVICE_BUS_SENT);
+	tell_chip(&w, ATHRILL_DEVICE_BUS_STARTED);
+	tell_chip(&w, ATHRILL_DEVICE_BUS_SENT);
 	put(&w, cs(11), DATA | REMOTE | 3U << 16);		/* then it waits for the answer */
 	TEST_CHECK(w.last.frame.as.can.remote && w.last.frame.as.can.length == 3U && !w.last.frame.size);
-	tell(&w, ATHRILL_DEVICE_BUS_STARTED);
-	tell(&w, ATHRILL_DEVICE_BUS_SENT);
+	tell_chip(&w, ATHRILL_DEVICE_BUS_STARTED);
+	tell_chip(&w, ATHRILL_DEVICE_BUS_SENT);
 	TEST_CHECK(code(&w, 11) == 4U && w.submits == 4U && !w.cancels && !get(&w, ECR));
 	stop(&w);
 }
@@ -423,11 +423,11 @@ static void order(void)
 		put(&w, cs(12), DATA);				/* above MAXMB */
 		run(&w);
 		TEST_CHECK(w.submits == 1U && w.last.frame.size == rows[n].first);
-		tell(&w, ATHRILL_DEVICE_BUS_STARTED);
-		tell(&w, ATHRILL_DEVICE_BUS_SENT);
+		tell_chip(&w, ATHRILL_DEVICE_BUS_STARTED);
+		tell_chip(&w, ATHRILL_DEVICE_BUS_SENT);
 		TEST_CHECK(w.submits == 2U && w.last.frame.size == 6U - rows[n].first);
-		tell(&w, ATHRILL_DEVICE_BUS_STARTED);
-		tell(&w, ATHRILL_DEVICE_BUS_SENT);
+		tell_chip(&w, ATHRILL_DEVICE_BUS_STARTED);
+		tell_chip(&w, ATHRILL_DEVICE_BUS_SENT);
 		TEST_CHECK(w.submits == 2U && get(&w, IFLAG1) == 0x14U);
 		stop(&w);
 	}
@@ -449,7 +449,7 @@ static void taken_back(void)
 	put(&w, id(7), 99U << 18);
 	put(&w, cs(7), DATA | 3U << 16);
 	TEST_CHECK(w.cancels == 1U && w.submits == 1U);
-	tell(&w, ATHRILL_DEVICE_BUS_CANCELLED);
+	tell_chip(&w, ATHRILL_DEVICE_BUS_CANCELLED);
 	TEST_CHECK(w.submits == 2U && w.last.frame.size == 3U && !get(&w, IFLAG1) && !get(&w, ECR));
 	put(&w, cs(6), ABORT);				/* it is not the one at the bus */
 	TEST_CHECK(get(&w, IFLAG1) == 0x40U && code(&w, 6) == 9U && w.cancels == 1U);
@@ -457,44 +457,44 @@ static void taken_back(void)
 	TEST_CHECK(w.cancels == 2U && code(&w, 7) == 12U && get(&w, IFLAG1) == 0x40U);
 	put(&w, cs(7), ABORT);
 	TEST_CHECK(w.cancels == 2U);
-	tell(&w, ATHRILL_DEVICE_BUS_CANCELLED);
+	tell_chip(&w, ATHRILL_DEVICE_BUS_CANCELLED);
 	TEST_CHECK(code(&w, 7) == 9U && get(&w, IFLAG1) == 0xc0U && w.submits == 3U && w.last.frame.size == 1U);
 	/* on the line: an abort waits for the end, sent or not */
-	tell(&w, ATHRILL_DEVICE_BUS_STARTED);
+	tell_chip(&w, ATHRILL_DEVICE_BUS_STARTED);
 	put(&w, cs(5), ABORT);
 	TEST_CHECK(w.cancels == 2U && code(&w, 5) == 12U);
-	tell(&w, ATHRILL_DEVICE_BUS_SENT);
+	tell_chip(&w, ATHRILL_DEVICE_BUS_SENT);
 	TEST_CHECK(code(&w, 5) == 8U && get(&w, IFLAG1) == 0xe0U && w.submits == 3U);
 	put(&w, IFLAG1, ~0U);
 	put(&w, cs(5), DATA | 1U << 16);
-	tell(&w, ATHRILL_DEVICE_BUS_STARTED);
+	tell_chip(&w, ATHRILL_DEVICE_BUS_STARTED);
 	put(&w, cs(5), ABORT);
-	tell(&w, ATHRILL_DEVICE_BUS_NOT_ACKNOWLEDGED);
+	tell_chip(&w, ATHRILL_DEVICE_BUS_NOT_ACKNOWLEDGED);
 	TEST_CHECK(code(&w, 5) == 9U && get(&w, IFLAG1) == 0x20U && w.submits == 4U && get(&w, ECR) == 8U);
 	/* rewritten on the line: the frame goes out, and nothing is said */
 	put(&w, IFLAG1, ~0U);
 	put(&w, cs(5), DATA | 1U << 16);
-	tell(&w, ATHRILL_DEVICE_BUS_STARTED);
+	tell_chip(&w, ATHRILL_DEVICE_BUS_STARTED);
 	put(&w, cs(5), INACTIVE | 5U << 16);
-	tell(&w, ATHRILL_DEVICE_BUS_SENT);
+	tell_chip(&w, ATHRILL_DEVICE_BUS_SENT);
 	TEST_CHECK(!get(&w, IFLAG1) && get(&w, cs(5)) == (INACTIVE | 5U << 16) && w.submits == 5U && get(&w, ECR) == 7U);
 	/* rewritten while it waits: the new one is given */
 	put(&w, cs(5), DATA | 1U << 16);
 	put(&w, cs(5), DATA | 2U << 16);
 	TEST_CHECK(w.cancels == 3U);
-	tell(&w, ATHRILL_DEVICE_BUS_CANCELLED);
+	tell_chip(&w, ATHRILL_DEVICE_BUS_CANCELLED);
 	TEST_CHECK(w.submits == 7U && w.last.frame.size == 2U);
 	/* freeze: U2, both ways */
 	put(&w, MCR, get(&w, MCR) | FREEZE);
 	TEST_CHECK(w.cancels == 4U && !(get(&w, MCR) & 0x09000000U));
-	tell(&w, ATHRILL_DEVICE_BUS_CANCELLED);
+	tell_chip(&w, ATHRILL_DEVICE_BUS_CANCELLED);
 	TEST_CHECK((get(&w, MCR) & 0x09000000U) == 0x09000000U && !w.state && code(&w, 5) == 12U && w.submits == 7U);
 	run(&w);
 	TEST_CHECK(w.submits == 8U && w.state == 3U);
-	tell(&w, ATHRILL_DEVICE_BUS_STARTED);
+	tell_chip(&w, ATHRILL_DEVICE_BUS_STARTED);
 	put(&w, MCR, get(&w, MCR) | FREEZE);
 	TEST_CHECK(!(get(&w, MCR) & 0x01000000U) && w.cancels == 4U);
-	tell(&w, ATHRILL_DEVICE_BUS_SENT);
+	tell_chip(&w, ATHRILL_DEVICE_BUS_SENT);
 	TEST_CHECK((get(&w, MCR) & 0x01000000U) && get(&w, IFLAG1) == 0x20U);
 	/* Z02: nothing more is heard of it */
 	put(&w, cs(5), DATA);
@@ -502,7 +502,7 @@ static void taken_back(void)
 	TEST_CHECK(w.submits == 9U);
 	put(&w, MCR, SOFTRST);
 	TEST_CHECK(w.cancels == 5U && (get(&w, MCR) & 0x01000000U) && !w.state);
-	tell(&w, ATHRILL_DEVICE_BUS_CANCELLED);
+	tell_chip(&w, ATHRILL_DEVICE_BUS_CANCELLED);
 	TEST_CHECK(!get(&w, IFLAG1) && w.submits == 9U);
 	/* without AEN, ABORT is a code like another */
 	put(&w, MCR, FREEZE | 11U);
@@ -510,7 +510,7 @@ static void taken_back(void)
 	TEST_CHECK(w.submits == 10U);
 	put(&w, cs(5), ABORT);
 	TEST_CHECK(w.cancels == 6U && code(&w, 5) == 9U);
-	tell(&w, ATHRILL_DEVICE_BUS_CANCELLED);
+	tell_chip(&w, ATHRILL_DEVICE_BUS_CANCELLED);
 	TEST_CHECK(!get(&w, IFLAG1) && w.submits == 10U);
 	/* Z01: the port was reset too */
 	put(&w, cs(5), DATA);
@@ -528,8 +528,8 @@ static void nobody(void)
 	run(&w);
 	for (uint32 n = 1; n <= 20U; n++) {
 		TEST_CHECK(w.submits == n);
-		tell(&w, ATHRILL_DEVICE_BUS_STARTED);
-		tell(&w, ATHRILL_DEVICE_BUS_NOT_ACKNOWLEDGED);
+		tell_chip(&w, ATHRILL_DEVICE_BUS_STARTED);
+		tell_chip(&w, ATHRILL_DEVICE_BUS_NOT_ACKNOWLEDGED);
 		TEST_CHECK(get(&w, ECR) == (n < 16U ? 8U * n : 128U) && w.irq);
 		uint32 esr = get(&w, ESR1);
 		TEST_CHECK(esr == (0x42082U | (n >= 12U ? 0x200U : 0U) | (n >= 12U ? 0x20000U : 0U) | (n >= 16U ? 0x10U : 0U)));
@@ -539,8 +539,8 @@ static void nobody(void)
 	}
 	put(&w, ESR1, 0x20000);
 	TEST_CHECK(!w.irq && code(&w, 3) == 12U && !get(&w, IFLAG1));
-	tell(&w, ATHRILL_DEVICE_BUS_STARTED);
-	tell(&w, ATHRILL_DEVICE_BUS_SENT);
+	tell_chip(&w, ATHRILL_DEVICE_BUS_STARTED);
+	tell_chip(&w, ATHRILL_DEVICE_BUS_SENT);
 	TEST_CHECK(get(&w, ECR) == 127U && get(&w, IFLAG1) == 8U);
 	stop(&w);
 
@@ -601,8 +601,8 @@ static void modes(void)
 		put(&w, id(4), 0xffffffffU);
 		put(&w, cs(4), DATA | 0x200000U);
 		run(&w);
-		tell(&w, ATHRILL_DEVICE_BUS_STARTED);
-		tell(&w, ATHRILL_DEVICE_BUS_SENT);
+		tell_chip(&w, ATHRILL_DEVICE_BUS_STARTED);
+		tell_chip(&w, ATHRILL_DEVICE_BUS_SENT);
 		TEST_CHECK(get(&w, IFLAG1) == (way ? 0x10U : 0x12U) && (way || get(&w, id(1)) == 0x1fffffffU));
 		stop(&w);
 	}
@@ -827,8 +827,8 @@ static void fd_sent(void)
 	TEST_CHECK(w.submits == 1U && w.last.frame.as.can.fd && w.last.frame.as.can.bit_rate_switch && !w.last.frame.as.can.remote);
 	TEST_CHECK(w.last.frame.size == 64U && w.last.data[3] == 3U && w.last.data[63] == 18U && w.last.frame.as.can.id == 9U);
 	fast = w.last.length;
-	tell(&w, ATHRILL_DEVICE_BUS_STARTED);
-	tell(&w, ATHRILL_DEVICE_BUS_SENT);
+	tell_chip(&w, ATHRILL_DEVICE_BUS_STARTED);
+	tell_chip(&w, ATHRILL_DEVICE_BUS_SENT);
 	TEST_CHECK(get(&w, at) >> 24 == 0xc8U && get(&w, IFLAG1) == 8U);
 	put(&w, FDCTRL, 0);					/* FDRATE may change at any time, the sizes not */
 	TEST_CHECK(get(&w, FDCTRL) == 0x001b0000U);
@@ -837,8 +837,8 @@ static void fd_sent(void)
 	slow = w.last.length;
 	/* 29 and more bits at 1 Mbit/s, and about 600 ten times as fast */
 	TEST_CHECK(slow > 600U * BIT_CLOCKS && fast < 130U * BIT_CLOCKS && fast > 85U * BIT_CLOCKS);
-	tell(&w, ATHRILL_DEVICE_BUS_STARTED);
-	tell(&w, ATHRILL_DEVICE_BUS_SENT);
+	tell_chip(&w, ATHRILL_DEVICE_BUS_STARTED);
+	tell_chip(&w, ATHRILL_DEVICE_BUS_SENT);
 	put(&w, at, DATA | 15U << 16);
 	TEST_CHECK(!w.last.frame.as.can.fd && w.last.frame.size == 8U);
 	stop(&w);
@@ -964,7 +964,7 @@ static void saved(void)
 	stop(&b);
 	copy(&a, &b, &image);					/* given to the bus */
 	for (uint32 n = 0; n < 2U; n++) {
-		tell(both[n], ATHRILL_DEVICE_BUS_STARTED);
+		tell_chip(both[n], ATHRILL_DEVICE_BUS_STARTED);
 	}
 	same(&a, &b);
 	stop(&b);
@@ -978,7 +978,7 @@ static void saved(void)
 	TEST_CHECK(b.irq && tick(&b) == 1U);
 	for (uint32 n = 0; n < 2U; n++) {
 		both[n]->now += 50U * BIT_CLOCKS;
-		tell(both[n], ATHRILL_DEVICE_BUS_SENT);
+		tell_chip(both[n], ATHRILL_DEVICE_BUS_SENT);
 		(void)get(both[n], TIMER);
 		TEST_CHECK(get(both[n], IFLAG1) == 0x801U && get(both[n], id(0)) == 2U << 18 && code(both[n], 11) == 8U);
 		TEST_CHECK((get(both[n], cs(11)) & 0xffffU) == 11U);
@@ -1129,7 +1129,7 @@ static void busy(World *w)
 	(void)get(w, cs(1));
 	arrive(w, 1, FALSE, FALSE, "2");
 	put(w, cs(5), DATA | 0xffffU);
-	tell(w, ATHRILL_DEVICE_BUS_NOT_ACKNOWLEDGED);
+	tell_chip(w, ATHRILL_DEVICE_BUS_NOT_ACKNOWLEDGED);
 	TEST_CHECK(saved_value(w, "serviced", 0) == 1U && saved_value(w, "locked", 0) == 1U && saved_value(w, "holds", 0));
 	TEST_CHECK(w->irq && w->submits == 2U && (get(w, ESR1) & 0x2002U) == 0x2002U);
 }
@@ -1165,14 +1165,14 @@ static void forgotten(void)
 	put(&w, cs(0), EMPTY);
 	put(&w, cs(1), EMPTY);
 	TEST_CHECK(!saved_value(&w, "serviced", 0) && saved_value(&w, "locked", 0) == 64U && !saved_value(&w, "holds", 0));
-	tell(&w, ATHRILL_DEVICE_BUS_STARTED);
-	tell(&w, ATHRILL_DEVICE_BUS_SENT);
+	tell_chip(&w, ATHRILL_DEVICE_BUS_STARTED);
+	tell_chip(&w, ATHRILL_DEVICE_BUS_SENT);
 	TEST_CHECK((get(&w, cs(5)) & 0x0f00ffffU) == 0x0800000bU);	/* the time stamp takes the place of what was there */
 	w.now += 9U * BIT_CLOCKS;
 	put(&w, cs(5), DATA | 0xffffU);
 	(void)tick(&w);
-	tell(&w, ATHRILL_DEVICE_BUS_STARTED);
-	tell(&w, ATHRILL_DEVICE_BUS_SENT);
+	tell_chip(&w, ATHRILL_DEVICE_BUS_STARTED);
+	tell_chip(&w, ATHRILL_DEVICE_BUS_SENT);
 	TEST_CHECK((get(&w, cs(5)) & 0x0f00ffffU) == 0x08000014U);	/* the bits that were 1 before, now 0 */
 	put(&w, IFLAG1, ~0U);
 	put(&w, cs(6), ABORT);					/* nothing to abort */
@@ -1208,7 +1208,7 @@ static void resumed(void)
 	put(&goes_on, cs(1), 0);
 	put(&goes_on, IFLAG1, ~0U);
 	TEST_CHECK(!goes_on.irq);				/* it knows that the line was high */
-	tell(&goes_on, ATHRILL_DEVICE_BUS_CANCELLED);
+	tell_chip(&goes_on, ATHRILL_DEVICE_BUS_CANCELLED);
 	TEST_CHECK(code(&goes_on, 5) == 9U && goes_on.irq);
 	here.words[state_image_find(&here, "timer", 0)] = 0xffff;
 	here.words[state_image_find(&here, "stamp", 0)] = 0xffff;
@@ -1225,7 +1225,7 @@ static void resumed(void)
 		run(&a);
 		TEST_CHECK(a.submits == 1U);
 		if (on_line) {
-			tell(&a, ATHRILL_DEVICE_BUS_STARTED);
+			tell_chip(&a, ATHRILL_DEVICE_BUS_STARTED);
 		} else {
 			put(&a, cs(2), DATA);
 			TEST_CHECK(a.cancels == 1U);
