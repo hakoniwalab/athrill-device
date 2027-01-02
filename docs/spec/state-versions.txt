@@ -92,6 +92,8 @@ st,stm32h7-spi 1 H7SpiType.regs H7SpiType.count H7SpiType.rx H7SpiType.remaining
 st,stm32-watchdog 1 Iwdg.pr Iwdg.rlr Iwdg.winr Iwdg.access Iwdg.enabled Iwdg.fired Iwdg.deadline
 athrill,stm32-adc 1 Adc.reg Adc.warned_sequence Adc.warned_continuous Adc.warned_dma
 isentek,ist8310 2 Ist8310.registers Ist8310.pointer Ist8310.address_next Ist8310.measuring Ist8310.ready_at Ist8310.measured
+ti,ina228 1 Ina228.reg Ina228.running Ina228.started Ina228.delay Ina228.completed Ina228.pointer Ina228.phase Ina228.high Ina228.remaining Ina228.snapshot
+invensense,icm45686 1 Icm45686.registers Icm45686.started Icm45686.reading Icm45686.address Icm45686.fifo_count Icm45686.fifo_offset Icm45686.fifo Icm45686.interrupt_pending Icm45686.next_sample_time Icm45686.reported_gyro_ns Icm45686.reported_accel_ns
 meas,ms5611 2 Ms5611.command Ms5611.out_pos Ms5611.adc Ms5611.has_d2 Ms5611.d2 Ms5611.noise_state Ms5611.converting Ms5611.ready_at Ms5611.result
 ramtron,fm25v02a 1 Fm25v02.data Fm25v02.status Fm25v02.command Fm25v02.count Fm25v02.address
 microchip,24lc64 1 Eeprom24lc64.data Eeprom24lc64.pointer Eeprom24lc64.phase Eeprom24lc64.high Eeprom24lc64.page Eeprom24lc64.busy Eeprom24lc64.write_started

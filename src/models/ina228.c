@@ -43,12 +43,13 @@ typedef struct {
 
 	uint32 reg[DEVICE_ID + 1];
 	uint64 frequency;
+	std_bool running;
 	uint64 started;
 	uint64 delay;
-	uint64 period;
+	uint64 period;		/* of ADC_CONFIG, 0 if it is beyond the clock range */
 	uint64 completed;
 
-	Phase phase;
+	uint32 phase;		/* Phase */
 	uint8 pointer;
 	uint8 high;
 	uint8 remaining;
@@ -214,7 +215,7 @@ static uint64 cycle_us(uint32 adc)
 static void start_conversions(Ina228 *chip, uint64 now)
 {
 	uint32 adc = chip->reg[ADC_CONFIG];
-	chip->period = 0U;
+	chip->running = FALSE;
 	if (!(adc & INPUTS)) {
 		return;
 	}
@@ -223,13 +224,14 @@ static void start_conversions(Ina228 *chip, uint64 now)
 	chip->completed = 0U;
 	chip->delay = clocks(chip->frequency, (chip->reg[CONFIG] >> 6) * 2000U);
 	chip->period = clocks(chip->frequency, cycle_us(adc));
+	chip->running = chip->period != 0U;
 }
 
 static uint64 update(Ina228 *chip)
 {
 	uint64 now = chip->target_ops->time_now(chip->target);
 	uint64 elapsed = now - chip->started;
-	if (chip->period == 0U || elapsed < chip->delay) {
+	if (!chip->running || elapsed < chip->delay) {
 		return now;
 	}
 	uint64 cycles = (elapsed - chip->delay) / chip->period;
@@ -237,7 +239,7 @@ static uint64 update(Ina228 *chip)
 		sample(chip);
 		chip->completed = cycles;
 		if (!(chip->reg[ADC_CONFIG] & CONTINUOUS)) {
-			chip->period = 0U;
+			chip->running = FALSE;
 		}
 	}
 	return now;
@@ -438,6 +440,50 @@ static const AthrillDeviceI2cPeripheralOps i2c_ops = {
 	start, write_byte, read_byte, stop
 };
 
+/* docs/design/state/ina228.md */
+static void ina228_fields(void *instance, const AthrillStateIo *io)
+{
+	Ina228 *chip = instance;
+	uint32 adc = 0U;
+
+	for (uint32 i = CONFIG; i <= PWR_LIMIT; i++) {
+		if (i == ENERGY || i == CHARGE) {
+			continue;
+		}
+		uint32 value = ATHRILL_STATE_U32(io, chip, reg[i], UINT32_MAX);
+		if (i == ADC_CONFIG) {
+			adc = value;
+		}
+	}
+	if (ATHRILL_STATE_BOOL(io, chip, running)) {
+		if (clocks(chip->frequency, cycle_us(adc)) == 0U) {
+			io->refuse(io->context, "No conversion can be running");
+		}
+		ATHRILL_STATE_U64(io, chip, started);
+		ATHRILL_STATE_U64(io, chip, delay);
+		ATHRILL_STATE_U64(io, chip, completed);
+	}
+	ATHRILL_STATE_U8(io, chip, pointer, UINT8_MAX);
+	uint32 phase = ATHRILL_STATE_U32(io, chip, phase, READING);
+	if (phase == LOW_BYTE) {
+		ATHRILL_STATE_U8(io, chip, high, UINT8_MAX);
+	}
+	if (phase == READING) {
+		ATHRILL_STATE_U8(io, chip, remaining, 5U);
+		ATHRILL_STATE_U64(io, chip, snapshot);
+	}
+}
+
+static void ina228_loaded(void *instance)
+{
+	Ina228 *chip = instance;
+	chip->period = clocks(chip->frequency, cycle_us(chip->reg[ADC_CONFIG]));
+}
+
+static const AthrillDeviceStateOps ina228_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "ti,ina228", 1, NULL, ina228_fields, ina228_loaded, NULL
+};
+
 const AthrillDeviceModelOps athrill_device_ina228_model = {
 	.abi_major = ATHRILL_DEVICE_ABI_MAJOR,
 	.abi_minor = ATHRILL_DEVICE_ABI_MINOR,
@@ -449,5 +495,6 @@ const AthrillDeviceModelOps athrill_device_ina228_model = {
 	.destroy = free,
 	.i2c = &i2c_ops,
 	.connect = connect_model,
-	.reset = reset
+	.reset = reset,
+	.state = &ina228_state
 };

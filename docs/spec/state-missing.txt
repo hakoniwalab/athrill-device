@@ -3,9 +3,7 @@
 adis16470
 bmm150
 crsf_receiver
-icm45686
 icp201xx
-ina228
 mavlink_scenario
 riscv_mtimer
 shakti_uart
