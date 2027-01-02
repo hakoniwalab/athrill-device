@@ -578,9 +578,11 @@ static const char *const bcm7271_uart_compatibles[] = { "brcm,bcm7271-uart" };
 static const char *const nxp_lpuart_compatibles[] = { "nxp,lpuart" };
 static const char *const nxp_imx_edma_compatibles[] = { "nxp,imx-edma" };
 static const char *const nxp_flexio_compatibles[] = { "nxp,imx-flexio" };
+static const char *const nxp_flexcan_compatibles[] = { "nxp,imx-flexcan" };
 static const char *const nxp_imx_adc_compatibles[] = { "nxp,imx-adc" };
 static const char *const nxp_lpi2c_compatibles[] = { "nxp,lpi2c" };
 static const char *const nxp_lpspi_compatibles[] = { "nxp,lpspi" };
+static const char *const nxp_usdhc_compatibles[] = { "nxp,imx-usdhc" };
 static const char *const nxp_imx_gpio_compatibles[] = { "nxp,imx-gpio" };
 static const char *const nxp_imx_gpt_compatibles[] = { "nxp,imx-gpt" };
 static const char *const nxp_imx_qtimer_compatibles[] = { "nxp,imx-qtimer" };
@@ -656,6 +658,8 @@ static const char *const stm32h7_spi_compatibles[] = { "st,stm32h7-spi" };
 static const char *const stm32h7_dmamux_compatibles[] = { "st,stm32-dmamux" };
 static const char *const bmi055_accel_compatibles[] = { "bosch,bma280" };
 static const char *const bmi055_gyro_compatibles[] = { "bosch,bmg160" };
+static const char *const bosch_bmi088_accel_compatibles[] = { "bosch,bmi088-accel" };
+static const char *const bosch_bmi088_gyro_compatibles[] = { "bosch,bmi088-gyro" };
 static const char *const icm42688p_compatibles[] = {
 	"invensense,icm42688", "invensense,icm4268x"
 };
@@ -733,9 +737,11 @@ static const AthrillDeviceModelRegistration builtin_models[] = {
 	{ nxp_lpuart_compatibles, 1U, &athrill_device_nxp_lpuart_model },
 	{ nxp_imx_edma_compatibles, 1U, &athrill_device_nxp_imx_edma_model },
 	{ nxp_flexio_compatibles, 1U, &athrill_device_nxp_flexio_model },
+	{ nxp_flexcan_compatibles, 1U, &athrill_device_nxp_flexcan_model },
 	{ nxp_imx_adc_compatibles, 1U, &athrill_device_nxp_imx_adc_model },
 	{ nxp_lpi2c_compatibles, 1U, &athrill_device_nxp_lpi2c_model },
 	{ nxp_lpspi_compatibles, 1U, &athrill_device_nxp_lpspi_model },
+	{ nxp_usdhc_compatibles, 1U, &athrill_device_nxp_usdhc_model },
 	{ nxp_imx_gpio_compatibles, 1U, &athrill_device_nxp_imx_gpio_model },
 	{ nxp_imx_gpt_compatibles, 1U, &athrill_device_nxp_imx_gpt_model },
 	{ nxp_imx_qtimer_compatibles, 1U, &athrill_device_nxp_imx_qtimer_model },
@@ -808,6 +814,8 @@ static const AthrillDeviceModelRegistration builtin_models[] = {
 	{ stm32h7_dmamux_compatibles, 1U, &athrill_device_stm32_dmamux_model },
 	{ bmi055_accel_compatibles, 1U, &athrill_device_bmi055_model },
 	{ bmi055_gyro_compatibles, 1U, &athrill_device_bmi055_model },
+	{ bosch_bmi088_accel_compatibles, 1U, &athrill_device_bosch_bmi088_accel_model },
+	{ bosch_bmi088_gyro_compatibles, 1U, &athrill_device_bosch_bmi088_gyro_model },
 	{ icm42688p_compatibles, 2U, &athrill_device_icm42688p_model },
 	{ icm45686_compatibles, 1U, &athrill_device_icm45686_model },
 	{ iim42652_compatibles, 1U, &athrill_device_iim42652_model },
@@ -1356,6 +1364,8 @@ static int sensor_chip_model(const AthrillDeviceModelOps *model)
 {
 	return model == &athrill_device_adis16470_model ||
 		model == &athrill_device_bmi055_model ||
+		model == &athrill_device_bosch_bmi088_accel_model ||
+		model == &athrill_device_bosch_bmi088_gyro_model ||
 		model == &athrill_device_icm42688p_model ||
 		model == &athrill_device_icm45686_model ||
 		model == &athrill_device_icm20689_model ||

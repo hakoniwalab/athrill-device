@@ -9,8 +9,8 @@
 #include <string.h>
 
 typedef struct {
-	uint64 words[128];
-	char names[128][32];
+	uint64 words[512];
+	char names[512][32];
 	uint32 cursor;
 	std_bool refused;
 	AthrillStateMode mode;
@@ -118,6 +118,7 @@ static inline uint32 state_image_find(const StateImage *image, const char *name,
 			return at;
 		}
 	}
+	fprintf(stderr, "%s %u: ", name, n);
 	TEST_CHECK(!"no such value");
 	return 0;
 }

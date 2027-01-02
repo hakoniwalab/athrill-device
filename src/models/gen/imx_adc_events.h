@@ -1,0 +1,86 @@
+/* SPDX-License-Identifier: MIT */
+/* Generated. Please report a mistake as an issue or a pull request instead of editing this file. */
+#ifndef IMX_ADC_EVENTS_H
+#define IMX_ADC_EVENTS_H
+
+#include "athrill_device_if.h"
+
+#include "../athrill_adc_impl.h"
+
+static const AthrillAdcLayout imx_adc_layout = {
+	.calibration = IMX_ADC_CALIBRATION,
+	.data_most = IMX_ADC_DATA_MOST,
+	.first = IMX_ADC_FIRST,
+	.full_scale = IMX_ADC_FULL_SCALE,
+	.inputs = IMX_ADC_INPUTS,
+	.minimum_region = IMX_ADC_MINIMUM_REGION,
+	.none = IMX_ADC_NONE,
+	.read_clears = IMX_ADC_READ_CLEARS,
+	.result = IMX_ADC_RESULT,
+	.start_clears = IMX_ADC_START_CLEARS,
+	.window = IMX_ADC_WINDOW,
+	.averaging.offset = IMX_ADC_GC,
+	.averaging.field = IMX_ADC_AVGE,
+	.calibrate.offset = IMX_ADC_GC,
+	.calibrate.field = IMX_ADC_CAL_START,
+	.channel.offset = IMX_ADC_HC0,
+	.channel.field = IMX_ADC_ADCH,
+	.done.offset = IMX_ADC_HS,
+	.done.field = IMX_ADC_COCO,
+	.enable.offset = IMX_ADC_HC0,
+	.enable.field = IMX_ADC_AIEN,
+	.failed.offset = IMX_ADC_GS,
+	.failed.field = IMX_ADC_CALF,
+	.running.offset = IMX_ADC_GS,
+	.running.field = IMX_ADC_ADACT,
+	.start.offset = IMX_ADC_HC0,
+	.bits.offset = IMX_ADC_CFG,
+	.bits.field = IMX_ADC_MODE,
+	.bits.gives = { 8, 10, 12, 0 },
+	.conversion.offset = IMX_ADC_CFG,
+	.conversion.field = IMX_ADC_MODE,
+	.conversion.gives = { 17, 21, 25, 0 },
+	.divide.offset = IMX_ADC_CFG,
+	.divide.field = IMX_ADC_ADICLK | IMX_ADC_ADIV,
+	.divide.gives = { 1, 2, 0, 0, 2, 4, 0, 0, 4, 8, 0, 0, 8, 16, 0, 0 },
+	.sample.offset = IMX_ADC_CFG,
+	.sample.field = IMX_ADC_ADLSMP | IMX_ADC_ADSTS,
+	.sample.gives = { 3, 13, 5, 17, 7, 21, 9, 25 },
+	.samples.offset = IMX_ADC_CFG,
+	.samples.field = IMX_ADC_AVGS,
+	.samples.gives = { 4, 8, 16, 32 },
+	.stops[IMX_ADC_CFG / 4U] = 1,
+	.stops[IMX_ADC_GC / 4U] = 1,
+	.reset = {
+		[IMX_ADC_HC0 / 4U] = IMX_ADC_HC0_RESET,
+		[IMX_ADC_HC1 / 4U] = IMX_ADC_HC1_RESET,
+		[IMX_ADC_HC2 / 4U] = IMX_ADC_HC2_RESET,
+		[IMX_ADC_HC3 / 4U] = IMX_ADC_HC3_RESET,
+		[IMX_ADC_HC4 / 4U] = IMX_ADC_HC4_RESET,
+		[IMX_ADC_HC5 / 4U] = IMX_ADC_HC5_RESET,
+		[IMX_ADC_HC6 / 4U] = IMX_ADC_HC6_RESET,
+		[IMX_ADC_HC7 / 4U] = IMX_ADC_HC7_RESET,
+		[IMX_ADC_CFG / 4U] = IMX_ADC_CFG_RESET,
+	},
+	.keep = {
+		[IMX_ADC_HC0 / 4U] = IMX_ADC_HC0_KEEP,
+		[IMX_ADC_HC1 / 4U] = IMX_ADC_HC1_KEEP,
+		[IMX_ADC_HC2 / 4U] = IMX_ADC_HC2_KEEP,
+		[IMX_ADC_HC3 / 4U] = IMX_ADC_HC3_KEEP,
+		[IMX_ADC_HC4 / 4U] = IMX_ADC_HC4_KEEP,
+		[IMX_ADC_HC5 / 4U] = IMX_ADC_HC5_KEEP,
+		[IMX_ADC_HC6 / 4U] = IMX_ADC_HC6_KEEP,
+		[IMX_ADC_HC7 / 4U] = IMX_ADC_HC7_KEEP,
+		[IMX_ADC_CFG / 4U] = IMX_ADC_CFG_KEEP,
+		[IMX_ADC_GC / 4U] = IMX_ADC_GC_KEEP,
+		[IMX_ADC_CV / 4U] = IMX_ADC_CV_KEEP,
+		[IMX_ADC_CAL / 4U] = IMX_ADC_CAL_KEEP,
+	},
+	.refuse = {
+		[IMX_ADC_CFG / 4U] = IMX_ADC_CFG_REFUSE,
+		[IMX_ADC_GC / 4U] = IMX_ADC_GC_REFUSE,
+		[IMX_ADC_OFS / 4U] = IMX_ADC_OFS_REFUSE,
+	},
+};
+
+#endif

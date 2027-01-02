@@ -183,7 +183,7 @@ MMIO_MODEL_COMPATIBLES = {
     "zephyr,entropy", "st,stm32-otgfs", "st,stm32-watchdog", "zephyr,crc",
     "openhwgroup,erbium-mram-controller", "riscv,machine-timer",
     "openhwgroup,shakti-uart-v1", "arm,pl011", "nxp,lpuart", "espressif,esp32c3-uart",
-    "nxp,imx-edma", "nxp,imx-flexio", "nxp,imx-adc",
+    "nxp,imx-edma", "nxp,imx-flexio", "nxp,imx-adc", "nxp,imx-flexcan", "nxp,imx-usdhc",
     "nxp,lpi2c",
     "nxp,lpspi",
     "nxp,imx-gpio",
@@ -620,7 +620,7 @@ def find_sd_cards(fdt: Fdt) -> list[SdCard]:
     for node in fdt.nodes:
         if not enabled(node) or "zephyr,sdmmc-disk" not in compatible(node):
             continue
-        if node.parent is None or not {"st,stm32-sdmmc", "ti,da830-mmc"}.intersection(compatible(node.parent)):
+        if node.parent is None or not {"st,stm32-sdmmc", "ti,da830-mmc", "nxp,imx-usdhc"}.intersection(compatible(node.parent)):
             raise ValueError(f"{node.path}: SD card is not below a supported SD controller")
         result.append(SdCard(node, node.parent))
     return result
@@ -715,6 +715,8 @@ CHIP_TESTS = {
     "invensense,icm20689": ("ADV-CHIP-ICM20689-001", "spi-register", 0x75, 0x98),
     "bosch,bma280": ("ADV-CHIP-BMI055A-001", "spi-register", 0x00, 0xFA),
     "bosch,bmg160": ("ADV-CHIP-BMI055G-001", "spi-register", 0x00, 0x0F),
+    "bosch,bmi088-accel": ("ADV-CHIP-BMI088A-001", "spi-register-dummy", 0x00, 0x1E),
+    "bosch,bmi088-gyro": ("ADV-CHIP-BMI088G-001", "spi-register", 0x00, 0x0F),
     "isentek,ist8310": ("ADV-CHIP-IST8310-001", "i2c-register", 0x00, 0x10),
     "microchip,24lc64": ("ADV-CHIP-24LC64-001", "eeprom-byte", 0x00, 0xA5),
     "bosch,bmm150": ("ADV-CHIP-BMM150-001", "bmm150-id", 0x40, 0x32),
@@ -1098,10 +1100,6 @@ def generated_chip_cases(board: str, chips: list[ChipCase]) -> list[dict[str, ob
             "expected": chip.expected,
         },
         "kind": "chip", "area": "chip", "chip": chip,
-        "will_fail": chip.operation == "spi-register-dummy",
-        "known_defect": ("BMI055 accelerometer model returns register data on the first byte and "
-                         "does not provide the datasheet-required SPI dummy byte"
-                         if chip.operation == "spi-register-dummy" else None),
     } for chip in chips]
 
 

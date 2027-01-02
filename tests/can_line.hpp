@@ -47,6 +47,7 @@ struct Device {
 	const AthrillDeviceModelOps *model;
 	uint32_t base;
 	uint32_t master;		// master-can-reg, or 0
+	uint32_t size;			// of the registers
 	void *instance = nullptr;
 	uint32_t port = 0;
 	std::vector<Frame> seen;
@@ -70,9 +71,10 @@ public:
 		}
 		athrill_bus_ports_free(&ports);
 	}
-	Device &add(const AthrillDeviceModelOps &model, uint32_t base, uint32_t master = 0)
+	Device &add(const AthrillDeviceModelOps &model, uint32_t base, uint32_t master = 0,
+		uint32_t size = 0x400)
 	{
-		devices.push_back(std::make_unique<Device>(Device{this, &model, base, master}));
+		devices.push_back(std::make_unique<Device>(Device{this, &model, base, master, size}));
 		Device &device = *devices.back();
 		const AthrillDeviceCreateArgs create = {&target, &device, &device.node};
 		const AthrillDeviceConnectArgs connect = {&resources, &device};
@@ -189,12 +191,16 @@ const AthrillDeviceNodeOps Machine::node_ops = [] {
 			*value = MESSAGE_RAM;
 			return 0;
 		}
+		if (std::strcmp(name, "clock-frequency") == 0) {
+			*value = 80000000;		// of the FlexCAN
+			return 0;
+		}
 		*value = of(context).master;
 		return std::strcmp(name, "master-can-reg") == 0 && *value != 0U ? 0 : -1;
 	};
 	ops.get_reg = [](void *context, uint32, uint64 *address, uint64 *size) -> sint32 {
 		*address = of(context).base;
-		*size = 0x400;
+		*size = of(context).size;
 		return 0;
 	};
 	return ops;

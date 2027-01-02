@@ -1,9 +1,9 @@
 # NXP MR-Tropic
 
 An i.MX RT1064 (`../nxp-imxrt`) with the console on LPUART6, 57600 baud. An unmodified PX4 v1.18.0 (`nxp_mr-tropic`)
-starts to `nsh>`, keeps its settings over a restart, and knows from its ICM45686, IST8310 and BMP388 how the board is tilted,
-where it points and how high it is. On `mr-tropic-hakoniwa.dtb` it takes off, hovers and lands with the aircraft of a
-Hakoniwa sensor device. The SD card is missing.
+starts to `nsh>`, keeps its settings over a restart, and knows from its ICM45686, BMI088, IST8310 and BMP388 how the board
+is tilted, where it points and how high it is. On `mr-tropic-hakoniwa.dtb` it takes off, hovers and lands with the aircraft of a
+Hakoniwa sensor device. It writes its flight log to an SD card.
 
 ## Run PX4
 
@@ -60,7 +60,11 @@ the north shows a heading within a degree of 0, and `vehicle_air_data` follows i
 (`&gps1 { status = "disabled"; };`) PX4 counts the heading from where the compass points: the field of the bench has a
 declination of -7.4 degrees, and the north shows 7.4. `param set EKF2_MAG_DECL -7.42` makes it 0.
 
-Each chip is mounted as PX4's start script says: the ICM45686 `yaw-90` (`-R 2`), the IST8310 `roll-180-yaw-90` (`-R 10`).
+`listener sensor_accel -i 1` and `sensor_gyro -i 1` show the BMI088. `bmi088 -A status` and `bmi088 -G status` count its data
+ready interrupts, which come on GPIO1_25 and GPIO2_10.
+
+Each chip is mounted as PX4's start script says: the ICM45686 and the BMI088 `yaw-90` (`-R 2`), the IST8310
+`roll-180-yaw-90` (`-R 10`).
 
 ## Motors and aircraft
 
@@ -72,14 +76,61 @@ Each chip is mounted as PX4's start script says: the ICM45686 `yaw-90` (`-R 2`),
 The port GPS 1 is `/dev/ttyS1`, which is LPUART2, as NuttX counts the console first. It has a u-blox M8. LPI2C3 has the
 INA228 of a power module, with 16 V.
 
+The ESCs answer on LPUART7, which is `/dev/ttyS5`. PX4's start script reads them there, and `listener esc_status` shows the
+speed, current and voltage of each motor that PX4 drives.
+
 `mr-tropic-hakoniwa.dtb` is the same board with all sensors, the GPS, the battery and the ESCs on a
 `hakoniwa,sensor-device`, loaded with `DEVICE_CONFIG_DEVICE_PLUGIN_0 hakoniwa%2Csensor-device=<library>`. A quadrotor needs its usual
-parameters, `CAL_ACC0_ID` and `CAL_GYRO0_ID` `3407898`, and `CAL_MAG0_ID` `396809`. PX4 reads the
-5 V of the board with ADC1, channel 13, behind a divider by two. Below 4.7 V it does not arm. This is a board with 4.5 V:
+parameters, `CAL_ACC0_ID` and `CAL_GYRO0_ID` `3407898`, `CAL_ACC1_ID` `6946850` and
+`CAL_GYRO1_ID` `6684706` for the BMI088, and `CAL_MAG0_ID` `396809`. PX4 reads the 5 V of the board with ADC1, channel 13, behind a divider by two. Below 4.7 V it does not arm. This is a board with 4.5 V:
 
 ```dts
 &adc1 { athrill,adc-channel-microvolts = <13 2250000>; };
 ```
+
+## CAN
+
+FlexCAN3 is the CAN port of the board, and DroneCAN works on it. Put it on a [bus between machines](../../docs/device-bus.md)
+in a tree of your own, and give the same name in the file of `--bus-config`:
+
+```dts
+#include "mr-tropic.dts"
+&flexcan3 { athrill,bus = "can1"; };
+```
+
+In PX4, set `UAVCAN_ENABLE` to `1` and `UAVCAN_NODE_ID` to a number that no other node has, save and restart.
+`uavcan status` then lists the other nodes. PX4 uses classic frames at 1 Mbit/s here.
+With the default `cycle_us` of 1000 the port sends about one frame in each cycle. With 47 or less it is as fast as the line.
+Without `athrill,bus` the port is there, but nobody acknowledges. After 16 tries a frame waits until the program looks at the
+errors, or for ever.
+
+## SD card
+
+`DEVICE_CONFIG_SDCARD_IMAGE sd.img` puts a card into the slot: a file with the contents of the whole card, which PX4 changes.
+An empty file is enough, as PX4 formats the card at the first start. Make it 8 GB, which takes only the room that is used:
+`mkfile -n 8g sd.img` on a Mac, `truncate -s 8G sd.img` on Linux. On a card of 1 GB, the FAT32 that PX4 asks NuttX for does not fit.
+The flight log is then `/fs/microsd/log/<date>/<time>.ulg`, from arming to disarming.
+
+## Stop a motor
+
+`DEVICE_CONFIG_ESC_MOTOR_STOP 2@60000` stops the third motor 60 seconds after power-on: 0 is output 1, and `+` joins more
+of them. Its ESC goes on answering, with the speed and current of the motor that runs down. PX4 v1.18.0 looks for a failed
+motor only with `FD_ACT_EN 1`, and the limits have to fit the aircraft:
+
+```
+param set FD_ACT_EN 1
+param set MOTFAIL_C2T 18.9
+param set MOTFAIL_OFF 5
+param set MOTFAIL_TIME 0.1
+```
+
+`MOTFAIL_C2T` is the current of a motor at full thrust, here that of the x500 of Hakoniwa. In a hover at 2.5 m PX4 says
+`Motor failure: Motor 3 undercurrent detected` after 0.2 seconds, and the aircraft is on the ground after 0.8 seconds. With
+only `FD_ACT_EN 1` PX4 did not name the motor: by default it waits for a second.
+
+On a real board it is open whether the answers arrive. PX4 asks for its two lines to be swapped (`-x`), but NuttX's driver
+for this chip has no such request, and the board gives the pin of the transmitter for both. Here the ESCs are connected to
+the receiver of LPUART7.
 
 ## When all sensors stop
 
@@ -92,7 +143,6 @@ and NuttX has told it to halt on an error. Whether the real part does the same i
 
 | Message | Why |
 |---|---|
-| no BMI088 on SPI bus 4 | no model yet: LPSPI4 has no chip, and a line without a chip reads 1 |
 | no BMM350 on I2C bus 4, and no other compass or barometer that the script looks for | no model, or not on this board. A chip that is not there gives no ACK |
-| `mount failed`, `format failed`, `Missing FMU SD Card` | no card |
-| `dataman_client` timeout | its file is on the SD card |
+| `mount failed`, once | the card is empty. `formatting /dev/mmcsd0` and `card formatted` follow |
+| `mount failed`, `format failed`, `Missing FMU SD Card`, `dataman_client` timeout | no `DEVICE_CONFIG_SDCARD_IMAGE` |

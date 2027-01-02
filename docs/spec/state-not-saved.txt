@@ -1385,6 +1385,70 @@ ina228.c Ina228.target link made by create
 ina228.c Ina228.target_ops link made by create
 ina228.c Ina228.temperature_mc set up by create from the target and node
 # Ist8310.registers[0] is the fixed WAI value set by reset.
+bosch_bmi088_accel.c AthrillImu.context link made by connect
+bosch_bmi088_accel.c AthrillImu.filter[].anchor saved by imu_filter_state as ImuFilterStream.anchor
+bosch_bmi088_accel.c AthrillImu.filter[].initialized saved by imu_filter_state as ImuFilterStream.initialized
+bosch_bmi088_accel.c AthrillImu.filter[].output derived from the last live section y1 on load
+bosch_bmi088_accel.c AthrillImu.filter[].period derived by filter configuration from the registers and clock frequency
+bosch_bmi088_accel.c AthrillImu.filter[].reached saved by imu_filter_state as ImuFilterStream.reached
+bosch_bmi088_accel.c AthrillImu.filter[].stage_count derived by filter configuration from the registers and clock frequency
+bosch_bmi088_accel.c AthrillImu.filter[].stages[].count derived by filter configuration from the registers and clock frequency
+bosch_bmi088_accel.c AthrillImu.filter[].stages[].sections[].a1 derived by filter configuration from the registers and clock frequency
+bosch_bmi088_accel.c AthrillImu.filter[].stages[].sections[].a2 derived by filter configuration from the registers and clock frequency
+bosch_bmi088_accel.c AthrillImu.filter[].stages[].sections[].b0 derived by filter configuration from the registers and clock frequency
+bosch_bmi088_accel.c AthrillImu.filter[].stages[].sections[].b1 derived by filter configuration from the registers and clock frequency
+bosch_bmi088_accel.c AthrillImu.filter[].stages[].sections[].b2 derived by filter configuration from the registers and clock frequency
+bosch_bmi088_accel.c AthrillImu.filter[].stages[].sections[].x1 saved by imu_filter_state as ImuFilterSection.x1
+bosch_bmi088_accel.c AthrillImu.filter[].stages[].sections[].x2 saved by imu_filter_state as ImuFilterSection.x2
+bosch_bmi088_accel.c AthrillImu.filter[].stages[].sections[].y1 saved by imu_filter_state as ImuFilterSection.y1
+bosch_bmi088_accel.c AthrillImu.filter[].stages[].sections[].y2 saved by imu_filter_state as ImuFilterSection.y2
+bosch_bmi088_accel.c AthrillImu.head the saved FIFO starts at its first place again
+bosch_bmi088_accel.c AthrillImu.hz clock of the target asked for by create
+bosch_bmi088_accel.c AthrillImu.ideal set up by create from the node
+bosch_bmi088_accel.c AthrillImu.layout fixed register layout
+bosch_bmi088_accel.c AthrillImu.node link made by create
+bosch_bmi088_accel.c AthrillImu.ops link made by create
+bosch_bmi088_accel.c AthrillImu.period_instance link made by connect
+bosch_bmi088_accel.c AthrillImu.period_ops link made by connect
+bosch_bmi088_accel.c AthrillImu.pin.value link made by connect
+bosch_bmi088_accel.c AthrillImu.resources link made by connect
+bosch_bmi088_accel.c AthrillImu.rotation.body_to_sensor derived at create from the mount rotation setting
+bosch_bmi088_accel.c AthrillImu.source.instance link made by connect
+bosch_bmi088_accel.c AthrillImu.source.ops link made by connect
+bosch_bmi088_accel.c AthrillImu.step derived from the registers and the clock
+bosch_bmi088_accel.c AthrillImu.target link made by create
+bosch_bmi088_gyro.c AthrillImu.context link made by connect
+bosch_bmi088_gyro.c AthrillImu.filter[].anchor saved by imu_filter_state as ImuFilterStream.anchor
+bosch_bmi088_gyro.c AthrillImu.filter[].initialized saved by imu_filter_state as ImuFilterStream.initialized
+bosch_bmi088_gyro.c AthrillImu.filter[].output derived from the last live section y1 on load
+bosch_bmi088_gyro.c AthrillImu.filter[].period derived by filter configuration from the registers and clock frequency
+bosch_bmi088_gyro.c AthrillImu.filter[].reached saved by imu_filter_state as ImuFilterStream.reached
+bosch_bmi088_gyro.c AthrillImu.filter[].stage_count derived by filter configuration from the registers and clock frequency
+bosch_bmi088_gyro.c AthrillImu.filter[].stages[].count derived by filter configuration from the registers and clock frequency
+bosch_bmi088_gyro.c AthrillImu.filter[].stages[].sections[].a1 derived by filter configuration from the registers and clock frequency
+bosch_bmi088_gyro.c AthrillImu.filter[].stages[].sections[].a2 derived by filter configuration from the registers and clock frequency
+bosch_bmi088_gyro.c AthrillImu.filter[].stages[].sections[].b0 derived by filter configuration from the registers and clock frequency
+bosch_bmi088_gyro.c AthrillImu.filter[].stages[].sections[].b1 derived by filter configuration from the registers and clock frequency
+bosch_bmi088_gyro.c AthrillImu.filter[].stages[].sections[].b2 derived by filter configuration from the registers and clock frequency
+bosch_bmi088_gyro.c AthrillImu.filter[].stages[].sections[].x1 saved by imu_filter_state as ImuFilterSection.x1
+bosch_bmi088_gyro.c AthrillImu.filter[].stages[].sections[].x2 saved by imu_filter_state as ImuFilterSection.x2
+bosch_bmi088_gyro.c AthrillImu.filter[].stages[].sections[].y1 saved by imu_filter_state as ImuFilterSection.y1
+bosch_bmi088_gyro.c AthrillImu.filter[].stages[].sections[].y2 saved by imu_filter_state as ImuFilterSection.y2
+bosch_bmi088_gyro.c AthrillImu.head the saved FIFO starts at its first place again
+bosch_bmi088_gyro.c AthrillImu.hz clock of the target asked for by create
+bosch_bmi088_gyro.c AthrillImu.ideal set up by create from the node
+bosch_bmi088_gyro.c AthrillImu.layout fixed register layout
+bosch_bmi088_gyro.c AthrillImu.node link made by create
+bosch_bmi088_gyro.c AthrillImu.ops link made by create
+bosch_bmi088_gyro.c AthrillImu.period_instance link made by connect
+bosch_bmi088_gyro.c AthrillImu.period_ops link made by connect
+bosch_bmi088_gyro.c AthrillImu.pin.value link made by connect
+bosch_bmi088_gyro.c AthrillImu.resources link made by connect
+bosch_bmi088_gyro.c AthrillImu.rotation.body_to_sensor derived at create from the mount rotation setting
+bosch_bmi088_gyro.c AthrillImu.source.instance link made by connect
+bosch_bmi088_gyro.c AthrillImu.source.ops link made by connect
+bosch_bmi088_gyro.c AthrillImu.step derived from the registers and the clock
+bosch_bmi088_gyro.c AthrillImu.target link made by create
 bosch_bmp388.c AthrillPressure.checksum worked out from the coefficients at start
 bosch_bmp388.c AthrillPressure.coefficients from the fixed table of the part
 bosch_bmp388.c AthrillPressure.layout fixed register layout
@@ -2662,6 +2726,43 @@ esp32_wifi.c WifiAp.now dead only used within a call
 esp32_wifi.c WifiAp.path set up from the device tree by create
 esp32_wifi.c WifiAp.present set up from the device tree by create
 esp32_wifi.c WifiAp.rate.hz set up from the clock by create
+nxp_flexcan.c AthrillCanLine.bus_told derived from the registers by loaded
+nxp_flexcan.c AthrillCanLine.clock_hz set up from the device tree
+nxp_flexcan.c AthrillCanLine.context resource link made at connection
+nxp_flexcan.c AthrillCanLine.fd_told whether a message was printed
+nxp_flexcan.c AthrillCanLine.on_bus made at connection
+nxp_flexcan.c AthrillCanLine.part constant link made by create
+nxp_flexcan.c AthrillCanLine.path from the node
+nxp_flexcan.c AthrillCanLine.rate.hz the clock of the target
+nxp_flexcan.c AthrillCanLine.resources resource operations made at connection
+nxp_flexcan.c AthrillCanLine.running derived from the registers and what is sent by loaded
+nxp_flexcan.c AthrillCanLine.target link made by create
+nxp_flexcan.c AthrillCanLine.target_ops link made by create
+nxp_flexcan.c AthrillCanMailboxes.base from the region
+nxp_flexcan.c AthrillCanMailboxes.irq.value interrupt handle from the node
+nxp_flexcan.c AthrillCanMailboxes.irq_told derived from the flags and the enables by loaded
+nxp_flexcan.c AthrillCanMailboxes.layout constant link made by create
+nxp_flexcan.c AthrillCanMailboxes.line.bus_told checked under AthrillCanLine.bus_told
+nxp_flexcan.c AthrillCanMailboxes.line.cancelled saved by athrill_can_line_state as AthrillCanLine.cancelled
+nxp_flexcan.c AthrillCanMailboxes.line.clock_hz checked under AthrillCanLine.clock_hz
+nxp_flexcan.c AthrillCanMailboxes.line.context checked under AthrillCanLine.context
+nxp_flexcan.c AthrillCanMailboxes.line.end saved by athrill_can_line_state as AthrillCanLine.end
+nxp_flexcan.c AthrillCanMailboxes.line.fd_told checked under AthrillCanLine.fd_told
+nxp_flexcan.c AthrillCanMailboxes.line.on_bus checked under AthrillCanLine.on_bus
+nxp_flexcan.c AthrillCanMailboxes.line.part checked under AthrillCanLine.part
+nxp_flexcan.c AthrillCanMailboxes.line.path checked under AthrillCanLine.path
+nxp_flexcan.c AthrillCanMailboxes.line.rate.hz checked under AthrillCanLine.rate.hz
+nxp_flexcan.c AthrillCanMailboxes.line.rec saved by athrill_can_line_state as AthrillCanLine.rec
+nxp_flexcan.c AthrillCanMailboxes.line.request saved by athrill_can_line_state as AthrillCanLine.request
+nxp_flexcan.c AthrillCanMailboxes.line.resources checked under AthrillCanLine.resources
+nxp_flexcan.c AthrillCanMailboxes.line.running checked under AthrillCanLine.running
+nxp_flexcan.c AthrillCanMailboxes.line.sending saved by athrill_can_line_state as AthrillCanLine.sending
+nxp_flexcan.c AthrillCanMailboxes.line.started saved by athrill_can_line_state as AthrillCanLine.started
+nxp_flexcan.c AthrillCanMailboxes.line.sync_at saved by athrill_can_line_state as AthrillCanLine.sync_at
+nxp_flexcan.c AthrillCanMailboxes.line.synced saved by athrill_can_line_state as AthrillCanLine.synced
+nxp_flexcan.c AthrillCanMailboxes.line.target checked under AthrillCanLine.target
+nxp_flexcan.c AthrillCanMailboxes.line.target_ops checked under AthrillCanLine.target_ops
+nxp_flexcan.c AthrillCanMailboxes.line.tec saved by athrill_can_line_state as AthrillCanLine.tec
 nxp_flexio.c NxpFlexio.base from the region
 nxp_flexio.c NxpFlexio.clock_hz set up from the device tree
 nxp_flexio.c NxpFlexio.context resource link made at connection
@@ -2681,16 +2782,17 @@ nxp_flexio.c NxpFlexio.units[].regs saved unit by unit
 nxp_flexio.c NxpFlexio.units[].rise saved unit by unit
 nxp_flexio.c NxpFlexio.units[].shifting saved unit by unit
 nxp_flexio.c NxpFlexio.units[].word saved unit by unit
-nxp_imx_adc.c NxpImxAdc.base from the region
-nxp_imx_adc.c NxpImxAdc.clock_hz set up from the device tree
-nxp_imx_adc.c NxpImxAdc.context resource link made at connection
-nxp_imx_adc.c NxpImxAdc.irq_told derived from the result and the interrupt enable by loaded
-nxp_imx_adc.c NxpImxAdc.line.value interrupt handle from the node
-nxp_imx_adc.c NxpImxAdc.microvolts set up from the device tree
-nxp_imx_adc.c NxpImxAdc.ops link made by create
-nxp_imx_adc.c NxpImxAdc.reference set up from the device tree
-nxp_imx_adc.c NxpImxAdc.resources resource operations made at connection
-nxp_imx_adc.c NxpImxAdc.target link made by create
+nxp_imx_adc.c AthrillAdc.base from the region
+nxp_imx_adc.c AthrillAdc.clock_hz set up from the device tree
+nxp_imx_adc.c AthrillAdc.context resource link made at connection
+nxp_imx_adc.c AthrillAdc.irq_told derived from the result and the interrupt enable by loaded
+nxp_imx_adc.c AthrillAdc.layout constant of the model
+nxp_imx_adc.c AthrillAdc.line.value interrupt handle from the node
+nxp_imx_adc.c AthrillAdc.microvolts set up from the device tree
+nxp_imx_adc.c AthrillAdc.ops link made by create
+nxp_imx_adc.c AthrillAdc.reference set up from the device tree
+nxp_imx_adc.c AthrillAdc.resources resource operations made at connection
+nxp_imx_adc.c AthrillAdc.target link made by create
 nxp_imx_gpt.c AthrillTimer.base.asserted derived from status and interrupt enables on restore
 nxp_imx_gpt.c AthrillTimer.base.base from the first region
 nxp_imx_gpt.c AthrillTimer.compare links to the compare words
@@ -2919,3 +3021,21 @@ nxp_lpuart.c Lpuart.tx.head saved by the shared state functions
 nxp_lpuart.c Lpuart.tx.on_line saved by the shared state functions
 nxp_lpuart.c Lpuart.tx.sending derived from tx_due on loading
 nxp_lpuart.c Lpuart.tx_storage storage for the saved queues
+nxp_usdhc.c AthrillSdhci.base from the region
+nxp_usdhc.c AthrillSdhci.card link to the card, its pending transfer is set by the load
+nxp_usdhc.c AthrillSdhci.context resource link made at connection
+nxp_usdhc.c AthrillSdhci.irq_told derived from the status and the signals by loaded
+nxp_usdhc.c AthrillSdhci.layout fixed register layout
+nxp_usdhc.c AthrillSdhci.line.value interrupt handle from the node
+nxp_usdhc.c AthrillSdhci.ops link made by create
+nxp_usdhc.c AthrillSdhci.resources resource operations made at connection
+nxp_usdhc.c AthrillSdhci.sees_card set up from the device tree
+nxp_usdhc.c AthrillSdhci.target link made by create
+nxp_usdhc.c AthrillSdhci.transfer.argument saved by the shared state functions
+nxp_usdhc.c AthrillSdhci.transfer.buffer saved by the shared state functions
+nxp_usdhc.c AthrillSdhci.transfer.index saved by the shared state functions
+nxp_usdhc.c AthrillSdhci.transfer.mode saved by the shared state functions
+nxp_usdhc.c AthrillSdhci.transfer.paused saved by the shared state functions
+nxp_usdhc.c AthrillSdhci.transfer.position saved by the shared state functions
+nxp_usdhc.c AthrillSdhci.transfer.remaining saved by the shared state functions
+nxp_usdhc.c AthrillSdhci.transfer.size saved by the shared state functions
