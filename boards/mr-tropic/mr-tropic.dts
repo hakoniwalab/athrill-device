@@ -1,6 +1,26 @@
 /* SPDX-License-Identifier: MIT */
-/* NXP MR-Tropic with PX4: an i.MX RT1064, the console on LPUART6. */
+/* NXP MR-Tropic with PX4: an i.MX RT1064, the console on LPUART6, and an ICM-45686 on LPSPI3. */
 /dts-v1/;
 #include "../nxp-imxrt/imxrt1064.dtsi"
 
+/ {
+	bench_sensor: bench-sensor-source {
+		compatible = "athrill,bench-sensor-source";
+	};
+};
+
 &lpuart6 { athrill,console; };
+
+/* PX4's spi.cpp and rc.board_sensors: chip select GPIO1_28, data ready GPIO3_18, -R 2. */
+&lpspi3 {
+	cs-gpios = <&gpio1 28 1>;
+
+	icm45686: imu@0 {
+		compatible = "invensense,icm45686";
+		reg = <0>;
+		spi-max-frequency = <24000000>;
+		int-gpios = <&gpio3 18 0>;
+		athrill,mount-rotation = "yaw-90";
+		value-source = <&bench_sensor>;
+	};
+};

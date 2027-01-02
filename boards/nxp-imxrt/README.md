@@ -18,7 +18,6 @@ The values after reset are those of NXP's SVD file (BSD-3-Clause), except where 
 | USB PHY 1 | `0x400d90a0` bit 31, PLL stable | 1 | start of the USB device, without limit |
 | USB 1 | `0x402e0140` bit 1, reset running | 0 | start of the USB device, without limit |
 | USB 1 | `0x402e01b0`, `0x402e01b4`, endpoints being prepared or emptied | 0 | USB device, without limit |
-| LPSPI1 to 4 | SR (`0x40394014`, `0x40398014`, `0x4039c014`, `0x403a0014`) bits 0 and 1, room to send and data received | 1 | each byte on the bus, without limit |
 | USDHC1 | `0x402c002c` bits 24 to 27, reset running | 0 | start of the SD card, without limit |
 | USDHC1 | `0x402c0024` bit 3, clock stable | 1 | change of the card's clock |
 
@@ -32,7 +31,7 @@ Values that differ from the SVD file:
 
 What follows from this:
 
-- **SPI**: with DMA off, each byte sent is answered by 0. A transfer with DMA never ends.
+- **SPI**: LPSPI1 to 4 work, also with DMA. A line without a chip reads 1, so each byte is `0xff`.
 - **I2C**: no answer and no error. A driver waits until its own limit.
 - **ADC**: the calibration never ends. PX4 stops waiting and reports an error.
 - **SD card**: there is no card.

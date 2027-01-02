@@ -133,7 +133,9 @@ explicit plugin, or a target-owned architectural device.
 Sensor chips and the ordered PWM output read and write physical values
 through an explicit `value-source` phandle; nothing reaches them through the
 target. The base board declares two sources at board scope: an
-`athrill,bench-sensor-source` node, which the sensor chips and the
+`athrill,bench-sensor-source` node (a board at rest and level, or with the
+acceleration of `athrill,acceleration-mm-per-s2 = <x y z>`, forward, right and
+down), which the sensor chips and the
 `athrill,pwm-actuator-map` node point at, and a `hakoniwa,sensor-device` node
 with `status = "disabled"`. A second DTS (`<board>-hakoniwa.dts`) includes
 the base, enables the Hakoniwa node, and points the same consumers at it. Each
@@ -218,6 +220,7 @@ not board interfaces.
 | NXP i.MX UART | `nxp,lpuart` needs `reg` (at least 0x30 bytes), `interrupts` and `clock-frequency` or `clocks`. `athrill,console` makes it the terminal. A chip on it is a child node. For DMA, give the optional `dmas` tuples the names `tx` and `rx` in `dma-names`. See [LPUART behavior](design/state/nxp-lpuart.md). |
 | NXP i.MX GPT | `nxp,imx-gpt` needs a word-aligned `reg` (at least 0x28 bytes), one interrupt and the peripheral frequency in Hz (1 to 4000000000) in `clock-frequency` or the first of `clocks`. See [counter and interrupt behavior](design/state/nxp-imx-gpt.md). |
 | NXP i.MX eDMA | `nxp,imx-edma` takes two word-aligned `reg` regions, eDMA (at least 0x1400 bytes) and DMAMUX (at least 0x80 bytes). Give 17 interrupts in order, one for each pair of channels n and n + 16, then the error line. Use `#dma-cells = <1>` for a source from 0 to 127 or `<2>` for a channel followed by the source. The multiplexer selects the channel. See [transfers and requests](design/state/nxp-imx-edma.md). |
+| NXP LPSPI | `nxp,lpspi` needs a word-aligned `reg` (at least 0x78 bytes), one interrupt and `cs-gpios` with one line for each child. For DMA, give the optional `dmas` tuples the names `rx` and `tx` in `dma-names`. It works as a master, and other settings are refused. See [transfers, FIFOs and requests](design/state/nxp-lpspi.md). |
 | NXP i.MX QTimer | `nxp,imx-qtimer` needs a word-aligned `reg` (at least 0x7a bytes), one interrupt and the bus frequency in Hz (1 to 4000000000) in `clock-frequency` or the first of `clocks`. Set `#pwm-cells` for PWM samples on channels 0 to 3. See [counter and output behavior](design/state/nxp-imx-qtimer.md). |
 | NXP i.MX GPIO | `nxp,imx-gpio` needs `reg` (at least 0x90 bytes) and two interrupts for pins 0–15 and 16–31. GPIO6–9 can each use a single combined interrupt. See [pin and interrupt behavior](design/state/nxp-imx-gpio.md). |
 | ESP32-C3 on-chip models | `espressif,esp32c3-uart` requires APB, fast and crystal clocks in Hz in `athrill,clock-frequencies` and transmit and receive queue limits in `athrill,fifo-limits`. Use `<512 256>` for UART0 and `<384 128>` for UART1. Both limits must be positive multiples of 128, up to 512 for transmit and 256 for receive. `athrill,console-channel` and `interrupts` are optional. |

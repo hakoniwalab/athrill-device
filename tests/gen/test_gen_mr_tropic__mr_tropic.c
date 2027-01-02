@@ -36,7 +36,7 @@ typedef struct {
 	void *instance;
 	std_bool selected;
 	uint64 native_base;	/* nonzero: a child of this native SPI controller */
-	uint32 native_kind;	/* 0 F7, 1 H7, 2 AM1808 */
+	uint32 native_kind;	/* 0 F7, 1 H7, 2 AM1808, 3 LPSPI */
 	uint64 cs_gpio_base;
 	uint32 cs_pin;
 	std_bool cs_active_low;
@@ -428,13 +428,16 @@ static const AthrillDeviceTargetOps target_ops = {
 static const char *const target_compatibles[] = {
 	"arm,cortex-m7",
 	"arm,v7m-nvic",
+	"athrill,bench-sensor-source",
 	"athrill,register-block",
 	"fixed-clock",
+	"invensense,icm45686",
 	"nxp,imx-edma",
 	"nxp,imx-gpio",
 	"nxp,imx-gpt",
 	"nxp,imx-qtimer",
 	"nxp,imxrt1064",
+	"nxp,lpspi",
 	"nxp,lpuart",
 	"simple-bus",
 };
@@ -570,9 +573,12 @@ static sint32 native_i2c_command_read(const I2cBinding *binding, uint8 command,
 
 /* SPI controllers that are athrill-device models. */
 static const struct { const char *path; uint64 base; uint32 kind; } native_spi[] = {
-	{ NULL, 0U, 0U },
+	{ "/soc/spi@40394000", 0x40394000U, 3U },
+	{ "/soc/spi@40398000", 0x40398000U, 3U },
+	{ "/soc/spi@4039c000", 0x4039c000U, 3U },
+	{ "/soc/spi@403a0000", 0x403a0000U, 3U },
 };
-#define NATIVE_SPI_COUNT 0U
+#define NATIVE_SPI_COUNT 4U
 
 static int mmio_write8(uint64 address, uint8 value);
 static int mmio_read8(uint64 address, uint8 *value);
@@ -628,6 +634,12 @@ static int native_spi_select(const Binding *binding, std_bool selected)
 		    mmio_read32(pair + 0x10U, &moder) != 0) return -1;
 		return ((moder & bit) != 0U) == high ? 0 : -1;
 	}
+	if (binding->native_kind == 3U) {
+		uint32 bit = 1U << binding->cs_pin;
+		if (mmio_read32(binding->cs_gpio_base + 4U, &moder) != 0 ||
+		    mmio_write32(binding->cs_gpio_base + 4U, moder | bit) != 0) return -1;
+		return mmio_write32(binding->cs_gpio_base + (high ? 0x84U : 0x88U), bit);
+	}
 	if (mmio_read32(binding->cs_gpio_base, &moder) != 0 ||
 	    mmio_write32(binding->cs_gpio_base, (moder & ~(3U << (2U * binding->cs_pin))) |
 		(1U << (2U * binding->cs_pin))) != 0) return -1;
@@ -644,6 +656,11 @@ static int native_spi_byte(const Binding *binding, uint8 mosi, uint8 *miso)
 		    mmio_write32(base + 0x00U, (1U << 6) | (1U << 2)) != 0 ||
 		    mmio_write8(base + 0x0CU, mosi) != 0) return -1;
 		return mmio_read8(base + 0x0CU, miso);
+	}
+	if (binding->native_kind == 3U) {
+		if (mmio_write32(base + 0x24U, 1U) != 0 || mmio_write32(base + 0x60U, 7U) != 0 ||
+		    mmio_write32(base + 0x10U, 1U) != 0 || mmio_write8(base + 0x64U, mosi) != 0) return -1;
+		return mmio_read8(base + 0x74U, miso);
 	}
 	if (mmio_write32(base + 0x00U, 1U) != 0 || mmio_write8(base + 0x20U, mosi) != 0) return -1;
 	return mmio_read8(base + 0x30U, miso);
@@ -1257,7 +1274,7 @@ static int case_mr_tropic__mr_tropic__root__ADV_DT_002_T1(void)
 {
 	uint32 index;
 	CHECK(build_board() == 0);
-	CHECK(count_lines(captured_stderr, "DEVICE_MODEL path=") == 65U);
+	CHECK(count_lines(captured_stderr, "DEVICE_MODEL path=") == 67U);
 	CHECK(count_model_path(captured_stderr, "/") == 1U);
 	CHECK(count_model_path(captured_stderr, "/clock-uart") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc") == 1U);
@@ -1301,6 +1318,7 @@ static int case_mr_tropic__mr_tropic__root__ADV_DT_002_T1(void)
 	CHECK(count_model_path(captured_stderr, "/soc/spi@40394000") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc/spi@40398000") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc/spi@4039c000") == 1U);
+	CHECK(count_model_path(captured_stderr, "/soc/spi@4039c000/imu@0") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc/spi@403a0000") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc/mmc@402c0000") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc/ethernet@402d8000") == 1U);
@@ -1323,6 +1341,7 @@ static int case_mr_tropic__mr_tropic__root__ADV_DT_002_T1(void)
 	CHECK(count_model_path(captured_stderr, "/soc/gpio@42004000") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc/gpio@42008000") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc/gpio@4200c000") == 1U);
+	CHECK(count_model_path(captured_stderr, "/bench-sensor-source") == 1U);
 	destroy_board();
 	return 0;
 }
@@ -2231,6 +2250,46 @@ static int case_mr_tropic__mr_tropic__soc__timer_401e8000__ADV_DT_004_T1(void)
 	return 0;
 }
 
+static int case_mr_tropic__mr_tropic__soc__spi_40394000__ADV_DT_004_T1(void)
+{
+	uint32 index;
+	CHECK(build_board() == 0);
+	{ static const uint32 wanted[] = {32U, 0U};
+	  CHECK(find_irq("/soc/interrupt-controller@e000e100", wanted, 2U)); }
+	destroy_board();
+	return 0;
+}
+
+static int case_mr_tropic__mr_tropic__soc__spi_40398000__ADV_DT_004_T1(void)
+{
+	uint32 index;
+	CHECK(build_board() == 0);
+	{ static const uint32 wanted[] = {33U, 0U};
+	  CHECK(find_irq("/soc/interrupt-controller@e000e100", wanted, 2U)); }
+	destroy_board();
+	return 0;
+}
+
+static int case_mr_tropic__mr_tropic__soc__spi_4039c000__ADV_DT_004_T1(void)
+{
+	uint32 index;
+	CHECK(build_board() == 0);
+	{ static const uint32 wanted[] = {34U, 0U};
+	  CHECK(find_irq("/soc/interrupt-controller@e000e100", wanted, 2U)); }
+	destroy_board();
+	return 0;
+}
+
+static int case_mr_tropic__mr_tropic__soc__spi_403a0000__ADV_DT_004_T1(void)
+{
+	uint32 index;
+	CHECK(build_board() == 0);
+	{ static const uint32 wanted[] = {35U, 0U};
+	  CHECK(find_irq("/soc/interrupt-controller@e000e100", wanted, 2U)); }
+	destroy_board();
+	return 0;
+}
+
 static int case_mr_tropic__mr_tropic__soc__timer_401ec000__ADV_DT_004_T1(void)
 {
 	uint32 index;
@@ -2302,7 +2361,31 @@ static int case_mr_tropic__mr_tropic__soc__dma_controller_400e8000__ADV_DMA_005_
 	uint32 index;
 	CHECK(build_board() == 0);
 	CHECK(count_model_path(captured_stderr, "/soc/dma-controller@400e8000") == 1U);
-	CHECK(count_dma_provider("/soc/dma-controller@400e8000") == 0U);
+	CHECK(count_dma_provider("/soc/dma-controller@400e8000") == 8U);
+	{ static const uint32 wanted[] = {13U};
+	  CHECK(find_dma("/soc/dma-controller@400e8000", wanted, 1U,
+	                 0U, "rx")); }
+	{ static const uint32 wanted[] = {14U};
+	  CHECK(find_dma("/soc/dma-controller@400e8000", wanted, 1U,
+	                 1U, "tx")); }
+	{ static const uint32 wanted[] = {77U};
+	  CHECK(find_dma("/soc/dma-controller@400e8000", wanted, 1U,
+	                 0U, "rx")); }
+	{ static const uint32 wanted[] = {78U};
+	  CHECK(find_dma("/soc/dma-controller@400e8000", wanted, 1U,
+	                 1U, "tx")); }
+	{ static const uint32 wanted[] = {15U};
+	  CHECK(find_dma("/soc/dma-controller@400e8000", wanted, 1U,
+	                 0U, "rx")); }
+	{ static const uint32 wanted[] = {16U};
+	  CHECK(find_dma("/soc/dma-controller@400e8000", wanted, 1U,
+	                 1U, "tx")); }
+	{ static const uint32 wanted[] = {79U};
+	  CHECK(find_dma("/soc/dma-controller@400e8000", wanted, 1U,
+	                 0U, "rx")); }
+	{ static const uint32 wanted[] = {80U};
+	  CHECK(find_dma("/soc/dma-controller@400e8000", wanted, 1U,
+	                 1U, "tx")); }
 	destroy_board();
 	return 0;
 }
@@ -2395,6 +2478,10 @@ int main(int argc, char **argv)
 	if (strcmp(argv[1], "mr-tropic__mr-tropic__soc__timer@401e0000__ADV-DT-004.T1") == 0) return case_mr_tropic__mr_tropic__soc__timer_401e0000__ADV_DT_004_T1();
 	if (strcmp(argv[1], "mr-tropic__mr-tropic__soc__timer@401e4000__ADV-DT-004.T1") == 0) return case_mr_tropic__mr_tropic__soc__timer_401e4000__ADV_DT_004_T1();
 	if (strcmp(argv[1], "mr-tropic__mr-tropic__soc__timer@401e8000__ADV-DT-004.T1") == 0) return case_mr_tropic__mr_tropic__soc__timer_401e8000__ADV_DT_004_T1();
+	if (strcmp(argv[1], "mr-tropic__mr-tropic__soc__spi@40394000__ADV-DT-004.T1") == 0) return case_mr_tropic__mr_tropic__soc__spi_40394000__ADV_DT_004_T1();
+	if (strcmp(argv[1], "mr-tropic__mr-tropic__soc__spi@40398000__ADV-DT-004.T1") == 0) return case_mr_tropic__mr_tropic__soc__spi_40398000__ADV_DT_004_T1();
+	if (strcmp(argv[1], "mr-tropic__mr-tropic__soc__spi@4039c000__ADV-DT-004.T1") == 0) return case_mr_tropic__mr_tropic__soc__spi_4039c000__ADV_DT_004_T1();
+	if (strcmp(argv[1], "mr-tropic__mr-tropic__soc__spi@403a0000__ADV-DT-004.T1") == 0) return case_mr_tropic__mr_tropic__soc__spi_403a0000__ADV_DT_004_T1();
 	if (strcmp(argv[1], "mr-tropic__mr-tropic__soc__timer@401ec000__ADV-DT-004.T1") == 0) return case_mr_tropic__mr_tropic__soc__timer_401ec000__ADV_DT_004_T1();
 	if (strcmp(argv[1], "mr-tropic__mr-tropic__soc__gpio@42000000__ADV-DT-004.T1") == 0) return case_mr_tropic__mr_tropic__soc__gpio_42000000__ADV_DT_004_T1();
 	if (strcmp(argv[1], "mr-tropic__mr-tropic__soc__gpio@42004000__ADV-DT-004.T1") == 0) return case_mr_tropic__mr_tropic__soc__gpio_42004000__ADV_DT_004_T1();

@@ -145,12 +145,12 @@
       "chip_compatibles": {},
       "chip_nodes": 0,
       "dma_controllers": 1,
-      "dma_references": 0,
+      "dma_references": 8,
       "dt_boards": 1,
-      "dt_irq_nodes": 23,
+      "dt_irq_nodes": 27,
       "dt_mmio_nodes": 62,
       "dt_negative_nodes": 1,
-      "dt_nodes": 65,
+      "dt_nodes": 67,
       "gpio_chip_selects": 0,
       "gpio_interrupt_consumers": 0,
       "pwm_entries": 0,
@@ -7214,6 +7214,7 @@
           "/soc/spi@40394000",
           "/soc/spi@40398000",
           "/soc/spi@4039c000",
+          "/soc/spi@4039c000/imu@0",
           "/soc/spi@403a0000",
           "/soc/mmc@402c0000",
           "/soc/ethernet@402d8000",
@@ -7235,7 +7236,8 @@
           "/soc/gpio@42000000",
           "/soc/gpio@42004000",
           "/soc/gpio@42008000",
-          "/soc/gpio@4200c000"
+          "/soc/gpio@4200c000",
+          "/bench-sensor-source"
         ]
       },
       "item_id": "ADV-DT-002",
@@ -8897,6 +8899,90 @@
         "interrupts": [
           {
             "cells": [
+              32,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic__soc__spi@40394000__ADV-DT-004.T1",
+      "node_path": "/soc/spi@40394000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              33,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic__soc__spi@40398000__ADV-DT-004.T1",
+      "node_path": "/soc/spi@40398000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              34,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic__soc__spi@4039c000__ADV-DT-004.T1",
+      "node_path": "/soc/spi@4039c000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              35,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic__soc__spi@403a0000__ADV-DT-004.T1",
+      "node_path": "/soc/spi@403a0000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
               100,
               0
             ],
@@ -8999,7 +9085,7 @@
     {
       "board": "mr-tropic/mr-tropic.dtb",
       "derived_properties": {
-        "dtb_size": 11345
+        "dtb_size": 11761
       },
       "item_id": "ADV-DT-005",
       "known_defect": null,
@@ -9012,7 +9098,104 @@
     {
       "board": "mr-tropic/mr-tropic.dtb",
       "derived_properties": {
-        "references": []
+        "references": [
+          {
+            "consumer_path": "/soc/spi@40394000",
+            "index": 0,
+            "name": "rx",
+            "provider": {
+              "cells": [
+                13
+              ],
+              "provider_compatible": "nxp,imx-edma",
+              "provider_path": "/soc/dma-controller@400e8000"
+            }
+          },
+          {
+            "consumer_path": "/soc/spi@40394000",
+            "index": 1,
+            "name": "tx",
+            "provider": {
+              "cells": [
+                14
+              ],
+              "provider_compatible": "nxp,imx-edma",
+              "provider_path": "/soc/dma-controller@400e8000"
+            }
+          },
+          {
+            "consumer_path": "/soc/spi@40398000",
+            "index": 0,
+            "name": "rx",
+            "provider": {
+              "cells": [
+                77
+              ],
+              "provider_compatible": "nxp,imx-edma",
+              "provider_path": "/soc/dma-controller@400e8000"
+            }
+          },
+          {
+            "consumer_path": "/soc/spi@40398000",
+            "index": 1,
+            "name": "tx",
+            "provider": {
+              "cells": [
+                78
+              ],
+              "provider_compatible": "nxp,imx-edma",
+              "provider_path": "/soc/dma-controller@400e8000"
+            }
+          },
+          {
+            "consumer_path": "/soc/spi@4039c000",
+            "index": 0,
+            "name": "rx",
+            "provider": {
+              "cells": [
+                15
+              ],
+              "provider_compatible": "nxp,imx-edma",
+              "provider_path": "/soc/dma-controller@400e8000"
+            }
+          },
+          {
+            "consumer_path": "/soc/spi@4039c000",
+            "index": 1,
+            "name": "tx",
+            "provider": {
+              "cells": [
+                16
+              ],
+              "provider_compatible": "nxp,imx-edma",
+              "provider_path": "/soc/dma-controller@400e8000"
+            }
+          },
+          {
+            "consumer_path": "/soc/spi@403a0000",
+            "index": 0,
+            "name": "rx",
+            "provider": {
+              "cells": [
+                79
+              ],
+              "provider_compatible": "nxp,imx-edma",
+              "provider_path": "/soc/dma-controller@400e8000"
+            }
+          },
+          {
+            "consumer_path": "/soc/spi@403a0000",
+            "index": 1,
+            "name": "tx",
+            "provider": {
+              "cells": [
+                80
+              ],
+              "provider_compatible": "nxp,imx-edma",
+              "provider_path": "/soc/dma-controller@400e8000"
+            }
+          }
+        ]
       },
       "item_id": "ADV-DMA-005",
       "known_defect": null,

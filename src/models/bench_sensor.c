@@ -17,6 +17,10 @@
  * the chips ask for samples, so runs stay identical. Actuator outputs are
  * taken and dropped.
  *
+ * athrill,acceleration-mm-per-s2 = <x y z> sets another acceleration, as an
+ * accelerometer of the vehicle at rest shows it (body axes: forward, right,
+ * down), so that the vehicle is tilted. The field stays as it is.
+ *
  * What changed with the move: a Devicetree node the chips name as their
  * value-source (before, the chips fell back to the target's sensor
  * operations); the CPU clock from time_frequency_hz. The target's source
@@ -44,6 +48,7 @@ typedef struct {
 	void *target;
 	AthrillClockRate rate;
 	std_bool bench;
+	float32 acceleration[3];
 	uint64 noise_state;
 } BenchSensor;
 
@@ -75,7 +80,7 @@ static sint32 sensor_sample(void *instance, AthrillDeviceSensorSample *sample)
 		return -1;
 	}
 	memset(sample, 0, sizeof(*sample));
-	sample->acceleration[2] = -9.80665F;
+	memcpy(sample->acceleration, b->acceleration, sizeof(b->acceleration));
 	if (!b->bench) {
 		sample->magnetic_field[0] = 0.21F;
 		sample->magnetic_field[2] = 0.43F;
@@ -128,12 +133,34 @@ static const AthrillDeviceValueProviderOps bench_values = {
 	sizeof(AthrillDeviceValueProviderOps), sensor_sample, gps_sample, actuator_output
 };
 
+/* Level if the node says nothing. */
+static sint32 bench_acceleration(const AthrillDeviceNode *node, float32 *acceleration)
+{
+	static const char property[] = "athrill,acceleration-mm-per-s2";
+	uint32 value;
+
+	acceleration[0] = 0.0F;
+	acceleration[1] = 0.0F;
+	acceleration[2] = -9.80665F;
+	if (node == NULL || node->ops->get_u32 == NULL || node->ops->get_u32(node->context, property, 0U, &value) != 0) {
+		return 0;
+	}
+	for (uint32 k = 0U; k < 3U; k++) {
+		if (node->ops->get_u32(node->context, property, k, &value) != 0) {
+			return -1;
+		}
+		acceleration[k] = (float32)(sint32)value / 1000.0F;
+	}
+	return 0;
+}
+
 static sint32 bench_create(const AthrillDeviceCreateArgs *args, void **instance)
 {
 	BenchSensor *b = calloc(1U, sizeof(*b));
 
 	if (b == NULL || args->target_ops == NULL || args->target_ops->time_now == NULL ||
-	    args->target_ops->time_frequency_hz == NULL) {
+	    args->target_ops->time_frequency_hz == NULL ||
+	    bench_acceleration(args->node, b->acceleration) != 0) {
 		free(b);
 		return -1;
 	}

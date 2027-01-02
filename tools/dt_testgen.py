@@ -184,6 +184,7 @@ MMIO_MODEL_COMPATIBLES = {
     "openhwgroup,erbium-mram-controller", "riscv,machine-timer",
     "openhwgroup,shakti-uart-v1", "arm,pl011", "nxp,lpuart", "espressif,esp32c3-uart",
     "nxp,imx-edma",
+    "nxp,lpspi",
     "nxp,imx-gpio",
     "nxp,imx-gpt",
     "nxp,imx-qtimer",
@@ -220,7 +221,7 @@ NATIVE_I2C_COMPATIBLES = {"st,stm32-i2c-v2"}
 # through the controller's registers (kind 0: F7 DR, 1: H7 TXDR/RXDR,
 # 2: AM1808 with a write-only display).
 NATIVE_SPI_COMPATIBLES = {"st,stm32-spi-fifo": 0, "st,stm32-spi": 0,
-                          "st,stm32h7-spi": 1, "ti,da830-spi": 2}
+                          "st,stm32h7-spi": 1, "ti,da830-spi": 2, "nxp,lpspi": 3}
 # Compatibles of the Hakoniwa sensor plugin (board/common).
 HAKONIWA_PLUGIN_COMPATIBLES = {"hakoniwa,sensor-device", "hakoniwa,sensor-registers", "hakoniwa,sensor-instance"}
 # Compatibles of other plugins. The node's next compatible is the built-in
@@ -654,9 +655,12 @@ def node_at(fdt: Fdt, path: str) -> Node:
 def find_gpio_interrupt_consumers(fdt: Fdt) -> list[GpioInterruptConsumer]:
     exti_nodes = [node for node in fdt.nodes
                   if enabled(node) and "st,stm32-exti" in compatible(node)]
+    # These cases are about the EXTI. The NXP GPIO raises its own interrupts, and its own tests cover them.
+    consumers = [node for node in fdt.nodes if enabled(node) and "int-gpios" in node.properties and not any(
+        "nxp,imx-gpio" in compatible(node_at(fdt, gpio.provider_path))
+        for gpio in decode_specifiers(fdt, node, "int-gpios", "#gpio-cells"))]
     # A board without GPIO interrupt consumers (e.g. Erbium) needs no EXTI.
-    if not exti_nodes and not any(enabled(node) and "int-gpios" in node.properties
-                                  for node in fdt.nodes):
+    if not exti_nodes and not consumers:
         return []
     if len(exti_nodes) != 1:
         raise ValueError("board must have exactly one enabled STM32 EXTI controller")
@@ -668,9 +672,7 @@ def find_gpio_interrupt_consumers(fdt: Fdt) -> list[GpioInterruptConsumer]:
     exti_base = exti_windows[0].address
     exticr_base = 0x40013808 if exti_base == 0x40013c00 else 0x58000408
     result = []
-    for node in fdt.nodes:
-        if not enabled(node) or "int-gpios" not in node.properties:
-            continue
+    for node in consumers:
         gpios = decode_specifiers(fdt, node, "int-gpios", "#gpio-cells")
         for gpio in gpios:
             if len(gpio.cells) != 2 or gpio.cells[0] >= 16:
@@ -1596,7 +1598,7 @@ typedef struct {{
 \tvoid *instance;
 \tstd_bool selected;
 \tuint64 native_base;	/* nonzero: a child of this native SPI controller */
-\tuint32 native_kind;	/* 0 F7, 1 H7, 2 AM1808 */
+\tuint32 native_kind;	/* 0 F7, 1 H7, 2 AM1808, 3 LPSPI */
 \tuint64 cs_gpio_base;
 \tuint32 cs_pin;
 \tstd_bool cs_active_low;
@@ -2177,6 +2179,12 @@ static int native_spi_select(const Binding *binding, std_bool selected)
 \t\t    mmio_read32(pair + 0x10U, &moder) != 0) return -1;
 \t\treturn ((moder & bit) != 0U) == high ? 0 : -1;
 \t}}
+\tif (binding->native_kind == 3U) {{
+\t\tuint32 bit = 1U << binding->cs_pin;
+\t\tif (mmio_read32(binding->cs_gpio_base + 4U, &moder) != 0 ||
+\t\t    mmio_write32(binding->cs_gpio_base + 4U, moder | bit) != 0) return -1;
+\t\treturn mmio_write32(binding->cs_gpio_base + (high ? 0x84U : 0x88U), bit);
+\t}}
 \tif (mmio_read32(binding->cs_gpio_base, &moder) != 0 ||
 \t    mmio_write32(binding->cs_gpio_base, (moder & ~(3U << (2U * binding->cs_pin))) |
 \t\t(1U << (2U * binding->cs_pin))) != 0) return -1;
@@ -2193,6 +2201,11 @@ static int native_spi_byte(const Binding *binding, uint8 mosi, uint8 *miso)
 \t\t    mmio_write32(base + 0x00U, (1U << 6) | (1U << 2)) != 0 ||
 \t\t    mmio_write8(base + 0x0CU, mosi) != 0) return -1;
 \t\treturn mmio_read8(base + 0x0CU, miso);
+\t}}
+\tif (binding->native_kind == 3U) {{
+\t\tif (mmio_write32(base + 0x24U, 1U) != 0 || mmio_write32(base + 0x60U, 7U) != 0 ||
+\t\t    mmio_write32(base + 0x10U, 1U) != 0 || mmio_write8(base + 0x64U, mosi) != 0) return -1;
+\t\treturn mmio_read8(base + 0x74U, miso);
 \t}}
 \tif (mmio_write32(base + 0x00U, 1U) != 0 || mmio_write8(base + 0x20U, mosi) != 0) return -1;
 \treturn mmio_read8(base + 0x30U, miso);

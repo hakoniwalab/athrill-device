@@ -343,35 +343,43 @@
 		};
 
 		lpspi1: spi@40394000 {
-			compatible = "athrill,register-block";
+			compatible = "nxp,lpspi";
 			reg = <0x40394000 0x4000>;
-			athrill,reset-values = <0x00 0x01020004>, <0x04 0x00040404>, <0x14 0x00000001>,
-					       <0x60 0x0000001f>, <0x70 0x00000002>;
-			athrill,read-set = <0x14 0x3>;
+			interrupts = <32 0>;
+			dmas = <&edma0 13>, <&edma0 14>;
+			dma-names = "rx", "tx";
+			#address-cells = <1>;
+			#size-cells = <0>;
 		};
 
 		lpspi2: spi@40398000 {
-			compatible = "athrill,register-block";
+			compatible = "nxp,lpspi";
 			reg = <0x40398000 0x4000>;
-			athrill,reset-values = <0x00 0x01020004>, <0x04 0x00040404>, <0x14 0x00000001>,
-					       <0x60 0x0000001f>, <0x70 0x00000002>;
-			athrill,read-set = <0x14 0x3>;
+			interrupts = <33 0>;
+			dmas = <&edma0 77>, <&edma0 78>;
+			dma-names = "rx", "tx";
+			#address-cells = <1>;
+			#size-cells = <0>;
 		};
 
 		lpspi3: spi@4039c000 {
-			compatible = "athrill,register-block";
+			compatible = "nxp,lpspi";
 			reg = <0x4039c000 0x4000>;
-			athrill,reset-values = <0x00 0x01020004>, <0x04 0x00040404>, <0x14 0x00000001>,
-					       <0x60 0x0000001f>, <0x70 0x00000002>;
-			athrill,read-set = <0x14 0x3>;
+			interrupts = <34 0>;
+			dmas = <&edma0 15>, <&edma0 16>;
+			dma-names = "rx", "tx";
+			#address-cells = <1>;
+			#size-cells = <0>;
 		};
 
 		lpspi4: spi@403a0000 {
-			compatible = "athrill,register-block";
+			compatible = "nxp,lpspi";
 			reg = <0x403a0000 0x4000>;
-			athrill,reset-values = <0x00 0x01020004>, <0x04 0x00040404>, <0x14 0x00000001>,
-					       <0x60 0x0000001f>, <0x70 0x00000002>;
-			athrill,read-set = <0x14 0x3>;
+			interrupts = <35 0>;
+			dmas = <&edma0 79>, <&edma0 80>;
+			dma-names = "rx", "tx";
+			#address-cells = <1>;
+			#size-cells = <0>;
 		};
 
 		usdhc1: mmc@402c0000 {
