@@ -45,7 +45,7 @@ Z01  reset : cr, pr, ir, status, count, phase := 0.  ocr1, ocr2, ocr3 := 0xfffff
 A01  only aligned 32-bit accesses inside the window succeed.  Others return -1 and change nothing
 A02  a word without a register reads as 0.  A write there has no effect
 A03  icr1 and icr2 read as 0
-N01  elapsed = input(T) - last.  last := input(T)
+N01  elapsed = input(T) - last, or 0 if T is earlier.  last := last + elapsed
 N02  not C03 : nothing else happens
 N03  the steps of the counter = (phase + elapsed) / (PRESCALER + 1).  phase := the remainder
 N04  the counter takes the values count + 1 ... count + steps, modulo 2^32.  count := the last one
@@ -67,6 +67,8 @@ B01  restore : the words of X.  Nothing happens at the restore itself
 
 With 16 MHz and PRESCALER 15 the counter counts microseconds: after n microseconds CNT is n, and OCR1 = 1000 raises the interrupt at the first machine clock that is not before 1 ms.
 
+PX4's `hrt.c`, unchanged, gets its interrupts at the requested microsecond with this timer, also past the end of the 32-bit counter. A start of the whole of PX4 has not been tried.
+
 ## 4. What the sources leave open
 
 | | Open point | Choice |
@@ -83,7 +85,8 @@ With 16 MHz and PRESCALER 15 the counter counts microseconds: after n microsecon
 | | |
 |---|---|
 | restart mode (FRR 0) | the counter stands still |
-| other clock sources (CLKSRC not 1), EN_24M, PRESCALER24M | the bits are kept. The counter stands still |
+| other clock sources (CLKSRC not 1) | the bits are kept. The counter stands still |
+| EN_24M, PRESCALER24M | the bits are kept and change nothing with CLKSRC 1 |
 | input capture, output pins, FO1 to FO3 | the mode bits are kept. Nothing is captured or driven |
 | WAITEN, DOZEEN, STOPEN, DBGEN | the bits are kept. The counter runs on in those states |
 | the clock controller | a changed divider does not change `hz` |
