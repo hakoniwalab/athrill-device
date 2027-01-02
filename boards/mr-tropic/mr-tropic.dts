@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 /* NXP MR-Tropic with PX4: an i.MX RT1064, the console on LPUART6, an ICM-45686 on LPSPI3,
- * an IST8310 on LPI2C1, a BMP388 on LPI2C4, a u-blox GPS on LPUART2, a power monitor on LPI2C3 and
+ * a BMI088 on LPSPI4, an IST8310 on LPI2C1, a BMP388 on LPI2C4, a u-blox GPS on LPUART2, a power monitor on LPI2C3 and
  * eight ESCs on FlexIO1. mr-tropic-hakoniwa.dts gives the same board an aircraft. */
 /dts-v1/;
 #include "../nxp-imxrt/imxrt1064.dtsi"
@@ -58,6 +58,29 @@
 		reg = <0>;
 		spi-max-frequency = <24000000>;
 		int-gpios = <&gpio3 18 0>;
+		athrill,mount-rotation = "yaw-90";
+		value-source = <&bench_sensor>;
+	};
+};
+
+/* The second IMU, two chips: -b 4 -R 2. */
+&lpspi4 {
+	cs-gpios = <&gpio2 18 1>, <&gpio2 0 1>;
+
+	bmi088_gyro: gyroscope@0 {
+		compatible = "bosch,bmi088-gyro";
+		reg = <0>;
+		spi-max-frequency = <10000000>;
+		int-gpios = <&gpio2 10 0>;
+		athrill,mount-rotation = "yaw-90";
+		value-source = <&bench_sensor>;
+	};
+
+	bmi088_accel: accelerometer@1 {
+		compatible = "bosch,bmi088-accel";
+		reg = <1>;
+		spi-max-frequency = <10000000>;
+		int-gpios = <&gpio1 25 0>;
 		athrill,mount-rotation = "yaw-90";
 		value-source = <&bench_sensor>;
 	};

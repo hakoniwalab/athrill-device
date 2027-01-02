@@ -150,7 +150,7 @@
       "dt_irq_nodes": 32,
       "dt_mmio_nodes": 62,
       "dt_negative_nodes": 1,
-      "dt_nodes": 73,
+      "dt_nodes": 75,
       "gpio_chip_selects": 0,
       "gpio_interrupt_consumers": 0,
       "pwm_entries": 0,
@@ -170,7 +170,7 @@
       "dt_irq_nodes": 32,
       "dt_mmio_nodes": 62,
       "dt_negative_nodes": 1,
-      "dt_nodes": 72,
+      "dt_nodes": 74,
       "gpio_chip_selects": 0,
       "gpio_interrupt_consumers": 0,
       "pwm_entries": 0,
@@ -7240,6 +7240,8 @@
           "/soc/spi@4039c000",
           "/soc/spi@4039c000/imu@0",
           "/soc/spi@403a0000",
+          "/soc/spi@403a0000/gyroscope@0",
+          "/soc/spi@403a0000/accelerometer@1",
           "/soc/mmc@402c0000",
           "/soc/ethernet@402d8000",
           "/soc/can@401d8000",
@@ -9216,7 +9218,7 @@
     {
       "board": "mr-tropic/mr-tropic-hakoniwa.dtb",
       "derived_properties": {
-        "dtb_size": 13296
+        "dtb_size": 13680
       },
       "item_id": "ADV-DT-005",
       "known_defect": null,
@@ -9643,6 +9645,8 @@
           "/soc/spi@4039c000",
           "/soc/spi@4039c000/imu@0",
           "/soc/spi@403a0000",
+          "/soc/spi@403a0000/gyroscope@0",
+          "/soc/spi@403a0000/accelerometer@1",
           "/soc/mmc@402c0000",
           "/soc/ethernet@402d8000",
           "/soc/can@401d8000",
@@ -11618,7 +11622,7 @@
     {
       "board": "mr-tropic/mr-tropic.dtb",
       "derived_properties": {
-        "dtb_size": 13191
+        "dtb_size": 13551
       },
       "item_id": "ADV-DT-005",
       "known_defect": null,

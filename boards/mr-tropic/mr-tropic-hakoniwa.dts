@@ -11,6 +11,14 @@
 	value-source = <&hakoniwa_sensor>;
 	athrill,tick-before-value-source;
 };
+&bmi088_gyro {
+	value-source = <&hakoniwa_sensor>;
+	athrill,tick-before-value-source;
+};
+&bmi088_accel {
+	value-source = <&hakoniwa_sensor>;
+	athrill,tick-before-value-source;
+};
 &ist8310 {
 	value-source = <&hakoniwa_sensor>;
 	athrill,tick-before-value-source;

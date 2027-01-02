@@ -433,6 +433,8 @@ static const char *const target_compatibles[] = {
 	"athrill,bench-sensor-source",
 	"athrill,dshot-esc",
 	"athrill,register-block",
+	"bosch,bmi088-accel",
+	"bosch,bmi088-gyro",
 	"bosch,bmp388",
 	"fixed-clock",
 	"hakoniwa,sensor-device",
@@ -1332,7 +1334,7 @@ static int case_mr_tropic__mr_tropic_hakoniwa__root__ADV_DT_002_T1(void)
 {
 	uint32 index;
 	CHECK(build_board() == 0);
-	CHECK(count_lines(captured_stderr, "DEVICE_MODEL path=") == 73U);
+	CHECK(count_lines(captured_stderr, "DEVICE_MODEL path=") == 75U);
 	CHECK(count_model_path(captured_stderr, "/") == 1U);
 	CHECK(count_model_path(captured_stderr, "/clock-uart") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc") == 1U);
@@ -1382,6 +1384,8 @@ static int case_mr_tropic__mr_tropic_hakoniwa__root__ADV_DT_002_T1(void)
 	CHECK(count_model_path(captured_stderr, "/soc/spi@4039c000") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc/spi@4039c000/imu@0") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc/spi@403a0000") == 1U);
+	CHECK(count_model_path(captured_stderr, "/soc/spi@403a0000/gyroscope@0") == 1U);
+	CHECK(count_model_path(captured_stderr, "/soc/spi@403a0000/accelerometer@1") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc/mmc@402c0000") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc/ethernet@402d8000") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc/can@401d8000") == 1U);

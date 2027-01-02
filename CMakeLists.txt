@@ -62,6 +62,8 @@ add_library(athrill_device STATIC
   src/models/mount_rotation.c
   src/models/ms5611.c
   src/models/bosch_bmp388.c
+  src/models/bosch_bmi088_accel.c
+  src/models/bosch_bmi088_gyro.c
   src/models/pwm_actuator.c
   src/models/pwm_beeper.c
   src/models/pwm_beeper_speaker.c
@@ -708,6 +710,17 @@ if(BUILD_TESTING)
     add_test(NAME state-spec-${model} COMMAND test_pressure_snapshot_${model})
     add_test(NAME pressure-glue-${model} COMMAND test_pressure_glue_${model})
   endforeach()
+  foreach(model IN ITEMS bosch_bmi088_accel bosch_bmi088_gyro)
+    foreach(suite IN ITEMS glue snapshot)
+      add_executable(test_imu_${suite}_${model} tests/imu/imu_${suite}.c)
+      target_compile_definitions(test_imu_${suite}_${model} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES
+        GLUE="gen/${model}_glue.h" SNAPSHOT="gen/${model}_snapshot.h")
+      target_include_directories(test_imu_${suite}_${model} PRIVATE src/models)
+      target_link_libraries(test_imu_${suite}_${model} PRIVATE athrill_device)
+    endforeach()
+    add_test(NAME state-spec-${model} COMMAND test_imu_snapshot_${model})
+    add_test(NAME imu-glue-${model} COMMAND test_imu_glue_${model})
+  endforeach()
   foreach(model IN ITEMS nxp_imx_qtimer)
     add_executable(test_timer_snapshot_${model} tests/timer/reload_snapshot.c)
     target_compile_definitions(test_timer_snapshot_${model} PRIVATE
@@ -1297,6 +1310,11 @@ if(BUILD_TESTING)
   target_include_directories(test_nxp_flexio PRIVATE src/models)
   target_link_libraries(test_nxp_flexio PRIVATE athrill_device)
   add_test(NAME state-spec-nxp_flexio COMMAND test_nxp_flexio)
+  add_executable(test_bosch_bmi088 tests/test_bosch_bmi088.c)
+  target_compile_definitions(test_bosch_bmi088 PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_include_directories(test_bosch_bmi088 PRIVATE src/models)
+  target_link_libraries(test_bosch_bmi088 PRIVATE athrill_device)
+  add_test(NAME state-spec-bosch_bmi088 COMMAND test_bosch_bmi088)
   add_executable(test_bcm2835_gpio tests/test_bcm2835_gpio.c)
   target_compile_definitions(test_bcm2835_gpio PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
   target_include_directories(test_bcm2835_gpio PRIVATE src/models)
@@ -1492,6 +1510,14 @@ if(BUILD_TESTING)
     target_link_libraries(test_athrill_pressure_common PRIVATE m)
   endif()
   add_test(NAME athrill-pressure-common COMMAND test_athrill_pressure_common)
+  add_executable(test_athrill_imu_common tests/test_athrill_imu_common.c src/models/imu_filter.c src/models/chip_rates.c
+    src/models/mount_rotation.c)
+  target_compile_definitions(test_athrill_imu_common PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_include_directories(test_athrill_imu_common PRIVATE src/models include)
+  if(NOT WIN32)
+    target_link_libraries(test_athrill_imu_common PRIVATE m)
+  endif()
+  add_test(NAME athrill-imu-common COMMAND test_athrill_imu_common)
   add_executable(test_athrill_timer_common tests/test_athrill_timer_common.c)
   target_compile_definitions(test_athrill_timer_common PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
   target_include_directories(test_athrill_timer_common PRIVATE src/models include)

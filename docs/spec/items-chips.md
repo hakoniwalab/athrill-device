@@ -9,6 +9,8 @@
 | ADV-CHIP-ICM20689-001 | WHO_AM_I (0x75) reads 0x98. | generated | chip:invensense,icm20689 | invensense,icm20689; ICM-20689 register map (WHO_AM_I) |
 | ADV-CHIP-BMI055A-001 | Accelerometer BGW_CHIPID (0x00) reads 0xFA. | generated | chip:bosch,bma280 | bosch,bma280; BMI055 datasheet BST-BMI055-DS000-06 section 6.2 (accelerometer register map) and SPI read protocol |
 | ADV-CHIP-BMI055G-001 | Gyroscope CHIP_ID (0x00) reads 0x0F. | generated | chip:bosch,bmg160 | bosch,bmg160; BMI055 datasheet BST-BMI055-DS000-06 section 8.2 (gyroscope register map) |
+| ADV-CHIP-BMI088A-001 | ACC_CHIP_ID (0x00) reads 0x1E after the dummy byte, once the accelerometer listens to SPI. | generated | chip:bosch,bmi088-accel | bosch,bmi088-accel; BMI088 datasheet BST-BMI088-DS000-19 sections 3, 5.3.1 and 6.1 (SPI read protocol) |
+| ADV-CHIP-BMI088G-001 | GYRO_CHIP_ID (0x00) reads 0x0F. | generated | chip:bosch,bmi088-gyro | bosch,bmi088-gyro; BMI088 datasheet BST-BMI088-DS000-19 section 5.5.1 |
 | ADV-CHIP-IST8310-001 | WAI (0x00) reads 0x10. | generated | chip:isentek,ist8310 | isentek,ist8310; IST8310 datasheet register map (WAI) |
 | ADV-CHIP-IST8310-002 | A command of CNTL1 (0x0A) for a single measurement takes the field at once and shows it 5 ms later, 6 ms later with AVGCNTL (0x41) 0x24. Until then STAT1 DRDY stays as it is, CNTL1 reads the command and the data registers keep the measurement before. Then DRDY is 1 and CNTL1 reads 0x00. A read of a data register (0x03..0x08) or of STAT2 (0x09) clears DRDY. A second command takes the place of a measurement under way, and a soft reset ends it. | unit | chip:isentek,ist8310 | isentek,ist8310; IST8310 datasheet version 1.5 section 3.1.2 (shortest interval between measurements, DRDY, CNTL1) |
 | ADV-CHIP-MS5611-001 | After reset the PROM reads back coefficients whose CRC-4 is valid. | generated | chip:meas,ms5611 | meas,ms5611; MS5611-01BA03 datasheet (PROM read, CRC application note AN520) |
@@ -82,6 +84,8 @@
 | ADV-CHIP-ICM20689-001.T1 | Read register 0x75. | 0x98. |
 | ADV-CHIP-BMI055A-001.T1 | Read register 0x00 over SPI as the BMI055 accelerometer SPI read protocol specifies (no dummy byte; unlike BMI088). | 0xFA. |
 | ADV-CHIP-BMI055G-001.T1 | Read register 0x00. | 0x0F. |
+| ADV-CHIP-BMI088A-001.T1 | Select and release the chip, then read register 0x00 with one dummy byte. | 0x1E. |
+| ADV-CHIP-BMI088G-001.T1 | Read register 0x00. | 0x0F. |
 | ADV-CHIP-IST8310-001.T1 | Read register 0x00 at the node's I2C address. | 0x10. |
 | ADV-CHIP-IST8310-002.T1 | At 1 MHz, command a measurement with AVGCNTL 0x00 and 0x24, change the field, and read one clock before and at the end of the time, and 100 ms later. | The measurement before with DRDY 0 and CNTL1 0x01, then the field of the command with DRDY 1 and CNTL1 0x00. No further measurement. |
 | ADV-CHIP-IST8310-002.T2 | Read each of 0x03..0x09 after a measurement of its own. Then command again after 4 ms, and in another run make a soft reset during a measurement. | Each read clears DRDY. The second command gives its own field, 5 ms after it. The reset leaves DRDY 0 and data 0. |

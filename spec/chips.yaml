@@ -46,6 +46,30 @@
   - id: ADV-CHIP-BMI055G-001.T1
     stimulus: Read register 0x00.
     expect: 0x0F.
+- id: ADV-CHIP-BMI088A-001
+  statement: ACC_CHIP_ID (0x00) reads 0x1E after the dummy byte, once the accelerometer listens to SPI.
+  source:
+    devicetree: bosch,bmi088-accel
+    manual: BMI088 datasheet BST-BMI088-DS000-19 sections 3, 5.3.1 and 6.1 (SPI read protocol)
+  scope: Driver probe.
+  verification: generated
+  applies_to: chip:bosch,bmi088-accel
+  tests:
+  - id: ADV-CHIP-BMI088A-001.T1
+    stimulus: Select and release the chip, then read register 0x00 with one dummy byte.
+    expect: 0x1E.
+- id: ADV-CHIP-BMI088G-001
+  statement: GYRO_CHIP_ID (0x00) reads 0x0F.
+  source:
+    devicetree: bosch,bmi088-gyro
+    manual: BMI088 datasheet BST-BMI088-DS000-19 section 5.5.1
+  scope: Driver probe.
+  verification: generated
+  applies_to: chip:bosch,bmi088-gyro
+  tests:
+  - id: ADV-CHIP-BMI088G-001.T1
+    stimulus: Read register 0x00.
+    expect: 0x0F.
 - id: ADV-CHIP-IST8310-001
   statement: WAI (0x00) reads 0x10.
   source:

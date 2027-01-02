@@ -1,8 +1,8 @@
 # NXP MR-Tropic
 
 An i.MX RT1064 (`../nxp-imxrt`) with the console on LPUART6, 57600 baud. An unmodified PX4 v1.18.0 (`nxp_mr-tropic`)
-starts to `nsh>`, keeps its settings over a restart, and knows from its ICM45686, IST8310 and BMP388 how the board is tilted,
-where it points and how high it is. On `mr-tropic-hakoniwa.dtb` it takes off, hovers and lands with the aircraft of a
+starts to `nsh>`, keeps its settings over a restart, and knows from its ICM45686, BMI088, IST8310 and BMP388 how the board
+is tilted, where it points and how high it is. On `mr-tropic-hakoniwa.dtb` it takes off, hovers and lands with the aircraft of a
 Hakoniwa sensor device. The ADC and the SD card are missing.
 
 ## Run PX4
@@ -60,7 +60,11 @@ the north shows a heading within a degree of 0, and `vehicle_air_data` follows i
 (`&gps1 { status = "disabled"; };`) PX4 counts the heading from where the compass points: the field of the bench has a
 declination of -7.4 degrees, and the north shows 7.4. `param set EKF2_MAG_DECL -7.42` makes it 0.
 
-Each chip is mounted as PX4's start script says: the ICM45686 `yaw-90` (`-R 2`), the IST8310 `roll-180-yaw-90` (`-R 10`).
+`listener sensor_accel -i 1` and `sensor_gyro -i 1` show the BMI088. `bmi088 -A status` and `bmi088 -G status` count its data
+ready interrupts, which come on GPIO1_25 and GPIO2_10.
+
+Each chip is mounted as PX4's start script says: the ICM45686 and the BMI088 `yaw-90` (`-R 2`), the IST8310
+`roll-180-yaw-90` (`-R 10`).
 
 ## Motors and aircraft
 
@@ -74,7 +78,8 @@ INA228 of a power module, with 16 V.
 
 `mr-tropic-hakoniwa.dtb` is the same board with all sensors, the GPS, the battery and the ESCs on a
 `hakoniwa,sensor-device`, loaded with `DEVICE_CONFIG_DEVICE_PLUGIN_0 hakoniwa%2Csensor-device=<library>`. A quadrotor needs its usual
-parameters, `CAL_ACC0_ID` and `CAL_GYRO0_ID` `3407898`, and `CAL_MAG0_ID` `396809`. Without an ADC, PX4 misses the 5 V of
+parameters, `CAL_ACC0_ID` and `CAL_GYRO0_ID` `3407898`, `CAL_ACC1_ID` `6946850` and
+`CAL_GYRO1_ID` `6684706` for the BMI088, and `CAL_MAG0_ID` `396809`. Without an ADC, PX4 misses the 5 V of
 the board and does not arm. `param set CBRK_SUPPLY_CHK 894281` switches this check off. Do that in a simulation only.
 
 ## When all sensors stop
@@ -88,7 +93,6 @@ and NuttX has told it to halt on an error. Whether the real part does the same i
 
 | Message | Why |
 |---|---|
-| no BMI088 on SPI bus 4 | no model yet: LPSPI4 has no chip, and a line without a chip reads 1 |
 | no BMM350 on I2C bus 4, and no other compass or barometer that the script looks for | no model, or not on this board. A chip that is not there gives no ACK |
 | `mount failed`, `format failed`, `Missing FMU SD Card`, system power unavailable | no card, no ADC |
 | `dataman_client` timeout | its file is on the SD card |
