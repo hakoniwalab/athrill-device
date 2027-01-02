@@ -1326,6 +1326,14 @@ ist8310.c Ist8310.source.ops link made by connect
 ist8310.c Ist8310.source.instance link made by connect
 ist8310.c Ist8310.mount_rotation.body_to_sensor derived at create from athrill,mount-rotation
 # Ist8310.registers[0] is the fixed WAI value set by reset.
+bosch_bmp388.c AthrillPressure.checksum worked out from the coefficients at start
+bosch_bmp388.c AthrillPressure.coefficients from the fixed table of the part
+bosch_bmp388.c AthrillPressure.layout fixed register layout
+bosch_bmp388.c AthrillPressure.node link made by create
+bosch_bmp388.c AthrillPressure.ops link made by create
+bosch_bmp388.c AthrillPressure.source.instance link made by connect
+bosch_bmp388.c AthrillPressure.source.ops link made by connect
+bosch_bmp388.c AthrillPressure.target link made by create
 ms5611.c Ms5611.target_ops link made by create
 ms5611.c Ms5611.target link made by create
 ms5611.c Ms5611.node link made by create
@@ -2663,6 +2671,22 @@ nxp_imx_gpio.c ImxGpio.base from the first region
 nxp_imx_gpio.c ImxGpio.create.node node link set at creation
 nxp_imx_gpio.c ImxGpio.create.target target link set at creation
 nxp_imx_gpio.c ImxGpio.create.target_ops target operations set at creation
+nxp_lpi2c.c AthrillI2cFifo.asked only used within one tick
+nxp_lpi2c.c AthrillI2cFifo.base from the region
+nxp_lpi2c.c AthrillI2cFifo.chip looked up by loaded from address and answered
+nxp_lpi2c.c AthrillI2cFifo.chip_instance looked up by loaded from address and answered
+nxp_lpi2c.c AthrillI2cFifo.clock_hz set up from the device tree
+nxp_lpi2c.c AthrillI2cFifo.context resource link made at connection
+nxp_lpi2c.c AthrillI2cFifo.dma_told derived from the flags and DER by loaded
+nxp_lpi2c.c AthrillI2cFifo.irq_told derived from the flags and IER by loaded
+nxp_lpi2c.c AthrillI2cFifo.layout fixed register layout
+nxp_lpi2c.c AthrillI2cFifo.line.value interrupt handle from the node
+nxp_lpi2c.c AthrillI2cFifo.moment only used while something is caught up with
+nxp_lpi2c.c AthrillI2cFifo.ops link made by create
+nxp_lpi2c.c AthrillI2cFifo.resources resource operations made at connection
+nxp_lpi2c.c AthrillI2cFifo.rx.head order of the live words, 0 after loading
+nxp_lpi2c.c AthrillI2cFifo.target link made by create
+nxp_lpi2c.c AthrillI2cFifo.tx.head order of the live words, 0 after loading
 nxp_lpspi.c AthrillChannel.config.burst set up by chip attachment
 nxp_lpspi.c AthrillChannel.config.capacity set up by chip attachment
 nxp_lpspi.c AthrillChannel.config.directions set up by chip attachment

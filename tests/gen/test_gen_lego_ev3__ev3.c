@@ -48,6 +48,7 @@ typedef struct {
 	const AthrillDeviceI2cPeripheralOps *ops;
 	void *instance;
 	uint64 native_base;	/* nonzero: found through this native controller's registers */
+	uint32 native_kind;
 } I2cBinding;
 
 typedef struct {
@@ -521,9 +522,9 @@ static void free_capture(Capture *capture)
 static int mmio_write32(uint64 address, uint32 value);
 static int mmio_read32(uint64 address, uint32 *value);
 
-/* I2C controllers that are athrill-device models (STM32 I2C v2 registers). */
-static const struct { const char *path; uint64 base; } native_i2c[] = {
-	{ NULL, 0U },
+/* I2C controllers that are athrill-device models. Kind 0: STM32 I2C v2 registers, 1: LPI2C. */
+static const struct { const char *path; uint64 base; uint32 kind; } native_i2c[] = {
+	{ NULL, 0U, 0U },
 };
 #define NATIVE_I2C_COUNT 0U
 #define NI2C_CR1 0x00U
@@ -534,9 +535,10 @@ static const struct { const char *path; uint64 base; } native_i2c[] = {
 #define NI2C_TXDR 0x28U
 
 /* START (write, no bytes, AUTOEND) to an address: 1 for ACK, 0 for NACKF. */
-static int native_i2c_probe(uint64 base, uint16 address)
+static int native_i2c_probe(uint64 base, uint32 kind, uint16 address)
 {
 	uint32 isr = 0U;
+	(void)kind;
 	if (mmio_write32(base + NI2C_CR2, ((uint32)address << 1) | (1U << 25) | (1U << 13)) != 0 ||
 	    mmio_read32(base + NI2C_ISR, &isr) != 0) return -1;
 	(void)mmio_write32(base + NI2C_ICR, 0x3F38U);
@@ -551,7 +553,7 @@ static int native_i2c_bind(void)
 	for (c = 0U; c < NATIVE_I2C_COUNT; c++) {
 		if (mmio_write32(native_i2c[c].base + NI2C_CR1, 1U) != 0) return -1;
 		for (address = 0U; address <= 0x7FU; address++) {
-			int ack = native_i2c_probe(native_i2c[c].base, address);
+			int ack = native_i2c_probe(native_i2c[c].base, native_i2c[c].kind, address);
 			I2cBinding *binding;
 			if (ack < 0) return -1;
 			if (ack == 0) continue;
@@ -561,6 +563,7 @@ static int native_i2c_bind(void)
 			copy_text(binding->controller, sizeof(binding->controller), native_i2c[c].path);
 			binding->address = address;
 			binding->native_base = native_i2c[c].base;
+			binding->native_kind = native_i2c[c].kind;
 		}
 	}
 	return 0;

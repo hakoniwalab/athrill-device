@@ -48,6 +48,7 @@ typedef struct {
 	const AthrillDeviceI2cPeripheralOps *ops;
 	void *instance;
 	uint64 native_base;	/* nonzero: found through this native controller's registers */
+	uint32 native_kind;
 } I2cBinding;
 
 typedef struct {
@@ -120,6 +121,7 @@ typedef struct {
 	float32 actuator_values[16];
 	uint32 actuator_count;
 	uint64 next_handle;
+	uint64 now;
 } TestTarget;
 
 static TestTarget target;
@@ -189,7 +191,7 @@ static std_bool irq_is_active(void *context, AthrillDeviceIrqLine line)
 		if (value->irqs[index].line.value == line.value) return value->irqs[index].asserted;
 	return FALSE;
 }
-static uint64 time_now(void *context) { (void)context; return 0U; }
+static uint64 time_now(void *context) { return ((TestTarget *)context)->now; }
 static uint64 time_frequency(void *context) { (void)context; return 216000000U; }
 static sint32 clock_frequency(void *context, AthrillDeviceNodeId node,
 	const char *name, uint64 *frequency)
@@ -430,13 +432,16 @@ static const char *const target_compatibles[] = {
 	"arm,v7m-nvic",
 	"athrill,bench-sensor-source",
 	"athrill,register-block",
+	"bosch,bmp388",
 	"fixed-clock",
 	"invensense,icm45686",
+	"isentek,ist8310",
 	"nxp,imx-edma",
 	"nxp,imx-gpio",
 	"nxp,imx-gpt",
 	"nxp,imx-qtimer",
 	"nxp,imxrt1064",
+	"nxp,lpi2c",
 	"nxp,lpspi",
 	"nxp,lpuart",
 	"simple-bus",
@@ -504,11 +509,14 @@ static void free_capture(Capture *capture)
 static int mmio_write32(uint64 address, uint32 value);
 static int mmio_read32(uint64 address, uint32 *value);
 
-/* I2C controllers that are athrill-device models (STM32 I2C v2 registers). */
-static const struct { const char *path; uint64 base; } native_i2c[] = {
-	{ NULL, 0U },
+/* I2C controllers that are athrill-device models. Kind 0: STM32 I2C v2 registers, 1: LPI2C. */
+static const struct { const char *path; uint64 base; uint32 kind; } native_i2c[] = {
+	{ "/soc/i2c@403f0000", 0x403f0000U, 1U },
+	{ "/soc/i2c@403f4000", 0x403f4000U, 1U },
+	{ "/soc/i2c@403f8000", 0x403f8000U, 1U },
+	{ "/soc/i2c@403fc000", 0x403fc000U, 1U },
 };
-#define NATIVE_I2C_COUNT 0U
+#define NATIVE_I2C_COUNT 4U
 #define NI2C_CR1 0x00U
 #define NI2C_CR2 0x04U
 #define NI2C_ISR 0x18U
@@ -517,9 +525,37 @@ static const struct { const char *path; uint64 base; } native_i2c[] = {
 #define NI2C_TXDR 0x28U
 
 /* START (write, no bytes, AUTOEND) to an address: 1 for ACK, 0 for NACKF. */
-static int native_i2c_probe(uint64 base, uint16 address)
+/* Writes, and then reads, in one transfer, with the time that it takes: 1 if every byte was taken, 0 if not. */
+static int lpi2c_word(uint64 base, uint32 word)
+{
+	if (mmio_write32(base + 0x60U, word) != 0) return -1;
+	target.now += time_frequency(&target) / 1000U;
+	return 0;
+}
+
+static int lpi2c_transfer(uint64 base, uint16 address, const uint8 *out, uint32 size, uint8 *in, uint32 count)
+{
+	uint32 status, at, value;
+	if (mmio_write32(base + 0x10U, 2U) != 0 || mmio_write32(base + 0x10U, 0U) != 0 ||
+	    mmio_write32(base + 0x48U, 0x0505U) != 0 || mmio_write32(base + 0x10U, 1U) != 0 ||
+	    lpi2c_word(base, 0x400U | (uint32)address << 1) != 0) return -1;
+	for (at = 0U; at < size; at++) if (lpi2c_word(base, out[at]) != 0) return -1;
+	if (count != 0U && (lpi2c_word(base, 0x401U | (uint32)address << 1) != 0 || lpi2c_word(base, 0x100U | (count - 1U)) != 0))
+		return -1;
+	for (at = 0U; at < count; at++) {
+		if (mmio_read32(base + 0x70U, &value) != 0) return -1;
+		in[at] = (uint8)value;
+		target.now += time_frequency(&target) / 1000U;
+	}
+	if (lpi2c_word(base, 0x200U) != 0 || mmio_read32(base + 0x14U, &status) != 0) return -1;
+	return (status & (1U << 10)) == 0U ? 1 : 0;
+}
+
+static int native_i2c_probe(uint64 base, uint32 kind, uint16 address)
 {
 	uint32 isr = 0U;
+	(void)kind;
+	if (kind == 1U) return lpi2c_transfer(base, address, NULL, 0U, NULL, 0U);
 	if (mmio_write32(base + NI2C_CR2, ((uint32)address << 1) | (1U << 25) | (1U << 13)) != 0 ||
 	    mmio_read32(base + NI2C_ISR, &isr) != 0) return -1;
 	(void)mmio_write32(base + NI2C_ICR, 0x3F38U);
@@ -532,9 +568,9 @@ static int native_i2c_bind(void)
 	uint32 c;
 	uint16 address;
 	for (c = 0U; c < NATIVE_I2C_COUNT; c++) {
-		if (mmio_write32(native_i2c[c].base + NI2C_CR1, 1U) != 0) return -1;
+		if (native_i2c[c].kind == 0U && mmio_write32(native_i2c[c].base + NI2C_CR1, 1U) != 0) return -1;
 		for (address = 0U; address <= 0x7FU; address++) {
-			int ack = native_i2c_probe(native_i2c[c].base, address);
+			int ack = native_i2c_probe(native_i2c[c].base, native_i2c[c].kind, address);
 			I2cBinding *binding;
 			if (ack < 0) return -1;
 			if (ack == 0) continue;
@@ -544,6 +580,7 @@ static int native_i2c_bind(void)
 			copy_text(binding->controller, sizeof(binding->controller), native_i2c[c].path);
 			binding->address = address;
 			binding->native_base = native_i2c[c].base;
+			binding->native_kind = native_i2c[c].kind;
 		}
 	}
 	return 0;
@@ -555,6 +592,7 @@ static sint32 native_i2c_command_read(const I2cBinding *binding, uint8 command,
 {
 	uint64 base = binding->native_base;
 	uint32 sadd = (uint32)binding->address << 1, isr = 0U, value, at;
+	if (binding->native_kind == 1U) return lpi2c_transfer(base, binding->address, &command, 1U, data, count) == 1 ? 0 : -1;
 	if (mmio_write32(base + NI2C_CR2, sadd | (1U << 16) | (1U << 13)) != 0 ||
 	    mmio_read32(base + NI2C_ISR, &isr) != 0 || (isr & (1U << 1)) == 0U ||
 	    mmio_write32(base + NI2C_TXDR, command) != 0) return -1;
@@ -1014,6 +1052,10 @@ static sint32 i2c_register_write(uint32 index, uint8 address, uint8 value)
 
 	if (index >= target.i2c_binding_count) return -1;
 	binding = &target.i2c_bindings[index];
+	if (binding->native_kind == 1U) {
+		uint8 pair[2] = { address, value };
+		return lpi2c_transfer(binding->native_base, binding->address, pair, 2U, NULL, 0U) == 1 ? 0 : -1;
+	}
 	if (binding->native_base != 0U) {
 		sadd = (uint32)binding->address << 1;
 		if (mmio_write32(binding->native_base + NI2C_CR2,
@@ -1274,7 +1316,7 @@ static int case_mr_tropic__mr_tropic__root__ADV_DT_002_T1(void)
 {
 	uint32 index;
 	CHECK(build_board() == 0);
-	CHECK(count_lines(captured_stderr, "DEVICE_MODEL path=") == 67U);
+	CHECK(count_lines(captured_stderr, "DEVICE_MODEL path=") == 69U);
 	CHECK(count_model_path(captured_stderr, "/") == 1U);
 	CHECK(count_model_path(captured_stderr, "/clock-uart") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc") == 1U);
@@ -1312,9 +1354,11 @@ static int case_mr_tropic__mr_tropic__root__ADV_DT_002_T1(void)
 	CHECK(count_model_path(captured_stderr, "/soc/usb@402e0000") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc/usb-phy@400d9000") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc/i2c@403f0000") == 1U);
+	CHECK(count_model_path(captured_stderr, "/soc/i2c@403f0000/magnetometer@e") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc/i2c@403f4000") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc/i2c@403f8000") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc/i2c@403fc000") == 1U);
+	CHECK(count_model_path(captured_stderr, "/soc/i2c@403fc000/barometer@76") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc/spi@40394000") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc/spi@40398000") == 1U);
 	CHECK(count_model_path(captured_stderr, "/soc/spi@4039c000") == 1U);
@@ -2250,6 +2294,46 @@ static int case_mr_tropic__mr_tropic__soc__timer_401e8000__ADV_DT_004_T1(void)
 	return 0;
 }
 
+static int case_mr_tropic__mr_tropic__soc__i2c_403f0000__ADV_DT_004_T1(void)
+{
+	uint32 index;
+	CHECK(build_board() == 0);
+	{ static const uint32 wanted[] = {28U, 0U};
+	  CHECK(find_irq("/soc/interrupt-controller@e000e100", wanted, 2U)); }
+	destroy_board();
+	return 0;
+}
+
+static int case_mr_tropic__mr_tropic__soc__i2c_403f4000__ADV_DT_004_T1(void)
+{
+	uint32 index;
+	CHECK(build_board() == 0);
+	{ static const uint32 wanted[] = {29U, 0U};
+	  CHECK(find_irq("/soc/interrupt-controller@e000e100", wanted, 2U)); }
+	destroy_board();
+	return 0;
+}
+
+static int case_mr_tropic__mr_tropic__soc__i2c_403f8000__ADV_DT_004_T1(void)
+{
+	uint32 index;
+	CHECK(build_board() == 0);
+	{ static const uint32 wanted[] = {30U, 0U};
+	  CHECK(find_irq("/soc/interrupt-controller@e000e100", wanted, 2U)); }
+	destroy_board();
+	return 0;
+}
+
+static int case_mr_tropic__mr_tropic__soc__i2c_403fc000__ADV_DT_004_T1(void)
+{
+	uint32 index;
+	CHECK(build_board() == 0);
+	{ static const uint32 wanted[] = {31U, 0U};
+	  CHECK(find_irq("/soc/interrupt-controller@e000e100", wanted, 2U)); }
+	destroy_board();
+	return 0;
+}
+
 static int case_mr_tropic__mr_tropic__soc__spi_40394000__ADV_DT_004_T1(void)
 {
 	uint32 index;
@@ -2361,7 +2445,67 @@ static int case_mr_tropic__mr_tropic__soc__dma_controller_400e8000__ADV_DMA_005_
 	uint32 index;
 	CHECK(build_board() == 0);
 	CHECK(count_model_path(captured_stderr, "/soc/dma-controller@400e8000") == 1U);
-	CHECK(count_dma_provider("/soc/dma-controller@400e8000") == 8U);
+	CHECK(count_dma_provider("/soc/dma-controller@400e8000") == 28U);
+	{ static const uint32 wanted[] = {3U};
+	  CHECK(find_dma("/soc/dma-controller@400e8000", wanted, 1U,
+	                 0U, "rx")); }
+	{ static const uint32 wanted[] = {2U};
+	  CHECK(find_dma("/soc/dma-controller@400e8000", wanted, 1U,
+	                 1U, "tx")); }
+	{ static const uint32 wanted[] = {67U};
+	  CHECK(find_dma("/soc/dma-controller@400e8000", wanted, 1U,
+	                 0U, "rx")); }
+	{ static const uint32 wanted[] = {66U};
+	  CHECK(find_dma("/soc/dma-controller@400e8000", wanted, 1U,
+	                 1U, "tx")); }
+	{ static const uint32 wanted[] = {5U};
+	  CHECK(find_dma("/soc/dma-controller@400e8000", wanted, 1U,
+	                 0U, "rx")); }
+	{ static const uint32 wanted[] = {4U};
+	  CHECK(find_dma("/soc/dma-controller@400e8000", wanted, 1U,
+	                 1U, "tx")); }
+	{ static const uint32 wanted[] = {69U};
+	  CHECK(find_dma("/soc/dma-controller@400e8000", wanted, 1U,
+	                 0U, "rx")); }
+	{ static const uint32 wanted[] = {68U};
+	  CHECK(find_dma("/soc/dma-controller@400e8000", wanted, 1U,
+	                 1U, "tx")); }
+	{ static const uint32 wanted[] = {7U};
+	  CHECK(find_dma("/soc/dma-controller@400e8000", wanted, 1U,
+	                 0U, "rx")); }
+	{ static const uint32 wanted[] = {6U};
+	  CHECK(find_dma("/soc/dma-controller@400e8000", wanted, 1U,
+	                 1U, "tx")); }
+	{ static const uint32 wanted[] = {71U};
+	  CHECK(find_dma("/soc/dma-controller@400e8000", wanted, 1U,
+	                 0U, "rx")); }
+	{ static const uint32 wanted[] = {70U};
+	  CHECK(find_dma("/soc/dma-controller@400e8000", wanted, 1U,
+	                 1U, "tx")); }
+	{ static const uint32 wanted[] = {9U};
+	  CHECK(find_dma("/soc/dma-controller@400e8000", wanted, 1U,
+	                 0U, "rx")); }
+	{ static const uint32 wanted[] = {8U};
+	  CHECK(find_dma("/soc/dma-controller@400e8000", wanted, 1U,
+	                 1U, "tx")); }
+	{ static const uint32 wanted[] = {73U};
+	  CHECK(find_dma("/soc/dma-controller@400e8000", wanted, 1U,
+	                 0U, "rx")); }
+	{ static const uint32 wanted[] = {72U};
+	  CHECK(find_dma("/soc/dma-controller@400e8000", wanted, 1U,
+	                 1U, "tx")); }
+	{ static const uint32 wanted[] = {17U};
+	  CHECK(find_dma("/soc/dma-controller@400e8000", wanted, 1U,
+	                 0U, "rx-tx")); }
+	{ static const uint32 wanted[] = {81U};
+	  CHECK(find_dma("/soc/dma-controller@400e8000", wanted, 1U,
+	                 0U, "rx-tx")); }
+	{ static const uint32 wanted[] = {18U};
+	  CHECK(find_dma("/soc/dma-controller@400e8000", wanted, 1U,
+	                 0U, "rx-tx")); }
+	{ static const uint32 wanted[] = {82U};
+	  CHECK(find_dma("/soc/dma-controller@400e8000", wanted, 1U,
+	                 0U, "rx-tx")); }
 	{ static const uint32 wanted[] = {13U};
 	  CHECK(find_dma("/soc/dma-controller@400e8000", wanted, 1U,
 	                 0U, "rx")); }
@@ -2478,6 +2622,10 @@ int main(int argc, char **argv)
 	if (strcmp(argv[1], "mr-tropic__mr-tropic__soc__timer@401e0000__ADV-DT-004.T1") == 0) return case_mr_tropic__mr_tropic__soc__timer_401e0000__ADV_DT_004_T1();
 	if (strcmp(argv[1], "mr-tropic__mr-tropic__soc__timer@401e4000__ADV-DT-004.T1") == 0) return case_mr_tropic__mr_tropic__soc__timer_401e4000__ADV_DT_004_T1();
 	if (strcmp(argv[1], "mr-tropic__mr-tropic__soc__timer@401e8000__ADV-DT-004.T1") == 0) return case_mr_tropic__mr_tropic__soc__timer_401e8000__ADV_DT_004_T1();
+	if (strcmp(argv[1], "mr-tropic__mr-tropic__soc__i2c@403f0000__ADV-DT-004.T1") == 0) return case_mr_tropic__mr_tropic__soc__i2c_403f0000__ADV_DT_004_T1();
+	if (strcmp(argv[1], "mr-tropic__mr-tropic__soc__i2c@403f4000__ADV-DT-004.T1") == 0) return case_mr_tropic__mr_tropic__soc__i2c_403f4000__ADV_DT_004_T1();
+	if (strcmp(argv[1], "mr-tropic__mr-tropic__soc__i2c@403f8000__ADV-DT-004.T1") == 0) return case_mr_tropic__mr_tropic__soc__i2c_403f8000__ADV_DT_004_T1();
+	if (strcmp(argv[1], "mr-tropic__mr-tropic__soc__i2c@403fc000__ADV-DT-004.T1") == 0) return case_mr_tropic__mr_tropic__soc__i2c_403fc000__ADV_DT_004_T1();
 	if (strcmp(argv[1], "mr-tropic__mr-tropic__soc__spi@40394000__ADV-DT-004.T1") == 0) return case_mr_tropic__mr_tropic__soc__spi_40394000__ADV_DT_004_T1();
 	if (strcmp(argv[1], "mr-tropic__mr-tropic__soc__spi@40398000__ADV-DT-004.T1") == 0) return case_mr_tropic__mr_tropic__soc__spi_40398000__ADV_DT_004_T1();
 	if (strcmp(argv[1], "mr-tropic__mr-tropic__soc__spi@4039c000__ADV-DT-004.T1") == 0) return case_mr_tropic__mr_tropic__soc__spi_4039c000__ADV_DT_004_T1();

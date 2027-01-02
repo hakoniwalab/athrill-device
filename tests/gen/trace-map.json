@@ -145,12 +145,12 @@
       "chip_compatibles": {},
       "chip_nodes": 0,
       "dma_controllers": 1,
-      "dma_references": 8,
+      "dma_references": 28,
       "dt_boards": 1,
-      "dt_irq_nodes": 27,
+      "dt_irq_nodes": 31,
       "dt_mmio_nodes": 62,
       "dt_negative_nodes": 1,
-      "dt_nodes": 67,
+      "dt_nodes": 69,
       "gpio_chip_selects": 0,
       "gpio_interrupt_consumers": 0,
       "pwm_entries": 0,
@@ -7208,9 +7208,11 @@
           "/soc/usb@402e0000",
           "/soc/usb-phy@400d9000",
           "/soc/i2c@403f0000",
+          "/soc/i2c@403f0000/magnetometer@e",
           "/soc/i2c@403f4000",
           "/soc/i2c@403f8000",
           "/soc/i2c@403fc000",
+          "/soc/i2c@403fc000/barometer@76",
           "/soc/spi@40394000",
           "/soc/spi@40398000",
           "/soc/spi@4039c000",
@@ -8899,6 +8901,90 @@
         "interrupts": [
           {
             "cells": [
+              28,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic__soc__i2c@403f0000__ADV-DT-004.T1",
+      "node_path": "/soc/i2c@403f0000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              29,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic__soc__i2c@403f4000__ADV-DT-004.T1",
+      "node_path": "/soc/i2c@403f4000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              30,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic__soc__i2c@403f8000__ADV-DT-004.T1",
+      "node_path": "/soc/i2c@403f8000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
+              31,
+              0
+            ],
+            "provider_path": "/soc/interrupt-controller@e000e100"
+          }
+        ]
+      },
+      "item_id": "ADV-DT-004",
+      "known_defect": null,
+      "name": "mr-tropic__mr-tropic__soc__i2c@403fc000__ADV-DT-004.T1",
+      "node_path": "/soc/i2c@403fc000",
+      "source_file": "tests/gen/test_gen_mr_tropic__mr_tropic.c",
+      "test_spec_id": "ADV-DT-004.T1",
+      "will_fail": false
+    },
+    {
+      "board": "mr-tropic/mr-tropic.dtb",
+      "derived_properties": {
+        "interrupts": [
+          {
+            "cells": [
               32,
               0
             ],
@@ -9085,7 +9171,7 @@
     {
       "board": "mr-tropic/mr-tropic.dtb",
       "derived_properties": {
-        "dtb_size": 11761
+        "dtb_size": 12568
       },
       "item_id": "ADV-DT-005",
       "known_defect": null,
@@ -9099,6 +9185,246 @@
       "board": "mr-tropic/mr-tropic.dtb",
       "derived_properties": {
         "references": [
+          {
+            "consumer_path": "/soc/serial@40184000",
+            "index": 0,
+            "name": "rx",
+            "provider": {
+              "cells": [
+                3
+              ],
+              "provider_compatible": "nxp,imx-edma",
+              "provider_path": "/soc/dma-controller@400e8000"
+            }
+          },
+          {
+            "consumer_path": "/soc/serial@40184000",
+            "index": 1,
+            "name": "tx",
+            "provider": {
+              "cells": [
+                2
+              ],
+              "provider_compatible": "nxp,imx-edma",
+              "provider_path": "/soc/dma-controller@400e8000"
+            }
+          },
+          {
+            "consumer_path": "/soc/serial@40188000",
+            "index": 0,
+            "name": "rx",
+            "provider": {
+              "cells": [
+                67
+              ],
+              "provider_compatible": "nxp,imx-edma",
+              "provider_path": "/soc/dma-controller@400e8000"
+            }
+          },
+          {
+            "consumer_path": "/soc/serial@40188000",
+            "index": 1,
+            "name": "tx",
+            "provider": {
+              "cells": [
+                66
+              ],
+              "provider_compatible": "nxp,imx-edma",
+              "provider_path": "/soc/dma-controller@400e8000"
+            }
+          },
+          {
+            "consumer_path": "/soc/serial@4018c000",
+            "index": 0,
+            "name": "rx",
+            "provider": {
+              "cells": [
+                5
+              ],
+              "provider_compatible": "nxp,imx-edma",
+              "provider_path": "/soc/dma-controller@400e8000"
+            }
+          },
+          {
+            "consumer_path": "/soc/serial@4018c000",
+            "index": 1,
+            "name": "tx",
+            "provider": {
+              "cells": [
+                4
+              ],
+              "provider_compatible": "nxp,imx-edma",
+              "provider_path": "/soc/dma-controller@400e8000"
+            }
+          },
+          {
+            "consumer_path": "/soc/serial@40190000",
+            "index": 0,
+            "name": "rx",
+            "provider": {
+              "cells": [
+                69
+              ],
+              "provider_compatible": "nxp,imx-edma",
+              "provider_path": "/soc/dma-controller@400e8000"
+            }
+          },
+          {
+            "consumer_path": "/soc/serial@40190000",
+            "index": 1,
+            "name": "tx",
+            "provider": {
+              "cells": [
+                68
+              ],
+              "provider_compatible": "nxp,imx-edma",
+              "provider_path": "/soc/dma-controller@400e8000"
+            }
+          },
+          {
+            "consumer_path": "/soc/serial@40194000",
+            "index": 0,
+            "name": "rx",
+            "provider": {
+              "cells": [
+                7
+              ],
+              "provider_compatible": "nxp,imx-edma",
+              "provider_path": "/soc/dma-controller@400e8000"
+            }
+          },
+          {
+            "consumer_path": "/soc/serial@40194000",
+            "index": 1,
+            "name": "tx",
+            "provider": {
+              "cells": [
+                6
+              ],
+              "provider_compatible": "nxp,imx-edma",
+              "provider_path": "/soc/dma-controller@400e8000"
+            }
+          },
+          {
+            "consumer_path": "/soc/serial@40198000",
+            "index": 0,
+            "name": "rx",
+            "provider": {
+              "cells": [
+                71
+              ],
+              "provider_compatible": "nxp,imx-edma",
+              "provider_path": "/soc/dma-controller@400e8000"
+            }
+          },
+          {
+            "consumer_path": "/soc/serial@40198000",
+            "index": 1,
+            "name": "tx",
+            "provider": {
+              "cells": [
+                70
+              ],
+              "provider_compatible": "nxp,imx-edma",
+              "provider_path": "/soc/dma-controller@400e8000"
+            }
+          },
+          {
+            "consumer_path": "/soc/serial@4019c000",
+            "index": 0,
+            "name": "rx",
+            "provider": {
+              "cells": [
+                9
+              ],
+              "provider_compatible": "nxp,imx-edma",
+              "provider_path": "/soc/dma-controller@400e8000"
+            }
+          },
+          {
+            "consumer_path": "/soc/serial@4019c000",
+            "index": 1,
+            "name": "tx",
+            "provider": {
+              "cells": [
+                8
+              ],
+              "provider_compatible": "nxp,imx-edma",
+              "provider_path": "/soc/dma-controller@400e8000"
+            }
+          },
+          {
+            "consumer_path": "/soc/serial@401a0000",
+            "index": 0,
+            "name": "rx",
+            "provider": {
+              "cells": [
+                73
+              ],
+              "provider_compatible": "nxp,imx-edma",
+              "provider_path": "/soc/dma-controller@400e8000"
+            }
+          },
+          {
+            "consumer_path": "/soc/serial@401a0000",
+            "index": 1,
+            "name": "tx",
+            "provider": {
+              "cells": [
+                72
+              ],
+              "provider_compatible": "nxp,imx-edma",
+              "provider_path": "/soc/dma-controller@400e8000"
+            }
+          },
+          {
+            "consumer_path": "/soc/i2c@403f0000",
+            "index": 0,
+            "name": "rx-tx",
+            "provider": {
+              "cells": [
+                17
+              ],
+              "provider_compatible": "nxp,imx-edma",
+              "provider_path": "/soc/dma-controller@400e8000"
+            }
+          },
+          {
+            "consumer_path": "/soc/i2c@403f4000",
+            "index": 0,
+            "name": "rx-tx",
+            "provider": {
+              "cells": [
+                81
+              ],
+              "provider_compatible": "nxp,imx-edma",
+              "provider_path": "/soc/dma-controller@400e8000"
+            }
+          },
+          {
+            "consumer_path": "/soc/i2c@403f8000",
+            "index": 0,
+            "name": "rx-tx",
+            "provider": {
+              "cells": [
+                18
+              ],
+              "provider_compatible": "nxp,imx-edma",
+              "provider_path": "/soc/dma-controller@400e8000"
+            }
+          },
+          {
+            "consumer_path": "/soc/i2c@403fc000",
+            "index": 0,
+            "name": "rx-tx",
+            "provider": {
+              "cells": [
+                82
+              ],
+              "provider_compatible": "nxp,imx-edma",
+              "provider_path": "/soc/dma-controller@400e8000"
+            }
+          },
           {
             "consumer_path": "/soc/spi@40394000",
             "index": 0,

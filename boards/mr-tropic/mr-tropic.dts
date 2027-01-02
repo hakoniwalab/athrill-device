@@ -1,11 +1,14 @@
 /* SPDX-License-Identifier: MIT */
-/* NXP MR-Tropic with PX4: an i.MX RT1064, the console on LPUART6, and an ICM-45686 on LPSPI3. */
+/* NXP MR-Tropic with PX4: an i.MX RT1064, the console on LPUART6, an ICM-45686 on LPSPI3,
+ * an IST8310 on LPI2C1 and a BMP388 on LPI2C4. */
 /dts-v1/;
 #include "../nxp-imxrt/imxrt1064.dtsi"
 
 / {
 	bench_sensor: bench-sensor-source {
 		compatible = "athrill,bench-sensor-source";
+		/* 1 Pa: PX4 does not use a barometer whose value never changes. */
+		athrill,pressure-noise-millipascal = <1000>;
 	};
 };
 
@@ -21,6 +24,25 @@
 		spi-max-frequency = <24000000>;
 		int-gpios = <&gpio3 18 0>;
 		athrill,mount-rotation = "yaw-90";
+		value-source = <&bench_sensor>;
+	};
+};
+
+/* rc.board_sensors: -b 1 -R 10. The other chips it looks for are not there. */
+&lpi2c1 {
+	ist8310: magnetometer@e {
+		compatible = "isentek,ist8310";
+		reg = <0x0e>;
+		athrill,mount-rotation = "roll-180-yaw-90";
+		value-source = <&bench_sensor>;
+	};
+};
+
+/* rc.board_sensors: -b 4. */
+&lpi2c4 {
+	bmp388: barometer@76 {
+		compatible = "bosch,bmp388";
+		reg = <0x76>;
 		value-source = <&bench_sensor>;
 	};
 };

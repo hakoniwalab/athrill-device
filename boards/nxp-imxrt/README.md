@@ -2,7 +2,7 @@
 
 `imxrt1064.dtsi` describes the chip once; a board includes it. `rom/rom.c` stands in for the ROM of the chip.
 
-GPT, QTimer, eDMA, LPUART and GPIO have models. **The other parts only keep what software writes to them**: they do no
+GPT, QTimer, eDMA, LPUART, LPSPI, LPI2C and GPIO have models. **The other parts only keep what software writes to them**: they do no
 work and raise no interrupt. This page lists every answer that such a part gives without doing the work, and what it
 lacks.
 
@@ -32,7 +32,7 @@ Values that differ from the SVD file:
 What follows from this:
 
 - **SPI**: LPSPI1 to 4 work, also with DMA. A line without a chip reads 1, so each byte is `0xff`.
-- **I2C**: no answer and no error. A driver waits until its own limit.
+- **I2C**: LPI2C1 to 4 work, also with DMA. A chip that is not there gives no ACK, so its driver gets an error at once.
 - **ADC**: the calibration never ends. PX4 stops waiting and reports an error.
 - **SD card**: there is no card.
 - **Ethernet, CAN, FlexPWM, FlexIO, USB**: nothing goes in or out.

@@ -325,6 +325,17 @@
   - id: ADV-CHIP-ADIS16470-007.T1
     stimulus: With FILT_CTRL 0 and DEC_RATE 0, apply a constant, a 550 Hz gyro sine, a 600 Hz acceleration sine, and 10 Hz sines to both sensors through value-source history, then read bursts after settling.
     expect: The constant is unchanged; gain is 0.70710678 +/- 0.015 at each sensor's stated -3 dB frequency, and each 10 Hz gain is within 1% of unity.
+- id: ADV-CHIP-BMP388-001
+  statement: CHIP_ID (0x00) reads 0x50.
+  source:
+    devicetree: bosch,bmp388
+    manual: none used; PX4 v1.18.0 bmp388.h (BMP3 chip identity, BSD-3-Clause)
+  verification: generated
+  applies_to: chip:bosch,bmp388
+  tests:
+  - id: ADV-CHIP-BMP388-001.T1
+    stimulus: Read register 0x00 at the node's I2C address.
+    expect: 0x50.
 - id: ADV-CHIP-ICP201XX-001
   statement: DEVICE_ID (0x0C) reads 0x63 over I2C, and VERSION (0xD3) reads an ASIC revision accepted by PX4.
   source:
