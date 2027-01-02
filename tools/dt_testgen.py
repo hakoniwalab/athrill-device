@@ -183,7 +183,7 @@ MMIO_MODEL_COMPATIBLES = {
     "zephyr,entropy", "st,stm32-otgfs", "st,stm32-watchdog", "zephyr,crc",
     "openhwgroup,erbium-mram-controller", "riscv,machine-timer",
     "openhwgroup,shakti-uart-v1", "arm,pl011", "nxp,lpuart", "espressif,esp32c3-uart",
-    "nxp,imx-edma", "nxp,imx-flexio", "nxp,imx-adc", "nxp,imx-flexcan",
+    "nxp,imx-edma", "nxp,imx-flexio", "nxp,imx-adc", "nxp,imx-flexcan", "nxp,imx-usdhc",
     "nxp,lpi2c",
     "nxp,lpspi",
     "nxp,imx-gpio",
@@ -620,7 +620,7 @@ def find_sd_cards(fdt: Fdt) -> list[SdCard]:
     for node in fdt.nodes:
         if not enabled(node) or "zephyr,sdmmc-disk" not in compatible(node):
             continue
-        if node.parent is None or not {"st,stm32-sdmmc", "ti,da830-mmc"}.intersection(compatible(node.parent)):
+        if node.parent is None or not {"st,stm32-sdmmc", "ti,da830-mmc", "nxp,imx-usdhc"}.intersection(compatible(node.parent)):
             raise ValueError(f"{node.path}: SD card is not below a supported SD controller")
         result.append(SdCard(node, node.parent))
     return result

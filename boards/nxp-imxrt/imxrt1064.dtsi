@@ -415,14 +415,9 @@
 		};
 
 		usdhc1: mmc@402c0000 {
-			compatible = "athrill,register-block";
+			compatible = "nxp,imx-usdhc";
 			reg = <0x402c0000 0x4000>;
-			athrill,reset-values = <0x04 0x00010000>, <0x24 0x00008080>, <0x28 0x08800020>,
-					       <0x2c 0x0080800f>, <0x40 0x07f3b407>, <0x44 0x08100810>,
-					       <0x48 0x80000000>, <0x64 0x00000200>, <0xc0 0x30007809>,
-					       <0xc8 0x00019006>, <0xcc 0x00212800>;
-			athrill,read-clear = <0x2c 0x0f000000>;
-			athrill,read-set = <0x24 0x8>;
+			interrupts = <110 0>;
 		};
 
 		enet: ethernet@402d8000 {

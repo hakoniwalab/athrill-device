@@ -37,8 +37,6 @@ static const Answer answers[] = {
 	{0x402e0140U, 0U, 1U << 1},		/* USB 1: reset running */
 	{0x402e01b0U, 0U, UINT32_MAX},		/* USB 1: endpoints being prepared, emptied */
 	{0x402e01b4U, 0U, UINT32_MAX},
-	{0x402c002cU, 0U, 0xfU << 24},		/* USDHC1: reset running */
-	{0x402c0024U, 1U << 3, 0U},		/* USDHC1: clock stable */
 };
 
 static const Start starts[] = {

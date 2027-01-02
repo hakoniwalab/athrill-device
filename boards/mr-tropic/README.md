@@ -3,7 +3,7 @@
 An i.MX RT1064 (`../nxp-imxrt`) with the console on LPUART6, 57600 baud. An unmodified PX4 v1.18.0 (`nxp_mr-tropic`)
 starts to `nsh>`, keeps its settings over a restart, and knows from its ICM45686, IST8310 and BMP388 how the board is tilted,
 where it points and how high it is. On `mr-tropic-hakoniwa.dtb` it takes off, hovers and lands with the aircraft of a
-Hakoniwa sensor device. The SD card is missing.
+Hakoniwa sensor device. It writes its flight log to an SD card.
 
 ## Run PX4
 
@@ -97,6 +97,13 @@ With the default `cycle_us` of 1000 the port sends about one frame in each cycle
 Without `athrill,bus` the port is there, but nobody acknowledges. After 16 tries a frame waits until the program looks at the
 errors, or for ever.
 
+## SD card
+
+`DEVICE_CONFIG_SDCARD_IMAGE sd.img` puts a card into the slot: a file with the contents of the whole card, which PX4 changes.
+An empty file is enough, as PX4 formats the card at the first start. Make it 8 GB, which takes only the room that is used:
+`mkfile -n 8g sd.img` on a Mac, `truncate -s 8G sd.img` on Linux. On a card of 1 GB, the FAT32 that PX4 asks NuttX for does not fit.
+The flight log is then `/fs/microsd/log/<date>/<time>.ulg`, from arming to disarming.
+
 ## When all sensors stop
 
 After 20 to 60 seconds PX4 can lose every sensor at once. MAVLink on TEL1 (and the GPS driver) send from a ring, and when
@@ -110,5 +117,5 @@ and NuttX has told it to halt on an error. Whether the real part does the same i
 |---|---|
 | no BMI088 on SPI bus 4 | no model yet: LPSPI4 has no chip, and a line without a chip reads 1 |
 | no BMM350 on I2C bus 4, and no other compass or barometer that the script looks for | no model, or not on this board. A chip that is not there gives no ACK |
-| `mount failed`, `format failed`, `Missing FMU SD Card` | no card |
-| `dataman_client` timeout | its file is on the SD card |
+| `mount failed`, once | the card is empty. `formatting /dev/mmcsd0` and `card formatted` follow |
+| `mount failed`, `format failed`, `Missing FMU SD Card`, `dataman_client` timeout | no `DEVICE_CONFIG_SDCARD_IMAGE` |

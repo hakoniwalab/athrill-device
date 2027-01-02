@@ -2957,3 +2957,21 @@ nxp_lpuart.c Lpuart.tx.head saved by the shared state functions
 nxp_lpuart.c Lpuart.tx.on_line saved by the shared state functions
 nxp_lpuart.c Lpuart.tx.sending derived from tx_due on loading
 nxp_lpuart.c Lpuart.tx_storage storage for the saved queues
+nxp_usdhc.c AthrillSdhci.base from the region
+nxp_usdhc.c AthrillSdhci.card link to the card, its pending transfer is set by the load
+nxp_usdhc.c AthrillSdhci.context resource link made at connection
+nxp_usdhc.c AthrillSdhci.irq_told derived from the status and the signals by loaded
+nxp_usdhc.c AthrillSdhci.layout fixed register layout
+nxp_usdhc.c AthrillSdhci.line.value interrupt handle from the node
+nxp_usdhc.c AthrillSdhci.ops link made by create
+nxp_usdhc.c AthrillSdhci.resources resource operations made at connection
+nxp_usdhc.c AthrillSdhci.sees_card set up from the device tree
+nxp_usdhc.c AthrillSdhci.target link made by create
+nxp_usdhc.c AthrillSdhci.transfer.argument saved by the shared state functions
+nxp_usdhc.c AthrillSdhci.transfer.buffer saved by the shared state functions
+nxp_usdhc.c AthrillSdhci.transfer.index saved by the shared state functions
+nxp_usdhc.c AthrillSdhci.transfer.mode saved by the shared state functions
+nxp_usdhc.c AthrillSdhci.transfer.paused saved by the shared state functions
+nxp_usdhc.c AthrillSdhci.transfer.position saved by the shared state functions
+nxp_usdhc.c AthrillSdhci.transfer.remaining saved by the shared state functions
+nxp_usdhc.c AthrillSdhci.transfer.size saved by the shared state functions

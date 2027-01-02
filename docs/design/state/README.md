@@ -122,6 +122,7 @@ it, the board cannot be saved yet.
 | [NXP FlexIO](nxp-flexio.md) | `nxp_flexio.c` | the word of each transmitter on its way out, and the pulse that the word before left open |
 | [NXP FlexCAN](nxp-flexcan.md) | `nxp_flexcan.c` | the frame that is at the bus or on the line, the locked mailbox and the frame that waits for it |
 | [NXP LPI2C](nxp-lpi2c.md) | `nxp_lpi2c.c` | what is on the wires and until when, commands that wait, and one DMA request for both directions |
+| [NXP USDHC](nxp-usdhc.md) | `nxp_usdhc.c` | a transfer that waits in the middle of a block, for the processor or for the command that ends it |
 | [NXP LPSPI](nxp-lpspi.md) | `nxp_lpspi.c`, `spi_bus.c` | two FIFOs of words and commands, one waits for the other, and DMA requests that are answered within the call |
 | [NXP i.MX GPT](nxp-imx-gpt.md) | `nxp_imx_gpt.c` | a free-running 32-bit counter, three compares and a rollover interrupt |
 | [NXP i.MX QTimer](nxp-imx-qtimer.md) | `nxp_imx_qtimer.c` | four 16-bit counters with alternating compares, reload and PWM samples |
