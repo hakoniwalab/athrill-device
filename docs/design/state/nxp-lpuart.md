@@ -29,6 +29,8 @@ Two queues of four characters, one interrupt line for everything, and a flag for
 | `quiet_end` | u64 | when the line counts as idle. 0: it does not wait for that |
 | `tx` | up to 4 | characters that wait for the line |
 | `shift`, `tx_end` | u16, u64 | the one on the line, and when it ends. 0: none |
+| `coming`, `coming_end` | u8, u64 | the character of the chip on the line, and when it ends. 0: none |
+| `behind` | up to 1024 | what the chip sends after it |
 | `cts`, `rts` | bits | what the chip says, and what it was told |
 | `since`, `next_key` | u64 | the terminal |
 
@@ -39,6 +41,7 @@ Two queues of four characters, one interrupt line for everything, and a flag for
 | C01 | the interrupt is asked for as long as one of I01 holds |
 | C02 | `rx` and `tx` are not longer than their depth: 4 with RXFE or TXFE, else 1 |
 | C03 | `rts` is by S01 |
+| C04 | with `coming_end` 0, `coming` is 0 and `behind` is empty. An image that breaks this is refused |
 
 ## 3. F
 
@@ -64,12 +67,15 @@ R03  else it is the last of rx, its data bits only.  S01, I01
 R04  any character while the receiver is on : quiet_end := T + the time of 1, 2, 4 ... 128 characters by IDLECFG
 R05  T >= quiet_end : IDLE := 1, quiet_end := 0.  So once after each character.  I01
 R06  read DATA : the first of rx, taken out.  S01, I01
+R08  the chip sends a character : if the receiver is off, or the chip's settings are not those of the line, it is lost.  Else it is the last of behind,
+     or if nothing is coming it begins now.  T >= coming_end : it has come, R01 at that time.  The next one begins at coming_end, with V04 as it is then.
+     With behind full the chip is told so.  When the receiver goes off or on a reset, coming and behind are lost
 R07  read DATA, rx is empty : RXEMPT, and RXUF := 1.  I01
 T01  write DATA, tx is full : TXOF := 1, the character is lost
 T02  else its data bits are the last of tx
 T03  a character begins if the line is free, tx is not empty, the transmitter is on, and CTS is there or TXCTSE is 0.  The terminal gets it
 T04  T >= tx_end : it has ended.  The chip gets it.  The next one begins at tx_end
-T05  with LOOPS 1 and RSRC 0 nobody outside gets it.  It comes back at tx_end as R01, and nothing else is received
+T05  with LOOPS 1 and RSRC 0 nobody outside gets it.  It comes back at tx_end as R01, and nothing else is received : what the chip sends ends in its time and is lost
 S01  RTS = the receiver is on, RXRTSE is 1, and rx is not full
 S02  CTS changes : T03
 W01  write BAUD : V01 to V04, listen anew
@@ -81,8 +87,8 @@ I01  the interrupt = TIE and TDRE, TCIE and TC, RIE and RDRF, ILIE and IDLE, ORI
      -> irq high when it begins, and again on each tick while it holds and no handler is active
 M01  with TDMAE the request `tx` is high while TDRE is 1, with RDMAE `rx` while RDRF is 1, else low.  It is told when it changes, where I01 is worked out, after it.
      If a tick has made one of them high, its next event is 1 clock later : then the controller has its turn
-K01  a key comes at most once in a character's time, if the receiver is on, rx has room and it is not T05.  What a chip or a debugger sends is R01 at once
-D01  the next event : tx_end, quiet_end, the next key.  While I01 holds, the next clock : nobody says when a handler has ended
+K01  a key comes at most once in a character's time, if the receiver is on, rx has room and it is not T05.  What a debugger sends is R01 at once
+D01  the next event : tx_end, coming_end, quiet_end, the next key.  While I01 holds, the next clock : nobody says when a handler has ended
 B01  after a restore : V04 is worked out again, the line gets its format.  M01 is known and not told : the DMA controller has its own memory of it
 ```
 
@@ -106,4 +112,4 @@ IrDA, inversion, bit order (MSBF), IDLINE, and the errors of a line (FE, NF, PF)
 
 ## 5. What T has to do
 
-The registers, both queues with words of up to 9 bits, `shift`, and the three times. The rest follows from the registers.
+The registers, both queues with words of up to 9 bits, `shift`, `coming` with `behind`, and the four times. The rest follows from the registers.

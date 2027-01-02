@@ -129,7 +129,7 @@ static const AthrillDeviceMmioOps lpuart_mmio = {
 };
 
 static const AthrillDeviceStateOps lpuart_state = {
-	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "nxp,lpuart", 1, NULL,
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "nxp,lpuart", 2, NULL,
 	lpuart_fields, lpuart_loaded, NULL
 };
 

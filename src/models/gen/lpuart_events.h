@@ -203,6 +203,7 @@ static void lpuart_event_quiet(Lpuart *u, uint64 clock);
 static void lpuart_event_take_key(Lpuart *u, uint64 clock);
 static uint64 lpuart_event_next_event(Lpuart *u, uint64 clock);
 static uint64 lpuart_event_or_quiet(Lpuart *u, uint64 interval, uint64 clock);
+static std_bool lpuart_event_arrive(Lpuart *u, uint64 clock);
 static std_bool lpuart_event_receive(void *instance, uint16 data, uint64 clock);
 static std_bool lpuart_event_accept(Lpuart *u, uint16 data, uint64 clock);
 static uint32 lpuart_event_take(Lpuart *u);
@@ -267,6 +268,8 @@ static void lpuart_event_tick(Lpuart *u, uint64 clock)
 	u->line.dma_raised = 0; /* M01 */
 	while (lpuart_event_finish(u, clock)) {
 	} /* T04 */
+	while (lpuart_event_arrive(u, clock)) {
+	} /* R08 */
 	lpuart_event_quiet(u, clock); /* R05 */
 	if (lpuart_can_type_now(u)) {
 		lpuart_event_take_key(u, clock); /* K01 */
@@ -310,6 +313,19 @@ static uint64 lpuart_event_or_quiet(Lpuart *u, uint64 interval, uint64 clock)
 {
 	uint64 soonest = athrill_uart_quiet_next(&u->quiet, interval, clock); /* D01 */
 	return soonest; /* D01 */
+}
+
+static std_bool lpuart_event_arrive(Lpuart *u, uint64 clock)
+{
+	AthrillUartInput result = athrill_uart_line_arrived(&u->line, clock); /* R08 */
+	if (!result.taken) {
+		return 0; /* R08 */
+	}
+	lpuart_event_quiet(u, result.at); /* R05 */
+	if (!lpuart_loop(u)) {
+		(void)lpuart_event_accept(u, result.word, result.at); /* T05, R08 */
+	}
+	return 1; /* R08 */
 }
 
 static std_bool lpuart_event_receive(void *instance, uint16 data, uint64 clock)

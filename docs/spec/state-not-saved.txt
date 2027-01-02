@@ -2740,7 +2740,7 @@ nxp_lpspi.c SpiBus.target link made at start
 nxp_lpspi.c SpiBus.target_ops link made at start
 nxp_lpuart.c Lpuart.base set up from the device tree and connections
 nxp_lpuart.c Lpuart.frame_time derived from BAUD and CTRL by loaded
-nxp_lpuart.c Lpuart.line.arriving unused by this part
+nxp_lpuart.c Lpuart.line.arriving derived from arrival_end on loading
 nxp_lpuart.c Lpuart.line.asks_dma set up from the device tree by connect
 nxp_lpuart.c Lpuart.line.bus set up from the device tree and connections
 nxp_lpuart.c Lpuart.line.causes saved by the shared state functions
@@ -2754,7 +2754,7 @@ nxp_lpuart.c Lpuart.line.context link made by create or connect
 nxp_lpuart.c Lpuart.line.cts unused by this part
 nxp_lpuart.c Lpuart.line.end_batch link made at start
 nxp_lpuart.c Lpuart.line.dma_raised cleared at the start of every tick
-nxp_lpuart.c Lpuart.line.ends_at unused by this part
+nxp_lpuart.c Lpuart.line.ends_at saved by the shared state functions
 nxp_lpuart.c Lpuart.line.entries.cts link made at start
 nxp_lpuart.c Lpuart.line.entries.receive link made at start
 nxp_lpuart.c Lpuart.line.file unused by this part
@@ -2764,9 +2764,9 @@ nxp_lpuart.c Lpuart.line.flow.controller link made by create or connect
 nxp_lpuart.c Lpuart.line.flow.rts saved by the shared state functions
 nxp_lpuart.c Lpuart.line.flow.set_cts link made by create or connect
 nxp_lpuart.c Lpuart.line.flow_ops link made at start
-nxp_lpuart.c Lpuart.line.from_chip.characters unused by this part
-nxp_lpuart.c Lpuart.line.from_chip.count unused by this part
-nxp_lpuart.c Lpuart.line.from_chip.head unused by this part
+nxp_lpuart.c Lpuart.line.from_chip.characters saved by the shared state functions
+nxp_lpuart.c Lpuart.line.from_chip.count saved by the shared state functions
+nxp_lpuart.c Lpuart.line.from_chip.head order of the waiting characters, 0 after loading
 nxp_lpuart.c Lpuart.line.has_irq set up from the device tree and model
 nxp_lpuart.c Lpuart.line.held unused by this part
 nxp_lpuart.c Lpuart.line.input_allowed set up from the device tree and model
@@ -2779,7 +2779,7 @@ nxp_lpuart.c Lpuart.line.listening derived from the registers by loaded
 nxp_lpuart.c Lpuart.line.next_character unused by this part
 nxp_lpuart.c Lpuart.line.next_key saved by the shared state functions
 nxp_lpuart.c Lpuart.line.node link made by create or connect
-nxp_lpuart.c Lpuart.line.on_line unused by this part
+nxp_lpuart.c Lpuart.line.on_line saved by the shared state functions
 nxp_lpuart.c Lpuart.line.own_hz set up from the device tree and connections
 nxp_lpuart.c Lpuart.line.peer.baud set up from the clocks and line format
 nxp_lpuart.c Lpuart.line.peer.data_bits set up from the clocks and line format

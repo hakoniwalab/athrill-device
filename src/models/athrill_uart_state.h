@@ -32,6 +32,47 @@ static inline void athrill_uart_line_times_state(AthrillUartLine *line, const At
 	}
 }
 
+/* For a chip that sends in turn: the character on the line, and those that wait behind it, the oldest first. */
+typedef struct {
+	uint64 arrival_end;
+	uint8 arrival;
+	uint32 waiting_count;
+	uint8 waiting;
+} AthrillUartArrivalsState;
+
+static inline void athrill_uart_line_arrivals_state(AthrillUartLine *line, const AthrillStateIo *io)
+{
+	AthrillUartWaiting *waiting = &line->from_chip;
+	AthrillUartArrivalsState saved = {
+		.arrival_end = line->arriving ? line->ends_at : 0U, .arrival = line->arriving ? line->on_line : 0U,
+		.waiting_count = waiting->count
+	};
+	uint64 due = ATHRILL_STATE_U64(io, &saved, arrival_end);
+	uint8 arrival = ATHRILL_STATE_U8(io, &saved, arrival, UINT8_MAX);
+	uint32 count = ATHRILL_STATE_U32(io, &saved, waiting_count, sizeof(waiting->characters));
+	uint32 head = waiting->head;
+
+	if (!due && (arrival || count)) {
+		io->refuse(io->context, "Nothing waits behind a free line");
+	}
+	if (io->mode == ATHRILL_STATE_LOAD) {
+		line->arriving = due != 0U;
+		line->ends_at = due;
+		line->on_line = arrival;
+		waiting->head = head = 0U;
+		waiting->count = count;
+	}
+	for (uint32 n = 0; n < count; n++) {
+		uint32 at = (head + n) % (uint32)sizeof(waiting->characters);
+
+		saved.waiting = n < waiting->count ? waiting->characters[at] : 0U;
+		uint8 value = ATHRILL_STATE_U8(io, &saved, waiting, UINT8_MAX);
+		if (io->mode == ATHRILL_STATE_LOAD) {
+			waiting->characters[at] = value;
+		}
+	}
+}
+
 /* For an interrupt driven on changes, only the previous level matters. */
 static inline void athrill_uart_line_irq_state(AthrillUartLine *line, const AthrillStateIo *io)
 {

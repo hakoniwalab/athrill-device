@@ -6,6 +6,7 @@ static int warnings;	/* and every other line for the user */
 #define fprintf(...) (warnings++, (fprintf)(__VA_ARGS__))
 #include "athrill_uart_common.h"
 #undef fprintf
+#include "athrill_uart_state.h"
 #include "test_check.h"
 
 #include <string.h>
@@ -1647,6 +1648,88 @@ static void chip_in_turn(void)
 	athrill_uart_line_destroy(&line);
 }
 
+static struct {
+	uint64 values[1028];
+	uint32 at;
+	std_bool refused;
+} kept;
+
+static uint64 keep(void *context, const char *name, AthrillStateType type, void *field, uint64 most)
+{
+	uint32 size = type == ATHRILL_STATE_TYPE_U64 ? 8U : type == ATHRILL_STATE_TYPE_U32 ? 4U : 1U;
+	uint64 *value = &kept.values[kept.at];
+
+	TEST_CHECK(kept.at < 1028U);
+	TEST_CHECK(!strcmp(name, kept.at < 3U ? ((const char *const[]){"arrival_end", "arrival", "waiting_count"})[kept.at] : "waiting"));
+	kept.at++;
+	if (*(AthrillStateMode *)context == ATHRILL_STATE_SAVE) {
+		*value = 0U;
+		memcpy(value, field, size);
+	}
+	kept.refused |= *value > most;
+	return *value > most ? 0U : *value;
+}
+
+static void refuse(void *context, const char *reason)
+{
+	(void)context;
+	TEST_CHECK(reason && *reason);
+	kept.refused = TRUE;
+}
+
+static std_bool arrivals(AthrillUartLine *line, AthrillStateMode mode)
+{
+	AthrillStateIo io = { .abi = ATHRILL_STATE_ABI, .struct_size = sizeof(io), .mode = mode, .context = &mode,
+		.value = keep, .refuse = refuse };
+
+	kept.at = 0U;
+	kept.refused = FALSE;
+	athrill_uart_line_arrivals_state(line, &io);
+	return !kept.refused;
+}
+
+/* All places, also when they go around the end of the ring. */
+static void chip_in_turn_saved(void)
+{
+	AthrillUartLine line;
+
+	new_world();
+	fixed.chip_sends = ATHRILL_UART_IN_TURN;
+	world.chip = TRUE;
+	start(&line, ATHRILL_UART_UNUSED, ATHRILL_UART_REQUIRED);
+	athrill_uart_line_format(&line, &chip_format);
+	athrill_uart_line_listen(&line, TRUE, 0U);
+	TEST_CHECK(arrivals(&line, ATHRILL_STATE_SAVE) && kept.at == 3U && !kept.values[0] && !kept.values[1] && !kept.values[2]);
+	kept.values[1] = 1U;
+	TEST_CHECK(!arrivals(&line, ATHRILL_STATE_CHECK));		/* something, and nothing on the line */
+	for (uint32 i = 0U; i < 700U; i++) {
+		TEST_CHECK(world.chip_receive(world.chip_context, 0U) == 0);
+	}
+	while (athrill_uart_line_arrived(&line, UINT64_MAX - 1U).taken) {
+	}
+	for (uint32 i = 0U; i < 1025U; i++) {
+		TEST_CHECK(world.chip_receive(world.chip_context, (uint8)((i * 7U) ^ (i >> 8))) == 0);
+	}
+	TEST_CHECK(arrivals(&line, ATHRILL_STATE_SAVE) && kept.at == 1027U && kept.values[2] == 1024U);
+	kept.values[2] = 1025U;
+	TEST_CHECK(!arrivals(&line, ATHRILL_STATE_CHECK));
+	kept.values[2] = 1024U;
+	kept.values[0] = 0U;
+	TEST_CHECK(!arrivals(&line, ATHRILL_STATE_CHECK));
+	kept.values[0] = world.now + 30U;				/* another end than it would have by itself */
+	athrill_uart_line_listen(&line, FALSE, world.now);
+	athrill_uart_line_listen(&line, TRUE, world.now);
+	TEST_CHECK(arrivals(&line, ATHRILL_STATE_CHECK) && !athrill_uart_line_arriving(&line));
+	TEST_CHECK(arrivals(&line, ATHRILL_STATE_LOAD));
+	for (uint32 i = 0U; i < 1025U; i++) {
+		AthrillUartInput input = athrill_uart_line_arrived(&line, UINT64_MAX - 1U);
+
+		TEST_CHECK(input.taken && input.word == (uint8)((i * 7U) ^ (i >> 8)) && input.at == world.now + 30U + 100U * i);
+	}
+	TEST_CHECK(!athrill_uart_line_arrived(&line, UINT64_MAX - 1U).taken);
+	athrill_uart_line_destroy(&line);
+}
+
 static sint32 get_property(void *context, const char *name, const void **data, uint32 *size)
 {
 	(void)context;
@@ -2047,6 +2130,7 @@ int main(void)
 	begins_again();
 	names();
 	chip_in_turn();
+	chip_in_turn_saved();
 	chip_with_a_line_of_its_own();
 	bus_began_before();
 	debugger_in_turn();
