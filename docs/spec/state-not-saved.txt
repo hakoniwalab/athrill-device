@@ -2583,22 +2583,41 @@ esp32_wifi.c WifiAp.now dead only used within a call
 esp32_wifi.c WifiAp.path set up from the device tree by create
 esp32_wifi.c WifiAp.present set up from the device tree by create
 esp32_wifi.c WifiAp.rate.hz set up from the clock by create
-nxp_imx_gpt.c AthrillTimer.asserted derived from status and interrupt enables on restore
-nxp_imx_gpt.c AthrillTimer.base from the first region
+nxp_imx_gpt.c AthrillTimer.base.asserted derived from status and interrupt enables on restore
+nxp_imx_gpt.c AthrillTimer.base.base from the first region
 nxp_imx_gpt.c AthrillTimer.compare links to the compare words
-nxp_imx_gpt.c AthrillTimer.connection.context resource link set at connection
-nxp_imx_gpt.c AthrillTimer.connection.resources resource operations set at connection
+nxp_imx_gpt.c AthrillTimer.base.connection.context resource link set at connection
+nxp_imx_gpt.c AthrillTimer.base.connection.resources resource operations set at connection
 nxp_imx_gpt.c AthrillTimer.control link to the control word
-nxp_imx_gpt.c AthrillTimer.create.node node link set at creation
-nxp_imx_gpt.c AthrillTimer.create.target target link set at creation
-nxp_imx_gpt.c AthrillTimer.create.target_ops target operations set at creation
+nxp_imx_gpt.c AthrillTimer.base.create.node node link set at creation
+nxp_imx_gpt.c AthrillTimer.base.create.target target link set at creation
+nxp_imx_gpt.c AthrillTimer.base.create.target_ops target operations set at creation
 nxp_imx_gpt.c AthrillTimer.enable link to the interrupt mask
-nxp_imx_gpt.c AthrillTimer.hz peripheral clock from the node
-nxp_imx_gpt.c AthrillTimer.irq.value interrupt handle from the node
+nxp_imx_gpt.c AthrillTimer.base.hz peripheral clock from the node
+nxp_imx_gpt.c AthrillTimer.base.irq.value interrupt handle from the node
 nxp_imx_gpt.c AthrillTimer.layout fixed register layout
 nxp_imx_gpt.c AthrillTimer.prescaler link to the divider word
-nxp_imx_gpt.c AthrillTimer.rate.hz machine clock from the target
+nxp_imx_gpt.c AthrillTimer.base.rate.hz machine clock from the target
 nxp_imx_gpt.c AthrillTimer.status link to the status word
+nxp_imx_qtimer.c AthrillReloadCounter.cmpld1 link to the channel register
+nxp_imx_qtimer.c AthrillReloadCounter.cmpld2 link to the channel register
+nxp_imx_qtimer.c AthrillReloadCounter.comp1 link to the channel register
+nxp_imx_qtimer.c AthrillReloadCounter.comp2 link to the channel register
+nxp_imx_qtimer.c AthrillReloadCounter.csctrl link to the channel register
+nxp_imx_qtimer.c AthrillReloadCounter.ctrl link to the channel register
+nxp_imx_qtimer.c AthrillReloadCounter.load link to the channel register
+nxp_imx_qtimer.c AthrillReloadCounter.sctrl link to the channel register
+nxp_imx_qtimer.c AthrillTimerReload.base.asserted derived from status and interrupt enables on restore
+nxp_imx_qtimer.c AthrillTimerReload.base.base from the first region
+nxp_imx_qtimer.c AthrillTimerReload.base.connection.context resource link set at connection
+nxp_imx_qtimer.c AthrillTimerReload.base.connection.resources resource operations set at connection
+nxp_imx_qtimer.c AthrillTimerReload.base.create.node node link set at creation
+nxp_imx_qtimer.c AthrillTimerReload.base.create.target target link set at creation
+nxp_imx_qtimer.c AthrillTimerReload.base.create.target_ops target operations set at creation
+nxp_imx_qtimer.c AthrillTimerReload.base.hz peripheral clock from the node
+nxp_imx_qtimer.c AthrillTimerReload.base.irq.value interrupt handle from the node
+nxp_imx_qtimer.c AthrillTimerReload.base.rate.hz machine clock from the target
+nxp_imx_qtimer.c AthrillTimerReload.layout fixed register layout
 nxp_imx_gpio.c AthrillGpioBank.asserted derived from the mask and pending bits on restore
 nxp_imx_gpio.c AthrillGpioBank.context resource link set at connection
 nxp_imx_gpio.c AthrillGpioBank.irq_count from the interrupt connections

@@ -5,6 +5,8 @@
 
 #include "athrill_device_if.h"
 
+#include "../athrill_timer_free_impl.h"
+
 typedef struct {
 	AthrillTimer timer;
 	ImxGptRegs regs;
@@ -57,7 +59,7 @@ static void imx_gpt_reset_words(void *instance)
 static sint32 imx_gpt_event_reset(void *instance)
 {
 	ImxGpt *u = instance;
-	uint64 clock = athrill_timer_now(&u->timer);
+	uint64 clock = athrill_timer_now(&u->timer.base);
 	imx_gpt_reset_words(u);
 	athrill_timer_reset(&u->timer, clock);
 	return 0;

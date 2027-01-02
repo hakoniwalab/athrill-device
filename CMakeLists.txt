@@ -89,6 +89,7 @@ add_library(athrill_device STATIC
   src/models/nxp_lpuart.c
   src/models/nxp_imx_gpio.c
   src/models/nxp_imx_gpt.c
+  src/models/nxp_imx_qtimer.c
   src/models/bcm2835_aux.c
   src/models/esp32c3_uart.c
   src/models/esp32c3_flash.c
@@ -653,6 +654,18 @@ if(BUILD_TESTING)
     target_link_libraries(test_timer_snapshot_${model} PRIVATE athrill_device)
     add_test(NAME state-spec-${model} COMMAND test_timer_snapshot_${model})
     add_executable(test_timer_glue_${model} tests/timer/timer_glue.c)
+    target_compile_definitions(test_timer_glue_${model} PRIVATE
+      ATHRILL_DEVICE_STANDALONE_TYPES GLUE="gen/${model}_glue.h")
+    target_link_libraries(test_timer_glue_${model} PRIVATE athrill_device)
+    add_test(NAME timer-glue-${model} COMMAND test_timer_glue_${model})
+  endforeach()
+  foreach(model IN ITEMS nxp_imx_qtimer)
+    add_executable(test_timer_snapshot_${model} tests/timer/reload_snapshot.c)
+    target_compile_definitions(test_timer_snapshot_${model} PRIVATE
+      ATHRILL_DEVICE_STANDALONE_TYPES SNAPSHOT="gen/${model}_snapshot.h")
+    target_link_libraries(test_timer_snapshot_${model} PRIVATE athrill_device)
+    add_test(NAME state-spec-${model} COMMAND test_timer_snapshot_${model})
+    add_executable(test_timer_glue_${model} tests/timer/reload_glue.c)
     target_compile_definitions(test_timer_glue_${model} PRIVATE
       ATHRILL_DEVICE_STANDALONE_TYPES GLUE="gen/${model}_glue.h")
     target_link_libraries(test_timer_glue_${model} PRIVATE athrill_device)
@@ -1405,6 +1418,14 @@ if(BUILD_TESTING)
   target_compile_definitions(test_athrill_timer_common PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
   target_include_directories(test_athrill_timer_common PRIVATE src/models include)
   add_test(NAME athrill-timer-common COMMAND test_athrill_timer_common)
+  add_executable(test_athrill_timer_free tests/test_athrill_timer_free.c)
+  target_compile_definitions(test_athrill_timer_free PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_include_directories(test_athrill_timer_free PRIVATE src/models include)
+  add_test(NAME athrill-timer-free COMMAND test_athrill_timer_free)
+  add_executable(test_athrill_timer_reload tests/test_athrill_timer_reload.c)
+  target_compile_definitions(test_athrill_timer_reload PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_include_directories(test_athrill_timer_reload PRIVATE src/models include)
+  add_test(NAME athrill-timer-reload COMMAND test_athrill_timer_reload)
   add_executable(test_shakti_uart tests/test_shakti_uart.c)
   target_compile_definitions(test_shakti_uart PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
   target_include_directories(test_shakti_uart PRIVATE src/models)
