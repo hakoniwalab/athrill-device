@@ -21,7 +21,7 @@ typedef struct {
 	void *instance;
 	uint64 now, size;
 	uint32 clock, calls, ticks, count;
-	std_bool irq, handling;
+	std_bool irq, handling, no_interrupt;
 	Pulse pulses[256];
 } World;
 
@@ -42,9 +42,8 @@ static sint32 number(void *context, const char *name, uint32 index, uint32 *valu
 
 static sint32 interrupt(void *context, const char *name, uint32 n, AthrillDeviceIrqLine *line)
 {
-	(void)context;
 	line->value = IRQ;
-	return name || n ? -1 : 0;
+	return name || n || ((World *)context)->no_interrupt ? -1 : 0;
 }
 
 static sint32 irq(void *context, AthrillDeviceIrqLine line, std_bool high)
@@ -191,6 +190,143 @@ static void settings(void)
 	stop(&w);
 }
 
+/* What is off keeps every bit that the table names, and refuses the others and what would switch it on. */
+static void off(void)
+{
+	static const struct { uint32 at, keep, mode; } rows[] = {
+		{SHIFTCTL, 0x07831f87U, 7}, {SHIFTCFG, 0x001f0133U, 0}, {SHIFTBUF, UINT32_MAX, 0},
+		{TIMCTL, 0x3fc31f83U, 3}, {TIMCFG, 0x03377732U, 0}, {TIMCMP, 0xffff, 0}
+	};
+	World w;
+	start(&w);
+	for (uint32 r = 0; r < 6U; r++) {
+		for (uint32 n = 0; n < 8U; n++) {
+			uint32 at = rows[r].at + 4U * n, all = rows[r].keep & ~rows[r].mode;
+			for (uint32 b = 0; b < 32U; b++) {
+				TEST_CHECK(!put(&w, at, 1U << b) == ((all >> b & 1U) != 0U));
+				TEST_CHECK(get(&w, at) == (all >> b & 1U ? 1U << b : 0U) && !put(&w, at, 0));
+			}
+			TEST_CHECK(!put(&w, at, all) && get(&w, at) == all);
+		}
+	}
+	TEST_CHECK(get(&w, SHIFTSTAT) == 0U && !put(&w, CTRL, 2) && !put(&w, CTRL, 0));
+	for (uint32 r = 0; r < 6U; r++) {
+		for (uint32 n = 0; n < 8U; n++) {
+			TEST_CHECK(get(&w, rows[r].at + 4U * n) == 0U);
+		}
+	}
+	for (uint32 b = 0; b < 32U; b++) {			/* only bit 1 resets */
+		TEST_CHECK(!put(&w, TIMCMP, 7) && !put(&w, CTRL, 1U << b) && get(&w, TIMCMP) == (b == 1U ? 0U : 7U));
+		TEST_CHECK(!put(&w, CTRL, 0));
+	}
+	TEST_CHECK(get(&w, 0x14) == 0U && !put(&w, 0x14, 0xff) && get(&w, 0x14) == 0U);
+	/* A01 holds also while SWRST is 1. Everything else is taken then, and has no effect. */
+	TEST_CHECK(!put(&w, CTRL, 2) && put(&w, 0x2c, 0) && put(&w, 0xa0, 1) && put(&w, 0xc80, 0) && put(&w, 0x7a0, 0));
+	TEST_CHECK(model->mmio->write(w.instance, BASE + (1ULL << 32) + TIMCMP, 4, 0) && model->mmio->write(w.instance, BASE - 4U, 4, 0));
+	TEST_CHECK(!put(&w, SHIFTCTL, UINT32_MAX) && !put(&w, 0x30, 1) && !put(&w, SHIFTSIEN, 1) && get(&w, SHIFTSIEN) == 0U);
+	stop(&w);
+}
+
+/* The limits of C01, and the flag of a shifter that is switched or only gets another pin. */
+static void limits(void)
+{
+	World w;
+	start(&w);
+	set_up(&w, 0, 3);
+	TEST_CHECK(get(&w, SHIFTSTAT) == 1U);
+	TEST_CHECK(put(&w, SHIFTCTL, 0x00030002U | 16U << 8) && !put(&w, SHIFTCTL, 0x00030002U | 15U << 8));
+	TEST_CHECK(!put(&w, TIMCMP, 0x3f1d) && put(&w, TIMCMP, 0x411d) && put(&w, TIMCMP, 0x431d) && put(&w, TIMCMP, 0x3e1d));
+	TEST_CHECK(!put(&w, SHIFTBUF, 1) && get(&w, SHIFTSTAT) == 0U);
+	TEST_CHECK(!put(&w, SHIFTCTL, 0x00030002U) && get(&w, SHIFTSTAT) == 0U);
+	TEST_CHECK(!put(&w, TIMCTL, 0) && !put(&w, SHIFTCTL, 0) && get(&w, SHIFTSTAT) == 0U);
+	for (uint32 n = 0; n < 4U; n++) {
+		set_up(&w, n, 3);
+	}
+	TEST_CHECK(get(&w, SHIFTSTAT) == 15U && !put(&w, TIMCTL, 0) && !put(&w, SHIFTCTL, 0) && get(&w, SHIFTSTAT) == 14U);
+	TEST_CHECK(!put(&w, SHIFTSTAT, 2) && get(&w, SHIFTSTAT) == 12U);
+	stop(&w);
+}
+
+/* W03: a flag of SHIFTSTAT that is cleared sends the buffer again. The others stay. Nobody ticks. */
+static void again(void)
+{
+	World w;
+	start(&w);
+	set_up(&w, 0, 0);
+	set_up(&w, 1, 1);
+	set_up(&w, 2, 2);
+	TEST_CHECK(!put(&w, TIMCTL + 4U, 0) && !put(&w, TIMCTL + 8U, 0) && !put(&w, SHIFTBUF + 4U, 1) && !put(&w, SHIFTBUF + 8U, 1));
+	TEST_CHECK(!put(&w, CTRL, 1) && !put(&w, TIMIEN, 1) && !put(&w, SHIFTBUF, 1) && get(&w, SHIFTSTAT) == 1U);
+	w.now = WORD;
+	TEST_CHECK(get(&w, CTRL) == 1U && w.irq && w.calls == 1U && w.count == 2U);	/* A02: a read tells it */
+	TEST_CHECK(!put(&w, TIMSTAT, 1) && !w.irq && w.calls == 2U);
+	TEST_CHECK(!put(&w, SHIFTSTAT, 6) && get(&w, SHIFTSTAT) == 1U && w.count == 2U);
+	TEST_CHECK(!put(&w, SHIFTSTAT, 1) && get(&w, SHIFTSTAT) == 1U);
+	w.now = 2 * WORD;
+	TEST_CHECK(!put(&w, TIMSTAT, 1) && w.calls == 4U && !w.irq && w.count == 4U);	/* so does a write, before it clears */
+	check_pulse(&w, 2, 0, WORD, WORD, 320);
+	check_pulse(&w, 3, 0, 2 * WORD, 0, 0);
+	stop(&w);
+}
+
+/* After a pulse that was high to the end, the next one is another. Units that end together are told by their number. */
+static void after(void)
+{
+	World w;
+	start(&w);
+	set_up(&w, 0, 9);
+	set_up(&w, 1, 8);
+	TEST_CHECK(!put(&w, CTRL, 1) && !put(&w, SHIFTBUF + 4U, 1U << 23) && !put(&w, SHIFTBUF, 1U << 23));
+	w.now = WORD;
+	TEST_CHECK(tick(&w) == ATHRILL_DEVICE_NO_EVENT && w.count == 4U);
+	check_pulse(&w, 0, 9, WORD - 320, 320, 320);
+	check_pulse(&w, 2, 8, WORD - 320, 320, 320);
+	w.now += 50;
+	TEST_CHECK(!put(&w, SHIFTBUF, 5) && !put(&w, SHIFTBUF + 4U, 1));
+	w.now += 640;				/* where bit 2 would begin: it has not */
+	TEST_CHECK(!put(&w, CTRL, 0) && w.count == 8U);
+	check_pulse(&w, 4, 9, WORD + 50, 640, 320);
+	check_pulse(&w, 5, 9, WORD + 690, 0, 0);
+	check_pulse(&w, 6, 8, WORD + 50, 640, 320);
+	check_pulse(&w, 7, 8, WORD + 690, 0, 0);
+	stop(&w);
+}
+
+/* More bits than clocks of the target: those of no length count too, and the last one leaves the pin low. */
+static void short_bits(void)
+{
+	World w = {.size = 0x7a0, .clock = 5760};		/* a bit is a fifth of a clock */
+	static const AthrillDeviceNodeOps ops = {.get_reg = region, .get_u32 = number};
+	w.node = (AthrillDeviceNode){.ops = &ops, .context = &w};
+	AthrillDeviceCreateArgs create = {&target, &w, &w.node};
+	AthrillDeviceConnectArgs connect = {&resources, &w};
+	TEST_CHECK(!model->create(&create, &w.instance) && !model->connect(w.instance, &connect) && !model->reset(w.instance));
+	TEST_CHECK(!model->pwm->watch(w.instance, 0, heard, &w));
+	set_up(&w, 0, 0);
+	TEST_CHECK(!put(&w, TIMCTL, 0) && !put(&w, TIMCMP, 0x0700) && !put(&w, TIMCTL, 0x01c00001U) && !put(&w, CTRL, 1));
+	TEST_CHECK(!put(&w, SHIFTBUF, 5) && tick(&w) == 1U);		/* bits at 0, 0.2, 0.4 and 0.6, over at 0.8 */
+	w.now = 1;
+	(void)tick(&w);
+	TEST_CHECK(w.count == 3U);
+	check_pulse(&w, 0, 0, 0, 1, 1);
+	TEST_CHECK(w.pulses[1].time == 1U && w.pulses[1].enabled && !w.pulses[1].period && !w.pulses[1].high);
+	check_pulse(&w, 2, 0, 1, 0, 0);
+	stop(&w);
+}
+
+static void reset_outside(void)
+{
+	World w;
+	start(&w);
+	set_up(&w, 0, 0);
+	TEST_CHECK(!put(&w, CTRL, 0xc0000005U) && !put(&w, SHIFTSIEN, 1) && w.irq);
+	TEST_CHECK(!model->reset(w.instance) && !w.irq && get(&w, CTRL) == 0U);
+	AthrillDeviceConnectArgs connect = {&resources, &w};
+	w.no_interrupt = TRUE;
+	TEST_CHECK(model->connect(w.instance, &connect));
+	stop(&w);
+}
+
 /* A frame as PX4 sends it: two words, the second from the handler of the first. */
 static void frame(void)
 {
@@ -239,6 +375,30 @@ static void rounding(void)
 	TEST_CHECK(tick(&w) == ATHRILL_DEVICE_NO_EVENT && w.count == 2U);
 	check_pulse(&w, 0, 0, 5, 22, 11);
 	check_pulse(&w, 1, 0, 27, 0, 0);
+	w.count = 0;
+	w.clock = 0;
+	TEST_CHECK(!put(&w, TIMCMP, 0x3fff) && !put(&w, SHIFTBUF, 1U << 31));	/* the longest word */
+	w.now = 27 + 32 * 2731;			/* 2 * 256 / 108 * 576 is 2730.7 */
+	TEST_CHECK(tick(&w) == ATHRILL_DEVICE_NO_EVENT && w.count == 2U);
+	check_pulse(&w, 0, 0, 27 + 84651, 2731, 2731);		/* 31 * 2730.67 = 84650.67, 32 * = 87381.33 */
+	stop(&w);
+	start(&w);
+	stop(&w);
+	w = (World){.size = 0x7a0, .clock = 577};		/* a rest of 1 of 577 counts as a clock too */
+	static const AthrillDeviceNodeOps ops = {.get_reg = region, .get_u32 = number};
+	w.node = (AthrillDeviceNode){.ops = &ops, .context = &w};
+	AthrillDeviceCreateArgs create = {&target, &w, &w.node};
+	AthrillDeviceConnectArgs connect = {&resources, &w};
+	TEST_CHECK(!model->create(&create, &w.instance) && !model->connect(w.instance, &connect) && !model->reset(w.instance));
+	set_up(&w, 0, 0);
+	TEST_CHECK(!put(&w, TIMCTL, 0) && !put(&w, TIMCMP, 0x3f8f) && !put(&w, TIMCTL, 0x01c00001U) && !put(&w, CTRL, 1));
+	for (uint32 pin = 0; pin < 16U; pin++) {
+		TEST_CHECK(!model->pwm->watch(w.instance, pin, heard, &w));
+	}
+	TEST_CHECK(!put(&w, SHIFTBUF, 5) && tick(&w) == 9201U);		/* 32 * 288 * 576 / 577 = 9200.03 */
+	w.now = 9201;
+	(void)tick(&w);
+	check_pulse(&w, 0, 0, 0, 576, 288);		/* bit 2 begins at 575.002, bit 1 at 287.5 */
 	stop(&w);
 }
 
@@ -257,7 +417,7 @@ static void cuts(void)
 		TEST_CHECK(way != 2U || !model->reset(w.instance));
 		TEST_CHECK(way != 3U || !put(&w, TIMCTL + 4U, 0));
 		TEST_CHECK(way != 4U || put(&w, TIMCMP + 4U, 0x2f1e));
-		TEST_CHECK(way != 5U || (!put(&w, TIMCMP + 4U, COMPARE) && !put(&w, TIMCTL + 8U, 0)));
+		TEST_CHECK(way != 5U || (!put(&w, CTRL, 5) && !put(&w, TIMCMP + 4U, COMPARE) && !put(&w, TIMCTL + 8U, 0)));
 		if (way < 4U) {
 			TEST_CHECK(w.count == 3U && get(&w, TIMSTAT) == 0U);
 			check_pulse(&w, 0, 7, 0, 960, 320);
@@ -332,10 +492,9 @@ static void saved(void)
 	(void)tick(&a);
 	for (uint32 way = 0; way < 2U; way++) {
 		if (way) {
-			TEST_CHECK(!put(&a, SHIFTBUF + 12U, 1U << 23));
-			a.now += WORD;
+			TEST_CHECK(!put(&a, SHIFTBUF + 12U, 1U << 23) && !put(&a, SHIFTBUF + 12U, 1));
+			a.now += WORD;		/* the pin is still high */
 			(void)tick(&a);
-			TEST_CHECK(!put(&a, SHIFTBUF + 12U, 1));
 		}
 		TEST_CHECK(state_image_pass(model, a.instance, &image, ATHRILL_STATE_SAVE));
 		start(&b);
@@ -349,7 +508,24 @@ static void saved(void)
 		TEST_CHECK(a.calls == b.calls && a.irq == b.irq && a.ticks == b.ticks && get(&a, TIMSTAT) == get(&b, TIMSTAT));
 		stop(&b);
 	}
+	/* An idle part is loaded over one whose pin is high, for each unit. */
+	for (uint32 n = 0; n < 8U; n++) {
+		start(&b);
+		set_up(&b, n, n);
+		TEST_CHECK(state_image_pass(model, b.instance, &image, ATHRILL_STATE_SAVE) && !put(&b, CTRL, 1));
+		TEST_CHECK(!put(&b, SHIFTBUF + 4U * n, 1U << 23) && !put(&b, SHIFTBUF + 4U * n, 1));
+		b.now += WORD;
+		(void)tick(&b);
+		TEST_CHECK(state_image_pass(model, b.instance, &image, ATHRILL_STATE_LOAD));
+		b.count = 0U;
+		TEST_CHECK(!put(&b, CTRL, 1) && !put(&b, SHIFTBUF + 4U * n, 0));
+		b.now += WORD;
+		(void)tick(&b);
+		TEST_CHECK(b.count == 0U);
+		stop(&b);
+	}
 	stop(&a);
+	TEST_CHECK(model->state->version == 1U && !strcmp(model->state->type, "nxp,imx-flexio"));
 }
 
 static void spoil(World *w, const char *name, uint32 n, uint64 value)
@@ -383,13 +559,29 @@ static void refused(void)
 	spoil(&w, "begun", 0, 0);
 	spoil(&w, "level", 0, 3);
 	spoil(&w, "rise", 0, WORD);
+	TEST_CHECK(!put(&w, SHIFTBUF, 1U << 23));
+	w.now = 2 * WORD;
+	(void)tick(&w);
+	TEST_CHECK(!put(&w, SHIFTBUF, 1));
+	w.now = 3 * WORD;
+	(void)tick(&w);
+	spoil(&w, "level", 0, 3);		/* high, and a word is on its way */
 	stop(&w);
+	AthrillDeviceCreateArgs create = {NULL, &w, &w.node};
+	w.instance = NULL;
+	TEST_CHECK(model->create(&create, &w.instance) && !w.instance);
 }
 
 int main(void)
 {
 	registers();
 	settings();
+	off();
+	limits();
+	again();
+	after();
+	short_bits();
+	reset_outside();
 	frame();
 	rounding();
 	cuts();

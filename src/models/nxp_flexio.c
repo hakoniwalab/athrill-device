@@ -7,7 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { UNITS = 8, PINS = 16, WINDOW = 0x4000, MINIMUM_REGION = 0x7a0 };
+enum { UNITS = 8, PINS = 16, MINIMUM_REGION = 0x7a0 };
 
 enum {
 	VERID = 0x00, PARAM = 0x04, CTRL = 0x08, SHIFTSTAT = 0x10, SHIFTERR = 0x14, TIMSTAT = 0x18,
@@ -167,7 +167,7 @@ static void settle(NxpFlexio *f, uint64 now)
 	uint64 due = 0;
 	for (uint32 n = first_over(f, &due); n < UNITS && due <= now; n = first_over(f, &due)) {
 		Unit *u = &f->units[n];
-		bits_out(f, u, due);
+		bits_out(f, u, UINT64_MAX);		/* all, also those that take no whole clock */
 		u->shifting = FALSE;
 		f->timstat |= 1U << n;
 		if (!next_word(f, n, due)) {
@@ -240,10 +240,23 @@ static sint32 unit_write(NxpFlexio *f, uint32 reg, uint32 n, uint32 value, uint6
 	return 0;
 }
 
+/* A01 */
 static std_bool access_at(const NxpFlexio *f, uint64 address, uint32 size, uint32 *offset)
 {
+	static const uint32 single[] = {
+		VERID, PARAM, CTRL, SHIFTSTAT, SHIFTERR, TIMSTAT, SHIFTSIEN, SHIFTEIEN, TIMIEN, SHIFTSDEN, SHIFTSTATE
+	};
+	uint32 reg, n;
+	if (address < f->base || address - f->base >= MINIMUM_REGION || size != 4U) {
+		return FALSE;
+	}
 	*offset = (uint32)(address - f->base);
-	return address >= f->base && address - f->base < WINDOW && address % 4U == 0U && size == 4U;
+	for (n = 0; n < sizeof(single) / sizeof(single[0]); n++) {
+		if (*offset == single[n]) {
+			return TRUE;
+		}
+	}
+	return *offset % 4U == 0U && unit_register(*offset, &reg, &n);
 }
 
 static sint32 flexio_read(void *instance, uint64 address, uint32 size, uint64 *result)
@@ -264,12 +277,11 @@ static sint32 flexio_read(void *instance, uint64 address, uint32 size, uint64 *r
 	case PARAM: value = 0x02100808U; break;
 	case CTRL: value = f->ctrl; break;
 	case SHIFTSTAT: value = f->shiftstat; break;
-	case SHIFTERR: case SHIFTSDEN: case SHIFTSTATE: break;
 	case TIMSTAT: value = f->timstat; break;
 	case SHIFTSIEN: value = f->shiftsien; break;
 	case SHIFTEIEN: value = f->shifteien; break;
 	case TIMIEN: value = f->timien; break;
-	default: return -1;
+	default: break;			/* the others read as 0 */
 	}
 	*result = value;
 	return 0;
@@ -303,7 +315,6 @@ static sint32 flexio_write(void *instance, uint64 address, uint32 size, uint64 d
 		}
 	} else {
 		switch (offset) {
-		case VERID: case PARAM: case SHIFTERR: break;
 		case SHIFTSTAT: f->shiftstat &= ~value; break;
 		case TIMSTAT: f->timstat &= ~value; break;
 		case SHIFTSIEN: f->shiftsien = value & flags_keep; break;
@@ -314,7 +325,7 @@ static sint32 flexio_write(void *instance, uint64 address, uint32 size, uint64 d
 				return -1;
 			}
 			break;
-		default: return -1;
+		default: break;			/* VERID, PARAM, SHIFTERR: no effect */
 		}
 	}
 	for (n = 0; n < UNITS; n++) {
