@@ -6,8 +6,8 @@
  * reg: 0x30 bytes or more. interrupts, clock-frequency or clocks. The child is the serial device. With athrill,console
  * it is the terminal.
  *
- * Each character takes its time at the speed of BAUD. Left out: DMA, 10 bits, breaks, wake-up, address match, LIN,
- * RS-485, IrDA, and the errors of a line.
+ * Each character takes its time at the speed of BAUD. The requests tx and rx of a DMA controller
+ * are optional. Left out: 10 bits, breaks, wake-up, address match, LIN, RS-485, IrDA, and the errors of a line.
  */
 #include "models.h"
 #include "gen/lpuart_regs.h"

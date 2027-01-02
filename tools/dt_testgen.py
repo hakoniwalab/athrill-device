@@ -183,6 +183,7 @@ MMIO_MODEL_COMPATIBLES = {
     "zephyr,entropy", "st,stm32-otgfs", "st,stm32-watchdog", "zephyr,crc",
     "openhwgroup,erbium-mram-controller", "riscv,machine-timer",
     "openhwgroup,shakti-uart-v1", "arm,pl011", "nxp,lpuart", "espressif,esp32c3-uart",
+    "nxp,imx-edma",
     "nxp,imx-gpio",
     "nxp,imx-gpt",
     "nxp,imx-qtimer",

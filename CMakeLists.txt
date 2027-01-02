@@ -89,6 +89,7 @@ add_library(athrill_device STATIC
   src/models/nxp_lpuart.c
   src/models/nxp_imx_gpio.c
   src/models/nxp_imx_gpt.c
+  src/models/nxp_imx_edma.c
   src/models/nxp_imx_qtimer.c
   src/models/bcm2835_aux.c
   src/models/esp32c3_uart.c
@@ -658,6 +659,17 @@ if(BUILD_TESTING)
       ATHRILL_DEVICE_STANDALONE_TYPES GLUE="gen/${model}_glue.h")
     target_link_libraries(test_timer_glue_${model} PRIVATE athrill_device)
     add_test(NAME timer-glue-${model} COMMAND test_timer_glue_${model})
+  endforeach()
+  foreach(model IN ITEMS nxp_imx_edma)
+    foreach(suite IN ITEMS glue snapshot)
+      add_executable(test_dma_${suite}_${model} tests/dma/dma_${suite}.c)
+      target_compile_definitions(test_dma_${suite}_${model} PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES
+        GLUE="gen/${model}_glue.h" SNAPSHOT="gen/${model}_snapshot.h")
+      target_include_directories(test_dma_${suite}_${model} PRIVATE src/models)
+      target_link_libraries(test_dma_${suite}_${model} PRIVATE athrill_device)
+    endforeach()
+    add_test(NAME state-spec-${model} COMMAND test_dma_snapshot_${model})
+    add_test(NAME dma-glue-${model} COMMAND test_dma_glue_${model})
   endforeach()
   foreach(model IN ITEMS nxp_imx_qtimer)
     add_executable(test_timer_snapshot_${model} tests/timer/reload_snapshot.c)
@@ -1414,6 +1426,10 @@ if(BUILD_TESTING)
   target_compile_definitions(test_athrill_gpio_common PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
   target_include_directories(test_athrill_gpio_common PRIVATE src/models include)
   add_test(NAME athrill-gpio-common COMMAND test_athrill_gpio_common)
+  add_executable(test_athrill_dma_descriptor_common tests/test_athrill_dma_descriptor_common.c)
+  target_compile_definitions(test_athrill_dma_descriptor_common PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
+  target_include_directories(test_athrill_dma_descriptor_common PRIVATE src/models include)
+  add_test(NAME athrill-dma-descriptor-common COMMAND test_athrill_dma_descriptor_common)
   add_executable(test_athrill_timer_common tests/test_athrill_timer_common.c)
   target_compile_definitions(test_athrill_timer_common PRIVATE ATHRILL_DEVICE_STANDALONE_TYPES)
   target_include_directories(test_athrill_timer_common PRIVATE src/models include)

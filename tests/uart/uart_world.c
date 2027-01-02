@@ -382,6 +382,24 @@ void close_world(World *w)
 	w->instance = NULL;
 }
 
+static uint64 image_word(void *context, const char *name, AthrillStateType type, void *field, uint64 most)
+{
+	World *w = context;
+	(void)name;
+	(void)most;
+	if (w->cursor >= COUNT(w->image) || (type > ATHRILL_STATE_TYPE_U64 && type != ATHRILL_STATE_TYPE_BOOL)) {
+		fail("invalid field", name);
+	}
+	uint64 *word = &w->image[w->cursor++];
+	size_t bytes = type == ATHRILL_STATE_TYPE_BOOL ? sizeof(int) : 1U << type;
+	if (w->saving) {
+		memcpy(word, field, bytes);
+	} else {
+		memcpy(field, word, bytes);
+	}
+	return *word;
+}
+
 void step(World *w, Event e)
 {
 	Outside *o = &w->outside;
@@ -413,6 +431,20 @@ void step(World *w, Event e)
 	case CTS:
 		w->flow->set_cts(w->flow->controller, e.value & 1U);
 		break;
+	case SAVE:
+	case LOAD: {
+		const AthrillDeviceStateOps *state = part.model->state;
+		AthrillStateIo io = {ATHRILL_STATE_ABI, sizeof(io), e.action == SAVE ? ATHRILL_STATE_SAVE : ATHRILL_STATE_LOAD,
+			w, image_word};
+		w->cursor = 0;
+		w->saving = e.action == SAVE;
+		state->fields(w->instance, &io);
+		w->saving = FALSE;
+		if (e.action == LOAD) {
+			state->loaded(w->instance);
+		}
+		break;
+	}
 	case RESET:
 		record(w, "status", (uint32)part.model->reset(w->instance));
 		break;

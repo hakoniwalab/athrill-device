@@ -255,7 +255,7 @@ static inline std_bool lpuart_regs_access(uint64 base, uint64 address, uint32 si
 {
 	uint64 offset = address - base;
 
-	if (size != 4U || address < base ||
+	if ((size != 4U && !((size == 1U || size == 2U) && (offset == LPUART_DATA))) || address < base ||
 	    offset > LPUART_SIZE - size || (address & 3U) + size > 4U) {
 		return FALSE;
 	}
@@ -451,6 +451,11 @@ static inline uint32 lpuart_parity_enabled(uint32 word)
 	return (word & 0x2U) >> 1U;
 }
 
+static inline uint32 lpuart_receive_dma(uint32 word)
+{
+	return (word & 0x200000U) >> 21U;
+}
+
 static inline uint32 lpuart_receive_fifo(uint32 word)
 {
 	return (word & 0x8U) >> 3U;
@@ -484,6 +489,11 @@ static inline uint32 lpuart_single_wire(uint32 word)
 static inline uint32 lpuart_software_reset(uint32 word)
 {
 	return (word & 0x2U) >> 1U;
+}
+
+static inline uint32 lpuart_transmit_dma(uint32 word)
+{
+	return (word & 0x800000U) >> 23U;
 }
 
 static inline uint32 lpuart_transmit_fifo(uint32 word)

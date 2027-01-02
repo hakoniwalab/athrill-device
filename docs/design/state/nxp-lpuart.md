@@ -2,7 +2,7 @@
 
 Code: `src/models/nxp_lpuart.c`. Tests: `tests/uart/gen/nxp_lpuart_snapshot.h`, `tests/uart/gen/nxp_lpuart_glue.h`.
 
-Sources: the register description of the i.MX RT1064 (`MIMXRT1064.xml`, NXP, BSD-3-Clause) and NXP's driver (`fsl_lpuart.c`, BSD-3-Clause).
+Sources: the register description of the i.MX RT1064 (`MIMXRT1064.xml`, NXP, BSD-3-Clause) NXP's driver (`fsl_lpuart.c`, BSD-3-Clause), and for DMA NuttX's driver (`imxrt_serial.c`, Apache-2.0).
 The reference manual was not used. What these two leave open is in chapter 4.
 
 Two queues of four characters, one interrupt line for everything, and a flag for a line that has become quiet.
@@ -16,6 +16,7 @@ Two queues of four characters, one interrupt line for everything, and a flag for
 | `rate` | the target | clocks in a second |
 | `console` | `athrill,console` | the terminal |
 | `chip` | a child | a chip on the board |
+| `tx`, `rx` | `dmas` | requests to a DMA controller. Optional |
 | events | CPU, others | read, write, reset, tick, a character from the chip or a debugger, CTS, a key |
 
 ## 2. Hidden state X
@@ -46,7 +47,8 @@ Two queues of four characters, one interrupt line for everything, and a flag for
 ```text
 Z01  reset : each register := its value in the register description.  the queues, the line, CTS and RTS := empty or 0
 Z02  write GLOBAL with RST 1 : the same for all but GLOBAL and CTS
-A01  the size is not 4, the address is not that of a word, or it is outside the window : return -1
+A01  the size is not 4, the address is not that of a word, or it is outside the window : return -1.  But DATA itself takes 1, 2 and 4 bytes
+A03  DATA with 1 or 2 bytes : a read takes the whole character and gives its low part.  In a write the other bits are 0
 A02  a word without a register reads as 0
 V01  divisor = SBR * (OSR + 1), with OSR 0 : SBR * 16.  0 : nothing is sent and nothing is received
 V02  a character has 7 bits with M7, else 9 with M, else 8.  With PE one of them is the parity : even with PT 0, odd with PT 1
@@ -77,9 +79,11 @@ W04  write FIFO : RXFLUSH or another RXFE : rx := empty.  TXFLUSH or another TXF
 W05  after each write : T03, S01, I01
 I01  the interrupt = TIE and TDRE, TCIE and TC, RIE and RDRF, ILIE and IDLE, ORIE and OR, RXUFE and RXUF, or TXOFE and TXOF.
      -> irq high when it begins, and again on each tick while it holds and no handler is active
+M01  with TDMAE the request `tx` is high while TDRE is 1, with RDMAE `rx` while RDRF is 1, else low.  It is told when it changes, where I01 is worked out, after it.
+     If a tick has made one of them high, its next event is 1 clock later : then the controller has its turn
 K01  a key comes at most once in a character's time, if the receiver is on, rx has room and it is not T05.  What a chip or a debugger sends is R01 at once
 D01  the next event : tx_end, quiet_end, the next key.  While I01 holds, the next clock : nobody says when a handler has ended
-B01  after a restore : V04 is worked out again, the line gets its format
+B01  after a restore : V04 is worked out again, the line gets its format.  M01 is known and not told : the DMA controller has its own memory of it
 ```
 
 ## 4. What the sources leave open
@@ -94,10 +98,10 @@ B01  after a restore : V04 is worked out again, the line gets its format
 | U6 | The character on the line when TE becomes 0 | it goes on to its end | |
 | U7 | M7 together with M | 7 bits | |
 | U8 | Writes while GLOBAL.RST is 1 | as without it | The driver clears it at once |
-| U9 | Accesses of 1 and 2 bytes | refused | Neither source uses them. Refused is seen, a wrong value is not |
+| U9 | Accesses of 1 and 2 bytes | refused, but for DATA | NuttX's driver lets the DMA controller move DATA by bytes. Nothing uses the others. Refused is seen, a wrong value is not |
 | U10 | What RTSWATER counts | not used | |
 
-Left out: DMA, 10 bits (M10), RXIDEN, the break and idle characters (SBK, FRETSC), the wake-up (RWU), address match, LIN, single wire (RSRC), the RS-485 use of RTS,
+Left out: 10 bits (M10), RXIDEN, the break and idle characters (SBK, FRETSC), the wake-up (RWU), address match, LIN, single wire (RSRC), the RS-485 use of RTS,
 IrDA, inversion, bit order (MSBF), IDLINE, and the errors of a line (FE, NF, PF). Their settings are kept and do nothing. Their flags are 0.
 
 ## 5. What T has to do

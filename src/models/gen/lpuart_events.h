@@ -1,6 +1,36 @@
 /* SPDX-License-Identifier: MIT */
 /* Generated. Please report a mistake as an issue or a pull request instead of editing this file. */
 
+static uint32 lpuart_receive_level(const Lpuart *u)
+{
+	/* Q01 */
+	if (!lpuart_receive_fifo(u->regs.fifo_setup)) {
+		return 1;
+	}
+	return lpuart_receive_watermark(u->regs.water) + 1U;
+}
+
+static std_bool lpuart_rx_request(const Lpuart *u)
+{
+	/* M01 */
+	return lpuart_receive_dma(u->regs.baud) && (u->rx.count >= lpuart_receive_level(u));
+}
+
+static uint32 lpuart_transmit_level(const Lpuart *u)
+{
+	/* Q01 */
+	if (!lpuart_transmit_fifo(u->regs.fifo_setup)) {
+		return 0;
+	}
+	return lpuart_transmit_watermark(u->regs.water);
+}
+
+static std_bool lpuart_tx_request(const Lpuart *u)
+{
+	/* M01 */
+	return lpuart_transmit_dma(u->regs.baud) && (lpuart_transmit_level(u) >= u->tx.count);
+}
+
 static std_bool lpuart_receiver_on(const Lpuart *u)
 {
 	/* V01 */
@@ -32,24 +62,6 @@ static std_bool lpuart_rts_level(const Lpuart *u)
 {
 	/* S01 */
 	return lpuart_receiver_on(u) && lpuart_gives_rts(u->regs.modir) && (u->rx.count < lpuart_receive_depth(u));
-}
-
-static uint32 lpuart_transmit_level(const Lpuart *u)
-{
-	/* Q01 */
-	if (!lpuart_transmit_fifo(u->regs.fifo_setup)) {
-		return 0;
-	}
-	return lpuart_transmit_watermark(u->regs.water);
-}
-
-static uint32 lpuart_receive_level(const Lpuart *u)
-{
-	/* Q01 */
-	if (!lpuart_receive_fifo(u->regs.fifo_setup)) {
-		return 1;
-	}
-	return lpuart_receive_watermark(u->regs.water) + 1U;
 }
 
 static uint32 lpuart_long_word(const Lpuart *u)
@@ -207,6 +219,7 @@ static sint32 lpuart_event_reset(Lpuart *u)
 	u->cts = FALSE;
 	u->rate = athrill_uart_line_cpu_rate(&u->line); /* Z01 */
 	athrill_uart_line_rts_reset(&u->line); /* Z01 */
+	lpuart_event_interrupt(u); /* M01 */
 	sint32 status = athrill_uart_line_reset(&u->line); /* Z01 */
 	if (status) {
 		return status; /* Z01 */
@@ -228,6 +241,8 @@ static void lpuart_event_loaded(Lpuart *u)
 {
 	athrill_uart_line_loaded(&u->line, lpuart_receiver_on(u)); /* B01 */
 	lpuart_event_refresh(u); /* B01 */
+	u->line.tx_dma = lpuart_tx_request(u);
+	u->line.rx_dma = lpuart_rx_request(u); /* B01 */
 }
 
 static void lpuart_event_refresh(Lpuart *u)
@@ -249,6 +264,7 @@ static void lpuart_event_listen(Lpuart *u)
 
 static void lpuart_event_tick(Lpuart *u, uint64 clock)
 {
+	u->line.dma_raised = 0; /* M01 */
 	while (lpuart_event_finish(u, clock)) {
 	} /* T04 */
 	lpuart_event_quiet(u, clock); /* R05 */
@@ -277,6 +293,9 @@ static void lpuart_event_take_key(Lpuart *u, uint64 clock)
 
 static uint64 lpuart_event_next_event(Lpuart *u, uint64 clock)
 {
+	if (u->line.dma_raised) {
+		return 1; /* M01 */
+	}
 	uint64 interval = athrill_uart_next_event(&u->rx,
 		&u->tx,
 		&u->line,
@@ -413,6 +432,12 @@ static void lpuart_event_cts(void *instance, std_bool ready)
 static void lpuart_event_interrupt(Lpuart *u)
 {
 	athrill_uart_line_interrupt(&u->line, &lpuart_fixed, lpuart_interrupt_level(u)); /* I01 */
+	if (u->line.asks_dma) {
+		athrill_uart_line_dma(&u->line, &lpuart_fixed, 0, lpuart_tx_request(u)); /* M01 */
+	}
+	if (u->line.asks_dma) {
+		athrill_uart_line_dma(&u->line, &lpuart_fixed, 1, lpuart_rx_request(u)); /* M01 */
+	}
 }
 
 static void lpuart_event_rts(Lpuart *u)
