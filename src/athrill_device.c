@@ -578,6 +578,7 @@ static const char *const bcm7271_uart_compatibles[] = { "brcm,bcm7271-uart" };
 static const char *const nxp_lpuart_compatibles[] = { "nxp,lpuart" };
 static const char *const nxp_imx_edma_compatibles[] = { "nxp,imx-edma" };
 static const char *const nxp_flexio_compatibles[] = { "nxp,imx-flexio" };
+static const char *const nxp_imx_adc_compatibles[] = { "nxp,imx-adc" };
 static const char *const nxp_lpi2c_compatibles[] = { "nxp,lpi2c" };
 static const char *const nxp_lpspi_compatibles[] = { "nxp,lpspi" };
 static const char *const nxp_imx_gpio_compatibles[] = { "nxp,imx-gpio" };
@@ -732,6 +733,7 @@ static const AthrillDeviceModelRegistration builtin_models[] = {
 	{ nxp_lpuart_compatibles, 1U, &athrill_device_nxp_lpuart_model },
 	{ nxp_imx_edma_compatibles, 1U, &athrill_device_nxp_imx_edma_model },
 	{ nxp_flexio_compatibles, 1U, &athrill_device_nxp_flexio_model },
+	{ nxp_imx_adc_compatibles, 1U, &athrill_device_nxp_imx_adc_model },
 	{ nxp_lpi2c_compatibles, 1U, &athrill_device_nxp_lpi2c_model },
 	{ nxp_lpspi_compatibles, 1U, &athrill_device_nxp_lpspi_model },
 	{ nxp_imx_gpio_compatibles, 1U, &athrill_device_nxp_imx_gpio_model },

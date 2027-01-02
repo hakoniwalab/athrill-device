@@ -762,6 +762,44 @@ static sint32 tick(void *instance, uint64 now,
 	return 0;
 }
 
+/* docs/design/state/icm45686.md. The packets go out with the oldest first and come back from place 0 on. */
+static void icm45686_fields(void *instance, const AthrillStateIo *io)
+{
+	Icm45686 *chip = instance;
+	uint32 head = io->mode == ATHRILL_STATE_LOAD ? 0U : chip->fifo_head;
+	uint32 i;
+
+	for (i = 0U; i < sizeof(chip->registers); i++) {
+		ATHRILL_STATE_U8(io, chip, registers[i], UINT8_MAX);
+	}
+	ATHRILL_STATE_BOOL(io, chip, started);
+	ATHRILL_STATE_BOOL(io, chip, reading);
+	ATHRILL_STATE_U8(io, chip, address, 127U);
+	uint32 count = ATHRILL_STATE_U16(io, chip, fifo_count, FIFO_PACKETS_MAX);
+	ATHRILL_STATE_U8(io, chip, fifo_offset, FIFO_PACKET_BYTES - 1U);
+	for (i = 0U; i < count && i < FIFO_PACKETS_MAX; i++) {
+		ATHRILL_STATE_BYTES(io, chip, fifo[(head + i) % FIFO_PACKETS_MAX]);
+	}
+	ATHRILL_STATE_U8(io, chip, interrupt_pending, UINT8_MAX);
+	ATHRILL_STATE_U64(io, chip, next_sample_time);
+	ATHRILL_STATE_U64(io, chip, reported_gyro_ns);
+	ATHRILL_STATE_U64(io, chip, reported_accel_ns);
+}
+
+/* Both filters have no section, so they stay as they are. */
+static void icm45686_loaded(void *instance)
+{
+	Icm45686 *chip = instance;
+	chip->fifo_head = 0U;
+	chip->clocks_per_sample = chip_rate_clocks(chip->frequency_hz,
+		odr_mhz(chip->registers[REG_GYRO_CONFIG0]));
+}
+
+static const AthrillDeviceStateOps icm45686_state = {
+	ATHRILL_STATE_ABI, sizeof(AthrillDeviceStateOps), "invensense,icm45686", 1, NULL,
+	icm45686_fields, icm45686_loaded, NULL
+};
+
 static const AthrillDeviceSpiPeripheralOps spi_ops = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceSpiPeripheralOps), chip_select, chip_exchange
@@ -770,5 +808,6 @@ static const AthrillDeviceSpiPeripheralOps spi_ops = {
 const AthrillDeviceModelOps athrill_device_icm45686_model = {
 	ATHRILL_DEVICE_ABI_MAJOR, ATHRILL_DEVICE_ABI_MINOR,
 	sizeof(AthrillDeviceModelOps), "icm45686", "1", NULL,
-	create, free, NULL, &spi_ops, NULL, NULL, connect_model, reset, tick
+	create, free, NULL, &spi_ops, NULL, NULL, connect_model, reset, tick,
+	NULL, NULL, &icm45686_state
 };
