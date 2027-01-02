@@ -74,7 +74,7 @@ D02  each write asks for a tick, so a new deadline counts at once
 O01  sample of output n : on if OEN is 1, C03 holds and OUTMODE is 3 or 4.  With span(c) = ((c - LOAD) modulo 2^16) + 1 steps with LENGTH 1 :
      low for span(COMP1) and high for span(COMP2) with OUTMODE 4, and both for span(COMP1) with OUTMODE 3.
      With LENGTH 0 : OUTMODE 4 is high for COMP2 - COMP1 modulo 2^16 and low for the rest of 2^16, or 2^16 each if they are equal.  OUTMODE 3 has 2^16 each
-O02  OPS 1 swaps high and low.  Both are given in clocks of the machine : the period rounded to the nearest, and high too
+O02  OPS 1 swaps high and low.  Both are given in clocks of the machine : the period rounded to the nearest, a half up, and high too
 O03  a sample changes nothing, and uses the compare values in force now, before a preload that waits for its match
 B01  restore : the words of X.  Nothing happens at the restore itself
 ```
@@ -92,7 +92,7 @@ How many matches lie in a long time does not matter for the work: the counters r
 | U3 | What a 1 written to a flag does | Nothing. A 0 clears it. The register description only says that it can be read and written |
 | U4 | TCF2 when counting up without OUTMODE 4 | It is not set. Only the value in use matches |
 | U5 | The bus clock divider | Each counter has its own, and it starts anew when it changes |
-| U6 | What a write of LOAD or COMP does to a counter that stands at the compare value | The reload takes LOAD as it is at that step. Whether it reloads was decided by the match |
+| U6 | What a write of LOAD, LENGTH or COMP does to a counter that stands at the compare value | The next step takes LOAD and LENGTH as they are at that step |
 | U7 | CL1 and CL2 with 3 | No preload |
 
 ## 5. Left out
