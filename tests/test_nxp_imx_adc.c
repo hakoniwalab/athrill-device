@@ -374,35 +374,36 @@ static void spoil(World *w, const char *name, uint32 n, uint64 value, std_bool g
 /* C02 */
 static void refused(void)
 {
-	static const struct { const char *name; uint32 keep, no; } words[] = {
-		{"cfg", 0x1ffffU, 0x3802U}, {"gc", 0x7fU, 0x52U}, {"cv", 0x0fff0fffU, 0}, {"cal", 0xfU, 0}, {"data", 0xfffU, 0}
+	static const struct { const char *name; uint32 n, keep, no; } words[] = {
+		{"regs[n]", 8, 0x1ffffU, 0x3802U}, {"regs[n]", 9, 0x7fU, 0x52U}, {"regs[n]", 10, 0x0fff0fffU, 0},
+		{"regs[n]", 11, 0xfU, 0}, {"data", 0, 0xfffU, 0}
 	};
 	World w;
 	start(&w);
 	for (uint32 b = 0; b < 32U; b++) {
 		for (uint32 n = 0; n < 5U; n++) {
-			spoil(&w, words[n].name, 0, 1U << b, (words[n].keep & ~words[n].no) >> b & 1U);
+			spoil(&w, words[n].name, words[n].n, 1U << b, (words[n].keep & ~words[n].no) >> b & 1U);
 		}
 		for (uint32 n = 0; n < 8U; n++) {
-			spoil(&w, "hc[n]", n, 1U << b, (0x9fU >> b & 1U) && (n || b != 4U));
+			spoil(&w, "regs[n]", n, 1U << b, (0x9fU >> b & 1U) && (n || b != 4U));
 		}
 	}
-	spoil(&w, "cfg", 0, 0xc, FALSE);
+	spoil(&w, "regs[n]", 8, 0xc, FALSE);
 	spoil(&w, "data", 0, 4095, TRUE);
 	spoil(&w, "busy", 0, 1, FALSE);			/* HC0 has no channel */
 	spoil(&w, "busy", 0, 3, FALSE);
-	spoil(&w, "calf", 0, 1, TRUE);
-	spoil(&w, "calf", 0, 2, FALSE);
-	spoil(&w, "coco", 0, 1, TRUE);
-	spoil(&w, "coco", 0, 2, FALSE);
+	spoil(&w, "failed", 0, 1, TRUE);
+	spoil(&w, "failed", 0, 2, FALSE);
+	spoil(&w, "done", 0, 1, TRUE);
+	spoil(&w, "done", 0, 2, FALSE);
 	TEST_CHECK(!put(&w, HC0, 13));
-	spoil(&w, "coco", 0, 1, FALSE);
-	spoil(&w, "hc[n]", 0, 31, FALSE);
+	spoil(&w, "done", 0, 1, FALSE);
+	spoil(&w, "regs[n]", 0, 31, FALSE);
 	spoil(&w, "busy", 0, 2, TRUE);
 	spoil(&w, "due", 0, UINT64_MAX, TRUE);
 	TEST_CHECK(!put(&w, GC, 0x80));
-	spoil(&w, "coco", 0, 1, FALSE);
-	spoil(&w, "hc[n]", 0, 31, TRUE);
+	spoil(&w, "done", 0, 1, FALSE);
+	spoil(&w, "regs[n]", 0, 31, TRUE);
 	stop(&w);
 }
 
