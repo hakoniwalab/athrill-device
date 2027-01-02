@@ -688,7 +688,8 @@ static PartEvent event(PartRandom *r, const void *context)
 		return (PartEvent){READ, 0, 0};
 	}
 	uint32 v = f->p == 1U ? PART_PICK(r, modes) : f->p == 0U ? PART_PICK(r, settings) : PART_PICK(r, values);
-	return (PartEvent){part_random(r, 12) ? WRITE : READ, f->step == 1U ? PART_PICK(r, numbers) : f->step == 2U ? v >> 8 : v & 0xffU, 0};
+	uint32 byte = f->step == 1U ? PART_PICK(r, numbers) : f->step == 2U ? v >> 8 : v & 0xffU;
+	return (PartEvent){part_random(r, 12) ? WRITE : READ, byte, 0};
 }
 
 /* The table of the specification. The time is what passes before the step, in 1/10 ms. A round takes 32 after a reset. */
